@@ -25,6 +25,23 @@ AllowRBSInlineAnnotation = false
 AllowSteepAnnotation = false
 
 [[tests]]
+name = "rubocopcoplayoutleadingcommentspace_ignores_hash_inside_strings_heredocs_and_regexps"
+source = '''
+message = "Job arguments to #{job_class}"
+pattern = /\A\s*\#.*/
+body = <<~TEXT
+  GET u16 #4 GET u16 #5
+TEXT
+'''
+offenses = []
+
+[tests.config]
+AllowDoxygenCommentStyle = false
+AllowGemfileRubyComment = false
+AllowRBSInlineAnnotation = false
+AllowSteepAnnotation = false
+
+[[tests]]
 name = "rubocopcoplayoutleadingcommentspace_does_not_register_an_offense_for__followed_by_no_text"
 strip_trailing_newline = true
 source = '''

@@ -3,6 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/layout/leading_comment_space.rb
 
 use crate::cops::{CheckContext, Cop};
+use crate::helpers::source::{col_at_offset, line_at_offset, line_start_offset};
 use crate::offense::{Correction, Location, Offense, Severity};
 
 pub struct LeadingCommentSpace {
@@ -35,20 +36,6 @@ impl LeadingCommentSpace {
             allow_steep_annotation,
         }
     }
-
-    /// Check if line starts a =begin doc comment
-    fn is_doc_comment_start(line: &str) -> bool {
-        line.starts_with("=begin")
-    }
-
-    /// Check if line ends a =begin doc comment
-    fn is_doc_comment_end(line: &str) -> bool {
-        line.starts_with("=end")
-    }
-
-    /// Find the comment portion of a line (the # and everything after).
-    /// Returns (byte_start, comment_text) where byte_start is the byte offset of `#`.
-    /// Returns None if no comment found on this line.
 
     /// Check if a comment is exempt from the leading space rule.
     fn is_exempt_comment(
@@ -146,95 +133,53 @@ impl Cop for LeadingCommentSpace {
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
-        let mut in_doc_comment = false;
         let mut first_line_is_shebang = false;
-        let mut byte_offset: usize = 0;
 
-        for (line_index, line) in ctx.source.lines().enumerate() {
-            let line_byte_offset = byte_offset;
-            byte_offset += line.len();
-            if byte_offset < ctx.source.len() {
-                byte_offset += 1; // skip '\n'
-            }
-            // Track =begin/=end doc comments
-            if !in_doc_comment && Self::is_doc_comment_start(line) {
-                in_doc_comment = true;
-                continue;
-            }
-            if in_doc_comment {
-                if Self::is_doc_comment_end(line) {
-                    in_doc_comment = false;
-                }
+        let parsed = ruby_prism::parse(ctx.source.as_bytes());
+        for comment in parsed.comments() {
+            let loc = comment.location();
+            let start = loc.start_offset();
+            let end = loc.end_offset();
+            let comment_text = &ctx.source[start..end];
+            if !comment_text.starts_with('#') || comment_text.len() <= 1 {
                 continue;
             }
 
-            // Track if first line is a shebang
-            if line_index == 0 {
-                let trimmed = line.trim_start();
-                if trimmed.starts_with("#!") {
-                    first_line_is_shebang = true;
-                    continue; // Shebangs are always exempt
-                }
+            let line_num = line_at_offset(ctx.source, start);
+            let line_index = (line_num - 1) as usize;
+            let line_start = line_start_offset(ctx.source, start);
+            let is_first_on_line = ctx.source[line_start..start].trim().is_empty();
+            let after_hash = &comment_text[1..];
+
+            if line_index == 0 && comment_text.starts_with("#!") {
+                first_line_is_shebang = true;
+                continue;
             }
 
-            // Check for shebang continuation (lines starting with #! after a shebang first line)
-            if first_line_is_shebang && line_index > 0 {
-                let trimmed = line.trim_start();
-                if trimmed.starts_with("#!") {
-                    // This is part of a multiline shebang - exempt
-                    continue;
-                }
+            if first_line_is_shebang && line_index > 0 && comment_text.starts_with("#!") {
+                continue;
             }
 
-            // Find comment on this line
-            if let Some(byte_start) = crate::helpers::source::find_comment_start(line) {
-                let comment_text = &line[byte_start..];
-                // Check if this is a standalone comment (# at start of trimmed line)
-                let char_start = line[..byte_start].chars().count();
-                let is_first_on_line = line[..byte_start].trim().is_empty();
-
-                // Check if comment needs a space
-                if comment_text.len() > 1 {
-                    let after_hash = &comment_text[1..];
-
-                    // Check exemptions
-                    if self.is_exempt_comment(comment_text, line_index, is_first_on_line, ctx.filename) {
-                        continue;
-                    }
-
-                    // config.ru first-line exemption: #\ on first line
-                    if line_index == 0 && after_hash.starts_with('\\') {
-                        // This is only exempt for config.ru files
-                        // Since test runner uses "test.rb", check filename
-                        if ctx.filename.ends_with("config.ru") {
-                            continue;
-                        }
-                    }
-
-                    // Offense: missing space after #
-                    let comment_char_len = comment_text.chars().count();
-                    let line_num = (line_index + 1) as u32;
-
-                    // Correction: insert space after the #
-                    // byte_start is the byte offset of # within the line
-                    let hash_abs_byte = line_byte_offset + byte_start;
-                    let correction = Correction::insert(hash_abs_byte + 1, " ");
-
-                    offenses.push(Offense::new(
-                        self.name(),
-                        "Missing space after `#`.",
-                        self.severity(),
-                        Location::new(
-                            line_num,
-                            char_start as u32,
-                            line_num,
-                            (char_start + comment_char_len) as u32,
-                        ),
-                        ctx.filename,
-                    )
-                    .with_correction(correction));
-                }
+            if self.is_exempt_comment(comment_text, line_index, is_first_on_line, ctx.filename) {
+                continue;
             }
+
+            if line_index == 0 && after_hash.starts_with('\\') && ctx.filename.ends_with("config.ru") {
+                continue;
+            }
+
+            let char_start = col_at_offset(ctx.source, start);
+            let comment_char_len = comment_text.chars().count() as u32;
+            let correction = Correction::insert(start + 1, " ");
+
+            offenses.push(Offense::new(
+                self.name(),
+                "Missing space after `#`.",
+                self.severity(),
+                Location::new(line_num, char_start, line_num, char_start + comment_char_len),
+                ctx.filename,
+            )
+            .with_correction(correction));
         }
 
         offenses
