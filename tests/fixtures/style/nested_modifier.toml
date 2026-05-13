@@ -185,3 +185,26 @@ line = 1
 column_start = 10
 column_end = 15
 message = "Avoid using nested modifiers."
+
+[[tests]]
+name = "does_not_register_offense_for_multiline_conditionals_with_single_statement_bodies"
+offenses = []
+source = '''
+if opts[:config_file]
+  unless File.exist?(opts[:config_file])
+    raise ArgumentError
+  end
+end
+
+if rf
+  return retries_exhausted(jobinst, msg, exception) if expired
+elsif count >= max_retry_attempts
+  return retries_exhausted(jobinst, msg, exception)
+end
+
+unless Rails.logger == config.logger
+  if Rails.logger.respond_to?(:broadcast_to)
+    Rails.logger.broadcast_to(config.logger)
+  end
+end
+'''

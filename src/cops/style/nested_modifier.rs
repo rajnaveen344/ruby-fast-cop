@@ -5,8 +5,8 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
-use ruby_prism::Visit;
 use ruby_prism::Node;
+use ruby_prism::Visit;
 
 const MSG: &str = "Avoid using nested modifiers.";
 
@@ -56,6 +56,10 @@ struct ModifierInfo {
     is_while_until: bool,
 }
 
+fn is_modifier_form(keyword_start: usize, body_end: usize) -> bool {
+    body_end <= keyword_start
+}
+
 fn extract_if_info(node: &ruby_prism::IfNode, source: &str) -> Option<ModifierInfo> {
     let kw_loc = node.if_keyword_loc()?;
     let kw_src = &source[kw_loc.start_offset()..kw_loc.end_offset()];
@@ -68,6 +72,9 @@ fn extract_if_info(node: &ruby_prism::IfNode, source: &str) -> Option<ModifierIn
         return None;
     }
     let stmt_loc = parts[0].location();
+    if !is_modifier_form(kw_loc.start_offset(), stmt_loc.end_offset()) {
+        return None;
+    }
     let pred = node.predicate();
     Some(ModifierInfo {
         keyword: "if",
@@ -91,6 +98,9 @@ fn extract_unless_info(node: &ruby_prism::UnlessNode, source: &str) -> Option<Mo
         return None;
     }
     let stmt_loc = parts[0].location();
+    if !is_modifier_form(kw_loc.start_offset(), stmt_loc.end_offset()) {
+        return None;
+    }
     let pred = node.predicate();
     Some(ModifierInfo {
         keyword: "unless",
@@ -115,6 +125,9 @@ fn extract_while_info(node: &ruby_prism::WhileNode, _source: &str) -> Option<Mod
     }
     let pred = node.predicate();
     let stmt_loc = parts[0].location();
+    if !is_modifier_form(kw_loc.start_offset(), stmt_loc.end_offset()) {
+        return None;
+    }
     Some(ModifierInfo {
         keyword: "while",
         cond_start: pred.location().start_offset(),
@@ -138,6 +151,9 @@ fn extract_until_info(node: &ruby_prism::UntilNode, _source: &str) -> Option<Mod
     }
     let pred = node.predicate();
     let stmt_loc = parts[0].location();
+    if !is_modifier_form(kw_loc.start_offset(), stmt_loc.end_offset()) {
+        return None;
+    }
     Some(ModifierInfo {
         keyword: "until",
         cond_start: pred.location().start_offset(),
@@ -277,15 +293,24 @@ impl NestedModifierVisitor<'_> {
         if correctable {
             let correction = self.make_correction(&outer, &inner);
             self.offenses.push(
-                self.ctx.offense_with_range(self.cop.name(), MSG, self.cop.severity(),
-                    inner.keyword_start, inner.keyword_end)
-                    .with_correction(correction)
+                self.ctx
+                    .offense_with_range(
+                        self.cop.name(),
+                        MSG,
+                        self.cop.severity(),
+                        inner.keyword_start,
+                        inner.keyword_end,
+                    )
+                    .with_correction(correction),
             );
         } else {
-            self.offenses.push(
-                self.ctx.offense_with_range(self.cop.name(), MSG, self.cop.severity(),
-                    inner.keyword_start, inner.keyword_end)
-            );
+            self.offenses.push(self.ctx.offense_with_range(
+                self.cop.name(),
+                MSG,
+                self.cop.severity(),
+                inner.keyword_start,
+                inner.keyword_end,
+            ));
         }
     }
 
