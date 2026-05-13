@@ -17,6 +17,42 @@ ForbiddenIdentifiers = ["__id__", "__send__"]
 ForbiddenPatterns = []
 
 [[tests]]
+name = "rubocopcopnamingmethodname_when_configured_for_snake_case_registers_an_offense_for_symbol_only_unicode_method_names"
+source = '''
+def ❤
+end
+
+def self.❨╯°□°❩╯︵┻━┻
+end
+
+alias_method :💣, :clear
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 4
+column_end = 5
+message = "Use snake_case for method names."
+
+[[tests.offenses]]
+line = 4
+column_start = 9
+column_end = 20
+message = "Use snake_case for method names."
+
+[[tests.offenses]]
+line = 7
+column_start = 13
+column_end = 15
+message = "Use snake_case for method names."
+
+[tests.config]
+AllowedPatterns = []
+EnforcedStyle = "snake_case"
+ForbiddenIdentifiers = ["__id__", "__send__"]
+ForbiddenPatterns = []
+
+[[tests]]
 name = "rubocopcopnamingmethodname_when_configured_for_snake_case_registers_an_offense_for_camel_case_method_names_in_attr"
 source = '''
 attr_reader :myMethod

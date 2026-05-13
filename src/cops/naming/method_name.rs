@@ -69,8 +69,8 @@ fn is_snake_case(name: &str) -> bool {
     if base.is_empty() {
         return true;
     }
-    // snake_case means no uppercase ASCII letters
-    !base.bytes().any(|b| b.is_ascii_uppercase())
+    base.chars()
+        .all(|ch| ch == '_' || ch.is_ascii_digit() || ch.is_lowercase())
 }
 
 fn is_camel_case(name: &str) -> bool {
@@ -78,12 +78,23 @@ fn is_camel_case(name: &str) -> bool {
     if base.is_empty() {
         return true;
     }
-    // camelCase: starts with lowercase, no underscores
-    let first = base.as_bytes()[0];
-    if first.is_ascii_uppercase() {
+
+    if base == "_" {
+        return true;
+    }
+
+    let mut chars = base.chars();
+    let first = chars.next().unwrap();
+    if first == '_' {
+        match chars.next() {
+            Some(ch) if ch.is_lowercase() => {}
+            _ => return false,
+        }
+    } else if !first.is_lowercase() {
         return false;
     }
-    !base.contains('_')
+
+    chars.all(|ch| ch.is_ascii_digit() || ch.is_lowercase() || ch.is_uppercase())
 }
 
 fn matches_style(name: &str, style: MethodNameStyle) -> bool {
@@ -101,13 +112,21 @@ fn style_message(style: MethodNameStyle) -> &'static str {
 }
 
 fn matches_any_pattern(name: &str, patterns: &[String]) -> bool {
-    patterns.iter().any(|pat| Regex::new(pat).map_or(false, |re| re.is_match(name)))
+    patterns
+        .iter()
+        .any(|pat| Regex::new(pat).map_or(false, |re| re.is_match(name)))
 }
 
 fn extract_name_from_node(node: &Node) -> Option<String> {
     match node {
-        Node::SymbolNode { .. } => Some(String::from_utf8_lossy(node.as_symbol_node().unwrap().unescaped().as_ref()).to_string()),
-        Node::StringNode { .. } => Some(String::from_utf8_lossy(node.as_string_node().unwrap().unescaped().as_ref()).to_string()),
+        Node::SymbolNode { .. } => Some(
+            String::from_utf8_lossy(node.as_symbol_node().unwrap().unescaped().as_ref())
+                .to_string(),
+        ),
+        Node::StringNode { .. } => Some(
+            String::from_utf8_lossy(node.as_string_node().unwrap().unescaped().as_ref())
+                .to_string(),
+        ),
         _ => None,
     }
 }
@@ -121,7 +140,9 @@ struct MethodNameVisitor<'a> {
 
 impl<'a> MethodNameVisitor<'a> {
     fn check_name(&mut self, name: &str, start_offset: usize, end_offset: usize) {
-        if is_operator(name) { return; }
+        if is_operator(name) {
+            return;
+        }
 
         if self.cop.forbidden_identifiers.contains(&name.to_string())
             || matches_any_pattern(name, &self.cop.forbidden_patterns)
@@ -136,7 +157,9 @@ impl<'a> MethodNameVisitor<'a> {
             return;
         }
 
-        if matches_any_pattern(name, &self.cop.allowed_patterns) { return; }
+        if matches_any_pattern(name, &self.cop.allowed_patterns) {
+            return;
+        }
 
         if !matches_style(name, self.cop.enforced_style) {
             self.offenses.push(self.ctx.offense_with_range(
@@ -158,14 +181,21 @@ impl<'a> MethodNameVisitor<'a> {
 
     fn check_def_node(&mut self, node: &ruby_prism::DefNode) {
         let name = node_name!(node).to_string();
-        if is_operator(&name) { return; }
-        if node.receiver().is_some() && self.is_class_emitter(&name) { return; }
+        if is_operator(&name) {
+            return;
+        }
+        if node.receiver().is_some() && self.is_class_emitter(&name) {
+            return;
+        }
         let name_loc = node.name_loc();
         self.check_name(&name, name_loc.start_offset(), name_loc.end_offset());
     }
 
     fn check_attr_call(&mut self, node: &ruby_prism::CallNode) {
-        let args = match node.arguments() { Some(a) => a, None => return };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return,
+        };
         let arguments: Vec<_> = args.arguments().iter().collect();
 
         let mut has_violation = false;
@@ -173,7 +203,9 @@ impl<'a> MethodNameVisitor<'a> {
 
         for arg in &arguments {
             if let Some(name) = extract_name_from_node(arg) {
-                if is_operator(&name) { continue; }
+                if is_operator(&name) {
+                    continue;
+                }
                 if self.cop.forbidden_identifiers.contains(&name)
                     || matches_any_pattern(&name, &self.cop.forbidden_patterns)
                 {
@@ -181,12 +213,18 @@ impl<'a> MethodNameVisitor<'a> {
                     has_violation = true;
                     break;
                 }
-                if matches_any_pattern(&name, &self.cop.allowed_patterns) { continue; }
-                if !matches_style(&name, self.cop.enforced_style) { has_violation = true; }
+                if matches_any_pattern(&name, &self.cop.allowed_patterns) {
+                    continue;
+                }
+                if !matches_style(&name, self.cop.enforced_style) {
+                    has_violation = true;
+                }
             }
         }
 
-        if !has_violation { return; }
+        if !has_violation {
+            return;
+        }
 
         if forbidden_name.is_some() {
             for arg in &arguments {
@@ -220,9 +258,14 @@ impl<'a> MethodNameVisitor<'a> {
     }
 
     fn check_alias_method_call(&mut self, node: &ruby_prism::CallNode) {
-        let args = match node.arguments() { Some(a) => a, None => return };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return,
+        };
         let arguments: Vec<_> = args.arguments().iter().collect();
-        if arguments.len() != 2 { return; }
+        if arguments.len() != 2 {
+            return;
+        }
         if let Some(name) = extract_name_from_node(&arguments[0]) {
             let loc = arguments[0].location();
             self.check_name(&name, loc.start_offset(), loc.end_offset());
@@ -230,18 +273,28 @@ impl<'a> MethodNameVisitor<'a> {
     }
 
     fn check_define_method_call(&mut self, node: &ruby_prism::CallNode) {
-        let args = match node.arguments() { Some(a) => a, None => return };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return,
+        };
         let arguments: Vec<_> = args.arguments().iter().collect();
-        if arguments.is_empty() { return; }
+        if arguments.is_empty() {
+            return;
+        }
         if let Some(name) = extract_name_from_node(&arguments[0]) {
-            if is_operator(&name) { return; }
+            if is_operator(&name) {
+                return;
+            }
             let loc = arguments[0].location();
             self.check_name(&name, loc.start_offset(), loc.end_offset());
         }
     }
 
     fn check_struct_new_or_data_define(&mut self, node: &ruby_prism::CallNode) {
-        let args = match node.arguments() { Some(a) => a, None => return };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return,
+        };
         let mut skip_first_string = node_name!(node) == "new";
         for arg in args.arguments().iter() {
             if skip_first_string && matches!(arg, Node::StringNode { .. }) {
@@ -259,7 +312,9 @@ impl<'a> MethodNameVisitor<'a> {
     fn check_alias_node(&mut self, node: &ruby_prism::AliasMethodNode) {
         let new_name_node = node.new_name();
         if let Some(name) = extract_name_from_node(&new_name_node) {
-            if is_operator(&name) { return; }
+            if is_operator(&name) {
+                return;
+            }
             let loc = new_name_node.location();
             self.check_name(&name, loc.start_offset(), loc.end_offset());
         }
@@ -280,7 +335,9 @@ impl<'a> MethodNameVisitor<'a> {
             node_name!(c) == expected_const
         } else if let Some(cp) = receiver.as_constant_path_node() {
             cp.parent().is_none()
-                && cp.name().map_or(false, |n| String::from_utf8_lossy(n.as_slice()) == expected_const)
+                && cp.name().map_or(false, |n| {
+                    String::from_utf8_lossy(n.as_slice()) == expected_const
+                })
         } else {
             false
         }
@@ -369,13 +426,16 @@ impl Cop for MethodName {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
-        let mut visitor = MethodNameVisitor { ctx, cop: self, offenses: Vec::new(), class_names: Vec::new() };
-        for stmt in node.statements().body().iter() { visitor.collect_class_names(&stmt); }
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+        let mut visitor = MethodNameVisitor {
+            ctx,
+            cop: self,
+            offenses: Vec::new(),
+            class_names: Vec::new(),
+        };
+        for stmt in node.statements().body().iter() {
+            visitor.collect_class_names(&stmt);
+        }
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -393,17 +453,34 @@ crate::register_cop!("Naming/MethodName", |cfg| {
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let forbidden_identifiers = cop_config
         .and_then(|c| c.raw.get("ForbiddenIdentifiers"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(|| vec!["__id__".to_string(), "__send__".to_string()]);
     let forbidden_patterns = cop_config
         .and_then(|c| c.raw.get("ForbiddenPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
-    Some(Box::new(MethodName::with_config(style, allowed_patterns, forbidden_identifiers, forbidden_patterns)))
+    Some(Box::new(MethodName::with_config(
+        style,
+        allowed_patterns,
+        forbidden_identifiers,
+        forbidden_patterns,
+    )))
 });
