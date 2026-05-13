@@ -5,6 +5,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Location, Offense, Severity};
+use ruby_prism::Visit;
 
 pub struct SpaceAfterSemicolon {
     /// EnforcedStyle for SpaceInsideBlockBraces — if 'space', ';' before '}' needs space
@@ -13,13 +14,17 @@ pub struct SpaceAfterSemicolon {
 
 impl SpaceAfterSemicolon {
     pub fn new(space_inside_block_braces: bool) -> Self {
-        Self { space_inside_block_braces }
+        Self {
+            space_inside_block_braces,
+        }
     }
 }
 
 impl Default for SpaceAfterSemicolon {
     fn default() -> Self {
-        Self { space_inside_block_braces: true }
+        Self {
+            space_inside_block_braces: true,
+        }
     }
 }
 
@@ -37,11 +42,16 @@ impl Cop for SpaceAfterSemicolon {
         let source = ctx.source;
         let bytes = source.as_bytes();
         let len = bytes.len();
+        let opaque_ranges = collect_opaque_ranges(ctx);
         let mut i = 0;
 
         while i < len {
             if bytes[i] == b';' {
                 let semi_pos = i;
+                if is_opaque_offset(&opaque_ranges, semi_pos) {
+                    i += 1;
+                    continue;
+                }
                 // Skip consecutive semicolons (;;) — no offense
                 let mut j = i + 1;
                 while j < len && bytes[j] == b';' {
@@ -129,7 +139,8 @@ impl Cop for SpaceAfterSemicolon {
                         Severity::Convention,
                         Location::from_offsets(source, semi_pos, semi_pos + 1),
                         ctx.filename,
-                    ).with_correction(correction)
+                    )
+                    .with_correction(correction),
                 );
             }
             i += 1;
@@ -137,6 +148,80 @@ impl Cop for SpaceAfterSemicolon {
 
         offenses
     }
+}
+
+fn collect_opaque_ranges(ctx: &CheckContext) -> Vec<(usize, usize)> {
+    let parsed = ruby_prism::parse(ctx.source.as_bytes());
+    let mut collector = OpaqueRangeCollector { ranges: Vec::new() };
+    collector.visit(&parsed.node());
+    for comment in parsed.comments() {
+        let loc = comment.location();
+        collector.push(loc.start_offset(), loc.end_offset());
+    }
+    if let Some(loc) = parsed.data_loc() {
+        collector.push(loc.start_offset(), loc.end_offset());
+    }
+    collector.ranges.sort_unstable();
+    collector.ranges
+}
+
+struct OpaqueRangeCollector {
+    ranges: Vec<(usize, usize)>,
+}
+
+impl OpaqueRangeCollector {
+    fn push(&mut self, start: usize, end: usize) {
+        if end > start {
+            self.ranges.push((start, end));
+        }
+    }
+
+    fn push_content_range(
+        &mut self,
+        opening: Option<ruby_prism::Location>,
+        closing: Option<ruby_prism::Location>,
+        full: ruby_prism::Location,
+    ) {
+        let start = opening.map_or(full.start_offset(), |loc| loc.end_offset());
+        let end = closing.map_or(full.end_offset(), |loc| loc.start_offset());
+        self.push(start, end);
+    }
+}
+
+impl Visit<'_> for OpaqueRangeCollector {
+    fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
+        let loc = node.content_loc();
+        self.push(loc.start_offset(), loc.end_offset());
+        ruby_prism::visit_string_node(self, node);
+    }
+
+    fn visit_x_string_node(&mut self, node: &ruby_prism::XStringNode) {
+        self.push_content_range(
+            Some(node.opening_loc()),
+            Some(node.closing_loc()),
+            node.location(),
+        );
+        ruby_prism::visit_x_string_node(self, node);
+    }
+
+    fn visit_regular_expression_node(&mut self, node: &ruby_prism::RegularExpressionNode) {
+        let loc = node.content_loc();
+        self.push(loc.start_offset(), loc.end_offset());
+        ruby_prism::visit_regular_expression_node(self, node);
+    }
+
+    fn visit_symbol_node(&mut self, node: &ruby_prism::SymbolNode) {
+        if let Some(loc) = node.value_loc() {
+            self.push(loc.start_offset(), loc.end_offset());
+        }
+        ruby_prism::visit_symbol_node(self, node);
+    }
+}
+
+fn is_opaque_offset(ranges: &[(usize, usize)], offset: usize) -> bool {
+    ranges
+        .iter()
+        .any(|(start, end)| offset >= *start && offset < *end)
 }
 
 crate::register_cop!("Layout/SpaceAfterSemicolon", |cfg| {

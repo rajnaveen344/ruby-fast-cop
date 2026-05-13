@@ -34,6 +34,16 @@ foo;; bar
 offenses = []
 
 [[tests]]
+name = "rubocopcoplayoutspaceaftersemicolon_ignores_semicolons_inside_literal_content_and_comments"
+source = '''
+escape = "\e[1;32m"
+header = "text/html;q=0.8"
+regexp = /a;b/
+# Given "a;b", no Ruby semicolon token exists.
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplayoutspaceaftersemicolon_inside_block_braces_when_enforcedstyle_for_spaceinsideblockbraces_is_space_registers_an_offense_and_corrects_no_space_between_a_semicolon_and_a_closing_brace"
 source = '''
 test { ;}
