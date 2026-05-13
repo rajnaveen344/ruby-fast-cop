@@ -46,11 +46,7 @@ impl Cop for RescueEnsureAlignment {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = RescueEnsureVisitor {
             ctx,
             offenses: Vec::new(),
@@ -98,13 +94,16 @@ impl<'a> RescueEnsureVisitor<'a> {
         // Correction: replace leading whitespace on keyword's line with correct indent
         let line_start = self.ctx.line_start(kw_offset);
         let correction = Correction::replace(line_start, kw_offset, " ".repeat(align.col));
-        self.offenses.push(Offense::new(
-            "Layout/RescueEnsureAlignment",
-            message,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/RescueEnsureAlignment",
+                message,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 
     /// Build AlignInfo for a begin (kwbegin) node.
@@ -203,7 +202,11 @@ impl<'a> RescueEnsureVisitor<'a> {
             // Leading dot pattern or trailing dot — align with the `do` line
             let line_start = self.ctx.line_start(do_off);
             let do_end = open_loc.end_offset();
-            let source_text = self.ctx.src(line_start + do_indent, do_end).trim_end().to_string();
+            let source_text = self
+                .ctx
+                .src(line_start + do_indent, do_end)
+                .trim_end()
+                .to_string();
             return AlignInfo {
                 col: do_indent,
                 source: source_text,
@@ -381,11 +384,7 @@ impl Visit<'_> for RescueEnsureVisitor<'_> {
             let call_name = String::from_utf8_lossy(node.name().as_slice());
             let is_access_mod = matches!(
                 call_name.as_ref(),
-                "private"
-                    | "protected"
-                    | "public"
-                    | "private_class_method"
-                    | "public_class_method"
+                "private" | "protected" | "public" | "private_class_method" | "public_class_method"
             );
             if is_access_mod {
                 if let Some(args) = node.arguments() {
@@ -412,8 +411,7 @@ impl Visit<'_> for RescueEnsureVisitor<'_> {
     fn visit_forwarding_super_node(&mut self, node: &ruby_prism::ForwardingSuperNode) {
         // `super do ... rescue ... end`
         if let Some(block_node) = node.block() {
-            let open_text =
-                std::str::from_utf8(block_node.opening_loc().as_slice()).unwrap_or("");
+            let open_text = std::str::from_utf8(block_node.opening_loc().as_slice()).unwrap_or("");
             if open_text == "do" && self.block_has_rescue_or_ensure(&block_node) {
                 let super_off = node.location().start_offset();
                 let do_end = block_node.opening_loc().end_offset();
@@ -533,7 +531,10 @@ fn extract_assignment_target(s: &str) -> String {
                 let before_dot = &target[..dot_pos];
                 if !before_dot.is_empty()
                     && after_dot.chars().all(|c| c.is_alphanumeric() || c == '_')
-                    && after_dot.chars().next().map_or(false, |c| c.is_lowercase() || c == '_')
+                    && after_dot
+                        .chars()
+                        .next()
+                        .map_or(false, |c| c.is_lowercase() || c == '_')
                 {
                     return before_dot.trim().to_string();
                 }
@@ -545,14 +546,28 @@ fn extract_assignment_target(s: &str) -> String {
 }
 
 crate::register_cop!("Layout/RescueEnsureAlignment", |cfg| {
-    let begin_end_style = cfg.get_cop_config("Layout/BeginEndAlignment")
-        .and_then(|c| {
-            let enabled = c.raw.get("Enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+    let begin_end_style = match cfg.get_cop_config("Layout/BeginEndAlignment") {
+        Some(c) => {
+            let enabled = c
+                .raw
+                .get("Enabled")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
             if enabled {
-                c.raw.get("EnforcedStyleAlignWith").and_then(|v| v.as_str().map(|s| s.to_string()))
+                Some(
+                    c.raw
+                        .get("EnforcedStyleAlignWith")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("start_of_line")
+                        .to_string(),
+                )
             } else {
                 None
             }
-        });
-    Some(Box::new(RescueEnsureAlignment::with_begin_end_style(begin_end_style)))
+        }
+        None => Some("start_of_line".to_string()),
+    };
+    Some(Box::new(RescueEnsureAlignment::with_begin_end_style(
+        begin_end_style,
+    )))
 });

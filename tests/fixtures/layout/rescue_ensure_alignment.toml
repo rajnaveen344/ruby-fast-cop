@@ -89,6 +89,9 @@ foo = begin
 '''
 offenses = []
 
+[tests.config]
+"Layout/BeginEndAlignment" = { Enabled = false }
+
 [[tests]]
 name = "rubocopcoplayoutrescueensurealignment_accepts_aligned_rescue_in_doend_block"
 source = '''
@@ -489,6 +492,19 @@ line = 3
 column_start = 4
 column_end = 10
 message = "`rescue` at 3, 4 is not aligned with `begin` at 1, 0."
+
+[[tests]]
+name = "rubocopcoplayoutrescueensurealignment_accepts_rhs_begin_rescue_aligned_with_assignment_by_default"
+source = '''
+def cursor
+  @cursor ||= begin
+    Sidekiq.load_json(raw["c"])
+  rescue JSON::ParserError
+    @raw["c"]
+  end
+end
+'''
+offenses = []
 
 [[tests]]
 name = "rubocopcoplayoutrescueensurealignment_rescue_with_begin_as_rhs_of_assignment_layoutbeginendalignment_cop_is_not_enabled_accepts_multiline_aligned"
