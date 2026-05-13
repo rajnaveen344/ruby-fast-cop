@@ -1,5 +1,6 @@
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Location, Offense, Severity};
+use ruby_prism::Visit;
 
 const MSG: &str = "Do not use the character literal - use string literal instead.";
 
@@ -21,14 +22,28 @@ impl Cop for CharacterLiteral {
         Severity::Convention
     }
 
-    fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
         let source = ctx.source;
         let bytes = source.as_bytes();
         let len = bytes.len();
         let mut i = 0;
+        let mut ignored_ranges = IgnoredRangeVisitor::collect(node);
+        ignored_ranges.sort_unstable_by_key(|range| range.0);
+        let mut ignored_idx = 0;
 
         while i < len {
+            while ignored_idx < ignored_ranges.len() && ignored_ranges[ignored_idx].1 <= i {
+                ignored_idx += 1;
+            }
+            if ignored_idx < ignored_ranges.len() {
+                let (start, end) = ignored_ranges[ignored_idx];
+                if i >= start && i < end {
+                    i = end;
+                    continue;
+                }
+            }
+
             match bytes[i] {
                 // Skip single-line comments
                 b'#' => {
@@ -108,6 +123,10 @@ impl Cop for CharacterLiteral {
                     if i >= len {
                         break;
                     }
+                    if bytes[i].is_ascii_whitespace() {
+                        i += 1;
+                        continue;
+                    }
                     if bytes[i] == b'\\' {
                         // Escape sequence
                         i += 1;
@@ -168,6 +187,34 @@ impl Cop for CharacterLiteral {
         }
 
         offenses
+    }
+}
+
+#[derive(Default)]
+struct IgnoredRangeVisitor {
+    ranges: Vec<(usize, usize)>,
+}
+
+impl IgnoredRangeVisitor {
+    fn collect(node: &ruby_prism::ProgramNode) -> Vec<(usize, usize)> {
+        let mut visitor = Self::default();
+        visitor.visit_program_node(node);
+        visitor.ranges
+    }
+}
+
+impl Visit<'_> for IgnoredRangeVisitor {
+    fn visit_regular_expression_node(&mut self, node: &ruby_prism::RegularExpressionNode) {
+        let loc = node.location();
+        self.ranges.push((loc.start_offset(), loc.end_offset()));
+    }
+
+    fn visit_interpolated_regular_expression_node(
+        &mut self,
+        node: &ruby_prism::InterpolatedRegularExpressionNode,
+    ) {
+        let loc = node.location();
+        self.ranges.push((loc.start_offset(), loc.end_offset()));
     }
 }
 

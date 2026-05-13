@@ -50,6 +50,21 @@ source = '''
 offenses = []
 
 [[tests]]
+name = "rubocopcopstylecharacterliteral_accepts_ternary_operator"
+source = '''
+parent = const_defined?(:AbstractAdapter) ? AbstractAdapter : Object
+'''
+offenses = []
+
+[[tests]]
+name = "rubocopcopstylecharacterliteral_accepts_question_marks_inside_regexps"
+source = '''
+integer_part.gsub(/(\d)(?=(\d{3})+(?!\d))/, 'x')
+r =~ /\?/
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstylecharacterliteral_autocorrects__to_"
 source = '''
 x = ?'
