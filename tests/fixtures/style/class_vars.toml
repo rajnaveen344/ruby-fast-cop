@@ -16,6 +16,42 @@ column_end = 23
 message = "Replace class var @@test with a class instance var."
 
 [[tests]]
+name = "registers_an_offense_for_class_variable_or_assignment"
+source = '''
+class TestClass; @@test ||= 10; end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 17
+column_end = 23
+message = "Replace class var @@test with a class instance var."
+
+[[tests]]
+name = "registers_an_offense_for_class_variable_and_assignment"
+source = '''
+class TestClass; @@test &&= 10; end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 17
+column_end = 23
+message = "Replace class var @@test with a class instance var."
+
+[[tests]]
+name = "registers_an_offense_for_class_variable_operator_assignment"
+source = '''
+class TestClass; @@test += 10; end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 17
+column_end = 23
+message = "Replace class var @@test with a class instance var."
+
+[[tests]]
 name = "rubocopcopstyleclassvars_registers_an_offense_for_class_variable_set_in_class"
 source = '''
 class TestClass

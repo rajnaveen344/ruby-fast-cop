@@ -327,6 +327,33 @@ pub trait Cop: Send + Sync {
         vec![]
     }
 
+    /// Check a ClassVariableOrWriteNode (@@var ||= ...)
+    fn check_class_variable_or_write(
+        &self,
+        _node: &ruby_prism::ClassVariableOrWriteNode,
+        _ctx: &CheckContext,
+    ) -> Vec<Offense> {
+        vec![]
+    }
+
+    /// Check a ClassVariableAndWriteNode (@@var &&= ...)
+    fn check_class_variable_and_write(
+        &self,
+        _node: &ruby_prism::ClassVariableAndWriteNode,
+        _ctx: &CheckContext,
+    ) -> Vec<Offense> {
+        vec![]
+    }
+
+    /// Check a ClassVariableOperatorWriteNode (@@var += ...)
+    fn check_class_variable_operator_write(
+        &self,
+        _node: &ruby_prism::ClassVariableOperatorWriteNode,
+        _ctx: &CheckContext,
+    ) -> Vec<Offense> {
+        vec![]
+    }
+
     /// Check a ConstantReadNode (bare constant reference)
     fn check_constant_read(
         &self,
@@ -527,6 +554,33 @@ impl Visit<'_> for CopRunner<'_> {
             self.offenses.extend(cop.check_class_variable_write(node, &self.ctx));
         }
         ruby_prism::visit_class_variable_write_node(self, node);
+    }
+
+    fn visit_class_variable_or_write_node(&mut self, node: &ruby_prism::ClassVariableOrWriteNode) {
+        for cop in self.cops {
+            self.offenses
+                .extend(cop.check_class_variable_or_write(node, &self.ctx));
+        }
+        ruby_prism::visit_class_variable_or_write_node(self, node);
+    }
+
+    fn visit_class_variable_and_write_node(&mut self, node: &ruby_prism::ClassVariableAndWriteNode) {
+        for cop in self.cops {
+            self.offenses
+                .extend(cop.check_class_variable_and_write(node, &self.ctx));
+        }
+        ruby_prism::visit_class_variable_and_write_node(self, node);
+    }
+
+    fn visit_class_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableOperatorWriteNode,
+    ) {
+        for cop in self.cops {
+            self.offenses
+                .extend(cop.check_class_variable_operator_write(node, &self.ctx));
+        }
+        ruby_prism::visit_class_variable_operator_write_node(self, node);
     }
 
     fn visit_constant_read_node(&mut self, node: &ruby_prism::ConstantReadNode) {

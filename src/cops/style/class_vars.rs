@@ -11,6 +11,17 @@ impl ClassVars {
     pub fn new() -> Self {
         Self
     }
+
+    fn offense_for_name(
+        &self,
+        ctx: &CheckContext,
+        name_loc: &ruby_prism::Location<'_>,
+        name: &[u8],
+    ) -> Offense {
+        let name = String::from_utf8_lossy(name);
+        let msg = format!("Replace class var {} with a class instance var.", name);
+        ctx.offense(self.name(), &msg, self.severity(), name_loc)
+    }
 }
 
 impl Cop for ClassVars {
@@ -27,10 +38,31 @@ impl Cop for ClassVars {
         node: &ruby_prism::ClassVariableWriteNode,
         ctx: &CheckContext,
     ) -> Vec<Offense> {
-        let name_loc = node.name_loc();
-        let name = String::from_utf8_lossy(node.name().as_slice());
-        let msg = format!("Replace class var {} with a class instance var.", name);
-        vec![ctx.offense(self.name(), &msg, self.severity(), &name_loc)]
+        vec![self.offense_for_name(ctx, &node.name_loc(), node.name().as_slice())]
+    }
+
+    fn check_class_variable_or_write(
+        &self,
+        node: &ruby_prism::ClassVariableOrWriteNode,
+        ctx: &CheckContext,
+    ) -> Vec<Offense> {
+        vec![self.offense_for_name(ctx, &node.name_loc(), node.name().as_slice())]
+    }
+
+    fn check_class_variable_and_write(
+        &self,
+        node: &ruby_prism::ClassVariableAndWriteNode,
+        ctx: &CheckContext,
+    ) -> Vec<Offense> {
+        vec![self.offense_for_name(ctx, &node.name_loc(), node.name().as_slice())]
+    }
+
+    fn check_class_variable_operator_write(
+        &self,
+        node: &ruby_prism::ClassVariableOperatorWriteNode,
+        ctx: &CheckContext,
+    ) -> Vec<Offense> {
+        vec![self.offense_for_name(ctx, &node.name_loc(), node.name().as_slice())]
     }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
