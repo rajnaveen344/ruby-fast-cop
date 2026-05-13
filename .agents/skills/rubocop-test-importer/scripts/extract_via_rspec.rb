@@ -101,7 +101,7 @@ end
 
 unless File.directory?(options[:rubocop_dir])
   $stderr.puts "Error: RuboCop repo not found at #{options[:rubocop_dir]}"
-  $stderr.puts "Run: .claude/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh"
+  $stderr.puts "Run: .agents/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh"
   exit 1
 end
 

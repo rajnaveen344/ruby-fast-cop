@@ -4,7 +4,7 @@
 # Validates that all RuboCop cops have corresponding test TOML files
 #
 # Usage:
-#   ruby .claude/skills/rubocop-test-importer/scripts/validate_test_coverage.rb
+#   ruby .agents/skills/rubocop-test-importer/scripts/validate_test_coverage.rb
 
 require 'fileutils'
 
@@ -73,7 +73,7 @@ def main
 
   unless File.directory?(RUBOCOP_SPEC_DIR)
     puts "Warning: RuboCop specs not downloaded yet."
-    puts "Run: .claude/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh\n\n"
+    puts "Run: .agents/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh\n\n"
   end
 
   specs = get_cop_specs

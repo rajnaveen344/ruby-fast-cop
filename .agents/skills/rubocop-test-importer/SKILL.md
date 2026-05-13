@@ -5,7 +5,7 @@ argument-hint: "[status|sync|download|validate|fix <dept/cop>]"
 allowed-tools: Bash(ruby *), Bash(chmod *), Bash(./scripts/*), Bash(find *), Bash(grep *), Bash(wc *), Bash(cd *), Bash(bundle *), Read, Write, Glob
 hooks:
   post:
-    - command: "ruby .claude/skills/rubocop-test-importer/scripts/validate_test_coverage.rb 2>/dev/null | head -20 || true"
+    - command: "ruby .agents/skills/rubocop-test-importer/scripts/validate_test_coverage.rb 2>/dev/null | head -20 || true"
       run_on_failure: true
 ---
 
@@ -44,7 +44,7 @@ Use `/rubocop-test-importer <command>`:
 
 ## Scripts Location
 
-All scripts are in `.claude/skills/rubocop-test-importer/scripts/`:
+All scripts are in `.agents/skills/rubocop-test-importer/scripts/`:
 
 - `download_rubocop_specs.sh` - Full clone of RuboCop repo + `bundle install`
 - `extract_via_rspec.rb` - Runs RSpec specs with monkey-patching to capture test data
@@ -58,18 +58,18 @@ All scripts are in `.claude/skills/rubocop-test-importer/scripts/`:
 Run the validation script and show summary:
 
 ```bash
-ruby .claude/skills/rubocop-test-importer/scripts/validate_test_coverage.rb
+ruby .agents/skills/rubocop-test-importer/scripts/validate_test_coverage.rb
 ```
 
 ### For `sync` command:
 
 1. Download and setup RuboCop repo:
    ```bash
-   .claude/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh
+   .agents/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh
    ```
 2. Extract tests via RSpec:
    ```bash
-   cd /tmp/rubocop-repo && bundle exec ruby <project>/.claude/skills/rubocop-test-importer/scripts/extract_via_rspec.rb --output <project>/tests/fixtures
+   cd /tmp/rubocop-repo && bundle exec ruby <project>/.agents/skills/rubocop-test-importer/scripts/extract_via_rspec.rb --output <project>/tests/fixtures
    ```
 3. Validation runs automatically via post-hook
 
@@ -82,13 +82,13 @@ Options for `extract_via_rspec.rb`:
 ### For `download` command:
 
 ```bash
-.claude/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh
+.agents/skills/rubocop-test-importer/scripts/download_rubocop_specs.sh
 ```
 
 ### For `validate` command:
 
 ```bash
-ruby .claude/skills/rubocop-test-importer/scripts/validate_test_coverage.rb
+ruby .agents/skills/rubocop-test-importer/scripts/validate_test_coverage.rb
 ```
 
 ### For `fix <dept/cop>` command:
