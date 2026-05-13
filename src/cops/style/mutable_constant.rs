@@ -253,7 +253,7 @@ impl MutableConstant {
                     if rv >= 3.0 { return false; }
                     return Self::frozen_string_literal_value(ctx.source) == Some(true);
                 }
-                false
+                Self::frozen_string_literal_value(ctx.source) == Some(true)
             }
             _ => false,
         }

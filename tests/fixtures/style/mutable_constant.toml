@@ -3723,6 +3723,18 @@ message = "Freeze mutable objects assigned to constants."
 EnforcedStyle = "literals"
 
 [[tests]]
+name = "rubocopcopstylemutableconstant_strict_false_behaves_like_string_literal_ruby_30_or_higher_when_the_frozen_string_literal_comment_is_true_allows_plain_string_literals"
+ruby_version = ">= 3.0"
+source = '''
+# frozen_string_literal: true
+CONST = "Sidekiq"
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "literals"
+
+[[tests]]
 name = "rubocopcopstylemutableconstant_strict_false_behaves_like_string_literal_ruby_30_or_higher_when_the_frozen_string_literal_comment_is_true_behaves_like_mutable_objects_when_assigning_with__registers_an_offense_for_a_assigned_to_a_constant_and_corrects_by_adding_freeze"
 ruby_version = ">= 3.0"
 source = '''
