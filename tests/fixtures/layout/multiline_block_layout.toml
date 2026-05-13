@@ -458,6 +458,17 @@ message = "Block argument expression is not on the same line as the block start.
 Enabled = false
 
 [[tests]]
+name = "does_not_register_an_offense_for_a_block_body_with_a_rescue_clause"
+source = '''
+handlers.each do |handler|
+  handler.call
+rescue => ex
+  handle_exception(ex)
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplayoutmultilineblocklayout_ruby_27_registers_an_offense_and_corrects_for_missing_newline_in__block_wo_params"
 source = '''
 test { _1

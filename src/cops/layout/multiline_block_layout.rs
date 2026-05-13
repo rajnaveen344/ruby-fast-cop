@@ -3,7 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/v1.85.0/lib/rubocop/cop/layout/multiline_block_layout.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Edit, Location, Offense, Severity};
+use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::Visit;
 
 const COP_NAME: &str = "Layout/MultilineBlockLayout";
@@ -33,6 +33,30 @@ fn line_start(source: &str, offset: usize) -> usize {
 
 fn col_of(source: &str, offset: usize) -> usize {
     offset - line_start(source, offset)
+}
+
+fn first_body_expression_range(body: &ruby_prism::Node) -> (usize, usize) {
+    if let Some(stmts) = body.as_statements_node() {
+        let mut children = stmts.body().iter();
+        if let Some(first) = children.next() {
+            return (
+                first.location().start_offset(),
+                first.location().end_offset(),
+            );
+        }
+    } else if let Some(begin) = body.as_begin_node() {
+        if let Some(stmts) = begin.statements() {
+            let mut children = stmts.body().iter();
+            if let Some(first) = children.next() {
+                return (
+                    first.location().start_offset(),
+                    first.location().end_offset(),
+                );
+            }
+        }
+    }
+
+    (body.location().start_offset(), body.location().end_offset())
 }
 
 struct BlockVisitor<'a> {
@@ -90,52 +114,12 @@ impl<'a> BlockVisitor<'a> {
 
         // Check body: body should not be on same line as begin
         if let Some(ref b) = body {
-            let body_start = b.location().start_offset();
+            let (body_start, offense_end) = first_body_expression_range(b);
             let body_start_line = line_of(source, body_start);
             let begin_end_line = line_of(source, begin_end.saturating_sub(1));
 
             if begin_end_line == body_start_line {
-                // Offense: body on same line as block start
-                // The offense range is the body expression range
-                let body_end = b.location().end_offset();
-
-                // Get the first expression of body
-                let (first_start, first_end) = if let Some(stmts) = b.as_statements_node() {
-                    let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
-                    if let Some(first) = children.first() {
-                        (
-                            first.location().start_offset(),
-                            first.location().end_offset(),
-                        )
-                    } else {
-                        (body_start, body_end)
-                    }
-                } else {
-                    (body_start, body_end)
-                };
-                let _ = first_end;
-
-                let loc =
-                    Location::from_offsets(source, first_start, body_end.min(first_start + 80));
-                let loc = Location::from_offsets(
-                    source,
-                    first_start,
-                    first_start + (body_end - body_start).min(source.len() - first_start),
-                );
-
-                // Compute offense end = after the first statement (not whole body if multi-stmt)
-                // RuboCop: expression.begin_pos..expression.end_pos where expression = body source range
-                // For begin_type, body.children.first source_range
-                let offense_end = if let Some(stmts) = b.as_statements_node() {
-                    let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
-                    children
-                        .first()
-                        .map_or(body_end, |c| c.location().end_offset())
-                } else {
-                    body_end
-                };
-
-                let loc = Location::from_offsets(source, first_start, offense_end);
+                let loc = Location::from_offsets(source, body_start, offense_end);
                 let correction = self.autocorrect_body(block_node_col, b);
                 self.offenses.push(
                     Offense::new(COP_NAME, MSG, Severity::Convention, loc, self.filename)
@@ -282,23 +266,15 @@ impl<'a> BlockVisitor<'a> {
 
         // Edit 2: if body is on same line as params end, also insert newline before body
         if let Some(b) = body {
-            let body_start = b.location().start_offset();
+            let (body_start, _) = first_body_expression_range(b);
             let param_end_line = line_of(source, param_end.saturating_sub(1));
             let body_start_line = line_of(source, body_start);
             if param_end_line == body_start_line {
                 // Also autocorrect the body
-                let first_node_start = if let Some(stmts) = b.as_statements_node() {
-                    let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
-                    children
-                        .first()
-                        .map_or(body_start, |c| c.location().start_offset())
-                } else {
-                    body_start
-                };
                 let indent = format!("\n  {}", " ".repeat(block_node_col));
                 edits.push(crate::offense::Edit {
-                    start_offset: first_node_start,
-                    end_offset: first_node_start,
+                    start_offset: body_start,
+                    end_offset: body_start,
                     replacement: indent,
                 });
             }
@@ -314,17 +290,7 @@ impl<'a> BlockVisitor<'a> {
     ) -> Correction {
         let source = self.source;
 
-        // Get first node of body (if begin_type? and not starting with `(`, take first child)
-        let first_node_start = if let Some(stmts) = body.as_statements_node() {
-            let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
-            children
-                .first()
-                .map_or(body.location().start_offset(), |c| {
-                    c.location().start_offset()
-                })
-        } else {
-            body.location().start_offset()
-        };
+        let (first_node_start, _) = first_body_expression_range(body);
 
         // RuboCop: corrector.insert_before(first_node, "\n  #{' ' * block_start_col}")
         // = "\n" + "  " + block_node_col spaces
