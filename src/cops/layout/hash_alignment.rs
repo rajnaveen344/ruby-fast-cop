@@ -739,18 +739,6 @@ impl<'a> HashAlignmentVisitor<'a> {
                 self.ignored_hashes.push(kwh.location().start_offset());
                 return;
             }
-            // If the first element of the keyword hash doesn't begin its line
-            // (e.g., preceded by a positional arg or follows the call on the same line),
-            // and there's a left sibling argument on the same line, skip it.
-            // This mirrors RuboCop's autocorrect_incompatible_with_other_cops? check.
-            if args.len() > 1 {
-                let left_sibling = &args[args.len() - 2];
-                let sib_end_line = self.ctx.line_of(left_sibling.location().end_offset().saturating_sub(1));
-                let kwh_start_line = self.ctx.line_of(kwh.location().start_offset());
-                if sib_end_line == kwh_start_line {
-                    self.ignored_hashes.push(kwh.location().start_offset());
-                }
-            }
         }
     }
 }

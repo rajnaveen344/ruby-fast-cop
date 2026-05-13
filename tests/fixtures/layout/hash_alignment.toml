@@ -1064,6 +1064,46 @@ EnforcedHashRocketStyle = "key"
 EnforcedStyle = "with_first_argument"
 
 [[tests]]
+name = "sidekiq_implicit_keyword_hash_after_positional_arg_aligns_to_first_keyword"
+source = '''
+use Rack::Static, urls: ["/stylesheets", "/images", "/javascripts"],
+          root: cfg.assets_path,
+          cascade: true,
+          header_rules: rules
+'''
+corrected = '''
+use Rack::Static, urls: ["/stylesheets", "/images", "/javascripts"],
+                  root: cfg.assets_path,
+                  cascade: true,
+                  header_rules: rules
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 10
+column_end = 31
+message = "Align the keys of a hash literal if they span more than one line."
+
+[[tests.offenses]]
+line = 3
+column_start = 10
+column_end = 23
+message = "Align the keys of a hash literal if they span more than one line."
+
+[[tests.offenses]]
+line = 4
+column_start = 10
+column_end = 29
+message = "Align the keys of a hash literal if they span more than one line."
+
+[tests.config]
+EnforcedColonStyle = "key"
+EnforcedHashRocketStyle = "key"
+
+[tests.config."Layout/ArgumentAlignment"]
+EnforcedStyle = "with_first_argument"
+
+[[tests]]
 name = "rubocopcoplayouthashalignment_with_default_configuration_accepts_leftaligned_hash_keys_with_single_spaces"
 source = '''
 hash1 = {
