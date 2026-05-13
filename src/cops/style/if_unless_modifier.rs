@@ -9,7 +9,7 @@ use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const COP_NAME: &str = "Style/IfUnlessModifier";
-const DEFAULT_MAX_LINE_LENGTH: usize = 80;
+const DEFAULT_MAX_LINE_LENGTH: usize = 120;
 
 const MSG_USE_MODIFIER: &str = "Favor modifier `%KEYWORD%` usage when having a \
 single-line body. Another good alternative is the usage of control flow `&&`/`||`.";
@@ -1168,7 +1168,7 @@ fn is_cop_directive(comment: &str) -> bool {
 crate::register_cop!("Style/IfUnlessModifier", |cfg| {
     let ll_config = cfg.get_cop_config("Layout/LineLength");
     let ll_enabled = cfg.is_cop_enabled("Layout/LineLength");
-    let max_ll = ll_config.and_then(|c| c.max).unwrap_or(80) as usize;
+    let max_ll = ll_config.and_then(|c| c.max).unwrap_or(DEFAULT_MAX_LINE_LENGTH);
     let allow_uri = ll_config
         .and_then(|c| c.raw.get("AllowURI"))
         .and_then(|v| v.as_bool())

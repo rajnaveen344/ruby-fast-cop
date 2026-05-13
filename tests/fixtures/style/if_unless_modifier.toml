@@ -4,6 +4,30 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "rubocopcopstyleifunlessmodifier_default_line_length_is_120_for_existing_modifier"
+source = '''
+do_something_with_a_long_name("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") if condition
+'''
+offenses = []
+
+[[tests]]
+name = "rubocopcopstyleifunlessmodifier_default_line_length_is_120_for_block_to_modifier"
+source = '''
+if condition
+  do_something_with_a_long_name("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+end
+'''
+corrected = '''
+do_something_with_a_long_name("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") if condition
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 2
+message = "Favor modifier `if` usage when having a single-line body. Another good alternative is the usage of control flow `&&`/`||`."
+
+[[tests]]
 name = "rubocopcopstyleifunlessmodifier_accepts_code_with_eol_comment_since_user_might_want_to_keep_it"
 source = '''
 unless a
