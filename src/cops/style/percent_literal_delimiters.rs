@@ -11,6 +11,11 @@ use std::collections::HashMap;
 fn default_preferred_delimiters() -> HashMap<String, String> {
     let mut m = HashMap::new();
     m.insert("default".to_string(), "()".to_string());
+    m.insert("%i".to_string(), "[]".to_string());
+    m.insert("%I".to_string(), "[]".to_string());
+    m.insert("%r".to_string(), "{}".to_string());
+    m.insert("%w".to_string(), "[]".to_string());
+    m.insert("%W".to_string(), "[]".to_string());
     m
 }
 
@@ -424,10 +429,6 @@ crate::register_cop!("Style/PercentLiteralDelimiters", |cfg| {
             }
             map
         })
-        .unwrap_or_else(|| {
-            let mut m = std::collections::HashMap::new();
-            m.insert("default".to_string(), "()".to_string());
-            m
-        });
+        .unwrap_or_else(default_preferred_delimiters);
     Some(Box::new(PercentLiteralDelimiters::with_config(preferred)))
 });

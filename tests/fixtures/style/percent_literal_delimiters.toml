@@ -4,6 +4,13 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "rubocopcopstylepercentliteraldelimiters_default_config_allows_rubocop_preferred_word_symbol_and_regexp_delimiters"
+source = '''
+%w[string] + %i[string] + %W[string] + %I[string] + %r{string}
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstylepercentliteraldelimiters_default_override_allows_all_preferred_delimiters_to_be_set_with_one_key"
 source = '''
 %w[string] + %i[string]
