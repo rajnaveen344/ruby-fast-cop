@@ -98,6 +98,18 @@ EnforcedStyleForMultiline = "no_comma"
 SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
 
 [[tests]]
+name = "rubocopcopstyletrailingcommainarguments_with_single_line_list_of_values_accepts_block_pass_as_last_argument"
+source = '''
+config.on(:quiet, &callback)
+route(:get, path, &)
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyleForMultiline = "no_comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
 name = "rubocopcopstyletrailingcommainarguments_with_single_line_list_of_values_when_enforcedstyleformultiline_is_no_comma_behaves_like_single_line_lists_with__brackets_accepts_method_call_without_trailing_comma_when_a_line_break_before_a_method_call"
 source = '''
 obj

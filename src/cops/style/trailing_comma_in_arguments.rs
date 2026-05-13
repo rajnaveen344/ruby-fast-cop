@@ -23,12 +23,15 @@ impl TrailingCommaInArguments {
     ) -> Vec<Offense> {
         let source = ctx.source;
 
-        let arguments = match node.arguments() {
-            Some(args) => args,
-            None => return vec![],
-        };
-
-        let args: Vec<Node> = arguments.arguments().iter().collect();
+        let mut args: Vec<Node> = node
+            .arguments()
+            .map(|arguments| arguments.arguments().iter().collect())
+            .unwrap_or_default();
+        if let Some(block) = node.block() {
+            if matches!(block, Node::BlockArgumentNode { .. }) {
+                args.push(block);
+            }
+        }
         if args.is_empty() {
             return vec![];
         }
