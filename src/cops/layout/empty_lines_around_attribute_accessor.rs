@@ -18,18 +18,33 @@ pub struct EmptyLinesAroundAttributeAccessor {
 
 impl EmptyLinesAroundAttributeAccessor {
     pub fn new(allow_alias_syntax: bool, allowed_methods: Vec<String>) -> Self {
-        Self { allow_alias_syntax, allowed_methods }
+        Self {
+            allow_alias_syntax,
+            allowed_methods,
+        }
     }
 }
 
 impl Default for EmptyLinesAroundAttributeAccessor {
     fn default() -> Self {
-        Self::new(true, vec!["alias_method".into(), "public".into(), "protected".into(), "private".into()])
+        Self::new(
+            true,
+            vec![
+                "alias_method".into(),
+                "public".into(),
+                "protected".into(),
+                "private".into(),
+            ],
+        )
     }
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source[..offset.min(source.len())].bytes().filter(|&b| b == b'\n').count()
+    let bound = offset.min(source.len());
+    1 + source.as_bytes()[..bound]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 struct AttrVisitor<'a> {
@@ -104,7 +119,9 @@ impl<'a> AttrVisitor<'a> {
         }
         // Must have at least one symbol argument (attribute_accessor? check)
         let has_symbol_arg = node.arguments().map_or(false, |args| {
-            args.arguments().iter().any(|a| a.as_symbol_node().is_some())
+            args.arguments()
+                .iter()
+                .any(|a| a.as_symbol_node().is_some())
         });
         if !has_symbol_arg {
             return;
@@ -234,12 +251,20 @@ impl Default for Cfg {
     fn default() -> Self {
         Self {
             allow_alias_syntax: true,
-            allowed_methods: vec!["alias_method".into(), "public".into(), "protected".into(), "private".into()],
+            allowed_methods: vec![
+                "alias_method".into(),
+                "public".into(),
+                "protected".into(),
+                "private".into(),
+            ],
         }
     }
 }
 
 crate::register_cop!("Layout/EmptyLinesAroundAttributeAccessor", |cfg| {
     let c: Cfg = cfg.typed("Layout/EmptyLinesAroundAttributeAccessor");
-    Some(Box::new(EmptyLinesAroundAttributeAccessor::new(c.allow_alias_syntax, c.allowed_methods)))
+    Some(Box::new(EmptyLinesAroundAttributeAccessor::new(
+        c.allow_alias_syntax,
+        c.allowed_methods,
+    )))
 });

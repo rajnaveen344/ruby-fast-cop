@@ -74,6 +74,25 @@ macro_rules! register_cop {
     };
 }
 
+/// Pairs `register_cop!` with a `Self::NAME` const so the cop's name literal
+/// lives in exactly one place. Inside `impl Cop for X { fn name() }` use
+/// `Self::NAME`; the factory closure also gets the literal at compile time.
+///
+/// ```ignore
+/// cop_meta!(RedundantParentheses, "Style/RedundantParentheses", |cfg| {
+///     Some(Box::new(RedundantParentheses::with_config(...)))
+/// });
+/// ```
+#[macro_export]
+macro_rules! cop_meta {
+    ($Ty:ty, $name:literal, $factory:expr) => {
+        impl $Ty {
+            pub const NAME: &'static str = $name;
+        }
+        $crate::register_cop!($name, $factory);
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,8 +105,14 @@ mod tests {
             .into_iter()
             .map(|r| r.name)
             .collect();
-        assert!(all.contains(&"Lint/Debugger"), "Lint/Debugger missing from registry");
-        assert!(all.contains(&"Style/RedundantFreeze"), "Style/RedundantFreeze missing");
+        assert!(
+            all.contains(&"Lint/Debugger"),
+            "Lint/Debugger missing from registry"
+        );
+        assert!(
+            all.contains(&"Style/RedundantFreeze"),
+            "Style/RedundantFreeze missing"
+        );
     }
 
     #[test]

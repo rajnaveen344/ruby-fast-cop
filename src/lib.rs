@@ -11,14 +11,17 @@ macro_rules! node_name {
 
 // ── Modules ──
 
+pub mod ast;
 pub mod config;
+pub mod cop_defaults;
 pub mod cops;
 pub mod correction;
+pub mod corrector;
 pub mod helpers;
 pub mod offense;
 
 pub use config::Config;
-pub use correction::{apply_corrections, apply_corrections_detailed, CorrectionResult};
+pub use correction::{CorrectionResult, apply_corrections, apply_corrections_detailed};
 pub use offense::{Correction, Edit, Location, Offense, Severity};
 
 use ruby_prism::parse;
@@ -284,7 +287,6 @@ fn normalize_ruby_regex(pat: &str) -> String {
 pub fn build_cops_from_config(config: &Config) -> Vec<Box<dyn cops::Cop>> {
     cops::registry::build_from_config(config)
 }
-
 
 /// Check Ruby source code for offenses using a specific cop with config
 /// This is mainly for testing purposes

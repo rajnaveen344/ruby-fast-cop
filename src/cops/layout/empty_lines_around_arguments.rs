@@ -20,7 +20,11 @@ impl EmptyLinesAroundArguments {
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source[..offset.min(source.len())].bytes().filter(|&b| b == b'\n').count()
+    let bound = offset.min(source.len());
+    1 + source.as_bytes()[..bound]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 struct ArgVisitor<'a> {
@@ -91,8 +95,12 @@ impl<'a> ArgVisitor<'a> {
         // Skip if receiver and method call on different lines
         // (receiver.last_line != selector.line)
         if let Some(receiver) = node.receiver() {
-            let recv_last_line = line_of(self.source, receiver.location().end_offset().saturating_sub(1));
-            let selector_line = node.message_loc()
+            let recv_last_line = line_of(
+                self.source,
+                receiver.location().end_offset().saturating_sub(1),
+            );
+            let selector_line = node
+                .message_loc()
                 .map(|s| line_of(self.source, s.start_offset()))
                 .unwrap_or(recv_last_line);
             if recv_last_line != selector_line {

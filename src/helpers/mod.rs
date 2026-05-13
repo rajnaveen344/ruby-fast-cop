@@ -16,6 +16,7 @@ pub mod multiline_literal_brace_layout;
 pub mod negative_conditional;
 pub mod node_match;
 pub mod percent_literal;
+pub mod parentheses;
 pub mod preceding_following_alignment;
 pub mod single_line_suitability;
 pub mod source;

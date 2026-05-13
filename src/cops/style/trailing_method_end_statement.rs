@@ -43,6 +43,13 @@ impl TrailingMethodEndStatement {
         let body_end = body.location().end_offset();
         let end_start = end_loc.start_offset();
 
+        // BeginNode bodies (rescue/ensure) report a location that spans past
+        // the `end` keyword, so body_end can exceed end_start. In that case
+        // there is no whitespace gap to inspect — bail.
+        if body_end > end_start {
+            return vec![];
+        }
+
         // body_end and end_start must be on the same line
         if ctx.source[body_end..end_start].contains('\n') {
             return vec![];
@@ -74,4 +81,6 @@ impl Cop for TrailingMethodEndStatement {
     }
 }
 
-crate::register_cop!("Style/TrailingMethodEndStatement", |_cfg| Some(Box::new(TrailingMethodEndStatement::new())));
+crate::register_cop!("Style/TrailingMethodEndStatement", |_cfg| Some(Box::new(
+    TrailingMethodEndStatement::new()
+)));

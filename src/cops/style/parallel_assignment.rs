@@ -33,11 +33,15 @@ pub struct ParallelAssignment {
 
 impl ParallelAssignment {
     pub fn new() -> Self {
-        Self { indentation_width: None }
+        Self {
+            indentation_width: None,
+        }
     }
 
     pub fn with_indentation_width(width: usize) -> Self {
-        Self { indentation_width: Some(width) }
+        Self {
+            indentation_width: Some(width),
+        }
     }
 }
 
@@ -50,11 +54,7 @@ impl Cop for ParallelAssignment {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let indent_width = self.indentation_width.unwrap_or(2);
         let mut visitor = ParallelAssignmentVisitor {
             ctx,
@@ -111,7 +111,11 @@ impl<'a> Visit<'_> for ParallelAssignmentVisitor<'a> {
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
         let is_modifier = node.end_keyword_loc().is_none();
         let info = ParentInfo {
-            kind: if is_modifier { ParentKind::IfModifier } else { ParentKind::NonModifier },
+            kind: if is_modifier {
+                ParentKind::IfModifier
+            } else {
+                ParentKind::NonModifier
+            },
             start: node.location().start_offset(),
             end: node.location().end_offset(),
             keyword_start: node.if_keyword_loc().map(|l| l.start_offset()),
@@ -125,7 +129,11 @@ impl<'a> Visit<'_> for ParallelAssignmentVisitor<'a> {
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
         let is_modifier = node.end_keyword_loc().is_none();
         let info = ParentInfo {
-            kind: if is_modifier { ParentKind::UnlessModifier } else { ParentKind::NonModifier },
+            kind: if is_modifier {
+                ParentKind::UnlessModifier
+            } else {
+                ParentKind::NonModifier
+            },
             start: node.location().start_offset(),
             end: node.location().end_offset(),
             keyword_start: Some(node.keyword_loc().start_offset()),
@@ -145,7 +153,11 @@ impl<'a> Visit<'_> for ParallelAssignmentVisitor<'a> {
             .unwrap_or(usize::MAX);
         let is_modifier = kw.start_offset() > body_start;
         let info = ParentInfo {
-            kind: if is_modifier { ParentKind::WhileModifier } else { ParentKind::NonModifier },
+            kind: if is_modifier {
+                ParentKind::WhileModifier
+            } else {
+                ParentKind::NonModifier
+            },
             start: node.location().start_offset(),
             end: node.location().end_offset(),
             keyword_start: Some(kw.start_offset()),
@@ -164,7 +176,11 @@ impl<'a> Visit<'_> for ParallelAssignmentVisitor<'a> {
             .unwrap_or(usize::MAX);
         let is_modifier = kw.start_offset() > body_start;
         let info = ParentInfo {
-            kind: if is_modifier { ParentKind::UntilModifier } else { ParentKind::NonModifier },
+            kind: if is_modifier {
+                ParentKind::UntilModifier
+            } else {
+                ParentKind::NonModifier
+            },
             start: node.location().start_offset(),
             end: node.location().end_offset(),
             keyword_start: Some(kw.start_offset()),
@@ -220,12 +236,9 @@ impl<'a> Visit<'_> for ParallelAssignmentVisitor<'a> {
         // its source range are ignored to avoid double-reporting.
         let my_start = node.location().start_offset();
         let my_end = node.location().end_offset();
-        let inside_flagged = self
-            .parents
-            .iter()
-            .any(|p| p.kind == ParentKind::IgnoredMultiWrite
-                && p.start <= my_start
-                && p.end >= my_end);
+        let inside_flagged = self.parents.iter().any(|p| {
+            p.kind == ParentKind::IgnoredMultiWrite && p.start <= my_start && p.end >= my_end
+        });
         let mut flagged = false;
         if !inside_flagged {
             if let Some(off) = self.check(node) {
@@ -234,7 +247,11 @@ impl<'a> Visit<'_> for ParallelAssignmentVisitor<'a> {
             }
         }
         let info = ParentInfo {
-            kind: if flagged { ParentKind::IgnoredMultiWrite } else { ParentKind::Other },
+            kind: if flagged {
+                ParentKind::IgnoredMultiWrite
+            } else {
+                ParentKind::Other
+            },
             start: my_start,
             end: my_end,
             keyword_start: None,
@@ -268,12 +285,11 @@ impl<'a> ParallelAssignmentVisitor<'a> {
         }
         // Detect rescue modifier on the value.
         let value = node.value();
-        let (rhs_node, has_rescue_mod) =
-            if let Some(rm) = value.as_rescue_modifier_node() {
-                (rm.expression(), true)
-            } else {
-                (value, false)
-            };
+        let (rhs_node, has_rescue_mod) = if let Some(rm) = value.as_rescue_modifier_node() {
+            (rm.expression(), true)
+        } else {
+            (value, false)
+        };
 
         // RHS must be an array literal.
         let rhs_array = rhs_node.as_array_node()?;
@@ -296,15 +312,13 @@ impl<'a> ParallelAssignmentVisitor<'a> {
         // ── Build offense ──
         let mwrite_start = node.location().start_offset();
         let rhs_end = rhs_array.location().end_offset();
-        let off = self
-            .ctx
-            .offense_with_range(
-                "Style/ParallelAssignment",
-                MSG,
-                Severity::Convention,
-                mwrite_start,
-                rhs_end,
-            );
+        let off = self.ctx.offense_with_range(
+            "Style/ParallelAssignment",
+            MSG,
+            Severity::Convention,
+            mwrite_start,
+            rhs_end,
+        );
 
         // ── Build correction ──
         let correction = self.build_correction(node, &rhs_array, &order, has_rescue_mod);
@@ -508,12 +522,12 @@ fn find_valid_order<'n>(
         let next = (0..n).find(|&i| !emitted[i] && deps[i].iter().all(|&j| emitted[j]));
         let next = next?; // cycle → no valid order
         emitted[next] = true;
-        result.push((clone_node(&lefts[next]), clone_node(&rights[next])));
+        result.push((clone_node(&lefts[next])?, clone_node(&rights[next])?));
     }
     Some(result)
 }
 
-fn clone_node<'n>(n: &Node<'n>) -> Node<'n> {
+fn clone_node<'n>(n: &Node<'n>) -> Option<Node<'n>> {
     // Node is Copy in practice (just pointers + lifetime markers) — but the
     // type itself doesn't impl Copy, so we re-construct via as_node helpers.
     // The simplest safe path: call `as_node()` on the matched variant.
@@ -522,36 +536,85 @@ fn clone_node<'n>(n: &Node<'n>) -> Node<'n> {
     // the same enum variant via the matched type.
     // In practice every Prism node type provides `as_node`. We rely on
     // discrimination by the `as_*` matching cascade.
-    if let Some(x) = n.as_local_variable_target_node() { return x.as_node(); }
-    if let Some(x) = n.as_constant_target_node() { return x.as_node(); }
-    if let Some(x) = n.as_constant_path_target_node() { return x.as_node(); }
-    if let Some(x) = n.as_call_target_node() { return x.as_node(); }
-    if let Some(x) = n.as_index_target_node() { return x.as_node(); }
-    if let Some(x) = n.as_local_variable_read_node() { return x.as_node(); }
-    if let Some(x) = n.as_constant_read_node() { return x.as_node(); }
-    if let Some(x) = n.as_constant_path_node() { return x.as_node(); }
-    if let Some(x) = n.as_call_node() { return x.as_node(); }
-    if let Some(x) = n.as_integer_node() { return x.as_node(); }
-    if let Some(x) = n.as_float_node() { return x.as_node(); }
-    if let Some(x) = n.as_string_node() { return x.as_node(); }
-    if let Some(x) = n.as_symbol_node() { return x.as_node(); }
-    if let Some(x) = n.as_array_node() { return x.as_node(); }
-    if let Some(x) = n.as_hash_node() { return x.as_node(); }
-    if let Some(x) = n.as_self_node() { return x.as_node(); }
-    if let Some(x) = n.as_lambda_node() { return x.as_node(); }
-    if let Some(x) = n.as_x_string_node() { return x.as_node(); }
-    if let Some(x) = n.as_source_file_node() { return x.as_node(); }
-    if let Some(x) = n.as_parentheses_node() { return x.as_node(); }
-    if let Some(x) = n.as_true_node() { return x.as_node(); }
-    if let Some(x) = n.as_false_node() { return x.as_node(); }
-    if let Some(x) = n.as_nil_node() { return x.as_node(); }
-    if let Some(x) = n.as_block_node() { return x.as_node(); }
-    if let Some(x) = n.as_interpolated_string_node() { return x.as_node(); }
-    // Fallback: unsafe re-cast through pointer copy via Debug ‒ we just
-    // re-fetch by looking up the offset in the source. This path should be
-    // unreachable for the node types we encounter inside a `MultiWriteNode`
-    // lhs/rhs. Panic loudly so tests catch it.
-    panic!("ParallelAssignment::clone_node: unsupported node variant");
+    if let Some(x) = n.as_local_variable_target_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_constant_target_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_constant_path_target_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_call_target_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_index_target_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_local_variable_read_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_constant_read_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_constant_path_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_call_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_integer_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_float_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_string_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_symbol_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_array_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_hash_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_self_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_lambda_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_x_string_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_source_file_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_parentheses_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_true_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_false_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_nil_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_block_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_interpolated_string_node() {
+        return Some(x.as_node());
+    }
+    // Unknown node variant. We can't reorder without cloning, so propagate
+    // None up to topological_order and skip the offense. Better than panicking
+    // on unfamiliar code we may see in real-world corpora.
+    None
 }
 
 /// Does `lhs`-target's variable get read inside `rhs`?
@@ -566,7 +629,10 @@ fn dependency(ctx: &CheckContext, lhs: &Node<'_>, rhs: &Node<'_>) -> bool {
     // same receiver as a dependency.
     if let Some(ct) = lhs.as_call_target_node() {
         let recv = ct.receiver();
-        let mname = ctx.src(ct.message_loc().start_offset(), ct.message_loc().end_offset());
+        let mname = ctx.src(
+            ct.message_loc().start_offset(),
+            ct.message_loc().end_offset(),
+        );
         // Strip trailing `=` to get the getter name.
         let getter = mname.trim_end_matches('=');
         if reads_call(ctx.source, rhs, &recv, getter, None) {
@@ -716,7 +782,11 @@ fn reads_call(
 /// (implicit self receiver)? Used to treat `b` as `self.b` when the lhs is
 /// an attribute writer on `self`.
 fn reads_bare_call(src: &str, node: &Node<'_>, method: &str) -> bool {
-    let mut v = BareCallFinder { src, method, found: false };
+    let mut v = BareCallFinder {
+        src,
+        method,
+        found: false,
+    };
     v.visit(node);
     v.found
 }

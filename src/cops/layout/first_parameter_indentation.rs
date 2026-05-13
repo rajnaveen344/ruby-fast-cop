@@ -21,7 +21,10 @@ pub struct FirstParameterIndentation {
 
 impl FirstParameterIndentation {
     pub fn new(style: FirstParamStyle, indentation_width: usize) -> Self {
-        Self { style, indentation_width }
+        Self {
+            style,
+            indentation_width,
+        }
     }
 }
 
@@ -32,7 +35,11 @@ impl Default for FirstParameterIndentation {
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source[..offset.min(source.len())].bytes().filter(|&b| b == b'\n').count()
+    let bound = offset.min(source.len());
+    1 + source.as_bytes()[..bound]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn line_start_of(source: &str, offset: usize) -> usize {
@@ -117,7 +124,10 @@ impl Cop for FirstParameterIndentation {
                 // consistent: indentation of the line containing `(` + indentation_width
                 let open_line_start = line_start_of(source, open.start_offset());
                 let open_line_text = &source[open_line_start..];
-                let line_indent = open_line_text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+                let line_indent = open_line_text
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .count();
                 line_indent + self.indentation_width
             }
             FirstParamStyle::AlignParentheses => {
@@ -134,7 +144,8 @@ impl Cop for FirstParameterIndentation {
 
         // Find end of first param on its line
         let first_line_start = line_start_of(source, first_start);
-        let first_line_end = source[first_line_start..].find('\n')
+        let first_line_end = source[first_line_start..]
+            .find('\n')
             .map_or(source.len(), |p| first_line_start + p);
         // Offense: the first param token (just the first word on the line)
         let first_param_end = {
@@ -176,8 +187,10 @@ impl Cop for FirstParameterIndentation {
         let new_indent = " ".repeat(expected_col);
         let correction = Correction::replace(first_line_start, first_start, new_indent);
 
-        vec![Offense::new(COP_NAME, &message, Severity::Convention, loc, ctx.filename)
-            .with_correction(correction)]
+        vec![
+            Offense::new(COP_NAME, &message, Severity::Convention, loc, ctx.filename)
+                .with_correction(correction),
+        ]
     }
 }
 
@@ -202,7 +215,12 @@ crate::register_cop!("Layout/FirstParameterIndentation", |cfg| {
         _ => None,
     };
     let width = width
-        .or_else(|| cfg.get_cop_config("Layout/IndentationWidth").and_then(|c| c.raw.get("Width")).and_then(|v| v.as_u64()).map(|n| n as usize))
+        .or_else(|| {
+            cfg.get_cop_config("Layout/IndentationWidth")
+                .and_then(|c| c.raw.get("Width"))
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+        })
         .unwrap_or(2);
     Some(Box::new(FirstParameterIndentation::new(style, width)))
 });

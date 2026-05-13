@@ -1,8 +1,32 @@
-use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Edit, Offense, Severity};
-use ruby_prism::{Node, Visit};
+//! Style/RedundantParentheses — Rust port of
+//! `lib/rubocop/cop/style/redundant_parentheses.rb`.
+//!
+//! Layout mirrors RuboCop's predicate cascade:
+//!
+//!   on_begin
+//!     -> parens_allowed? || ignore_syntax?  (early bail, no offense)
+//!     -> check
+//!          -> find_offense_message  (the message-returning ladder)
+//!          -> check_send / check_unary  (call-shape special cases)
+//!
+//! Traversal goes through `crate::ast::walk`, so `ancestors` gives us
+//! `node.parent` / `each_ancestor` for free — no manual stack like the
+//! pre-wrapper version (~350 LOC of plumbing gone).
+//!
+//! `AstPath` holds the parens node, its effective parent (skipping transparent
+//! wrappers like StatementsNode/ArgumentsNode/ElseNode), and the
+//! has-unparen-call-ancestor flag. Each "slot" question (`is_call_receiver`,
+//! `is_condition`, etc.) inspects the parent shape directly — same style as
+//! RuboCop's `parent.if_type? && parent.condition == node`.
 
-const COP_NAME: &str = "Style/RedundantParentheses";
+use crate::ast;
+use crate::ast::predicates as pred;
+use crate::ast::{AstPath, NodeExt};
+use crate::cops::{CheckContext, Cop};
+use crate::corrector::parentheses as parentheses_corrector;
+use crate::helpers::parentheses;
+use crate::offense::{Correction, Location, Offense, Severity};
+use ruby_prism::Node;
 
 #[derive(Default)]
 pub struct RedundantParentheses {
@@ -12,10 +36,7 @@ pub struct RedundantParentheses {
 
 impl RedundantParentheses {
     pub fn new() -> Self {
-        Self {
-            ternary_parentheses_required: false,
-            allow_in_multiline_conditions: false,
-        }
+        Self::default()
     }
 
     pub fn with_config(
@@ -31,1069 +52,584 @@ impl RedundantParentheses {
 
 impl Cop for RedundantParentheses {
     fn name(&self) -> &'static str {
-        COP_NAME
+        Self::NAME
     }
 
     fn severity(&self) -> Severity {
         Severity::Convention
     }
 
-    fn check_program(
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+        let root = node.as_node();
+        let mut offenses = Vec::new();
+        ast::walk(&root, |n, ancestors| match n {
+            Node::PinnedExpressionNode { .. } => {
+                check_pinned(n, ctx, &mut offenses);
+            }
+            Node::ParenthesesNode { .. } => {
+                self.on_begin(n, ancestors, ctx, &mut offenses);
+            }
+            _ => {}
+        });
+        offenses
+    }
+}
+
+impl RedundantParentheses {
+    /// RuboCop: `on_begin(node)`.
+    fn on_begin(
         &self,
-        node: &ruby_prism::ProgramNode,
+        parens: &Node,
+        ancestors: &[Node],
         ctx: &CheckContext,
-    ) -> Vec<Offense> {
-        let mut visitor = Visitor {
-            ctx,
-            offenses: Vec::new(),
-            parent_stack: Vec::new(),
-            ternary_parentheses_required: self.ternary_parentheses_required,
-            allow_in_multiline_conditions: self.allow_in_multiline_conditions,
+        offenses: &mut Vec<Offense>,
+    ) {
+        let pn = parens.as_parentheses_node().unwrap();
+        let body = match pn.body() {
+            Some(b) => b,
+            None => return, // empty_parentheses?
         };
-        visitor.visit_program_node(node);
-        visitor.offenses
-    }
-}
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum PK {
-    Program,
-    Statements,
-    CallArgs,
-    CallReceiver,
-    Condition,
-    CaseCondition,
-    DefBody,
-    BlockBody,
-    IfBody,
-    Assignment,
-    OpAssignment,
-    BinaryOp,
-    UnaryOp,
-    FlowControl,
-    KeywordCall,
-    Splat,
-    Array,
-    Hash,
-    RangeOperand,
-    Interpolation,
-    Ternary,
-    TernaryCondition,
-    PinExpression,
-    ExponentBase,
-    ExponentPower,
-    MethodCallUnparen,
-    EndlessMethodBody,
-    Other,
-}
+        let pctx = AstPath::new(ctx.source, parens, ancestors);
+        let open = parens.location().start_offset();
+        let close = parens.location().end_offset();
 
-#[derive(Debug, Clone)]
-struct PC {
-    kind: PK,
-    operator: Option<String>,
-    call_has_parens: bool,
-    arg_count: usize,
-    is_first_arg: bool,
-}
-
-impl PC {
-    fn new(kind: PK) -> Self {
-        Self { kind, operator: None, call_has_parens: false, arg_count: 0, is_first_arg: false }
-    }
-}
-
-struct Visitor<'a> {
-    ctx: &'a CheckContext<'a>,
-    offenses: Vec<Offense>,
-    parent_stack: Vec<PC>,
-    ternary_parentheses_required: bool,
-    allow_in_multiline_conditions: bool,
-}
-
-fn get_inner_offsets(body: &Node) -> (usize, usize) {
-    if let Node::StatementsNode { .. } = body {
-        let stmts = body.as_statements_node().unwrap();
-        let mut iter = stmts.body().iter();
-        if let Some(first) = iter.next() {
-            if iter.next().is_none() {
-                let loc = first.location();
-                return (loc.start_offset(), loc.end_offset());
-            }
+        let parens_allowed_or_ignore = parentheses::with_inner(&body, |inner| {
+            self.parens_allowed(inner, &body, &pctx, ctx, open, close)
+        });
+        if parens_allowed_or_ignore {
+            return;
         }
-    }
-    let loc = body.location();
-    (loc.start_offset(), loc.end_offset())
-}
 
-fn with_inner<F, R>(body: &Node, f: F) -> R
-where
-    F: FnOnce(&Node) -> R,
-{
-    if let Node::StatementsNode { .. } = body {
-        let stmts = body.as_statements_node().unwrap();
-        let mut iter = stmts.body().iter();
-        if let Some(first) = iter.next() {
-            if iter.next().is_none() {
-                return f(&first);
-            }
-        }
-    }
-    f(body)
-}
-
-fn is_compound(body: &Node) -> bool {
-    if let Node::StatementsNode { .. } = body {
-        body.as_statements_node().unwrap().body().iter().count() > 1
-    } else {
-        false
-    }
-}
-
-fn is_single_statement(body: &Node) -> bool {
-    if let Node::StatementsNode { .. } = body {
-        body.as_statements_node().unwrap().body().iter().count() <= 1
-    } else {
-        true
-    }
-}
-
-fn is_unary_op(call: &ruby_prism::CallNode) -> bool {
-    let m = node_name!(call);
-    call.receiver().is_some() && call.arguments().is_none() && matches!(m.as_ref(), "!" | "~" | "-@" | "+@")
-}
-
-fn is_unary_op_node(node: &Node) -> bool {
-    matches!(node, Node::CallNode{..}) && is_unary_op(&node.as_call_node().unwrap())
-}
-
-fn is_comparison_op(m: &str) -> bool {
-    matches!(m, "==" | "===" | "!=" | ">" | ">=" | "<" | "<=" | "<=>" | "=~" | "!~")
-}
-
-fn is_operator_method(m: &str) -> bool {
-    matches!(m, "+" | "-" | "*" | "/" | "%" | "**" | "&" | "|" | "^" | "<<" | ">>"
-        | "==" | "===" | "!=" | ">" | ">=" | "<" | "<=" | "<=>" | "=~" | "!~" | "[]" | "[]=")
-}
-
-fn is_assignment(node: &Node) -> bool {
-    matches!(node, Node::LocalVariableWriteNode{..} | Node::InstanceVariableWriteNode{..}
-        | Node::ClassVariableWriteNode{..} | Node::GlobalVariableWriteNode{..}
-        | Node::ConstantWriteNode{..} | Node::ConstantPathWriteNode{..} | Node::MultiWriteNode{..})
-}
-
-fn is_kw_logical_op(op: &str) -> bool { op == "and" || op == "or" }
-fn is_logical_op(op: &str) -> bool { matches!(op, "&&" | "||" | "and" | "or") }
-fn is_arith_op(op: &str) -> bool { matches!(op, "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^") }
-
-impl<'a> Visitor<'a> {
-    fn push(&mut self, ctx: PC) { self.parent_stack.push(ctx); }
-    fn pop(&mut self) { self.parent_stack.pop(); }
-    fn parent(&self) -> Option<&PC> { self.parent_stack.last() }
-    fn with_ctx(&mut self, kind: PK, node: &Node) {
-        self.push(PC::new(kind)); self.vn(node); self.pop();
-    }
-    fn has_ancestor(&self, kind: PK) -> bool {
-        self.parent_stack.iter().any(|p| p.kind == kind)
+        // RuboCop's `find_offense_message` cascade runs against the inner
+        // node — Prism's StatementsNode child of Parens is transparent.
+        parentheses::with_inner(&body, |inner| {
+            self.check(&body, inner, &pctx, ctx, open, close, offenses);
+        });
     }
 
-    fn paren_offense_location(&self, open: usize, close: usize) -> crate::offense::Location {
-        let loc = crate::offense::Location::from_offsets(self.ctx.source, open, close);
-        if loc.line == loc.last_line {
-            return loc;
-        }
-        let bytes = self.ctx.source.as_bytes();
-        let mut end_of_first_line = open;
-        while end_of_first_line < bytes.len() && bytes[end_of_first_line] != b'\n' {
-            end_of_first_line += 1;
-        }
-        let mut col = 0u32;
-        for (idx, ch) in self.ctx.source.char_indices() {
-            if idx >= end_of_first_line { break; }
-            if ch == '\n' { col = 0; } else { col += 1; }
-        }
-        crate::offense::Location::new(loc.line, loc.column, loc.line, col)
+    /// RuboCop: combined `parens_allowed?` + `ignore_syntax?`.
+    fn parens_allowed(
+        &self,
+        inner: &Node,
+        body: &Node,
+        p: &AstPath,
+        ctx: &CheckContext,
+        open: usize,
+        close: usize,
+    ) -> bool {
+        self.allowed_pin_operator(inner, p)
+            || self.multiline_control_flow_statements(p, ctx, open, close)
+            || self.condition_no_space_before_paren(p, ctx, open)
+            || self.touches_keyword(ctx, open, close)
+            || p.is_range_operand()
+            || self.range_outside_call_arg(inner, p)
+            || self.raised_to_power_negative_numeric(inner, p, ctx)
+            || self.like_method_argument_parentheses(inner, p)
+            || p.is_splat()
+            || self.parenthesized_call_arg_skip(inner, body, p, ctx)
+            || self.assignment_in_condition(inner, p)
+            || self.logical_in_ternary_condition(inner, p)
+            || self.comparison_in_ternary_condition(inner, p)
+            || inner.keyword_with_bare_args(ctx.source)
+            || self.unary_op_in_call_receiver(inner, p)
+            || self.unary_in_chained_unary_minus(inner, p)
+            || self.binary_op_skip(inner, body, p, ctx)
+            || self.call_receiver_skip(inner, p, ctx)
+            || self.ternary_branch_with_required_parens(inner, p)
+            || self.hash_value_operator_call_with_args(inner, p)
+            || self.assignment_with_kw_or_compound(inner, body, p, ctx)
+            || self.do_end_chain_in_context(inner, p, ctx)
+            || inner.lambda_proc_do_end(ctx.source)
+            || self.do_end_in_unparen_call(inner, p, ctx)
+            || self.rescue_modifier_in_disallowed_context(inner, p)
+            || self.pattern_match_in_disallowed_context(inner, p)
+            || self.ternary_parens_required_by_config(p)
+            || self.multiline_logical_when_allowed(inner, ctx, open, close)
     }
 
-    fn classify(&self, node: &Node) -> &'static str {
-        match node {
-            Node::IntegerNode{..} | Node::FloatNode{..} | Node::RationalNode{..}
-            | Node::ImaginaryNode{..} | Node::StringNode{..} | Node::SymbolNode{..}
-            | Node::RegularExpressionNode{..} | Node::NilNode{..} | Node::TrueNode{..}
-            | Node::FalseNode{..} | Node::ArrayNode{..} | Node::HashNode{..}
-            | Node::RangeNode{..} | Node::InterpolatedStringNode{..}
-            | Node::InterpolatedSymbolNode{..} | Node::InterpolatedRegularExpressionNode{..}
-            | Node::XStringNode{..} | Node::InterpolatedXStringNode{..} => "a literal",
-
-            Node::SourceFileNode{..} | Node::SourceLineNode{..} | Node::SourceEncodingNode{..}
-            | Node::SelfNode{..} | Node::RedoNode{..} | Node::RetryNode{..}
-            | Node::ReturnNode{..} | Node::BreakNode{..} | Node::NextNode{..}
-            | Node::YieldNode{..} | Node::SuperNode{..} | Node::ForwardingSuperNode{..}
-            | Node::DefinedNode{..} => "a keyword",
-
-            Node::LocalVariableReadNode{..} | Node::InstanceVariableReadNode{..}
-            | Node::ClassVariableReadNode{..} | Node::GlobalVariableReadNode{..}
-            | Node::NumberedReferenceReadNode{..} | Node::BackReferenceReadNode{..} => "a variable",
-
-            Node::ConstantReadNode{..} | Node::ConstantPathNode{..} => "a constant",
-
-            Node::LocalVariableWriteNode{..} | Node::InstanceVariableWriteNode{..}
-            | Node::ClassVariableWriteNode{..} | Node::GlobalVariableWriteNode{..}
-            | Node::ConstantWriteNode{..} | Node::ConstantPathWriteNode{..}
-            | Node::MultiWriteNode{..} => "an assignment",
-
-            Node::AndNode{..} | Node::OrNode{..} => "a logical expression",
-            Node::MatchPredicateNode{..} | Node::MatchRequiredNode{..} => "a one-line pattern matching",
-            Node::RescueModifierNode{..} => "a one-line rescue",
-            Node::LambdaNode{..} => "an expression",
-
-            Node::CallNode{..} => {
-                let call = node.as_call_node().unwrap();
-                let m = node_name!(call);
-                if is_comparison_op(&m) { return "a comparison expression"; }
-                if is_unary_op(&call) { return "a unary operation"; }
-                if call.receiver().is_none()
-                    && (m == "lambda" || m == "proc")
-                    && call.block().is_some()
-                { return "an expression"; }
-                "a method call"
-            }
-
-            Node::ParenthesesNode{..} => {
-                let pn = node.as_parentheses_node().unwrap();
-                if let Some(b) = pn.body() {
-                    with_inner(&b, |inner| self.classify(inner))
-                } else { "a method call" }
-            }
-
-            Node::StatementsNode{..} => {
-                let stmts = node.as_statements_node().unwrap();
-                let mut iter = stmts.body().iter();
-                if let Some(first) = iter.next() {
-                    self.classify(&first)
-                } else { "a method call" }
-            }
-
-            _ => "a method call",
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn should_skip(&self, inner: &Node, body: &Node, pk: PK, parent: &Option<PC>, open: usize, close: usize) -> bool {
-        if pk == PK::PinExpression {
-            match inner {
-                Node::LocalVariableReadNode{..} | Node::InstanceVariableReadNode{..}
-                | Node::ClassVariableReadNode{..} | Node::GlobalVariableReadNode{..} => {}
-                _ => return true,
+    /// RuboCop: `check(begin_node)` + `check_send` + `check_unary`, fused.
+    /// `find_offense_message` always returns a message; only `check_send` /
+    /// `check_unary`-specific gates skip emission.
+    fn check(
+        &self,
+        body: &Node,
+        inner: &Node,
+        p: &AstPath,
+        ctx: &CheckContext,
+        open: usize,
+        close: usize,
+        offenses: &mut Vec<Offense>,
+    ) {
+        // Nested `((x))` — outer covers it unless inner is a range (the outer
+        // bail wouldn't reach a range otherwise).
+        if let Node::ParenthesesNode { .. } = inner {
+            let inner_body = match inner.as_parentheses_node().unwrap().body() {
+                Some(b) => b,
+                None => return,
+            };
+            if !parentheses::with_inner(&inner_body, |d| matches!(d, Node::RangeNode { .. })) {
+                return;
             }
         }
 
-        if pk == PK::FlowControl || pk == PK::KeywordCall {
-            if self.ctx.line_of(open) != self.ctx.line_of(close - 1) { return true; }
-        }
-
-        if pk == PK::Condition && open > 0 {
-            let before = self.ctx.source.as_bytes()[open - 1];
-            if before != b' ' && before != b'\t' && before != b'\n' { return true; }
-        }
-
-        if self.touches_keyword(open, close) { return true; }
-        if pk == PK::RangeOperand { return true; }
-        if matches!(inner, Node::RangeNode{..}) && pk != PK::CallArgs { return true; }
-        if pk == PK::ExponentBase && self.is_neg_num(inner) { return true; }
-
-        if pk == PK::MethodCallUnparen {
-            if let Some(p) = parent {
-                if !p.call_has_parens {
-                    if p.is_first_arg && self.starts_with_hash(inner) { return true; }
-                    if p.arg_count == 1 { return true; }
-                }
+        // Operator-method call (e.g. `(a==b)+c`) inside a binary slot — the
+        // operator method call is the parent, not the parens' content.
+        if let Node::CallNode { .. } = inner {
+            let call = inner.as_call_node().unwrap();
+            let m = node_name!(call);
+            if pred::operator_method(&m)
+                && !pred::unary_operation(&call)
+                && call.call_operator_loc().is_none()
+                && (p.is_binary_op() || p.is_exponent_base() || p.is_exponent_power())
+            {
+                return;
             }
         }
 
-        if pk == PK::Splat { return true; }
+        let msg = self.find_offense_message(body, inner, p);
 
-        if pk == PK::CallArgs {
-            if let Some(p) = parent {
-                if p.call_has_parens {
-                    if self.is_modifier_cond(inner) { return true; }
-                    if self.is_unparen_call(inner) { return true; }
-                    if matches!(inner, Node::RescueModifierNode{..}) { return true; }
-                    if is_compound(body) { return true; }
-                }
-            }
+        // `-(1.foo)` keeps parens — without them, `-1.foo` parses as `(-1).foo`.
+        if (msg == "a method call" || msg == "a unary operation")
+            && inner.call_chain_starts_with_int()
+        {
+            return;
         }
 
-        if pk == PK::Condition && is_assignment(inner) { return true; }
+        emit(ctx, body, msg, open, close, offenses);
+    }
 
-        if self.is_kw_with_bare_args(inner) {
-            if let Some(p) = parent {
-                if p.kind == PK::BinaryOp || p.kind == PK::CallReceiver { return true; }
-            }
+    /// RuboCop: `find_offense_message(begin_node, node)`. Never returns
+    /// `None`; AstPath slot-checks stand in for `node.parent`.
+    fn find_offense_message(&self, body: &Node, inner: &Node, p: &AstPath) -> &'static str {
+        let kind = classify(inner);
+        let single_range =
+            matches!(inner, Node::RangeNode { .. }) && !pred::compound_statements(body);
+        match kind {
+            "a keyword" | "a variable" | "a constant" => return kind,
+            "a literal" if !single_range => return kind,
+            _ => {}
+        }
+        if p.is_block_body() {
+            return "block body";
+        }
+        if p.is_def_body() {
+            return kind;
+        }
+        match kind {
+            "an assignment" | "an expression" | "a one-line pattern matching" => return kind,
+            _ => {}
+        }
+        if p.is_interpolation() {
+            return "an interpolated expression";
+        }
+        if p.is_call_arg() {
+            return "a method argument";
+        }
+        kind
+    }
+
+    // ── parens_allowed? predicates (mirror RuboCop's named methods) ─────────
+
+    fn allowed_pin_operator(&self, inner: &Node, p: &AstPath) -> bool {
+        p.is_pin_expression()
+            && !matches!(
+                inner,
+                Node::LocalVariableReadNode { .. }
+                    | Node::InstanceVariableReadNode { .. }
+                    | Node::ClassVariableReadNode { .. }
+                    | Node::GlobalVariableReadNode { .. }
+            )
+    }
+
+    fn range_outside_call_arg(&self, inner: &Node, p: &AstPath) -> bool {
+        matches!(inner, Node::RangeNode { .. }) && !p.is_call_arg()
+    }
+
+    fn raised_to_power_negative_numeric(
+        &self,
+        inner: &Node,
+        p: &AstPath,
+        ctx: &CheckContext,
+    ) -> bool {
+        p.is_exponent_base() && inner.negative_numeric(ctx.source)
+    }
+
+    fn assignment_in_condition(&self, inner: &Node, p: &AstPath) -> bool {
+        p.is_condition() && inner.assignment()
+    }
+
+    fn logical_in_ternary_condition(&self, inner: &Node, p: &AstPath) -> bool {
+        p.is_ternary_condition() && inner.operator_keyword()
+    }
+
+    fn unary_op_in_call_receiver(&self, inner: &Node, p: &AstPath) -> bool {
+        inner.unary_operation() && p.is_call_receiver()
+    }
+
+    fn multiline_control_flow_statements(
+        &self,
+        p: &AstPath,
+        ctx: &CheckContext,
+        open: usize,
+        close: usize,
+    ) -> bool {
+        (p.is_flow_control() || p.is_keyword_call())
+            && ctx.line_of(open) != ctx.line_of(close - 1)
+    }
+
+    fn condition_no_space_before_paren(
+        &self,
+        p: &AstPath,
+        ctx: &CheckContext,
+        open: usize,
+    ) -> bool {
+        if !p.is_condition() || open == 0 {
+            return false;
+        }
+        let b = ctx.source.as_bytes()[open - 1];
+        b != b' ' && b != b'\t' && b != b'\n'
+    }
+
+    fn like_method_argument_parentheses(&self, inner: &Node, p: &AstPath) -> bool {
+        p.is_method_call_unparen()
+            && !p.call_has_parens()
+            && ((p.is_first_arg() && inner.starts_with_hash()) || p.arg_count() == 1)
+    }
+
+    fn parenthesized_call_arg_skip(
+        &self,
+        inner: &Node,
+        body: &Node,
+        p: &AstPath,
+        ctx: &CheckContext,
+    ) -> bool {
+        p.is_call_arg()
+            && (inner.modifier_conditional(ctx.source)
+                || inner.unparenthesized_call()
+                || matches!(inner, Node::RescueModifierNode { .. })
+                || pred::compound_statements(body))
+    }
+
+    fn comparison_in_ternary_condition(&self, inner: &Node, p: &AstPath) -> bool {
+        p.is_ternary_condition()
+            && matches!(inner, Node::CallNode { .. })
+            && pred::comparison_method(&node_name!(inner.as_call_node().unwrap()))
+    }
+
+    fn unary_in_chained_unary_minus(&self, inner: &Node, p: &AstPath) -> bool {
+        if !p.is_unary_op_operand() {
+            return false;
+        }
+        let op = p.operator();
+        if !matches!(op.as_deref(), Some("-@") | Some("+@")) {
+            return false;
+        }
+        matches!(inner, Node::CallNode { .. }) && inner.as_call_node().unwrap().receiver().is_some()
+    }
+
+    fn binary_op_skip(
+        &self,
+        inner: &Node,
+        body: &Node,
+        p: &AstPath,
+        ctx: &CheckContext,
+    ) -> bool {
+        if !p.is_binary_op() {
+            return false;
+        }
+        let op_owned = p.operator();
+        let op = op_owned.as_deref().unwrap_or("");
+        if pred::logical_parens_needed(ctx.source, inner, op) {
             return true;
         }
-
-        if is_unary_op_node(inner) {
-            if let Some(p) = parent {
-                if p.kind == PK::CallReceiver { return true; }
-            }
+        let inner_logical = matches!(inner, Node::AndNode { .. } | Node::OrNode { .. });
+        let inner_call_name = || node_name!(inner.as_call_node().unwrap());
+        if pred::arith_op(op) && inner_logical {
+            return true;
         }
-
-        if pk == PK::UnaryOp {
-            if let Some(p) = parent {
-                if p.operator.as_deref() == Some("-@") || p.operator.as_deref() == Some("+@") {
-                    if let Node::CallNode{..} = inner {
-                        if inner.as_call_node().unwrap().receiver().is_some() { return true; }
-                    }
-                }
-            }
+        if pred::comparison_method(op) && inner_logical {
+            return true;
         }
-
-        if pk == PK::BinaryOp {
-            if let Some(p) = parent {
-                if self.logical_parens_needed(inner, p) { return true; }
-                let op = p.operator.as_deref().unwrap_or("");
-                if is_arith_op(op) && matches!(inner, Node::AndNode{..} | Node::OrNode{..}) { return true; }
-                if is_logical_op(op) {
-                    if let Node::CallNode{..} = inner {
-                        let m = node_name!(inner.as_call_node().unwrap());
-                        if is_comparison_op(&m) { return true; }
-                    }
-                }
-                if op == "=~" && matches!(inner, Node::AndNode{..} | Node::OrNode{..}) { return true; }
-                if self.is_kw_logical(inner) && is_kw_logical_op(op) { return true; }
-                if is_comparison_op(op) {
-                    if let Node::CallNode{..} = inner {
-                        let m = node_name!(inner.as_call_node().unwrap());
-                        if is_arith_op(&m) { return true; }
-                    }
-                }
-            }
-            if self.is_unparen_call(inner) { return true; }
-            if self.is_unary_with_unparen(inner) { return true; }
-            if is_compound(body) { return true; }
+        if pred::logical_op(op)
+            && matches!(inner, Node::CallNode { .. })
+            && pred::comparison_method(&inner_call_name())
+        {
+            return true;
         }
-
-        if pk == PK::CallReceiver {
-            match inner {
-                Node::AndNode{..} | Node::OrNode{..} => return true,
-                Node::CallNode{..} => {
-                    let call = inner.as_call_node().unwrap();
-                    let m = node_name!(call);
-                    if is_comparison_op(&m) || m == "&" { return true; }
-                    if self.has_do_end(inner) { return true; }
-                }
-                _ => {}
-            }
-            if self.starts_with_hash(inner) && self.has_ancestor(PK::MethodCallUnparen) { return true; }
+        if op == "=~" && inner_logical {
+            return true;
         }
-
-        if pk == PK::Ternary {
-            if matches!(inner, Node::AndNode{..} | Node::OrNode{..}
-                | Node::CaseNode{..} | Node::RescueModifierNode{..}) { return true; }
+        if inner.keyword_logical(ctx.source) && pred::kw_logical_op(op) {
+            return true;
         }
-
-        if matches!(pk, PK::Assignment | PK::OpAssignment) {
-            if self.is_kw_logical(inner) || is_compound(body) { return true; }
+        if pred::comparison_method(op)
+            && matches!(inner, Node::CallNode { .. })
+            && pred::arith_op(&inner_call_name())
+        {
+            return true;
         }
-
-        if self.has_do_end_chain(inner) {
-            if matches!(pk, PK::MethodCallUnparen | PK::Hash | PK::Assignment | PK::Other) { return true; }
-        }
-        if self.is_lambda_proc_do_end(inner) { return true; }
-        if pk == PK::MethodCallUnparen && self.has_do_end(inner) { return true; }
-
-        if matches!(inner, Node::RescueModifierNode{..})
-            && matches!(pk, PK::Condition | PK::Array | PK::Hash
-                | PK::TernaryCondition | PK::Ternary | PK::CaseCondition) { return true; }
-
-        if matches!(inner, Node::MatchPredicateNode{..} | Node::MatchRequiredNode{..})
-            && matches!(pk, PK::CallArgs | PK::BinaryOp | PK::Assignment | PK::OpAssignment
-                | PK::EndlessMethodBody) { return true; }
-
-        if self.ternary_parentheses_required && pk == PK::TernaryCondition { return true; }
-
-        if self.allow_in_multiline_conditions {
-            if matches!(inner, Node::AndNode{..} | Node::OrNode{..}) {
-                if self.ctx.line_of(open) != self.ctx.line_of(close - 1) { return true; }
-            }
-        }
-
-        false
+        inner.unparenthesized_call()
+            || inner.unary_with_unparenthesized_call()
+            || inner.assignment()
+            || pred::compound_statements(body)
     }
 
-    fn determine_inner_type(&self, body: &Node, pk: PK, parent: &Option<PC>) -> &'static str {
-        with_inner(body, |inner| {
-            let base_type = self.classify(inner);
-            if base_type == "a keyword" { return "a keyword"; }
-            if base_type == "a literal" {
-                let is_single_range = matches!(inner, Node::RangeNode{..}) && !is_compound(body);
-                if !is_single_range { return "a literal"; }
-            }
-            if base_type == "a variable" { return "a variable"; }
-            if base_type == "a constant" { return "a constant"; }
-            if pk == PK::BlockBody { return "block body"; }
-            if pk == PK::DefBody { return base_type; }
-            if base_type == "an assignment" { return "an assignment"; }
-            if base_type == "an expression" { return "an expression"; }
-            if base_type == "a one-line pattern matching" { return "a one-line pattern matching"; }
-            if pk == PK::Interpolation { return "an interpolated expression"; }
-            if pk == PK::CallArgs {
-                if let Some(p) = parent {
-                    if p.call_has_parens { return "a method argument"; }
-                }
-            }
-            if base_type == "a one-line rescue" { return "a one-line rescue"; }
-            base_type
-        })
-    }
-
-    fn check_parens(&mut self, node: &ruby_prism::ParenthesesNode) {
-        let body = match node.body() {
-            Some(b) => b,
-            None => return,
+    fn operator_call_with_args(&self, inner: &Node) -> bool {
+        let Node::CallNode { .. } = inner else {
+            return false;
         };
+        let call = inner.as_call_node().unwrap();
+        let m = node_name!(call);
+        pred::operator_method(&m)
+            && call.call_operator_loc().is_none()
+            && call
+                .arguments()
+                .map_or(false, |a| a.arguments().iter().count() > 0)
+            && call.opening_loc().is_none()
+    }
 
-        let open = node.location().start_offset();
-        let close = node.location().end_offset();
-        let pk = self.parent().map(|p| p.kind).unwrap_or(PK::Program);
-        let parent = self.parent().cloned();
-
-        let should_skip = with_inner(&body, |inner| self.should_skip(inner, &body, pk, &parent, open, close));
-        if should_skip { return; }
-
-        let should_skip_nested = with_inner(&body, |inner| {
-            if let Node::ParenthesesNode{..} = inner {
-                let inner_pn = inner.as_parentheses_node().unwrap();
-                if let Some(inner_body) = inner_pn.body() {
-                    let is_range = with_inner(&inner_body, |deep| matches!(deep, Node::RangeNode{..}));
-                    if is_range { return false; }
+    fn call_receiver_skip(&self, inner: &Node, p: &AstPath, ctx: &CheckContext) -> bool {
+        if !p.is_call_receiver() {
+            return false;
+        }
+        match inner {
+            Node::AndNode { .. } | Node::OrNode { .. } => return true,
+            Node::CallNode { .. } => {
+                let m = node_name!(inner.as_call_node().unwrap());
+                if pred::comparison_method(&m) || m == "&" {
+                    return true;
                 }
-                return true;
-            }
-            false
-        });
-        if should_skip_nested { return; }
-
-        let should_skip_call = with_inner(&body, |inner| {
-            if let Node::CallNode{..} = inner {
-                let call = inner.as_call_node().unwrap();
-                let m = node_name!(call);
-                if is_operator_method(&m) && !is_unary_op(&call) && call.call_operator_loc().is_none() {
-                    if matches!(pk, PK::BinaryOp | PK::ExponentBase | PK::ExponentPower) { return true; }
+                if self.operator_call_with_args(inner) {
+                    return true;
+                }
+                if inner.has_do_end(ctx.source) {
+                    return true;
                 }
             }
-            false
-        });
-        if should_skip_call { return; }
-
-        let inner_type = self.determine_inner_type(&body, pk, &parent);
-        let msg = format!("Don't use parentheses around {}.", inner_type);
-        let loc = self.paren_offense_location(open, close);
-        let mut offense = Offense::new(COP_NAME, &msg, Severity::Convention, loc, self.ctx.filename);
-
-        let (inner_start, inner_end) = get_inner_offsets(&body);
-        let inner_text = self.ctx.src(inner_start, inner_end);
-        let is_heredoc = inner_start + 2 <= self.ctx.source.len()
-            && &self.ctx.source[inner_start..inner_start + 2] == "<<";
-
-        if is_heredoc {
-            let src = self.ctx.source.as_bytes();
-            let mut edits = Vec::new();
-            edits.push(Edit { start_offset: open, end_offset: inner_start, replacement: String::new() });
-
-            let close_paren = close - 1;
-            let mut term_end = close_paren;
-            while term_end > inner_end && src[term_end - 1] != b'\n' {
-                term_end -= 1;
-            }
-
-            let mut line_end = close;
-            while line_end < src.len() && src[line_end] != b'\n' { line_end += 1; }
-            if line_end < src.len() { line_end += 1; }
-
-            let trailing = &self.ctx.source[close..line_end];
-            if trailing.contains(',') {
-                edits.push(Edit { start_offset: inner_end, end_offset: inner_end, replacement: ",".to_string() });
-                edits.push(Edit { start_offset: term_end, end_offset: line_end, replacement: String::new() });
-            } else {
-                let mut paren_end = close;
-                if paren_end < src.len() && src[paren_end] == b'\n' { paren_end += 1; }
-                edits.push(Edit { start_offset: term_end, end_offset: paren_end, replacement: String::new() });
-            }
-            offense = offense.with_correction(Correction { edits });
-        } else {
-            let replacement = if close < self.ctx.source.len()
-                && self.ctx.source.as_bytes()[close] == b'?'
-            {
-                format!("{} ", inner_text)
-            } else {
-                inner_text.to_string()
-            };
-            offense = offense.with_correction(Correction::replace(open, close, &replacement));
+            _ => {}
         }
-
-        self.offenses.push(offense);
+        // `x ({h}).merge(...)` — without parens `{h}` parses as a block.
+        inner.starts_with_hash() && p.has_unparen_call_ancestor
     }
 
-    fn is_neg_num(&self, node: &Node) -> bool {
-        match node {
-            Node::IntegerNode{..} | Node::FloatNode{..} => {
-                let loc = node.location();
-                self.ctx.src(loc.start_offset(), loc.end_offset()).starts_with('-')
-            }
-            Node::CallNode{..} => {
-                let call = node.as_call_node().unwrap();
-                let m = node_name!(call);
-                m == "-@" && call.receiver().map_or(false, |r| matches!(r, Node::IntegerNode{..} | Node::FloatNode{..}))
-            }
-            _ => false,
-        }
+    fn ternary_branch_with_required_parens(&self, inner: &Node, p: &AstPath) -> bool {
+        p.is_ternary_branch()
+            && (inner.operator_keyword()
+                || matches!(
+                    inner,
+                    Node::RescueModifierNode { .. } | Node::CaseNode { .. } | Node::IfNode { .. }
+                ))
     }
 
-    fn starts_with_hash(&self, node: &Node) -> bool {
-        match node {
-            Node::HashNode{..} => true,
-            Node::CallNode{..} => {
-                node.as_call_node().unwrap().receiver().map(|r| self.starts_with_hash(&r)).unwrap_or(false)
-            }
-            _ => false,
-        }
+    fn hash_value_operator_call_with_args(&self, inner: &Node, p: &AstPath) -> bool {
+        p.is_hash() && self.operator_call_with_args(inner)
     }
 
-    fn touches_keyword(&self, open: usize, close: usize) -> bool {
-        if open > 0 {
-            let b = self.ctx.source.as_bytes()[open - 1];
-            if b.is_ascii_alphanumeric() || b == b'_' || b == b'?' { return true; }
-        }
-        if close < self.ctx.source.len() {
-            let a = self.ctx.source.as_bytes()[close];
-            if a.is_ascii_alphanumeric() || a == b'_' { return true; }
-        }
-        false
+    fn assignment_with_kw_or_compound(
+        &self,
+        inner: &Node,
+        body: &Node,
+        p: &AstPath,
+        ctx: &CheckContext,
+    ) -> bool {
+        (p.is_plain_assignment() || p.is_op_assignment())
+            && (inner.keyword_logical(ctx.source) || pred::compound_statements(body))
     }
 
-    fn is_modifier_cond(&self, node: &Node) -> bool {
-        let (prefix, loc) = match node {
-            Node::IfNode{..} => ("if", node.as_if_node().unwrap().location()),
-            Node::UnlessNode{..} => ("unless", node.as_unless_node().unwrap().location()),
-            Node::WhileNode{..} => ("while", node.as_while_node().unwrap().location()),
-            Node::UntilNode{..} => ("until", node.as_until_node().unwrap().location()),
-            _ => return false,
-        };
-        !self.ctx.src(loc.start_offset(), loc.end_offset()).starts_with(prefix)
+    fn do_end_chain_in_context(&self, inner: &Node, p: &AstPath, ctx: &CheckContext) -> bool {
+        inner.has_do_end_chain(ctx.source)
+            && (p.is_method_call_unparen()
+                || p.is_hash()
+                || p.is_plain_assignment()
+                || p.is_other())
     }
 
-    fn is_unparen_call(&self, node: &Node) -> bool {
-        match node {
-            Node::CallNode{..} => {
-                let call = node.as_call_node().unwrap();
-                let m = node_name!(call);
-                if is_unary_op(&call) || (is_operator_method(&m) && call.call_operator_loc().is_none()) { return false; }
-                call.arguments().map_or(false, |a| a.arguments().iter().count() > 0) && call.opening_loc().is_none()
-            }
-            Node::SuperNode{..} | Node::YieldNode{..} | Node::DefinedNode{..} => self.has_bare_kw_args(node),
-            _ => false,
-        }
+    fn do_end_in_unparen_call(&self, inner: &Node, p: &AstPath, ctx: &CheckContext) -> bool {
+        p.is_method_call_unparen() && inner.has_do_end(ctx.source)
     }
 
-    fn has_bare_kw_args(&self, node: &Node) -> bool {
-        match node {
-            Node::SuperNode{..} => { let s = node.as_super_node().unwrap(); s.arguments().is_some() && s.lparen_loc().is_none() }
-            Node::YieldNode{..} => { let y = node.as_yield_node().unwrap(); y.arguments().is_some() && y.lparen_loc().is_none() }
-            Node::DefinedNode{..} => node.as_defined_node().unwrap().lparen_loc().is_none(),
-            _ => false,
-        }
+    fn ternary_parens_required_by_config(&self, p: &AstPath) -> bool {
+        self.ternary_parentheses_required && p.is_ternary_condition()
     }
 
-    fn has_flow_kw_space(&self, args: Option<ruby_prism::ArgumentsNode>, kw_end: usize) -> bool {
-        args.is_some() && self.ctx.source.as_bytes().get(kw_end).map(|&b| b == b' ').unwrap_or(false)
+    fn rescue_modifier_in_disallowed_context(&self, inner: &Node, p: &AstPath) -> bool {
+        matches!(inner, Node::RescueModifierNode { .. })
+            && (p.is_condition()
+                || p.is_array()
+                || p.is_hash()
+                || p.is_ternary_condition()
+                || p.is_ternary_branch()
+                || p.is_case_condition())
     }
 
-    fn is_kw_with_bare_args(&self, node: &Node) -> bool {
-        match node {
-            Node::DefinedNode{..} | Node::SuperNode{..} | Node::YieldNode{..} => self.has_bare_kw_args(node),
-            Node::CallNode{..} => {
-                let call = node.as_call_node().unwrap();
-                let m = node_name!(call);
-                m == "!" && self.ctx.src(call.location().start_offset(), call.location().end_offset()).starts_with("not ")
-            }
-            Node::AliasMethodNode{..} | Node::AliasGlobalVariableNode{..} => true,
-            Node::WhileNode{..} => {
-                let l = node.as_while_node().unwrap().location();
-                !self.ctx.src(l.start_offset(), l.end_offset()).starts_with("while")
-            }
-            Node::UntilNode{..} => {
-                let l = node.as_until_node().unwrap().location();
-                !self.ctx.src(l.start_offset(), l.end_offset()).starts_with("until")
-            }
-            Node::ReturnNode{..} => { let r = node.as_return_node().unwrap(); self.has_flow_kw_space(r.arguments(), r.keyword_loc().end_offset()) }
-            Node::BreakNode{..} => { let b = node.as_break_node().unwrap(); self.has_flow_kw_space(b.arguments(), b.keyword_loc().end_offset()) }
-            Node::NextNode{..} => { let n = node.as_next_node().unwrap(); self.has_flow_kw_space(n.arguments(), n.keyword_loc().end_offset()) }
-            _ => false,
-        }
+    fn pattern_match_in_disallowed_context(&self, inner: &Node, p: &AstPath) -> bool {
+        matches!(
+            inner,
+            Node::MatchPredicateNode { .. } | Node::MatchRequiredNode { .. }
+        ) && (p.is_call_arg()
+            || p.is_binary_op()
+            || p.is_plain_assignment()
+            || p.is_op_assignment()
+            || p.is_endless_method_body())
     }
 
-    fn is_kw_logical(&self, node: &Node) -> bool {
-        match node {
-            Node::AndNode{..} => {
-                let ol = node.as_and_node().unwrap().operator_loc();
-                self.ctx.src(ol.start_offset(), ol.end_offset()) == "and"
-            }
-            Node::OrNode{..} => {
-                let ol = node.as_or_node().unwrap().operator_loc();
-                self.ctx.src(ol.start_offset(), ol.end_offset()) == "or"
-            }
-            _ => false,
-        }
+    fn multiline_logical_when_allowed(
+        &self,
+        inner: &Node,
+        ctx: &CheckContext,
+        open: usize,
+        close: usize,
+    ) -> bool {
+        self.allow_in_multiline_conditions
+            && matches!(inner, Node::AndNode { .. } | Node::OrNode { .. })
+            && ctx.line_of(open) != ctx.line_of(close - 1)
     }
 
-    fn logical_parens_needed(&self, inner: &Node, parent: &PC) -> bool {
-        let pop = parent.operator.as_deref().unwrap_or("");
-        if !is_logical_op(pop) { return false; }
-        let (iop, inner_is_and) = match inner {
-            Node::AndNode{..} => {
-                let ol = inner.as_and_node().unwrap().operator_loc();
-                (self.ctx.src(ol.start_offset(), ol.end_offset()).to_string(), true)
-            }
-            Node::OrNode{..} => {
-                let ol = inner.as_or_node().unwrap().operator_loc();
-                (self.ctx.src(ol.start_offset(), ol.end_offset()).to_string(), false)
-            }
-            _ => return false,
-        };
-        if is_kw_logical_op(&iop) != is_kw_logical_op(pop) { return true; }
-        let parent_is_and = pop == "&&" || pop == "and";
-        inner_is_and != parent_is_and
-    }
-
-    fn has_do_end_block(call: &ruby_prism::CallNode, source: &str) -> bool {
-        if let Some(block) = call.block() {
-            if let Node::BlockNode{..} = block {
-                let ol = block.as_block_node().unwrap().opening_loc();
-                return &source[ol.start_offset()..ol.end_offset()] == "do";
-            }
-        }
-        false
-    }
-
-    fn has_do_end_chain(&self, node: &Node) -> bool {
-        if let Node::CallNode{..} = node {
-            if let Some(recv) = node.as_call_node().unwrap().receiver() {
-                return self.has_do_end(&recv);
-            }
-        }
-        false
-    }
-
-    fn is_lambda_proc_do_end(&self, node: &Node) -> bool {
-        if let Node::CallNode{..} = node {
-            let call = node.as_call_node().unwrap();
-            let m = node_name!(call);
-            if (m == "lambda" || m == "proc") && call.receiver().is_none() {
-                return Self::has_do_end_block(&call, self.ctx.source);
-            }
-        }
-        false
-    }
-
-    fn has_do_end(&self, node: &Node) -> bool {
-        if let Node::CallNode{..} = node {
-            let call = node.as_call_node().unwrap();
-            if Self::has_do_end_block(&call, self.ctx.source) { return true; }
-            if let Some(recv) = call.receiver() {
-                return self.has_do_end(&recv);
-            }
-        }
-        false
-    }
-
-    fn is_unary_with_unparen(&self, node: &Node) -> bool {
-        if let Node::CallNode{..} = node {
-            let call = node.as_call_node().unwrap();
-            let m = node_name!(call);
-            if m == "!" || m == "~" {
-                if let Some(recv) = call.receiver() {
-                    return self.has_unparen_args(&recv);
-                }
-            }
-        }
-        false
-    }
-
-    fn has_unparen_args(&self, node: &Node) -> bool {
-        match node {
-            Node::CallNode{..} => {
-                let call = node.as_call_node().unwrap();
-                call.arguments().map_or(false, |a| a.arguments().iter().count() > 0) && call.opening_loc().is_none()
-            }
-            Node::SuperNode{..} | Node::YieldNode{..} | Node::DefinedNode{..} => self.has_bare_kw_args(node),
-            _ => false,
-        }
-    }
-
-    fn visit_call_children(&mut self, node: &ruby_prism::CallNode) {
-        let method_name = node_name!(node).to_string();
-
-        if let Some(recv) = node.receiver() {
-            if is_operator_method(&method_name) {
-                let mut ctx = PC::new(if method_name == "**" { PK::ExponentBase } else { PK::BinaryOp });
-                ctx.operator = Some(method_name.clone());
-                self.push(ctx);
-                self.vn(&recv);
-                self.pop();
-            } else {
-                self.push(PC::new(PK::CallReceiver));
-                self.vn(&recv);
-                self.pop();
-            }
-        }
-
-        let has_parens = node.opening_loc().is_some();
-        let arg_count = node.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
-
-        if let Some(args) = node.arguments() {
-            for (idx, arg) in args.arguments().iter().enumerate() {
-                if is_operator_method(&method_name) {
-                    let mut ctx = PC::new(if method_name == "**" { PK::ExponentPower } else { PK::BinaryOp });
-                    ctx.operator = Some(method_name.clone());
-                    self.push(ctx);
-                } else {
-                    let mut ctx = PC::new(if has_parens { PK::CallArgs } else { PK::MethodCallUnparen });
-                    ctx.call_has_parens = has_parens;
-                    ctx.arg_count = arg_count;
-                    ctx.is_first_arg = idx == 0;
-                    self.push(ctx);
-                }
-                self.vn(&arg);
-                self.pop();
-            }
-        }
-
-        if let Some(block) = node.block() { self.vn(&block); }
-    }
-
-    fn vn(&mut self, node: &Node) {
-        match node {
-            Node::ParenthesesNode{..} => {
-                let pn = node.as_parentheses_node().unwrap();
-                self.check_parens(&pn);
-                if let Some(body) = pn.body() {
-                    self.with_ctx(PK::Statements, &body);
-                }
-            }
-            Node::CallNode{..} => {
-                let cn = node.as_call_node().unwrap();
-                if is_unary_op(&cn) {
-                    if let Some(recv) = cn.receiver() {
-                        let mut ctx = PC::new(PK::UnaryOp);
-                        ctx.operator = Some(node_name!(cn).to_string());
-                        self.push(ctx); self.vn(&recv); self.pop();
-                    }
-                } else {
-                    self.visit_call_children(&cn);
-                }
-            }
-            Node::IfNode{..} => {
-                let n = node.as_if_node().unwrap();
-                let l = n.location();
-                let s = self.ctx.src(l.start_offset(), l.end_offset());
-                let ternary = !s.starts_with("if") && !s.starts_with("elsif");
-                self.push(PC::new(if ternary { PK::TernaryCondition } else { PK::Condition }));
-                self.vn(&n.predicate()); self.pop();
-                let bk = if ternary { PK::Ternary } else { PK::IfBody };
-                if let Some(body) = n.statements() {
-                    self.push(PC::new(bk));
-                    for stmt in body.body().iter() { self.vn(&stmt); }
-                    self.pop();
-                }
-                if let Some(sub) = n.subsequent() {
-                    self.push(PC::new(bk)); self.vn(&sub); self.pop();
-                }
-            }
-            Node::UnlessNode{..} => {
-                let n = node.as_unless_node().unwrap();
-                self.push(PC::new(PK::Condition)); self.vn(&n.predicate()); self.pop();
-                if let Some(body) = n.statements() {
-                    self.push(PC::new(PK::IfBody));
-                    for stmt in body.body().iter() { self.vn(&stmt); }
-                    self.pop();
-                }
-                if let Some(ec) = n.else_clause() {
-                    self.push(PC::new(PK::IfBody));
-                    ruby_prism::visit_else_node(self, &ec);
-                    self.pop();
-                }
-            }
-            Node::WhileNode{..} | Node::UntilNode{..} => self.visit_loop_node(node),
-            Node::CaseNode{..} | Node::CaseMatchNode{..} => self.visit_case_like_node(node),
-            Node::DefNode{..} => {
-                let n = node.as_def_node().unwrap();
-                let endless = n.end_keyword_loc().is_none() && n.equal_loc().is_some();
-                if let Some(params) = n.parameters() {
-                    self.push(PC::new(PK::Other));
-                    ruby_prism::visit_parameters_node(self, &params);
-                    self.pop();
-                }
-                if let Some(body) = n.body() {
-                    self.push(PC::new(if endless { PK::EndlessMethodBody } else { PK::DefBody }));
-                    self.vn(&body); self.pop();
-                }
-            }
-            Node::AndNode{..} | Node::OrNode{..} => self.visit_logical_node(node),
-            Node::LocalVariableWriteNode{..} => self.with_ctx(PK::Assignment, &node.as_local_variable_write_node().unwrap().value()),
-            Node::InstanceVariableWriteNode{..} => self.with_ctx(PK::Assignment, &node.as_instance_variable_write_node().unwrap().value()),
-            Node::ClassVariableWriteNode{..} => self.with_ctx(PK::Assignment, &node.as_class_variable_write_node().unwrap().value()),
-            Node::GlobalVariableWriteNode{..} => self.with_ctx(PK::Assignment, &node.as_global_variable_write_node().unwrap().value()),
-            Node::ConstantWriteNode{..} => self.with_ctx(PK::Assignment, &node.as_constant_write_node().unwrap().value()),
-            Node::LocalVariableOperatorWriteNode{..} => self.with_ctx(PK::OpAssignment, &node.as_local_variable_operator_write_node().unwrap().value()),
-            Node::LocalVariableOrWriteNode{..} => self.with_ctx(PK::OpAssignment, &node.as_local_variable_or_write_node().unwrap().value()),
-            Node::LocalVariableAndWriteNode{..} => self.with_ctx(PK::OpAssignment, &node.as_local_variable_and_write_node().unwrap().value()),
-            Node::ReturnNode{..} | Node::BreakNode{..} | Node::NextNode{..} => self.visit_flow_control_node(node),
-            Node::SuperNode{..} | Node::YieldNode{..} => self.visit_keyword_call_node(node),
-            Node::ForwardingSuperNode{..} => {
-                if let Some(block) = node.as_forwarding_super_node().unwrap().block() {
-                    let bn = block;
-                    if let Some(params) = bn.parameters() { self.with_ctx(PK::Other, &params); }
-                    self.visit_block_body_(bn.body());
-                }
-            }
-            Node::BlockNode{..} => {
-                let bn = node.as_block_node().unwrap();
-                if let Some(params) = bn.parameters() { self.with_ctx(PK::Other, &params); }
-                self.visit_block_body_(bn.body());
-            }
-            Node::LambdaNode{..} => self.visit_block_body_(node.as_lambda_node().unwrap().body()),
-            Node::EmbeddedStatementsNode{..} => self.visit_embedded_stmts(&node.as_embedded_statements_node().unwrap()),
-            Node::SplatNode{..} => {
-                if let Some(expr) = node.as_splat_node().unwrap().expression() {
-                    self.with_ctx(PK::Splat, &expr);
-                }
-            }
-            Node::KeywordHashNode{..} => {
-                for elem in node.as_keyword_hash_node().unwrap().elements().iter() {
-                    self.with_ctx(PK::Hash, &elem);
-                }
-            }
-            Node::RangeNode{..} => {
-                let rn = node.as_range_node().unwrap();
-                if let Some(l) = rn.left() { self.with_ctx(PK::RangeOperand, &l); }
-                if let Some(r) = rn.right() { self.with_ctx(PK::RangeOperand, &r); }
-            }
-            Node::ArrayNode{..} => {
-                for elem in node.as_array_node().unwrap().elements().iter() {
-                    self.with_ctx(PK::Array, &elem);
-                }
-            }
-            Node::HashNode{..} => {
-                for elem in node.as_hash_node().unwrap().elements().iter() {
-                    self.with_ctx(PK::Hash, &elem);
-                }
-            }
-            Node::StatementsNode{..} => {
-                for stmt in node.as_statements_node().unwrap().body().iter() { self.vn(&stmt); }
-            }
-            Node::PinnedExpressionNode{..} => self.visit_pinned_expr(&node.as_pinned_expression_node().unwrap()),
-            Node::AssocNode{..} => {
-                let an = node.as_assoc_node().unwrap();
-                self.with_ctx(PK::Hash, &an.value());
-                self.with_ctx(PK::Other, &an.key());
-            }
-            Node::AssocSplatNode{..} => {
-                if let Some(v) = node.as_assoc_splat_node().unwrap().value() {
-                    self.with_ctx(PK::Splat, &v);
-                }
-            }
-            Node::InterpolatedStringNode{..} | Node::InterpolatedSymbolNode{..}
-            | Node::InterpolatedRegularExpressionNode{..} => self.visit_interpolated_parts(node),
-            Node::ElseNode{..} => ruby_prism::visit_else_node(self, &node.as_else_node().unwrap()),
-            _ => {
-                self.push(PC::new(PK::Other));
-                match node {
-                    Node::ClassNode{..} => ruby_prism::visit_class_node(self, &node.as_class_node().unwrap()),
-                    Node::ModuleNode{..} => ruby_prism::visit_module_node(self, &node.as_module_node().unwrap()),
-                    Node::SingletonClassNode{..} => ruby_prism::visit_singleton_class_node(self, &node.as_singleton_class_node().unwrap()),
-                    Node::BeginNode{..} => ruby_prism::visit_begin_node(self, &node.as_begin_node().unwrap()),
-                    Node::RescueNode{..} => ruby_prism::visit_rescue_node(self, &node.as_rescue_node().unwrap()),
-                    Node::EnsureNode{..} => ruby_prism::visit_ensure_node(self, &node.as_ensure_node().unwrap()),
-                    Node::ForNode{..} => ruby_prism::visit_for_node(self, &node.as_for_node().unwrap()),
-                    Node::WhenNode{..} => ruby_prism::visit_when_node(self, &node.as_when_node().unwrap()),
-                    Node::MultiWriteNode{..} => ruby_prism::visit_multi_write_node(self, &node.as_multi_write_node().unwrap()),
-                    Node::ConstantPathWriteNode{..} => ruby_prism::visit_constant_path_write_node(self, &node.as_constant_path_write_node().unwrap()),
-                    Node::MatchPredicateNode{..} => ruby_prism::visit_match_predicate_node(self, &node.as_match_predicate_node().unwrap()),
-                    Node::MatchRequiredNode{..} => ruby_prism::visit_match_required_node(self, &node.as_match_required_node().unwrap()),
-                    Node::HashPatternNode{..} => ruby_prism::visit_hash_pattern_node(self, &node.as_hash_pattern_node().unwrap()),
-                    Node::ArrayPatternNode{..} => ruby_prism::visit_array_pattern_node(self, &node.as_array_pattern_node().unwrap()),
-                    Node::FindPatternNode{..} => ruby_prism::visit_find_pattern_node(self, &node.as_find_pattern_node().unwrap()),
-                    Node::CapturePatternNode{..} => ruby_prism::visit_capture_pattern_node(self, &node.as_capture_pattern_node().unwrap()),
-                    Node::InNode{..} => ruby_prism::visit_in_node(self, &node.as_in_node().unwrap()),
-                    _ => {}
-                }
-                self.pop();
-            }
-        }
-    }
-
-    fn visit_flow_control_node(&mut self, node: &Node) {
-        let args = match node {
-            Node::ReturnNode{..} => node.as_return_node().unwrap().arguments(),
-            Node::BreakNode{..} => node.as_break_node().unwrap().arguments(),
-            Node::NextNode{..} => node.as_next_node().unwrap().arguments(),
-            _ => return,
-        };
-        if let Some(args) = args {
-            for arg in args.arguments().iter() {
-                self.with_ctx(PK::FlowControl, &arg);
-            }
-        }
-    }
-
-    fn visit_keyword_call_node(&mut self, node: &Node) {
-        let (hp, args, block) = match node {
-            Node::SuperNode{..} => {
-                let s = node.as_super_node().unwrap();
-                (s.lparen_loc().is_some(), s.arguments(), s.block())
-            }
-            Node::YieldNode{..} => {
-                let y = node.as_yield_node().unwrap();
-                (y.lparen_loc().is_some(), y.arguments(), None)
-            }
-            _ => return,
-        };
-        if let Some(args) = args {
-            let ac = args.arguments().iter().count();
-            for arg in args.arguments().iter() {
-                let mut c = PC::new(if hp { PK::CallArgs } else { PK::KeywordCall });
-                c.call_has_parens = hp; c.arg_count = ac;
-                self.push(c); self.vn(&arg); self.pop();
-            }
-        }
-        if let Some(block) = block { self.vn(&block); }
-    }
-
-    fn visit_block_body_(&mut self, body: Option<Node>) {
-        if let Some(body) = body {
-            let pk = if is_single_statement(&body) { PK::BlockBody } else { PK::Statements };
-            self.push(PC::new(pk)); self.vn(&body); self.pop();
-        }
-    }
-
-    fn visit_logical_node(&mut self, node: &Node) {
-        let (ol, left, right) = match node {
-            Node::AndNode{..} => {
-                let n = node.as_and_node().unwrap();
-                (n.operator_loc(), n.left(), n.right())
-            }
-            Node::OrNode{..} => {
-                let n = node.as_or_node().unwrap();
-                (n.operator_loc(), n.left(), n.right())
-            }
-            _ => return,
-        };
-        let op = self.ctx.src(ol.start_offset(), ol.end_offset()).to_string();
-        let mut c = PC::new(PK::BinaryOp); c.operator = Some(op.clone());
-        self.push(c); self.vn(&left); self.pop();
-        let mut c = PC::new(PK::BinaryOp); c.operator = Some(op);
-        self.push(c); self.vn(&right); self.pop();
-    }
-
-    fn visit_case_like_node(&mut self, node: &Node) {
-        let (predicate, conditions, else_clause): (Option<Node>, Box<dyn Iterator<Item = Node>>, _) = match node {
-            Node::CaseNode{..} => {
-                let c = node.as_case_node().unwrap();
-                (c.predicate(), Box::new(c.conditions().iter()), c.else_clause())
-            }
-            Node::CaseMatchNode{..} => {
-                let c = node.as_case_match_node().unwrap();
-                (c.predicate(), Box::new(c.conditions().iter()), c.else_clause())
-            }
-            _ => return,
-        };
-        if let Some(pred) = predicate {
-            self.with_ctx(PK::CaseCondition, &pred);
-        }
-        for c in conditions {
-            self.with_ctx(PK::Other, &c);
-        }
-        if let Some(ec) = else_clause {
-            self.push(PC::new(PK::IfBody));
-            ruby_prism::visit_else_node(self, &ec);
-            self.pop();
-        }
-    }
-
-    fn visit_loop_node(&mut self, node: &Node) {
-        let (predicate, statements) = match node {
-            Node::WhileNode{..} => {
-                let w = node.as_while_node().unwrap();
-                (w.predicate(), w.statements())
-            }
-            Node::UntilNode{..} => {
-                let u = node.as_until_node().unwrap();
-                (u.predicate(), u.statements())
-            }
-            _ => return,
-        };
-        self.push(PC::new(PK::Condition));
-        self.vn(&predicate);
-        self.pop();
-        if let Some(body) = statements {
-            self.push(PC::new(PK::Statements));
-            for stmt in body.body().iter() { self.vn(&stmt); }
-            self.pop();
-        }
-    }
-
-    fn visit_interpolated_parts(&mut self, node: &Node) {
-        let parts: Box<dyn Iterator<Item = _>> = match node {
-            Node::InterpolatedStringNode{..} => Box::new(node.as_interpolated_string_node().unwrap().parts().iter()),
-            Node::InterpolatedSymbolNode{..} => Box::new(node.as_interpolated_symbol_node().unwrap().parts().iter()),
-            Node::InterpolatedRegularExpressionNode{..} => Box::new(node.as_interpolated_regular_expression_node().unwrap().parts().iter()),
-            _ => return,
-        };
-        for part in parts {
-            if let Node::EmbeddedStatementsNode{..} = part {
-                self.visit_embedded_stmts(&part.as_embedded_statements_node().unwrap());
-            }
-        }
-    }
-
-    fn visit_embedded_stmts(&mut self, node: &ruby_prism::EmbeddedStatementsNode) {
-        if let Some(stmts) = node.statements() {
-            self.push(PC::new(PK::Interpolation));
-            for stmt in stmts.body().iter() { self.vn(&stmt); }
-            self.pop();
-        }
-    }
-
-    fn visit_pinned_expr(&mut self, node: &ruby_prism::PinnedExpressionNode) {
-        let expr = node.expression();
-        if matches!(expr, Node::LocalVariableReadNode{..} | Node::InstanceVariableReadNode{..}
-            | Node::ClassVariableReadNode{..} | Node::GlobalVariableReadNode{..}) {
-            let lp = node.lparen_loc();
-            let rp = node.rparen_loc();
-            let (ps, pe) = (lp.start_offset(), rp.end_offset());
-            let inner_src = self.ctx.src(lp.end_offset(), rp.start_offset());
-            let loc = crate::offense::Location::from_offsets(self.ctx.source, ps, pe);
-            let offense = Offense::new(COP_NAME, "Don't use parentheses around a variable.", Severity::Convention, loc, self.ctx.filename)
-                .with_correction(Correction::replace(ps, pe, inner_src));
-            self.offenses.push(offense);
-        }
-        self.with_ctx(PK::PinExpression, &expr);
+    fn touches_keyword(&self, ctx: &CheckContext, open: usize, close: usize) -> bool {
+        let bytes = ctx.source.as_bytes();
+        let touches =
+            |b: u8, with_q: bool| b.is_ascii_alphanumeric() || b == b'_' || (with_q && b == b'?');
+        (open > 0 && touches(bytes[open - 1], true))
+            || (close < bytes.len() && touches(bytes[close], false))
     }
 }
 
-impl<'pr> Visit<'pr> for Visitor<'_> {
-    fn visit_program_node(&mut self, node: &ruby_prism::ProgramNode) {
-        self.push(PC::new(PK::Program));
-        ruby_prism::visit_program_node(self, node);
-        self.pop();
+/// RuboCop: a fold of `node.literal? / variable? / constant? / assignment? /
+/// expression? / one-line-pattern-matching? / comparison_method? / unary_op?`.
+fn classify(node: &Node) -> &'static str {
+    if node.literal() {
+        return "a literal";
     }
-    fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode) {
-        for stmt in node.body().iter() { self.vn(&stmt); }
+    if is_keyword(node) {
+        return "a keyword";
     }
-    fn visit_pinned_expression_node(&mut self, node: &ruby_prism::PinnedExpressionNode) {
-        self.visit_pinned_expr(node);
+    if node.variable() {
+        return "a variable";
     }
+    if node.constant() {
+        return "a constant";
+    }
+    if node.assignment() {
+        return "an assignment";
+    }
+
+    match node {
+        Node::AndNode { .. } | Node::OrNode { .. } => "a logical expression",
+        Node::MatchPredicateNode { .. } | Node::MatchRequiredNode { .. } => {
+            "a one-line pattern matching"
+        }
+        Node::RescueModifierNode { .. } => "a one-line rescue",
+        Node::LambdaNode { .. } => "an expression",
+
+        Node::CallNode { .. } => {
+            let call = node.as_call_node().unwrap();
+            let m = node_name!(call);
+            if node.comparison_call() {
+                return "a comparison expression";
+            }
+            if node.unary_operation() {
+                return "a unary operation";
+            }
+            if call.receiver().is_none() && (m == "lambda" || m == "proc") && call.block().is_some()
+            {
+                return "an expression";
+            }
+            "a method call"
+        }
+
+        Node::ParenthesesNode { .. } => {
+            let pn = node.as_parentheses_node().unwrap();
+            if let Some(b) = pn.body() {
+                parentheses::with_inner(&b, classify)
+            } else {
+                "a method call"
+            }
+        }
+
+        Node::StatementsNode { .. } => {
+            let stmts = node.as_statements_node().unwrap();
+            stmts
+                .body()
+                .iter()
+                .next()
+                .map(|n| classify(&n))
+                .unwrap_or("a method call")
+        }
+
+        _ => "a method call",
+    }
+}
+
+fn is_keyword(node: &Node) -> bool {
+    matches!(
+        node,
+        Node::SourceFileNode { .. }
+            | Node::SourceLineNode { .. }
+            | Node::SourceEncodingNode { .. }
+            | Node::SelfNode { .. }
+            | Node::RedoNode { .. }
+            | Node::RetryNode { .. }
+            | Node::ReturnNode { .. }
+            | Node::BreakNode { .. }
+            | Node::NextNode { .. }
+            | Node::YieldNode { .. }
+            | Node::SuperNode { .. }
+            | Node::ForwardingSuperNode { .. }
+            | Node::DefinedNode { .. }
+    )
+}
+
+fn emit(
+    ctx: &CheckContext,
+    body: &Node,
+    msg: &str,
+    open: usize,
+    close: usize,
+    offenses: &mut Vec<Offense>,
+) {
+    let full = format!("Don't use parentheses around {}.", msg);
+    let loc = parentheses::offense_location(ctx.source, open, close);
+    let offense = Offense::new(
+        RedundantParentheses::NAME,
+        &full,
+        Severity::Convention,
+        loc,
+        ctx.filename,
+    )
+    .with_correction(parentheses_corrector::remove_surrounding_parens(
+        ctx.source, body, open, close,
+    ));
+
+    offenses.push(offense);
+}
+
+/// RuboCop's separate pin path: `^(x)` is redundant for plain variables.
+fn check_pinned(node: &Node, ctx: &CheckContext, offenses: &mut Vec<Offense>) {
+    let pinned = node.as_pinned_expression_node().unwrap();
+    let expr = pinned.expression();
+    if !matches!(
+        expr,
+        Node::LocalVariableReadNode { .. }
+            | Node::InstanceVariableReadNode { .. }
+            | Node::ClassVariableReadNode { .. }
+            | Node::GlobalVariableReadNode { .. }
+    ) {
+        return;
+    }
+    let lp = pinned.lparen_loc();
+    let rp = pinned.rparen_loc();
+    let (ps, pe) = (lp.start_offset(), rp.end_offset());
+    let inner_src = ctx.src(lp.end_offset(), rp.start_offset());
+    let offense = Offense::new(
+        RedundantParentheses::NAME,
+        "Don't use parentheses around a variable.",
+        Severity::Convention,
+        Location::from_offsets(ctx.source, ps, pe),
+        ctx.filename,
+    )
+    .with_correction(Correction::replace(ps, pe, inner_src));
+    offenses.push(offense);
 }
 
 fn read_redundant_parens_cross_cop_config(cfg: &crate::config::Config) -> (bool, bool) {
@@ -1103,8 +639,7 @@ fn read_redundant_parens_cross_cop_config(cfg: &crate::config::Config) -> (bool,
             let enabled = c.enabled.unwrap_or(true);
             let style = c.enforced_style.as_deref().unwrap_or("");
             enabled
-                && (style == "require_parentheses"
-                    || style == "require_parentheses_when_complex")
+                && (style == "require_parentheses" || style == "require_parentheses_when_complex")
         })
         .unwrap_or(false);
     let allow_multiline = cfg
@@ -1122,7 +657,7 @@ fn read_redundant_parens_cross_cop_config(cfg: &crate::config::Config) -> (bool,
     (ternary_req, allow_multiline)
 }
 
-crate::register_cop!("Style/RedundantParentheses", |cfg| {
+crate::cop_meta!(RedundantParentheses, "Style/RedundantParentheses", |cfg| {
     let (ternary_req, allow_multiline) = read_redundant_parens_cross_cop_config(cfg);
     Some(Box::new(RedundantParentheses::with_config(
         ternary_req,

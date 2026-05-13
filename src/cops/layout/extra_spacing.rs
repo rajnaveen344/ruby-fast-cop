@@ -8,14 +8,13 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::preceding_following_alignment::{
-    aligned_with_something, AlignRange, AlignmentIndex,
+    AlignRange, AlignmentIndex, aligned_with_something,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::Visit;
 
 const MSG_UNNECESSARY: &str = "Unnecessary spacing detected.";
-const MSG_UNALIGNED_ASGN_PRECEDING: &str =
-    "`=` is not aligned with the preceding assignment.";
+const MSG_UNALIGNED_ASGN_PRECEDING: &str = "`=` is not aligned with the preceding assignment.";
 
 pub struct ExtraSpacing {
     allow_for_alignment: bool,
@@ -34,7 +33,9 @@ impl Default for ExtraSpacing {
 }
 
 impl ExtraSpacing {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn with_config(
         allow_for_alignment: bool,
@@ -50,8 +51,12 @@ impl ExtraSpacing {
 }
 
 impl Cop for ExtraSpacing {
-    fn name(&self) -> &'static str { "Layout/ExtraSpacing" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/ExtraSpacing"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // AST pre-pass: collect ignored byte ranges and ignore offsets for `=`.
@@ -101,7 +106,10 @@ struct PrePass<'a> {
 
 impl<'a> Visit<'_> for PrePass<'a> {
     fn visit_hash_node(&mut self, node: &ruby_prism::HashNode) {
-        if self.ctx.same_line(node.location().start_offset(), node.location().end_offset()) {
+        if self
+            .ctx
+            .same_line(node.location().start_offset(), node.location().end_offset())
+        {
             // Single-line hash — pairs participate in normal token checking.
             ruby_prism::visit_hash_node(self, node);
             return;
@@ -172,7 +180,9 @@ impl<'a> Visit<'_> for PrePass<'a> {
     }
 
     fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
-        if let Some(content) = string_content_range(node.opening_loc(), node.closing_loc(), &node.location()) {
+        if let Some(content) =
+            string_content_range(node.opening_loc(), node.closing_loc(), &node.location())
+        {
             self.opaque_ranges.push(content);
         }
         ruby_prism::visit_string_node(self, node);
@@ -182,7 +192,9 @@ impl<'a> Visit<'_> for PrePass<'a> {
         // Blindly mask the inside of the string (interpolation embeds may
         // contain spaces, but RuboCop's tokenizer treats interpolation parts
         // as non-ws tokens for alignment; safer to mask the whole thing).
-        if let Some(content) = string_content_range(node.opening_loc(), node.closing_loc(), &node.location()) {
+        if let Some(content) =
+            string_content_range(node.opening_loc(), node.closing_loc(), &node.location())
+        {
             self.opaque_ranges.push(content);
         }
         ruby_prism::visit_interpolated_string_node(self, node);
@@ -208,7 +220,9 @@ impl<'a> Visit<'_> for PrePass<'a> {
 
     fn visit_symbol_node(&mut self, node: &ruby_prism::SymbolNode) {
         if let (Some(_), Some(_)) = (node.opening_loc(), node.closing_loc()) {
-            if let Some(content) = string_content_range(node.opening_loc(), node.closing_loc(), &node.location()) {
+            if let Some(content) =
+                string_content_range(node.opening_loc(), node.closing_loc(), &node.location())
+            {
                 self.opaque_ranges.push(content);
             }
         }
@@ -216,23 +230,28 @@ impl<'a> Visit<'_> for PrePass<'a> {
     }
 
     fn visit_local_variable_write_node(&mut self, node: &ruby_prism::LocalVariableWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_local_variable_write_node(self, node);
     }
     fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_instance_variable_write_node(self, node);
     }
     fn visit_class_variable_write_node(&mut self, node: &ruby_prism::ClassVariableWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_class_variable_write_node(self, node);
     }
     fn visit_global_variable_write_node(&mut self, node: &ruby_prism::GlobalVariableWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_global_variable_write_node(self, node);
     }
     fn visit_constant_write_node(&mut self, node: &ruby_prism::ConstantWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_constant_write_node(self, node);
     }
     fn visit_multi_write_node(&mut self, node: &ruby_prism::MultiWriteNode) {
@@ -240,64 +259,100 @@ impl<'a> Visit<'_> for PrePass<'a> {
         self.assignment_eq_offsets.push(op.start_offset());
         ruby_prism::visit_multi_write_node(self, node);
     }
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
-        self.assignment_eq_offsets.push(node.binary_operator_loc().start_offset());
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
+        self.assignment_eq_offsets
+            .push(node.binary_operator_loc().start_offset());
         ruby_prism::visit_local_variable_operator_write_node(self, node);
     }
-    fn visit_instance_variable_operator_write_node(&mut self, node: &ruby_prism::InstanceVariableOperatorWriteNode) {
-        self.assignment_eq_offsets.push(node.binary_operator_loc().start_offset());
+    fn visit_instance_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOperatorWriteNode,
+    ) {
+        self.assignment_eq_offsets
+            .push(node.binary_operator_loc().start_offset());
         ruby_prism::visit_instance_variable_operator_write_node(self, node);
     }
-    fn visit_class_variable_operator_write_node(&mut self, node: &ruby_prism::ClassVariableOperatorWriteNode) {
-        self.assignment_eq_offsets.push(node.binary_operator_loc().start_offset());
+    fn visit_class_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableOperatorWriteNode,
+    ) {
+        self.assignment_eq_offsets
+            .push(node.binary_operator_loc().start_offset());
         ruby_prism::visit_class_variable_operator_write_node(self, node);
     }
-    fn visit_global_variable_operator_write_node(&mut self, node: &ruby_prism::GlobalVariableOperatorWriteNode) {
-        self.assignment_eq_offsets.push(node.binary_operator_loc().start_offset());
+    fn visit_global_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableOperatorWriteNode,
+    ) {
+        self.assignment_eq_offsets
+            .push(node.binary_operator_loc().start_offset());
         ruby_prism::visit_global_variable_operator_write_node(self, node);
     }
     fn visit_constant_operator_write_node(&mut self, node: &ruby_prism::ConstantOperatorWriteNode) {
-        self.assignment_eq_offsets.push(node.binary_operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.binary_operator_loc().start_offset());
         ruby_prism::visit_constant_operator_write_node(self, node);
     }
     fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
-    fn visit_instance_variable_or_write_node(&mut self, node: &ruby_prism::InstanceVariableOrWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+    fn visit_instance_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOrWriteNode,
+    ) {
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_instance_variable_or_write_node(self, node);
     }
-    fn visit_instance_variable_and_write_node(&mut self, node: &ruby_prism::InstanceVariableAndWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+    fn visit_instance_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableAndWriteNode,
+    ) {
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_instance_variable_and_write_node(self, node);
     }
     fn visit_call_operator_write_node(&mut self, node: &ruby_prism::CallOperatorWriteNode) {
-        self.assignment_eq_offsets.push(node.binary_operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.binary_operator_loc().start_offset());
         ruby_prism::visit_call_operator_write_node(self, node);
     }
     fn visit_call_or_write_node(&mut self, node: &ruby_prism::CallOrWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_call_or_write_node(self, node);
     }
     fn visit_call_and_write_node(&mut self, node: &ruby_prism::CallAndWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_call_and_write_node(self, node);
     }
     fn visit_index_operator_write_node(&mut self, node: &ruby_prism::IndexOperatorWriteNode) {
-        self.assignment_eq_offsets.push(node.binary_operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.binary_operator_loc().start_offset());
         ruby_prism::visit_index_operator_write_node(self, node);
     }
     fn visit_index_or_write_node(&mut self, node: &ruby_prism::IndexOrWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_index_or_write_node(self, node);
     }
     fn visit_index_and_write_node(&mut self, node: &ruby_prism::IndexAndWriteNode) {
-        self.assignment_eq_offsets.push(node.operator_loc().start_offset());
+        self.assignment_eq_offsets
+            .push(node.operator_loc().start_offset());
         ruby_prism::visit_index_and_write_node(self, node);
     }
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
@@ -305,10 +360,7 @@ impl<'a> Visit<'_> for PrePass<'a> {
         // name ends in `=`. We need to find the *source* position of the `=`.
         let name_bytes = node.name().as_slice();
         if name_bytes.last() == Some(&b'=')
-            && !matches!(
-                name_bytes,
-                b"==" | b"!=" | b"<=" | b">=" | b"===" | b"<=>"
-            )
+            && !matches!(name_bytes, b"==" | b"!=" | b"<=" | b">=" | b"===" | b"<=>")
         {
             // Scan source forward from message_loc (or opening paren) for `=`
             // followed by space/newline/non-`=` (to distinguish from `==`).
@@ -320,14 +372,32 @@ impl<'a> Visit<'_> for PrePass<'a> {
             // Go up to the value node's start.
             let value_end = node
                 .arguments()
-                .and_then(|a| a.arguments().iter().last().map(|n| n.location().start_offset()))
+                .and_then(|a| {
+                    a.arguments()
+                        .iter()
+                        .last()
+                        .map(|n| n.location().start_offset())
+                })
                 .unwrap_or_else(|| node.location().end_offset());
             let mut k = search_start;
             while k + 1 < value_end && k < bytes.len() {
                 if bytes[k] == b'=' {
                     // Ensure it's not part of `==`.
                     let prev_is_op = k > 0
-                        && matches!(bytes[k - 1], b'<' | b'>' | b'!' | b'=' | b'+' | b'-' | b'*' | b'/' | b'%' | b'|' | b'&' | b'^');
+                        && matches!(
+                            bytes[k - 1],
+                            b'<' | b'>'
+                                | b'!'
+                                | b'='
+                                | b'+'
+                                | b'-'
+                                | b'*'
+                                | b'/'
+                                | b'%'
+                                | b'|'
+                                | b'&'
+                                | b'^'
+                        );
                     let next_is_eq = k + 1 < bytes.len() && bytes[k + 1] == b'=';
                     if !prev_is_op && !next_is_eq {
                         self.assignment_eq_offsets.push(k);
@@ -354,11 +424,7 @@ fn string_content_range(
         Some(c) => c.start_offset(),
         None => full.end_offset(),
     };
-    if e > s {
-        Some((s, e))
-    } else {
-        None
-    }
+    if e > s { Some((s, e)) } else { None }
 }
 
 // ── Token-pair pass ──
@@ -417,11 +483,8 @@ fn check_extra_spacing_between_tokens(
 /// Returns set of 1-indexed line numbers that have a comment aligned with
 /// an adjacent comment line at the same column.
 fn compute_aligned_comments(idx: &AlignmentIndex) -> std::collections::HashSet<u32> {
-    let mut by_lineno: Vec<(u32, u32)> = idx
-        .comments_by_line
-        .iter()
-        .map(|(&l, &c)| (l, c))
-        .collect();
+    let mut by_lineno: Vec<(u32, u32)> =
+        idx.comments_by_line.iter().map(|(&l, &c)| (l, c)).collect();
     by_lineno.sort_by_key(|x| x.0);
     let mut out = std::collections::HashSet::new();
     for window in by_lineno.windows(2) {
@@ -465,6 +528,14 @@ fn scan_line(
         return;
     }
 
+    // Comment-only line — RuboCop's tokenizer treats the entire `#...` as a
+    // single comment token, so spacing inside the comment text isn't scanned.
+    // Without this guard we walked the comment body word-by-word and flagged
+    // every multi-space gap (304 false positives across Sidekiq's lib/).
+    if bytes[i] == b'#' {
+        return;
+    }
+
     // Advance past the line's first token. `last_tok_end` then tracks the end
     // of the most recently advanced token.
     i = advance_token(bytes, i, line_end, prep);
@@ -494,7 +565,9 @@ fn scan_line(
         }
         // If next char starts a `#`-comment:
         let next_is_comment = bytes[ws_end] == b'#'
-            && comment_col.map(|c| c as usize == (ws_end - line_start)).unwrap_or(false);
+            && comment_col
+                .map(|c| c as usize == (ws_end - line_start))
+                .unwrap_or(false);
 
         // Compute the offense range = [tok1_end, tok2_begin - 1) in byte offsets.
         let tok1_end = last_tok_end.unwrap_or(ws_start);
@@ -514,8 +587,7 @@ fn scan_line(
                 .any(|&(s, e)| range_start >= s && range_start < e);
 
             // Skip: AllowBeforeTrailingComments when token2 is `#`.
-            let skip_trailing_comment =
-                cop.allow_before_trailing_comments && next_is_comment;
+            let skip_trailing_comment = cop.allow_before_trailing_comments && next_is_comment;
 
             // Skip: ForceEqualSignAlignment takes over when token2 is an
             // assignment `=`. The alignment pass handles these offenses.
@@ -589,8 +661,8 @@ fn extract_token_text(source: &str, start: usize, line_end: usize) -> &str {
     }
     // `=`-family / op-assign / comparison — longest match first.
     const EQ_TOKENS: &[&str] = &[
-        "<<=", ">>=", "**=", "===", "||=", "&&=",
-        "==", "!=", "<=", ">=", "<<", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "=",
+        "<<=", ">>=", "**=", "===", "||=", "&&=", "==", "!=", "<=", ">=", "<<", "+=", "-=", "*=",
+        "/=", "%=", "|=", "&=", "^=", "=",
     ];
     for tok in EQ_TOKENS {
         let tb = tok.as_bytes();
@@ -731,8 +803,7 @@ fn check_force_equal_sign_alignment(ctx: &CheckContext, prep: &PrePass) -> Vec<O
 fn equals_token_length(source: &str, start: usize) -> usize {
     // Operator tokens that end in `=`:
     const CANDIDATES: &[&str] = &[
-        "<<=", ">>=", "**=", "||=", "&&=",
-        "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "=",
+        "<<=", ">>=", "**=", "||=", "&&=", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "=",
     ];
     let bytes = source.as_bytes();
     for tok in CANDIDATES {
@@ -823,8 +894,7 @@ fn relevant_assignment_lines(
     for &lineno in line_range {
         let current_indent = indent_of(line_texts, lineno);
         let blank = is_blank(line_texts, lineno);
-        if (current_indent < original_indent && !blank)
-            || (relevant_line_indent_at_level && blank)
+        if (current_indent < original_indent && !blank) || (relevant_line_indent_at_level && blank)
         {
             break;
         }
@@ -852,10 +922,7 @@ fn align_equal_signs(
     let mut lines: Vec<u32> =
         relevant_assignment_lines(line_texts, all_tokens, &preceding, tok_line);
     lines.extend(relevant_assignment_lines(
-        line_texts,
-        all_tokens,
-        &following,
-        tok_line,
+        line_texts, all_tokens, &following, tok_line,
     ));
     lines.sort();
     lines.dedup();
@@ -901,13 +968,22 @@ fn align_equal_signs(
     }
 }
 
-fn align_column(ctx: &CheckContext, line_texts: &[&str], line: u32, start: usize, len: usize) -> u32 {
+fn align_column(
+    ctx: &CheckContext,
+    line_texts: &[&str],
+    line: u32,
+    start: usize,
+    len: usize,
+) -> u32 {
     // RuboCop: `asgn_token.pos.last_column - spaces + 1`, where `spaces` is the
     // count of trailing spaces between the preceding token and the `=`.
     let line_text = line_texts.get((line - 1) as usize).copied().unwrap_or("");
     let col = ctx.col_of(start) as usize;
     let leading = &line_text[..col.min(line_text.len())];
-    let spaces = leading.len() - leading.trim_end_matches(|c: char| c == ' ' || c == '\t').len();
+    let spaces = leading.len()
+        - leading
+            .trim_end_matches(|c: char| c == ' ' || c == '\t')
+            .len();
     let last_column = col + len;
     (last_column - spaces + 1) as u32
 }

@@ -32,7 +32,11 @@ impl Default for DotPosition {
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source[..offset.min(source.len())].bytes().filter(|&b| b == b'\n').count()
+    let bound = offset.min(source.len());
+    1 + source.as_bytes()[..bound]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn line_start(source: &str, offset: usize) -> usize {
@@ -63,7 +67,9 @@ impl<'a> DotVisitor<'a> {
         let delim: String = if let Some(q) = quote {
             s.split(q).next().unwrap_or("").to_string()
         } else {
-            s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect()
+            s.chars()
+                .take_while(|c| c.is_alphanumeric() || *c == '_')
+                .collect()
         };
         if delim.is_empty() { None } else { Some(delim) }
     }
@@ -88,7 +94,9 @@ impl<'a> DotVisitor<'a> {
 
     /// Get the actual end line of a heredoc node (the terminator line), or None if not a heredoc.
     fn heredoc_end_line_of_opening(&self, opening: &str, after_offset: usize) -> Option<usize> {
-        if !opening.contains("<<") { return None; }
+        if !opening.contains("<<") {
+            return None;
+        }
         let delim = Self::heredoc_delimiter(opening)?;
         self.find_heredoc_end_line(after_offset, &delim)
     }
@@ -105,14 +113,20 @@ impl<'a> DotVisitor<'a> {
             }
         }
         if let Some(xstr_node) = receiver.as_x_string_node() {
-            let opening = &self.source[xstr_node.opening_loc().start_offset()..xstr_node.opening_loc().end_offset()];
-            if let Some(line) = self.heredoc_end_line_of_opening(opening, xstr_node.opening_loc().end_offset()) {
+            let opening = &self.source
+                [xstr_node.opening_loc().start_offset()..xstr_node.opening_loc().end_offset()];
+            if let Some(line) =
+                self.heredoc_end_line_of_opening(opening, xstr_node.opening_loc().end_offset())
+            {
                 return line;
             }
         }
         if let Some(istr) = receiver.as_interpolated_string_node() {
             let (opening, after_off) = if let Some(open) = istr.opening_loc() {
-                (self.source[open.start_offset()..open.end_offset()].to_string(), open.end_offset())
+                (
+                    self.source[open.start_offset()..open.end_offset()].to_string(),
+                    open.end_offset(),
+                )
             } else {
                 let start = istr.location().start_offset();
                 let end = istr.location().end_offset();
@@ -128,7 +142,10 @@ impl<'a> DotVisitor<'a> {
                 return max_heredoc_line;
             }
         }
-        line_of(self.source, receiver.location().end_offset().saturating_sub(1))
+        line_of(
+            self.source,
+            receiver.location().end_offset().saturating_sub(1),
+        )
     }
 
     fn max_heredoc_end_line_in_call(&self, call: &ruby_prism::CallNode<'a>) -> Option<usize> {
@@ -163,7 +180,8 @@ impl<'a> DotVisitor<'a> {
             return self.heredoc_end_line_of_opening(&opening, after_off);
         }
         if let Some(xstr) = node.as_x_string_node() {
-            let opening = &self.source[xstr.opening_loc().start_offset()..xstr.opening_loc().end_offset()];
+            let opening =
+                &self.source[xstr.opening_loc().start_offset()..xstr.opening_loc().end_offset()];
             return self.heredoc_end_line_of_opening(opening, xstr.opening_loc().end_offset());
         }
         None
@@ -186,7 +204,8 @@ impl<'a> DotVisitor<'a> {
 
         // Get the selector (method name) location
         // For `l.(1)` there is no selector, use opening paren
-        let selector_start = call.message_loc()
+        let selector_start = call
+            .message_loc()
             .map(|s| s.start_offset())
             .or_else(|| call.opening_loc().map(|o| o.start_offset()));
         let selector_start = match selector_start {
@@ -243,12 +262,26 @@ impl<'a> DotVisitor<'a> {
 
         if let Some((dot_start, dot_end, dot_str)) = offense {
             let message = match self.style {
-                DotStyle::Leading => format!("Place the {} on the next line, together with the method name.", dot_str),
-                DotStyle::Trailing => format!("Place the {} on the previous line, together with the method call receiver.", dot_str),
+                DotStyle::Leading => format!(
+                    "Place the {} on the next line, together with the method name.",
+                    dot_str
+                ),
+                DotStyle::Trailing => format!(
+                    "Place the {} on the previous line, together with the method call receiver.",
+                    dot_str
+                ),
             };
 
             let loc = Location::from_offsets(self.source, dot_start, dot_end);
-            let correction = self.build_correction(call, dot_start, dot_end, dot_str, selector_start, &receiver, actual_receiver_end_line);
+            let correction = self.build_correction(
+                call,
+                dot_start,
+                dot_end,
+                dot_str,
+                selector_start,
+                &receiver,
+                actual_receiver_end_line,
+            );
             self.offenses.push(
                 Offense::new(COP_NAME, &message, Severity::Convention, loc, self.filename)
                     .with_correction(correction),
@@ -262,7 +295,9 @@ impl<'a> DotVisitor<'a> {
         }
         let lines: Vec<&str> = self.source.lines().collect();
         for i in from_line..to_line.saturating_sub(1) {
-            if i >= lines.len() { break; }
+            if i >= lines.len() {
+                break;
+            }
             let l = lines[i].trim();
             // A Ruby comment starts with `#` but NOT `#{` (interpolation)
             if l.is_empty() || (l.starts_with('#') && !l.starts_with("#{")) {
@@ -291,7 +326,8 @@ impl<'a> DotVisitor<'a> {
 
                 let (remove_start, remove_end) = if dot_line_content.is_empty() {
                     // dot is on its own line — remove the whole line including newline
-                    let next_line_start = self.source[dot_end..].find('\n')
+                    let next_line_start = self.source[dot_end..]
+                        .find('\n')
                         .map(|p| dot_end + p + 1)
                         .unwrap_or(dot_end);
                     (dot_line_start, next_line_start)
@@ -325,9 +361,18 @@ impl<'a> DotVisitor<'a> {
                 let before_dot_on_line = &self.source[dot_line_start..dot_start];
                 let after_dot_until_eol = remaining_after_dot.split('\n').next().unwrap_or("");
 
-                let (remove_start, remove_end) = if before_dot_on_line.trim().is_empty() && after_dot_until_eol.trim().is_empty() {
-                    let nl_before = if dot_line_start > 0 { dot_line_start - 1 } else { 0 };
-                    let nl_after = self.source[dot_end..].find('\n').map(|p| dot_end + p + 1).unwrap_or(dot_end);
+                let (remove_start, remove_end) = if before_dot_on_line.trim().is_empty()
+                    && after_dot_until_eol.trim().is_empty()
+                {
+                    let nl_before = if dot_line_start > 0 {
+                        dot_line_start - 1
+                    } else {
+                        0
+                    };
+                    let nl_after = self.source[dot_end..]
+                        .find('\n')
+                        .map(|p| dot_end + p + 1)
+                        .unwrap_or(dot_end);
                     (nl_before.max(dot_start), nl_after)
                 } else {
                     (dot_start, dot_end)
@@ -387,6 +432,10 @@ struct Cfg {
 
 crate::register_cop!("Layout/DotPosition", |cfg| {
     let c: Cfg = cfg.typed("Layout/DotPosition");
-    let style = if c.enforced_style == "trailing" { DotStyle::Trailing } else { DotStyle::Leading };
+    let style = if c.enforced_style == "trailing" {
+        DotStyle::Trailing
+    } else {
+        DotStyle::Leading
+    };
     Some(Box::new(DotPosition::new(style)))
 });

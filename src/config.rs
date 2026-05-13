@@ -440,12 +440,26 @@ impl Config {
         false
     }
 
-    /// Check if a cop is enabled
+    /// Check if a cop is enabled.
+    ///
+    /// Resolution order, mirroring RuboCop:
+    /// 1. Per-cop `Enabled: <bool>` in user config — wins outright.
+    /// 2. Cop in `DISABLED_BY_DEFAULT` (RuboCop ships `Enabled: false`) → off
+    ///    unless the user explicitly enabled it (handled by step 1).
+    /// 3. Cop in `PENDING_BY_DEFAULT` (RuboCop ships `Enabled: pending`) → off
+    ///    unless `AllCops.NewCops: enable` is set.
+    /// 4. Otherwise → enabled.
     pub fn is_cop_enabled(&self, cop_name: &str) -> bool {
-        self.cops
-            .get(cop_name)
-            .and_then(|c| c.enabled)
-            .unwrap_or(true)
+        if let Some(explicit) = self.cops.get(cop_name).and_then(|c| c.enabled) {
+            return explicit;
+        }
+        if crate::cop_defaults::DISABLED_BY_DEFAULT.contains(&cop_name) {
+            return false;
+        }
+        if crate::cop_defaults::PENDING_BY_DEFAULT.contains(&cop_name) {
+            return matches!(self.all_cops.new_cops.as_deref(), Some("enable"));
+        }
+        true
     }
 
     /// Get cop configuration

@@ -20,7 +20,11 @@ impl MultilineBlockLayout {
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source[..offset.min(source.len())].bytes().filter(|&b| b == b'\n').count()
+    let bound = offset.min(source.len());
+    1 + source.as_bytes()[..bound]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn line_start(source: &str, offset: usize) -> usize {
@@ -41,11 +45,11 @@ struct BlockVisitor<'a> {
 impl<'a> BlockVisitor<'a> {
     fn check_block(
         &mut self,
-        block_node_start: usize,  // start of the entire block node (e.g. `test do`, `test {`)
-        block_node_col: usize,    // column of the block's outermost expression (RuboCop: node.source_range.column)
-        block_start: usize,       // start of `do`/`{` keyword
+        block_node_start: usize, // start of the entire block node (e.g. `test do`, `test {`)
+        block_node_col: usize, // column of the block's outermost expression (RuboCop: node.source_range.column)
+        block_start: usize,    // start of `do`/`{` keyword
         block_close_start: usize, // start of `end`/`}` closing keyword
-        begin_end: usize,          // end of `do`/`{` (and block params if any)
+        begin_end: usize,      // end of `do`/`{` (and block params if any)
         params: Option<ruby_prism::BlockParametersNode<'a>>,
         body: Option<ruby_prism::Node<'a>>,
     ) {
@@ -60,7 +64,8 @@ impl<'a> BlockVisitor<'a> {
 
         // Check params on beginning line
         let args_on_begin_line = self.args_on_beginning_line(block_start_line, &params);
-        let line_break_needed = self.line_break_necessary_in_args(block_node_start, block_node_col, &params);
+        let line_break_needed =
+            self.line_break_necessary_in_args(block_node_start, block_node_col, &params);
 
         if !args_on_begin_line && !line_break_needed {
             // Offense: args not on block start line
@@ -68,7 +73,13 @@ impl<'a> BlockVisitor<'a> {
                 let arg_start = p.location().start_offset();
                 let arg_end = p.location().end_offset();
                 let loc = Location::from_offsets(source, arg_start, arg_end);
-                let correction = self.autocorrect_arguments(block_start, begin_end, block_node_col, &params, &body);
+                let correction = self.autocorrect_arguments(
+                    block_start,
+                    begin_end,
+                    block_node_col,
+                    &params,
+                    &body,
+                );
                 self.offenses.push(
                     Offense::new(COP_NAME, ARG_MSG, Severity::Convention, loc, self.filename)
                         .with_correction(correction),
@@ -92,7 +103,10 @@ impl<'a> BlockVisitor<'a> {
                 let (first_start, first_end) = if let Some(stmts) = b.as_statements_node() {
                     let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
                     if let Some(first) = children.first() {
-                        (first.location().start_offset(), first.location().end_offset())
+                        (
+                            first.location().start_offset(),
+                            first.location().end_offset(),
+                        )
                     } else {
                         (body_start, body_end)
                     }
@@ -101,15 +115,22 @@ impl<'a> BlockVisitor<'a> {
                 };
                 let _ = first_end;
 
-                let loc = Location::from_offsets(source, first_start, body_end.min(first_start + 80));
-                let loc = Location::from_offsets(source, first_start, first_start + (body_end - body_start).min(source.len() - first_start));
+                let loc =
+                    Location::from_offsets(source, first_start, body_end.min(first_start + 80));
+                let loc = Location::from_offsets(
+                    source,
+                    first_start,
+                    first_start + (body_end - body_start).min(source.len() - first_start),
+                );
 
                 // Compute offense end = after the first statement (not whole body if multi-stmt)
                 // RuboCop: expression.begin_pos..expression.end_pos where expression = body source range
                 // For begin_type, body.children.first source_range
                 let offense_end = if let Some(stmts) = b.as_statements_node() {
                     let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
-                    children.first().map_or(body_end, |c| c.location().end_offset())
+                    children
+                        .first()
+                        .map_or(body_end, |c| c.location().end_offset())
                 } else {
                     body_end
                 };
@@ -141,7 +162,9 @@ impl<'a> BlockVisitor<'a> {
         block_node_col: usize,
         params: &Option<ruby_prism::BlockParametersNode<'a>>,
     ) -> bool {
-        let Some(max) = self.max_line_length else { return false };
+        let Some(max) = self.max_line_length else {
+            return false;
+        };
         let Some(p) = params else { return false };
 
         // needed_length_for_args:
@@ -149,12 +172,18 @@ impl<'a> BlockVisitor<'a> {
         let block_col = block_node_col;
         let first_line = {
             let ls = line_start(self.source, block_node_start);
-            let le = self.source[ls..].find('\n').map_or(self.source.len(), |i| ls + i);
+            let le = self.source[ls..]
+                .find('\n')
+                .map_or(self.source.len(), |i| ls + i);
             &self.source[ls..le]
         };
         let arg_str = self.block_arg_string(p);
         // chars_for_pipes: if first line ends with `|`, just 1 pipe; else space + 2 pipes = 3
-        let chars_for_pipes = if first_line.trim_end().ends_with('|') { 1 } else { 3 };
+        let chars_for_pipes = if first_line.trim_end().ends_with('|') {
+            1
+        } else {
+            3
+        };
         let needed = block_col + chars_for_pipes + first_line.len() + arg_str.len();
         needed > max
     }
@@ -163,45 +192,55 @@ impl<'a> BlockVisitor<'a> {
         // Equivalent to RuboCop's block_arg_string for a single arg node
         if let Some(multi) = node.as_multi_target_node() {
             // mlhs_type? in RuboCop → wrap in parens, recurse into children
-            let children: Vec<String> = multi.lefts().iter()
+            let children: Vec<String> = multi
+                .lefts()
+                .iter()
                 .map(|c| self.node_arg_string(&c))
                 .collect();
             format!("({})", children.join(", "))
         } else {
             // Use the source text of this arg, normalized to single line
             let raw = &self.source[node.location().start_offset()..node.location().end_offset()];
-            raw.replace('\n', " ").split_whitespace().collect::<Vec<_>>().join(" ")
+            raw.replace('\n', " ")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
         }
     }
 
     fn block_arg_string(&self, params: &ruby_prism::BlockParametersNode<'a>) -> String {
         let ps_opt = params.parameters();
-        let all_nodes: Vec<ruby_prism::Node> = ps_opt.iter().flat_map(|ps| {
-            let mut v: Vec<ruby_prism::Node> = Vec::new();
-            v.extend(ps.requireds().iter());
-            v.extend(ps.optionals().iter());
-            // Exclude ImplicitRestNode (created by trailing comma in `|a,|`)
-            if let Some(rest) = ps.rest() {
-                if rest.as_implicit_rest_node().is_none() {
-                    v.push(rest);
+        let all_nodes: Vec<ruby_prism::Node> = ps_opt
+            .iter()
+            .flat_map(|ps| {
+                let mut v: Vec<ruby_prism::Node> = Vec::new();
+                v.extend(ps.requireds().iter());
+                v.extend(ps.optionals().iter());
+                // Exclude ImplicitRestNode (created by trailing comma in `|a,|`)
+                if let Some(rest) = ps.rest() {
+                    if rest.as_implicit_rest_node().is_none() {
+                        v.push(rest);
+                    }
                 }
-            }
-            v.extend(ps.keywords().iter());
-            v.extend(ps.posts().iter());
-            v
-        }).collect();
+                v.extend(ps.keywords().iter());
+                v.extend(ps.posts().iter());
+                v
+            })
+            .collect();
 
         let parts: Vec<String> = all_nodes.iter().map(|p| self.node_arg_string(p)).collect();
         let mut s = parts.join(", ");
 
         // trailing comma check: exactly 1 simple :arg (RequiredParameterNode) AND source has ','
         // RuboCop: args.each_descendant(:arg) — only simple args, not mlhs
-        let simple_arg_count = ps_opt.iter()
+        let simple_arg_count = ps_opt
+            .iter()
             .flat_map(|ps| ps.requireds().iter())
             .filter(|n| n.as_required_parameter_node().is_some())
             .count();
         if simple_arg_count == 1 {
-            let raw = &self.source[params.location().start_offset()..params.location().end_offset()];
+            let raw =
+                &self.source[params.location().start_offset()..params.location().end_offset()];
             if raw.contains(',') {
                 s.push(',');
             }
@@ -250,7 +289,9 @@ impl<'a> BlockVisitor<'a> {
                 // Also autocorrect the body
                 let first_node_start = if let Some(stmts) = b.as_statements_node() {
                     let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
-                    children.first().map_or(body_start, |c| c.location().start_offset())
+                    children
+                        .first()
+                        .map_or(body_start, |c| c.location().start_offset())
                 } else {
                     body_start
                 };
@@ -268,7 +309,7 @@ impl<'a> BlockVisitor<'a> {
 
     fn autocorrect_body(
         &self,
-        block_node_col: usize,    // column of the block expression (RuboCop: node.source_range.column)
+        block_node_col: usize, // column of the block expression (RuboCop: node.source_range.column)
         body: &ruby_prism::Node<'a>,
     ) -> Correction {
         let source = self.source;
@@ -276,7 +317,11 @@ impl<'a> BlockVisitor<'a> {
         // Get first node of body (if begin_type? and not starting with `(`, take first child)
         let first_node_start = if let Some(stmts) = body.as_statements_node() {
             let children: Vec<ruby_prism::Node> = stmts.body().iter().collect();
-            children.first().map_or(body.location().start_offset(), |c| c.location().start_offset())
+            children
+                .first()
+                .map_or(body.location().start_offset(), |c| {
+                    c.location().start_offset()
+                })
         } else {
             body.location().start_offset()
         };
