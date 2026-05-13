@@ -295,7 +295,7 @@ crate::register_cop!("Style/NumericLiterals", |cfg| {
     let min_digits = cop_config
         .and_then(|c| c.raw.get("MinDigits"))
         .and_then(|v| v.as_u64())
-        .unwrap_or(6) as usize;
+        .unwrap_or(5) as usize;
     let strict = cop_config
         .and_then(|c| c.raw.get("Strict"))
         .and_then(|v| v.as_bool())

@@ -461,6 +461,21 @@ MinDigits = 4
 Strict = false
 
 [[tests]]
+name = "default_min_digits_matches_rubocop"
+source = '''
+a = 86400
+'''
+corrected = '''
+a = 86_400
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 4
+column_end = 9
+message = "Use underscores(_) as thousands separator and separate every 3 digits with them."
+
+[[tests]]
 name = "rubocopcopstylenumericliterals_allowedpatterns_does_not_register_an_offense_for_numbers_that_exactly_match_the_pattern"
 source = '''
 12_34_5678
