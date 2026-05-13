@@ -44,6 +44,29 @@ Doc comment
 offenses = []
 
 [[tests]]
+name = "accepts_a_hash_inside_a_regexp"
+source = '''
+line =~ /\A\s*\#.*/
+'''
+offenses = []
+
+[[tests]]
+name = "accepts_a_hash_inside_string_interpolation"
+source = '''
+"value #{number}"
+'''
+offenses = []
+
+[[tests]]
+name = "accepts_a_hash_inside_a_heredoc_body"
+source = '''
+<<~MSG
+https://example.com/path#anchor
+MSG
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplayoutspacebeforecomment_registers_an_offense_and_corrects_after_a_heredoc"
 source = '''
 <<~STR# my string
