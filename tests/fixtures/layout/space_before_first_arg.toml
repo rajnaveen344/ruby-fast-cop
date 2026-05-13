@@ -89,6 +89,17 @@ offenses = []
 AllowForAlignment = true
 
 [[tests]]
+name = "rubocopcoplayoutspacebeforefirstarg_accepts_attribute_and_index_setters"
+source = '''
+result.ends_at = time
+options[:profile] = job.profile
+'''
+offenses = []
+
+[tests.config]
+AllowForAlignment = true
+
+[[tests]]
 name = "rubocopcoplayoutspacebeforefirstarg_for_method_calls_without_parentheses_accepts_multiple_space_containing_line_break"
 source = '''
 something \

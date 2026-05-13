@@ -74,6 +74,8 @@ impl<'a, 'b> Visitor<'a, 'b> {
         }
         let Some(sel) = node.message_loc() else { return };
         let sel_text = &self.ctx.source[sel.start_offset()..sel.end_offset()];
+        let method_name = node_name!(node);
+        let method_name = method_name.as_ref();
         // Operator method (`+`, `-`, etc.): any non-alnum-underscore selector. Skip.
         if !sel_text.is_empty()
             && sel_text.chars().all(|c| !c.is_alphanumeric() && c != '_')
@@ -81,7 +83,13 @@ impl<'a, 'b> Visitor<'a, 'b> {
             return;
         }
         // Setter: name ends with `=` (and selector isn't `==`/`!=`/etc).
-        if sel_text.ends_with('=') && sel_text != "==" && sel_text != "!=" && sel_text != "<=" && sel_text != ">=" && sel_text != "===" {
+        if method_name.ends_with('=')
+            && method_name != "=="
+            && method_name != "!="
+            && method_name != "<="
+            && method_name != ">="
+            && method_name != "==="
+        {
             return;
         }
 
