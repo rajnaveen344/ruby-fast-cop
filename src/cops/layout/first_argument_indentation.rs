@@ -511,13 +511,17 @@ impl<'a> Visitor<'a> {
         parent_info: ParentCallInfo,
     ) {
         let old = self.arg_parent.take();
-        self.arg_parent = Some(parent_info);
-        // Visit arguments subtree only
         if let Some(args) = node.arguments() {
             for arg in args.arguments().iter() {
+                self.arg_parent = if arg.as_call_node().is_some() {
+                    Some(parent_info.clone())
+                } else {
+                    None
+                };
                 self.visit(&arg);
             }
         }
+        self.arg_parent = None;
         // Visit block if present
         if let Some(block) = node.block() {
             self.visit(&block);
