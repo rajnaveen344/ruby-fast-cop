@@ -17,7 +17,9 @@ struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { ascii_constants: false }
+        Cfg {
+            ascii_constants: false,
+        }
     }
 }
 
@@ -32,7 +34,9 @@ impl AsciiIdentifiers {
 }
 
 impl Cop for AsciiIdentifiers {
-    fn name(&self) -> &'static str { "Naming/AsciiIdentifiers" }
+    fn name(&self) -> &'static str {
+        "Naming/AsciiIdentifiers"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = AsciiIdentifiersVisitor {
@@ -67,36 +71,50 @@ impl AsciiIdentifiersVisitor<'_> {
         };
 
         // Find the first non-ASCII character and report its byte range
-        let mut char_offset = 0usize;
-        let name_bytes = name.as_bytes();
         for (i, ch) in name.char_indices() {
             if !ch.is_ascii() {
                 // Find the end of the non-ASCII sequence (contiguous non-ASCII chars)
                 let start = i;
                 let mut end = i + ch.len_utf8();
                 // Continue while next char is also non-ASCII
-                for (j, c2) in name[end..].char_indices() {
-                    if c2.is_ascii() { break; }
+                for (_, c2) in name[end..].char_indices() {
+                    if c2.is_ascii() {
+                        break;
+                    }
                     end += c2.len_utf8();
                 }
-                let _ = char_offset;
-                let _ = name_bytes;
 
                 let abs_start = name_offset + start;
                 let abs_end = name_offset + end;
                 self.offenses.push(self.ctx.offense_with_range(
-                    "Naming/AsciiIdentifiers", msg, Severity::Convention,
+                    "Naming/AsciiIdentifiers",
+                    msg,
+                    Severity::Convention,
                     abs_start,
                     abs_end,
                 ));
                 return; // Only report first non-ASCII segment
             }
-            char_offset += ch.len_utf8();
         }
     }
 }
 
 impl Visit<'_> for AsciiIdentifiersVisitor<'_> {
+    fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
+        let name_loc = node.name_loc();
+        let name = &self.source[name_loc.start_offset()..name_loc.end_offset()];
+        self.check_name(name, name_loc.start_offset(), false);
+        ruby_prism::visit_def_node(self, node);
+    }
+
+    fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
+        if let Some(message_loc) = node.message_loc() {
+            let name = &self.source[message_loc.start_offset()..message_loc.end_offset()];
+            self.check_name(name, message_loc.start_offset(), false);
+        }
+        ruby_prism::visit_call_node(self, node);
+    }
+
     fn visit_local_variable_write_node(&mut self, node: &ruby_prism::LocalVariableWriteNode) {
         let name_loc = node.name_loc();
         let name = &self.source[name_loc.start_offset()..name_loc.end_offset()];

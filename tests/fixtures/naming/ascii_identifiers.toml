@@ -155,3 +155,40 @@ offenses = []
 
 [tests.config]
 AsciiConstants = false
+
+[[tests]]
+name = "registers_offenses_for_non_ascii_method_definitions_and_calls"
+source = '''
+module Sidekiq
+  def self.❨╯°□°❩╯︵┻━┻
+  end
+
+  def heartbeat
+    ❤
+  end
+
+  def ❤
+  end
+end
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 11
+column_end = 22
+message = "Use only ascii symbols in identifiers."
+
+[[tests.offenses]]
+line = 6
+column_start = 4
+column_end = 5
+message = "Use only ascii symbols in identifiers."
+
+[[tests.offenses]]
+line = 9
+column_start = 6
+column_end = 7
+message = "Use only ascii symbols in identifiers."
+
+[tests.config]
+AsciiConstants = false
