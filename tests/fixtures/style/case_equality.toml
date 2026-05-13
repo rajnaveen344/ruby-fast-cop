@@ -4,6 +4,21 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "registers_an_offense_for_constant_receiver_with_default_config"
+source = '''
+Hash === value
+'''
+corrected = '''
+value.is_a?(Hash)
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 5
+column_end = 8
+message = "Avoid the use of the case equality operator `===`."
+
+[[tests]]
 name = "rubocopcopstylecaseequality_when_allowonconstant_is_false_registers_an_offense_and_corrects_for__when_the_receiver_is_a_constant"
 source = '''
 Array === var

@@ -17,7 +17,7 @@ pub struct CaseEquality {
 impl Default for CaseEquality {
     fn default() -> Self {
         Self {
-            allow_on_constant: true,
+            allow_on_constant: false,
             allow_on_self_class: false,
         }
     }
@@ -201,7 +201,7 @@ struct Cfg {
 crate::register_cop!("Style/CaseEquality", |cfg| {
     let c: Cfg = cfg.typed("Style/CaseEquality");
     Some(Box::new(CaseEquality::new(
-        c.allow_on_constant.unwrap_or(true),
+        c.allow_on_constant.unwrap_or(false),
         c.allow_on_self_class.unwrap_or(false),
     )))
 });
