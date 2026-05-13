@@ -4,6 +4,13 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "rubocopcopstyleconditionalassignment_default_style_allows_assignment_to_condition"
+source = '''
+parent = const_defined?(:AbstractAdapter) ? AbstractAdapter : Object
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstyleconditionalassignment_singlelineconditionsonly_true_allows_a_method_call_in_the_subject_of_a_ternary_operator"
 strip_trailing_newline = true
 source = '''

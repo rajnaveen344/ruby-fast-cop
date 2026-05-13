@@ -1618,7 +1618,7 @@ impl Default for EndAlignCfg {
 struct Cfg { enforced_style: String, include_ternary_expressions: bool, single_line_conditions_only: bool }
 impl Default for Cfg {
     fn default() -> Self {
-        Self { enforced_style: String::new(), include_ternary_expressions: true, single_line_conditions_only: true }
+        Self { enforced_style: "assign_to_condition".to_string(), include_ternary_expressions: true, single_line_conditions_only: true }
     }
 }
 
@@ -1626,8 +1626,8 @@ crate::register_cop!("Style/ConditionalAssignment", |cfg| {
     let c: Cfg = cfg.typed("Style/ConditionalAssignment");
     let ea: EndAlignCfg = cfg.typed("Layout/EndAlignment");
     let style = match c.enforced_style.as_str() {
-        "assign_to_condition" => EnforcedStyle::AssignToCondition,
-        _ => EnforcedStyle::AssignInsideCondition,
+        "assign_inside_condition" => EnforcedStyle::AssignInsideCondition,
+        _ => EnforcedStyle::AssignToCondition,
     };
     let end_alignment_keyword = ea.enforced_style_align_with == "keyword";
     let mut cop = ConditionalAssignment::with_config(
