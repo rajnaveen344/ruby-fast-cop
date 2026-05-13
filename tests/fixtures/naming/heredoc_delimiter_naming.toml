@@ -4,6 +4,20 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "registers_an_offense_for_default_forbidden_eom_delimiter"
+source = '''
+<<~EOM
+  foo
+EOM
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 0
+column_end = 3
+message = "Use meaningful heredoc delimiters."
+
+[[tests]]
 name = "rubocopcopnamingheredocdelimiternaming_with_an_interpolated_heredoc_registers_an_offense_with_a_nonmeaningful_delimiter"
 source = '''
 <<-END

@@ -7,14 +7,6 @@
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
 use regex::Regex;
-use serde::Deserialize;
-
-#[derive(Debug, Deserialize, Default)]
-#[serde(rename_all = "PascalCase")]
-struct Cfg {
-    #[serde(default)]
-    forbidden_delimiters: Vec<String>,
-}
 
 pub struct HeredocDelimiterNaming {
     forbidden_delimiters: Vec<String>,
@@ -25,15 +17,17 @@ impl HeredocDelimiterNaming {
         Self { forbidden_delimiters }
     }
 
+    fn default_forbidden_delimiters() -> Vec<String> {
+        vec![r"(?i)(^|\s)(EO[A-Z]{1}|END)(\s|$)".to_string()]
+    }
+
     fn is_meaningful_delimiter(&self, delimiter: &str) -> bool {
-        if delimiter.is_empty() {
+        if !delimiter.chars().any(|c| c.is_alphanumeric() || c == '_') {
             return false;
         }
-        let is_word = delimiter.chars().all(|c| c.is_alphanumeric() || c == '_');
-        if !is_word {
-            return false;
-        }
-        !self.forbidden_delimiters.iter().any(|f| f == delimiter)
+        !self.forbidden_delimiters.iter().any(|pattern| {
+            Regex::new(pattern).map_or(false, |re| re.is_match(delimiter))
+        })
     }
 }
 
@@ -95,11 +89,10 @@ impl Cop for HeredocDelimiterNaming {
                 let close_text = close_match.as_str();
                 // Find the actual delimiter position (skip leading whitespace)
                 let indent = close_text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
-                let delim_start = close_abs_start + indent;
-                let delim_end = delim_start + delimiter.len();
+                let delim_end = close_abs_start + indent + delimiter.len();
                 offenses.push(ctx.offense_with_range(
                     self.name(), msg, Severity::Convention,
-                    delim_start,
+                    close_abs_start,
                     delim_end,
                 ));
             }
@@ -132,11 +125,10 @@ impl Cop for HeredocDelimiterNaming {
                 let close_abs_start = body_start + close_match.start();
                 let close_text = close_match.as_str();
                 let indent = close_text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
-                let delim_start = close_abs_start + indent;
-                let delim_end = delim_start + delimiter.len();
+                let delim_end = close_abs_start + indent + delimiter.len();
                 offenses.push(ctx.offense_with_range(
                     self.name(), msg, Severity::Convention,
-                    delim_start,
+                    close_abs_start,
                     delim_end,
                 ));
             }
@@ -149,6 +141,15 @@ impl Cop for HeredocDelimiterNaming {
 }
 
 crate::register_cop!("Naming/HeredocDelimiterNaming", |cfg| {
-    let c: Cfg = cfg.typed("Naming/HeredocDelimiterNaming");
-    Some(Box::new(HeredocDelimiterNaming::new(c.forbidden_delimiters)))
+    let forbidden_delimiters = cfg
+        .get_cop_config("Naming/HeredocDelimiterNaming")
+        .and_then(|c| c.raw.get("ForbiddenDelimiters"))
+        .and_then(|v| v.as_sequence())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_else(HeredocDelimiterNaming::default_forbidden_delimiters);
+    Some(Box::new(HeredocDelimiterNaming::new(forbidden_delimiters)))
 });
