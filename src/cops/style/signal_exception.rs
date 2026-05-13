@@ -16,7 +16,7 @@ pub enum EnforcedStyle {
 
 impl Default for EnforcedStyle {
     fn default() -> Self {
-        EnforcedStyle::Semantic
+        EnforcedStyle::OnlyRaise
     }
 }
 
@@ -189,16 +189,23 @@ impl<'a> Visit<'_> for SignalExceptionVisitor<'a> {
     }
 }
 
-#[derive(Default, serde::Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct Cfg { enforced_style: String }
+
+impl Default for Cfg {
+    fn default() -> Self {
+        Self { enforced_style: "only_raise".to_string() }
+    }
+}
 
 crate::register_cop!("Style/SignalException", |cfg| {
     let c: Cfg = cfg.typed("Style/SignalException");
     let style = match c.enforced_style.as_str() {
         "only_raise" => EnforcedStyle::OnlyRaise,
         "only_fail" => EnforcedStyle::OnlyFail,
-        _ => EnforcedStyle::Semantic,
+        "semantic" => EnforcedStyle::Semantic,
+        _ => EnforcedStyle::OnlyRaise,
     };
     Some(Box::new(SignalException::new(style)))
 });

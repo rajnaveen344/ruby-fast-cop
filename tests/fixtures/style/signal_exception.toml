@@ -4,6 +4,23 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "rubocopcopstylesignalexception_default_style_is_only_raise"
+source = '''
+fail "message"
+raise "message"
+'''
+corrected = '''
+raise "message"
+raise "message"
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 4
+message = "Always use `raise` to signal exceptions."
+
+[[tests]]
 name = "rubocopcopstylesignalexception_when_enforced_style_is_semantic_registers_an_offense_for_raise_in_begin_section"
 source = '''
 begin
