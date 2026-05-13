@@ -29,6 +29,7 @@ impl Cop for MultilineMethodCallIndentation {
             ctx,
             style: self.style,
             indentation_width: self.indentation_width,
+            call_stack: Vec::new(),
             offenses: Vec::new(),
         };
         visitor.visit_program_node(node);
@@ -41,10 +42,16 @@ struct AlignBase {
     end_offset: usize,
 }
 
+struct CallFrame {
+    dot_offset: usize,
+    end_offset: usize,
+}
+
 struct MultilineVisitor<'a> {
     ctx: &'a CheckContext<'a>,
     style: Style,
     indentation_width: usize,
+    call_stack: Vec<CallFrame>,
     offenses: Vec<Offense>,
 }
 
@@ -479,7 +486,7 @@ impl<'a> MultilineVisitor<'a> {
         if b != b'.' && b != b'&' { return None; }
         if self.is_argument_in_parenthesized_call(node) { return None; }
 
-        self.dot_right_above(node, receiver)
+        self.dot_right_above(node)
             .or_else(|| self.block_chain_base(node, receiver))
             .or_else(|| self.first_call_base(node, receiver))
     }
@@ -511,42 +518,49 @@ impl<'a> MultilineVisitor<'a> {
         false
     }
 
-    fn dot_right_above(&self, node: &ruby_prism::CallNode, receiver: &Node) -> Option<AlignBase> {
+    fn dot_right_above(&self, node: &ruby_prism::CallNode) -> Option<AlignBase> {
         let dot = node.call_operator_loc()?;
         let dot_off = dot.start_offset();
         let dot_col = self.ctx.col_of(dot_off);
         let dot_line = self.ctx.line_of(dot_off);
 
-        if let Some(result) = search_dot_above(receiver, dot_line, dot_col, self) {
-            let (_, base_end, _, _, is_paren) = find_base_receiver_info(receiver);
-            if is_paren && self.ctx.line_of(result.offset) == self.ctx.line_of(base_end) {
-                return None;
+        for frame in self.call_stack.iter().rev() {
+            if self.ctx.line_of(frame.dot_offset) == dot_line.saturating_sub(1)
+                && self.ctx.col_of(frame.dot_offset) == dot_col
+            {
+                return Some(AlignBase { offset: frame.dot_offset, end_offset: frame.end_offset });
             }
-            return Some(result);
         }
 
-        // Fallback: source-based search for a dot at the same column on the line above
-        if dot_line <= 1 { return None; }
+        self.aref_dot_right_above(dot_off, dot_col)
+    }
+
+    fn aref_dot_right_above(&self, dot_off: usize, dot_col: usize) -> Option<AlignBase> {
         let prev_line_start = self.ctx.line_start(dot_off);
         if prev_line_start == 0 { return None; }
         let prev_ls = self.ctx.line_start(prev_line_start - 1);
-        let prev_line = self.ctx.line_text(prev_ls);
-        if dot_col < prev_line.len() {
-            let ch = prev_line.as_bytes()[dot_col];
-            if ch == b'.' || (ch == b'&' && dot_col + 1 < prev_line.len() && prev_line.as_bytes()[dot_col + 1] == b'.') {
-                let found_off = prev_ls + dot_col;
-                let s = self.ctx.bytes();
-                let mut end = found_off + 1;
-                if ch == b'&' { end += 1; }
-                while end < s.len() && (s[end].is_ascii_alphanumeric() || s[end] == b'_' || s[end] == b'!' || s[end] == b'?') {
-                    end += 1;
-                }
-                if end > found_off + 1 + (if ch == b'&' { 1 } else { 0 }) {
-                    let eol = self.end_of_line(found_off);
-                    return Some(AlignBase { offset: found_off, end_offset: eol });
-                }
-            }
+        let prev_eol = self.end_of_line(prev_ls);
+        let line = self.ctx.line_text(prev_ls);
+        if dot_col >= line.len() { return None; }
+
+        let s = self.ctx.bytes();
+        let found_off = prev_ls + dot_col;
+        let dot_len = if s.get(found_off) == Some(&b'.') {
+            1
+        } else if s.get(found_off) == Some(&b'&') && s.get(found_off + 1) == Some(&b'.') {
+            2
+        } else {
+            return None;
+        };
+
+        let mut end = found_off + dot_len;
+        while end < prev_eol && (s[end].is_ascii_alphanumeric() || s[end] == b'_' || s[end] == b'!' || s[end] == b'?') {
+            end += 1;
         }
+        if end < prev_eol && s[end] == b'[' {
+            return Some(AlignBase { offset: found_off, end_offset: prev_eol });
+        }
+
         None
     }
 
@@ -1019,23 +1033,6 @@ fn dot_sel_base(call: &ruby_prism::CallNode) -> Option<AlignBase> {
     Some(AlignBase { offset: dot.start_offset(), end_offset: end })
 }
 
-fn search_dot_above(node: &Node, target_line: usize, target_col: usize, vis: &MultilineVisitor) -> Option<AlignBase> {
-    if let Node::CallNode { .. } = node {
-        let call = node.as_call_node().unwrap();
-        if let Some(d) = call.call_operator_loc() {
-            let off = d.start_offset();
-            if vis.ctx.line_of(off) == target_line - 1 && vis.ctx.col_of(off) == target_col {
-                let end = call.message_loc().map(|s| s.end_offset()).unwrap_or(d.end_offset());
-                return Some(AlignBase { offset: off, end_offset: end });
-            }
-        }
-        if let Some(recv) = call.receiver() {
-            return search_dot_above(&recv, target_line, target_col, vis);
-        }
-    }
-    None
-}
-
 fn first_call_dot(node: &Node) -> Option<(usize, usize, usize, usize)> {
     first_call_dot_recursive(node, None)
 }
@@ -1149,7 +1146,17 @@ fn kw_message_tail(keyword: &str) -> String {
 impl<'a> Visit<'_> for MultilineVisitor<'a> {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         self.check_call(node);
+        let pushed = if let Some(dot) = node.call_operator_loc() {
+            let end = node.message_loc().map(|sel| sel.end_offset()).unwrap_or(dot.end_offset());
+            self.call_stack.push(CallFrame { dot_offset: dot.start_offset(), end_offset: end });
+            true
+        } else {
+            false
+        };
         ruby_prism::visit_call_node(self, node);
+        if pushed {
+            self.call_stack.pop();
+        }
     }
 }
 

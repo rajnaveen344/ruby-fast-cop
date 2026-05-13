@@ -5325,3 +5325,40 @@ IndentationWidth = 7
 
 [tests.config."Layout/IndentationWidth"]
 Width = 2
+
+[[tests]]
+name = "sidekiq_aligned_style_flags_later_receiver_chain_methods_aligned_with_previous_continuation"
+source = '''
+def rows(cursor)
+  csv.lazy
+    .each_with_index
+    .drop(cursor || 0)
+end
+'''
+corrected = '''
+def rows(cursor)
+  csv.lazy
+     .each_with_index
+     .drop(cursor || 0)
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 4
+column_end = 20
+message = "Align `.each_with_index` with `.lazy` on line 2."
+
+[[tests.offenses]]
+line = 4
+column_start = 4
+column_end = 9
+message = "Align `.drop` with `.lazy` on line 2."
+
+[tests.config]
+EnforcedStyle = "aligned"
+IndentationWidth = ""
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
