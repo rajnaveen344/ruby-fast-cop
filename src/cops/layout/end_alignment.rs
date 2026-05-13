@@ -29,11 +29,7 @@ impl Cop for EndAlignment {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = EndAlignmentVisitor {
             ctx,
             style: self.style,
@@ -132,7 +128,11 @@ fn is_in_call_or_operator_context(source: &str, keyword_offset: usize) -> bool {
     let before = &source[ls..keyword_offset];
     let trimmed = before.trim_end();
 
-    if trimmed.is_empty() || trimmed.chars().all(|c| c.is_whitespace() || c == '\u{FEFF}') {
+    if trimmed.is_empty()
+        || trimmed
+            .chars()
+            .all(|c| c.is_whitespace() || c == '\u{FEFF}')
+    {
         return false;
     }
 
@@ -146,7 +146,12 @@ fn is_in_call_or_operator_context(source: &str, keyword_offset: usize) -> bool {
 }
 
 impl<'a> EndAlignmentVisitor<'a> {
-    fn check_keyword_end(&mut self, keyword: &str, kw_loc: &ruby_prism::Location, end_loc: &ruby_prism::Location) {
+    fn check_keyword_end(
+        &mut self,
+        keyword: &str,
+        kw_loc: &ruby_prism::Location,
+        end_loc: &ruby_prism::Location,
+    ) {
         let source = self.ctx.source;
         let kw_off = kw_loc.start_offset();
         let end_off = end_loc.start_offset();
@@ -182,7 +187,8 @@ impl<'a> EndAlignmentVisitor<'a> {
                 "`end` at {}, {} is not aligned with `{}` at {}, {}.",
                 end_line, end_col, align_target, kw_line, expected_col
             );
-            let location = crate::offense::Location::from_offsets(source, end_off, end_loc.end_offset());
+            let location =
+                crate::offense::Location::from_offsets(source, end_off, end_loc.end_offset());
             let ls = self.ctx.line_start(end_off);
             let leading = &source[ls..end_off];
             let exp = expected_col as usize;
@@ -192,13 +198,16 @@ impl<'a> EndAlignmentVisitor<'a> {
                 // `end` not on its own line — move it to a new line
                 Correction::replace(end_off, end_off + 3, format!("\n{}end", " ".repeat(exp)))
             };
-            self.offenses.push(Offense::new(
-                "Layout/EndAlignment",
-                message,
-                Severity::Convention,
-                location,
-                self.ctx.filename,
-            ).with_correction(correction));
+            self.offenses.push(
+                Offense::new(
+                    "Layout/EndAlignment",
+                    message,
+                    Severity::Convention,
+                    location,
+                    self.ctx.filename,
+                )
+                .with_correction(correction),
+            );
         }
     }
 
@@ -255,7 +264,14 @@ impl Visit<'_> for EndAlignmentVisitor<'_> {
 
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
         if let Some(end_loc) = node.end_keyword_loc() {
-            visit_keyword_end!(self, node, "unless", node.keyword_loc(), end_loc, ruby_prism::visit_unless_node);
+            visit_keyword_end!(
+                self,
+                node,
+                "unless",
+                node.keyword_loc(),
+                end_loc,
+                ruby_prism::visit_unless_node
+            );
         } else {
             ruby_prism::visit_unless_node(self, node);
         }
@@ -263,7 +279,14 @@ impl Visit<'_> for EndAlignmentVisitor<'_> {
 
     fn visit_while_node(&mut self, node: &ruby_prism::WhileNode) {
         if let Some(end_loc) = node.closing_loc() {
-            visit_keyword_end!(self, node, "while", node.keyword_loc(), end_loc, ruby_prism::visit_while_node);
+            visit_keyword_end!(
+                self,
+                node,
+                "while",
+                node.keyword_loc(),
+                end_loc,
+                ruby_prism::visit_while_node
+            );
         } else {
             ruby_prism::visit_while_node(self, node);
         }
@@ -271,51 +294,83 @@ impl Visit<'_> for EndAlignmentVisitor<'_> {
 
     fn visit_until_node(&mut self, node: &ruby_prism::UntilNode) {
         if let Some(end_loc) = node.closing_loc() {
-            visit_keyword_end!(self, node, "until", node.keyword_loc(), end_loc, ruby_prism::visit_until_node);
+            visit_keyword_end!(
+                self,
+                node,
+                "until",
+                node.keyword_loc(),
+                end_loc,
+                ruby_prism::visit_until_node
+            );
         } else {
             ruby_prism::visit_until_node(self, node);
         }
     }
 
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode) {
-        visit_keyword_end!(self, node, "case", node.case_keyword_loc(), node.end_keyword_loc(), ruby_prism::visit_case_node);
+        visit_keyword_end!(
+            self,
+            node,
+            "case",
+            node.case_keyword_loc(),
+            node.end_keyword_loc(),
+            ruby_prism::visit_case_node
+        );
     }
 
     fn visit_case_match_node(&mut self, node: &ruby_prism::CaseMatchNode) {
-        visit_keyword_end!(self, node, "case", node.case_keyword_loc(), node.end_keyword_loc(), ruby_prism::visit_case_match_node);
+        visit_keyword_end!(
+            self,
+            node,
+            "case",
+            node.case_keyword_loc(),
+            node.end_keyword_loc(),
+            ruby_prism::visit_case_match_node
+        );
     }
 
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
-        visit_keyword_end!(self, node, "class", node.class_keyword_loc(), node.end_keyword_loc(), ruby_prism::visit_class_node);
+        visit_keyword_end!(
+            self,
+            node,
+            "class",
+            node.class_keyword_loc(),
+            node.end_keyword_loc(),
+            ruby_prism::visit_class_node
+        );
     }
 
     fn visit_singleton_class_node(&mut self, node: &ruby_prism::SingletonClassNode) {
-        visit_keyword_end!(self, node, "class", node.class_keyword_loc(), node.end_keyword_loc(), ruby_prism::visit_singleton_class_node);
+        visit_keyword_end!(
+            self,
+            node,
+            "class",
+            node.class_keyword_loc(),
+            node.end_keyword_loc(),
+            ruby_prism::visit_singleton_class_node
+        );
     }
 
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
-        visit_keyword_end!(self, node, "module", node.module_keyword_loc(), node.end_keyword_loc(), ruby_prism::visit_module_node);
-    }
-
-    fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
-        if let Some(end_loc) = node.end_keyword_loc() {
-            visit_keyword_end!(self, node, "def", node.def_keyword_loc(), end_loc, ruby_prism::visit_def_node);
-        } else {
-            ruby_prism::visit_def_node(self, node);
-        }
-    }
-
-    fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode) {
-        if let Some(kw_loc) = node.begin_keyword_loc() {
-            if let Some(end_loc) = node.end_keyword_loc() {
-                self.check_keyword_end("begin", &kw_loc, &end_loc);
-            }
-        }
-        ruby_prism::visit_begin_node(self, node);
+        visit_keyword_end!(
+            self,
+            node,
+            "module",
+            node.module_keyword_loc(),
+            node.end_keyword_loc(),
+            ruby_prism::visit_module_node
+        );
     }
 
     fn visit_for_node(&mut self, node: &ruby_prism::ForNode) {
-        visit_keyword_end!(self, node, "for", node.for_keyword_loc(), node.end_keyword_loc(), ruby_prism::visit_for_node);
+        visit_keyword_end!(
+            self,
+            node,
+            "for",
+            node.for_keyword_loc(),
+            node.end_keyword_loc(),
+            ruby_prism::visit_for_node
+        );
     }
 }
 
@@ -325,7 +380,11 @@ struct Cfg {
     enforced_style_align_with: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style_align_with: "keyword".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style_align_with: "keyword".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/EndAlignment", |cfg| {

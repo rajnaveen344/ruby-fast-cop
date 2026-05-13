@@ -28,6 +28,25 @@ EnforcedStyleAlignWith = "keyword"
 SupportedStylesAlignWith = ["keyword", "variable", "start_of_line"]
 
 [[tests]]
+name = "rubocopcoplayoutendalignment_does_not_check_def_or_begin_end_pairs"
+source = '''
+private def parameter_size(handler)
+  target = handler.is_a?(Proc) ? handler : handler.method(:call)
+  target.parameters.size
+end
+
+@leader ||= begin
+  x = redis { |c| c.get("dear-leader") }
+  x
+end
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyleAlignWith = "keyword"
+SupportedStylesAlignWith = ["keyword", "variable", "start_of_line"]
+
+[[tests]]
 name = "rubocopcoplayoutendalignment_behaves_like_aligned_accepts_matching_class__end"
 strip_trailing_newline = true
 source = '''
