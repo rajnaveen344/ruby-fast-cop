@@ -4,6 +4,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Location, Offense, Severity};
+use ruby_prism::Visit;
 
 pub struct SpaceAfterComma {
     /// When true, a comma followed by `}` should still be flagged
@@ -38,101 +39,116 @@ impl Cop for SpaceAfterComma {
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
-        let mut byte_offset: usize = 0;
+        let source = ctx.source;
+        let bytes = source.as_bytes();
+        let opaque_ranges = collect_opaque_ranges(ctx);
 
-        for (line_index, line) in ctx.source.lines().enumerate() {
-            let line_byte_offset = byte_offset;
-            byte_offset += line.len();
-            if byte_offset < ctx.source.len() {
-                byte_offset += 1; // skip '\n'
+        for (i, byte) in bytes.iter().enumerate() {
+            if *byte != b',' || is_opaque_offset(&opaque_ranges, i) {
+                continue;
             }
 
-            let chars: Vec<char> = line.chars().collect();
-            let mut i = 0;
-            // Track string/comment context to avoid false positives
-            let mut in_single_quote = false;
-            let mut in_double_quote = false;
-            let mut in_comment = false;
+            let next = match bytes.get(i + 1) {
+                Some(next) => *next,
+                None => continue,
+            };
 
-            while i < chars.len() {
-                if in_comment {
-                    break;
-                }
-
-                match chars[i] {
-                    '#' if !in_single_quote && !in_double_quote => {
-                        in_comment = true;
-                    }
-                    '\'' if !in_double_quote && !in_comment => {
-                        if !in_single_quote {
-                            in_single_quote = true;
-                        } else {
-                            in_single_quote = false;
-                        }
-                    }
-                    '"' if !in_single_quote && !in_comment => {
-                        if !in_double_quote {
-                            in_double_quote = true;
-                        } else {
-                            in_double_quote = false;
-                        }
-                    }
-                    '\\' if (in_single_quote || in_double_quote) => {
-                        i += 1; // skip escaped character
-                    }
-                    ',' if !in_single_quote && !in_double_quote && !in_comment => {
-                        // Check the next character
-                        if i + 1 < chars.len() {
-                            let next = chars[i + 1];
-                            // Trailing comma (followed by ), ], }, |, newline) is OK
-                            // Space after comma is OK
-                            // Newline after comma is OK (handled by being at end of line)
-                            if next != ' '
-                                && next != '\t'
-                                && next != ')'
-                                && next != ']'
-                                && (next != '}' || self.space_inside_braces_is_space)
-                                && next != '|'
-                                && next != '\n'
-                            {
-                                let line_num = (line_index + 1) as u32;
-                                // Compute byte position of comma within the line
-                                let comma_byte_pos = line
-                                    .char_indices()
-                                    .nth(i)
-                                    .map(|(pos, _)| pos)
-                                    .unwrap_or(i);
-                                let correction = Correction::insert(
-                                    line_byte_offset + comma_byte_pos + 1,
-                                    " ",
-                                );
-                                offenses.push(
-                                    Offense::new(
-                                        self.name(),
-                                        "Space missing after comma.",
-                                        self.severity(),
-                                        Location::new(
-                                            line_num,
-                                            i as u32,
-                                            line_num,
-                                            (i + 1) as u32,
-                                        ),
-                                        ctx.filename,
-                                    )
-                                    .with_correction(correction),
-                                );
-                            }
-                        }
-                        // Comma at end of line is OK (trailing comma)
-                    }
-                    _ => {}
-                }
-                i += 1;
+            if matches!(next, b' ' | b'\t' | b'\n' | b'\r' | b')' | b']' | b'|') {
+                continue;
             }
+
+            if next == b'}' && !self.space_inside_braces_is_space {
+                continue;
+            }
+
+            offenses.push(
+                Offense::new(
+                    self.name(),
+                    "Space missing after comma.",
+                    self.severity(),
+                    Location::from_offsets(source, i, i + 1),
+                    ctx.filename,
+                )
+                .with_correction(Correction::insert(i + 1, " ")),
+            );
         }
 
         offenses
     }
+}
+
+fn collect_opaque_ranges(ctx: &CheckContext) -> Vec<(usize, usize)> {
+    let parsed = ruby_prism::parse(ctx.source.as_bytes());
+    let mut collector = OpaqueRangeCollector { ranges: Vec::new() };
+    collector.visit(&parsed.node());
+    for comment in parsed.comments() {
+        let loc = comment.location();
+        collector.push(loc.start_offset(), loc.end_offset());
+    }
+    if let Some(loc) = parsed.data_loc() {
+        collector.push(loc.start_offset(), loc.end_offset());
+    }
+    collector.ranges.sort_unstable();
+    collector.ranges
+}
+
+struct OpaqueRangeCollector {
+    ranges: Vec<(usize, usize)>,
+}
+
+impl OpaqueRangeCollector {
+    fn push(&mut self, start: usize, end: usize) {
+        if end > start {
+            self.ranges.push((start, end));
+        }
+    }
+
+    fn push_content_range(
+        &mut self,
+        opening: Option<ruby_prism::Location>,
+        closing: Option<ruby_prism::Location>,
+        full: ruby_prism::Location,
+    ) {
+        let start = opening.map_or(full.start_offset(), |loc| loc.end_offset());
+        let end = closing.map_or(full.end_offset(), |loc| loc.start_offset());
+        self.push(start, end);
+    }
+}
+
+impl Visit<'_> for OpaqueRangeCollector {
+    fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
+        let loc = node.content_loc();
+        self.push(loc.start_offset(), loc.end_offset());
+        ruby_prism::visit_string_node(self, node);
+    }
+
+    fn visit_x_string_node(&mut self, node: &ruby_prism::XStringNode) {
+        self.push_content_range(
+            Some(node.opening_loc()),
+            Some(node.closing_loc()),
+            node.location(),
+        );
+        ruby_prism::visit_x_string_node(self, node);
+    }
+
+    fn visit_regular_expression_node(&mut self, node: &ruby_prism::RegularExpressionNode) {
+        let loc = node.content_loc();
+        self.push(loc.start_offset(), loc.end_offset());
+        ruby_prism::visit_regular_expression_node(self, node);
+    }
+
+    fn visit_symbol_node(&mut self, node: &ruby_prism::SymbolNode) {
+        if let Some(loc) = node.value_loc() {
+            self.push(loc.start_offset(), loc.end_offset());
+        }
+        ruby_prism::visit_symbol_node(self, node);
+    }
+}
+
+fn is_opaque_offset(ranges: &[(usize, usize)], offset: usize) -> bool {
+    ranges
+        .iter()
+        .any(|(start, end)| offset >= *start && offset < *end)
 }
 
 crate::register_cop!("Layout/SpaceAfterComma", |cfg| {
@@ -140,6 +156,8 @@ crate::register_cop!("Layout/SpaceAfterComma", |cfg| {
         .get_cop_config("Layout/SpaceInsideHashLiteralBraces")
         .and_then(|c| c.enforced_style.as_ref())
         .map(|s| s == "space")
-        .unwrap_or(false);
-    Some(Box::new(SpaceAfterComma::with_config(space_inside_braces_is_space)))
+        .unwrap_or(true);
+    Some(Box::new(SpaceAfterComma::with_config(
+        space_inside_braces_is_space,
+    )))
 });

@@ -105,6 +105,16 @@ Enabled = true
 EnforcedStyle = "no_space"
 
 [[tests]]
+name = "accepts_commas_inside_strings_backticks_regexps_and_interpolated_string_literals"
+source = '''
+`ps -o pid,rss -p #{pid}`
+"#{k}=#{v.join(",")}"
+number.to_s.reverse.scan(/.{1,3}/).join(",").reverse
+raise ArgumentError, "Invalid method #{method}. Must be one of #{routes.join(",")}"
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplayoutspaceaftercomma_inside_hash_braces_when_enforcedstyle_for_spaceinsideblockbraces_is_no_space_behaves_like_common_behavior_accepts_a_space_between_a_comma_and_a_closing_brace"
 strip_trailing_newline = true
 source = '''
