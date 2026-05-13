@@ -141,6 +141,29 @@ AllowMethodComparison = true
 ComparisonsThreshold = 2
 
 [[tests]]
+name = "registers_nested_comparison_chain_inside_non_comparison_or"
+source = '''
+result = cached || begin
+  klass == "JobWrapper" || klass == "Wrapper"
+end
+'''
+corrected = '''
+result = cached || begin
+  ["JobWrapper", "Wrapper"].include?(klass)
+end
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 2
+column_end = 45
+message = "Avoid comparing a variable with multiple items in a conditional, use `Array#include?` instead."
+
+[tests.config]
+AllowMethodComparison = true
+ComparisonsThreshold = 2
+
+[[tests]]
 name = "rubocopcopstylemultiplecomparison_registers_an_offense_and_corrects_when_a_is_compared_twice_in_if_and_elsif_conditions"
 source = '''
 def foo(a)

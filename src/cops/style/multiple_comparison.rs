@@ -36,7 +36,7 @@ impl Cop for MultipleComparison {
         let mut v = Visitor {
             ctx,
             offenses: Vec::new(),
-            or_depth: 0,
+            comparison_or_depth: 0,
             allow_method_comparison: self.allow_method_comparison,
             comparisons_threshold: self.comparisons_threshold,
         };
@@ -48,7 +48,7 @@ impl Cop for MultipleComparison {
 struct Visitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
-    or_depth: usize,
+    comparison_or_depth: usize,
     allow_method_comparison: bool,
     comparisons_threshold: usize,
 }
@@ -80,12 +80,17 @@ impl<'a> Visitor<'a> {
 
 impl Visit<'_> for Visitor<'_> {
     fn visit_or_node(&mut self, node: &ruby_prism::OrNode) {
-        if self.or_depth == 0 {
+        let is_comparison_chain = is_nested_comparison(self.ctx, node, self.allow_method_comparison);
+        if self.comparison_or_depth == 0 && is_comparison_chain {
             self.root_or_node(node);
         }
-        self.or_depth += 1;
+        if is_comparison_chain {
+            self.comparison_or_depth += 1;
+        }
         ruby_prism::visit_or_node(self, node);
-        self.or_depth -= 1;
+        if is_comparison_chain {
+            self.comparison_or_depth -= 1;
+        }
     }
 }
 
