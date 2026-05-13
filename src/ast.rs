@@ -24,7 +24,7 @@
 use ruby_prism::{Node, Visit};
 
 pub mod path;
-pub use path::AstPath;
+pub use path::{AstPath, AstRole};
 
 /// Walks the tree depth-first, invoking `callback(&node, &ancestors)` once per
 /// node. `ancestors[0]` is the root (the program node); the last entry is the
@@ -80,20 +80,72 @@ where
     hits
 }
 
+/// Walks every descendant of `root`, excluding `root` itself.
+///
+/// Mirrors RuboCop's `node.each_descendant`: callers see the descendant node
+/// plus the full ancestor chain from the original root to its direct parent.
+pub fn each_descendant<'pr>(root: &Node<'pr>, mut callback: impl FnMut(&Node<'pr>, &[Node<'pr>])) {
+    walk(root, |node, ancestors| {
+        if !ancestors.is_empty() {
+            callback(node, ancestors);
+        }
+    });
+}
+
+/// Collects every descendant of `root`, excluding `root` itself.
+pub fn descendants<'pr>(root: &Node<'pr>) -> Vec<Node<'pr>>
+where
+    Node<'pr>: Clone,
+{
+    let mut nodes = Vec::new();
+    each_descendant(root, |node, _| nodes.push(node.clone()));
+    nodes
+}
+
+/// Returns true if any descendant of `root` satisfies `pred`.
+pub fn any_descendant<'pr>(root: &Node<'pr>, mut pred: impl FnMut(&Node<'pr>) -> bool) -> bool {
+    let mut found = false;
+    each_descendant(root, |node, _| {
+        if !found && pred(node) {
+            found = true;
+        }
+    });
+    found
+}
+
 /// RuboCop-style convenience methods for `ruby_prism::Node`.
 ///
 /// This keeps cops close to RuboCop's `node.literal?`, `node.variable?`, etc.
 /// while leaving the actual predicate definitions centralized below.
 pub trait NodeExt {
+    fn keyword(&self) -> bool;
+    fn special_keyword(&self) -> bool;
     fn literal(&self) -> bool;
+    fn basic_literal(&self) -> bool;
+    fn composite_literal(&self) -> bool;
+    fn immutable_literal(&self) -> bool;
+    fn mutable_literal(&self) -> bool;
+    fn truthy_literal(&self) -> bool;
+    fn falsey_literal(&self) -> bool;
     fn variable(&self) -> bool;
+    fn reference(&self) -> bool;
     fn constant(&self) -> bool;
     fn assignment(&self) -> bool;
+    fn equals_assignment(&self) -> bool;
+    fn shorthand_assignment(&self) -> bool;
+    fn mlhs_assignment(&self) -> bool;
+    fn conditional(&self) -> bool;
+    fn logical_operation(&self) -> bool;
+    fn rescue_modifier(&self) -> bool;
+    fn pattern_match(&self) -> bool;
     fn operator_keyword(&self) -> bool;
     fn basic_conditional(&self) -> bool;
+    fn loop_node(&self) -> bool;
+    fn post_condition_loop(&self, source: &str) -> bool;
     fn numeric(&self) -> bool;
     fn unary_operation(&self) -> bool;
     fn comparison_call(&self) -> bool;
+    fn operator_call_with_args(&self) -> bool;
     fn unparenthesized_call(&self) -> bool;
     fn starts_with_hash(&self) -> bool;
     fn call_chain_starts_with_int(&self) -> bool;
@@ -108,12 +160,48 @@ pub trait NodeExt {
 }
 
 impl<'pr> NodeExt for Node<'pr> {
+    fn keyword(&self) -> bool {
+        predicates::keyword(self)
+    }
+
+    fn special_keyword(&self) -> bool {
+        predicates::special_keyword(self)
+    }
+
     fn literal(&self) -> bool {
         predicates::literal(self)
     }
 
+    fn basic_literal(&self) -> bool {
+        predicates::basic_literal(self)
+    }
+
+    fn composite_literal(&self) -> bool {
+        predicates::composite_literal(self)
+    }
+
+    fn immutable_literal(&self) -> bool {
+        predicates::immutable_literal(self)
+    }
+
+    fn mutable_literal(&self) -> bool {
+        predicates::mutable_literal(self)
+    }
+
+    fn truthy_literal(&self) -> bool {
+        predicates::truthy_literal(self)
+    }
+
+    fn falsey_literal(&self) -> bool {
+        predicates::falsey_literal(self)
+    }
+
     fn variable(&self) -> bool {
         predicates::variable(self)
+    }
+
+    fn reference(&self) -> bool {
+        predicates::reference(self)
     }
 
     fn constant(&self) -> bool {
@@ -124,12 +212,48 @@ impl<'pr> NodeExt for Node<'pr> {
         predicates::assignment(self)
     }
 
+    fn equals_assignment(&self) -> bool {
+        predicates::equals_assignment(self)
+    }
+
+    fn shorthand_assignment(&self) -> bool {
+        predicates::shorthand_assignment(self)
+    }
+
+    fn mlhs_assignment(&self) -> bool {
+        predicates::mlhs_assignment(self)
+    }
+
+    fn conditional(&self) -> bool {
+        predicates::conditional(self)
+    }
+
+    fn logical_operation(&self) -> bool {
+        predicates::logical_operation(self)
+    }
+
+    fn rescue_modifier(&self) -> bool {
+        predicates::rescue_modifier(self)
+    }
+
+    fn pattern_match(&self) -> bool {
+        predicates::pattern_match(self)
+    }
+
     fn operator_keyword(&self) -> bool {
         predicates::operator_keyword(self)
     }
 
     fn basic_conditional(&self) -> bool {
         predicates::basic_conditional(self)
+    }
+
+    fn loop_node(&self) -> bool {
+        predicates::loop_node(self)
+    }
+
+    fn post_condition_loop(&self, source: &str) -> bool {
+        predicates::post_condition_loop(source, self)
     }
 
     fn numeric(&self) -> bool {
@@ -143,6 +267,10 @@ impl<'pr> NodeExt for Node<'pr> {
     fn comparison_call(&self) -> bool {
         matches!(self, Node::CallNode { .. })
             && predicates::comparison_method(&node_name!(self.as_call_node().unwrap()))
+    }
+
+    fn operator_call_with_args(&self) -> bool {
+        predicates::operator_call_with_args(self)
     }
 
     fn unparenthesized_call(&self) -> bool {
@@ -196,9 +324,37 @@ impl<'pr> NodeExt for Node<'pr> {
 pub mod predicates {
     use ruby_prism::Node;
 
-    /// RuboCop: `Node#literal?`. Numeric, string, symbol, regexp, range,
-    /// boolean, nil, array, and hash literals all qualify.
-    pub fn literal(node: &Node) -> bool {
+    /// RuboCop-ish keyword nodes (`return`, `break`, `self`, `yield`, etc.).
+    pub fn keyword(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::SourceFileNode { .. }
+                | Node::SourceLineNode { .. }
+                | Node::SourceEncodingNode { .. }
+                | Node::SelfNode { .. }
+                | Node::RedoNode { .. }
+                | Node::RetryNode { .. }
+                | Node::ReturnNode { .. }
+                | Node::BreakNode { .. }
+                | Node::NextNode { .. }
+                | Node::YieldNode { .. }
+                | Node::SuperNode { .. }
+                | Node::ForwardingSuperNode { .. }
+                | Node::DefinedNode { .. }
+        )
+    }
+
+    pub fn special_keyword(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::SelfNode { .. }
+                | Node::NilNode { .. }
+                | Node::TrueNode { .. }
+                | Node::FalseNode { .. }
+        )
+    }
+
+    pub fn basic_literal(node: &Node) -> bool {
         matches!(
             node,
             Node::IntegerNode { .. }
@@ -211,15 +367,53 @@ pub mod predicates {
                 | Node::NilNode { .. }
                 | Node::TrueNode { .. }
                 | Node::FalseNode { .. }
-                | Node::ArrayNode { .. }
+                | Node::XStringNode { .. }
+        )
+    }
+
+    pub fn composite_literal(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::ArrayNode { .. }
                 | Node::HashNode { .. }
                 | Node::RangeNode { .. }
                 | Node::InterpolatedStringNode { .. }
                 | Node::InterpolatedSymbolNode { .. }
                 | Node::InterpolatedRegularExpressionNode { .. }
-                | Node::XStringNode { .. }
                 | Node::InterpolatedXStringNode { .. }
         )
+    }
+
+    /// RuboCop: `Node#literal?`. Numeric, string, symbol, regexp, range,
+    /// boolean, nil, array, and hash literals all qualify.
+    pub fn literal(node: &Node) -> bool {
+        basic_literal(node) || composite_literal(node)
+    }
+
+    pub fn falsey_literal(node: &Node) -> bool {
+        matches!(node, Node::NilNode { .. } | Node::FalseNode { .. })
+    }
+
+    pub fn truthy_literal(node: &Node) -> bool {
+        literal(node) && !falsey_literal(node)
+    }
+
+    pub fn immutable_literal(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::IntegerNode { .. }
+                | Node::FloatNode { .. }
+                | Node::RationalNode { .. }
+                | Node::ImaginaryNode { .. }
+                | Node::SymbolNode { .. }
+                | Node::NilNode { .. }
+                | Node::TrueNode { .. }
+                | Node::FalseNode { .. }
+        )
+    }
+
+    pub fn mutable_literal(node: &Node) -> bool {
+        literal(node) && !immutable_literal(node)
     }
 
     /// RuboCop: `Node#variable?`. Local, instance, class, global, numbered,
@@ -234,6 +428,10 @@ pub mod predicates {
                 | Node::NumberedReferenceReadNode { .. }
                 | Node::BackReferenceReadNode { .. }
         )
+    }
+
+    pub fn reference(node: &Node) -> bool {
+        variable(node) || constant(node)
     }
 
     /// RuboCop: `Node#const_type?`. Constant reads (including paths).
@@ -259,6 +457,72 @@ pub mod predicates {
         )
     }
 
+    pub fn equals_assignment(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::LocalVariableWriteNode { .. }
+                | Node::InstanceVariableWriteNode { .. }
+                | Node::ClassVariableWriteNode { .. }
+                | Node::GlobalVariableWriteNode { .. }
+                | Node::ConstantWriteNode { .. }
+                | Node::ConstantPathWriteNode { .. }
+        )
+    }
+
+    pub fn shorthand_assignment(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::LocalVariableOperatorWriteNode { .. }
+                | Node::LocalVariableOrWriteNode { .. }
+                | Node::LocalVariableAndWriteNode { .. }
+                | Node::InstanceVariableOperatorWriteNode { .. }
+                | Node::InstanceVariableOrWriteNode { .. }
+                | Node::InstanceVariableAndWriteNode { .. }
+                | Node::ClassVariableOperatorWriteNode { .. }
+                | Node::ClassVariableOrWriteNode { .. }
+                | Node::ClassVariableAndWriteNode { .. }
+                | Node::GlobalVariableOperatorWriteNode { .. }
+                | Node::GlobalVariableOrWriteNode { .. }
+                | Node::GlobalVariableAndWriteNode { .. }
+                | Node::ConstantOperatorWriteNode { .. }
+                | Node::ConstantOrWriteNode { .. }
+                | Node::ConstantAndWriteNode { .. }
+                | Node::ConstantPathOperatorWriteNode { .. }
+                | Node::ConstantPathOrWriteNode { .. }
+                | Node::ConstantPathAndWriteNode { .. }
+                | Node::CallOperatorWriteNode { .. }
+                | Node::CallOrWriteNode { .. }
+                | Node::CallAndWriteNode { .. }
+                | Node::IndexOperatorWriteNode { .. }
+                | Node::IndexOrWriteNode { .. }
+                | Node::IndexAndWriteNode { .. }
+        )
+    }
+
+    pub fn mlhs_assignment(node: &Node) -> bool {
+        matches!(node, Node::MultiWriteNode { .. })
+    }
+
+    pub fn conditional(node: &Node) -> bool {
+        basic_conditional(node)
+            || matches!(node, Node::CaseNode { .. } | Node::CaseMatchNode { .. })
+    }
+
+    pub fn logical_operation(node: &Node) -> bool {
+        matches!(node, Node::AndNode { .. } | Node::OrNode { .. })
+    }
+
+    pub fn rescue_modifier(node: &Node) -> bool {
+        matches!(node, Node::RescueModifierNode { .. })
+    }
+
+    pub fn pattern_match(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::MatchPredicateNode { .. } | Node::MatchRequiredNode { .. }
+        )
+    }
+
     /// RuboCop: `Node#operator_keyword?`. `&&`, `||`, `and`, `or`.
     pub fn operator_keyword(node: &Node) -> bool {
         matches!(node, Node::AndNode { .. } | Node::OrNode { .. })
@@ -273,6 +537,23 @@ pub mod predicates {
                 | Node::WhileNode { .. }
                 | Node::UntilNode { .. }
         )
+    }
+
+    pub fn loop_node(node: &Node) -> bool {
+        matches!(
+            node,
+            Node::WhileNode { .. } | Node::UntilNode { .. } | Node::ForNode { .. }
+        )
+    }
+
+    pub fn post_condition_loop(source: &str, node: &Node) -> bool {
+        let loc = match node {
+            Node::WhileNode { .. } => node.as_while_node().unwrap().location(),
+            Node::UntilNode { .. } => node.as_until_node().unwrap().location(),
+            _ => return false,
+        };
+        let src = &source[loc.start_offset()..loc.end_offset()];
+        !(src.starts_with("while") || src.starts_with("until"))
     }
 
     /// RuboCop: `IfNode#ternary?`. True when the source spelling is the
@@ -373,6 +654,21 @@ pub mod predicates {
                 | "[]"
                 | "[]="
         )
+    }
+
+    /// Operator-method call with bare arguments, e.g. `a.+ b`.
+    pub fn operator_call_with_args(node: &Node) -> bool {
+        let Node::CallNode { .. } = node else {
+            return false;
+        };
+        let call = node.as_call_node().unwrap();
+        let m = node_name!(call);
+        operator_method(&m)
+            && call.call_operator_loc().is_none()
+            && call
+                .arguments()
+                .map_or(false, |a| a.arguments().iter().count() > 0)
+            && call.opening_loc().is_none()
     }
 
     /// `&&`, `||`, `and`, `or` as a string check (operator spelling, not node
@@ -761,6 +1057,49 @@ mod tests {
             depth_at_end = Some(ancestors.len());
         });
         assert!(depth_at_end.is_some());
+    }
+
+    #[test]
+    fn each_descendant_excludes_root() {
+        let source = "x = foo(1)";
+        let result = parse(source.as_ref());
+        let root = result.node();
+        let mut saw_program = false;
+        let mut saw_call = false;
+
+        each_descendant(&root, |node, ancestors| {
+            assert!(!ancestors.is_empty());
+            if matches!(node, Node::ProgramNode { .. }) {
+                saw_program = true;
+            }
+            if matches!(node, Node::CallNode { .. }) {
+                saw_call = true;
+            }
+        });
+
+        assert!(!saw_program);
+        assert!(saw_call);
+    }
+
+    #[test]
+    fn ast_path_exposes_nearest_first_ancestors() {
+        let source = "x = (foo)";
+        let result = parse(source.as_ref());
+        let root = result.node();
+        let mut checked = false;
+
+        walk(&root, |node, ancestors| {
+            if matches!(node, Node::ParenthesesNode { .. }) {
+                let path = AstPath::new(source, node, ancestors);
+                let first = path.each_ancestor().next();
+                assert!(matches!(first, Some(Node::LocalVariableWriteNode { .. })));
+                assert!(path.any_ancestor(|ancestor| matches!(ancestor, Node::ProgramNode { .. })));
+                assert_eq!(path.role(), AstRole::PlainAssignment);
+                checked = true;
+            }
+        });
+
+        assert!(checked);
     }
 
     /// Predicate parity smoke check.

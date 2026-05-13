@@ -23,8 +23,7 @@ use crate::ast;
 use crate::ast::predicates as pred;
 use crate::ast::{AstPath, NodeExt};
 use crate::cops::{CheckContext, Cop};
-use crate::corrector::parentheses as parentheses_corrector;
-use crate::helpers::parentheses;
+use crate::helpers::parentheses::{self, Parenthesized};
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::Node;
 
@@ -91,11 +90,10 @@ impl RedundantParentheses {
         };
 
         let pctx = AstPath::new(ctx.source, parens, ancestors);
-        let open = parens.location().start_offset();
-        let close = parens.location().end_offset();
 
         let parens_allowed_or_ignore = parentheses::with_inner(&body, |inner| {
-            self.parens_allowed(inner, &body, &pctx, ctx, open, close)
+            let current = Parenthesized::new(ctx.source, parens, &body, inner);
+            self.parens_allowed(&current, &pctx)
         });
         if parens_allowed_or_ignore {
             return;
@@ -104,48 +102,41 @@ impl RedundantParentheses {
         // RuboCop's `find_offense_message` cascade runs against the inner
         // node — Prism's StatementsNode child of Parens is transparent.
         parentheses::with_inner(&body, |inner| {
-            self.check(&body, inner, &pctx, ctx, open, close, offenses);
+            let current = Parenthesized::new(ctx.source, parens, &body, inner);
+            self.check(&current, &pctx, ctx, offenses);
         });
     }
 
     /// RuboCop: combined `parens_allowed?` + `ignore_syntax?`.
-    fn parens_allowed(
-        &self,
-        inner: &Node,
-        body: &Node,
-        p: &AstPath,
-        ctx: &CheckContext,
-        open: usize,
-        close: usize,
-    ) -> bool {
-        self.allowed_pin_operator(inner, p)
-            || self.multiline_control_flow_statements(p, ctx, open, close)
-            || self.condition_no_space_before_paren(p, ctx, open)
-            || self.touches_keyword(ctx, open, close)
-            || p.is_range_operand()
-            || self.range_outside_call_arg(inner, p)
-            || self.raised_to_power_negative_numeric(inner, p, ctx)
-            || self.like_method_argument_parentheses(inner, p)
-            || p.is_splat()
-            || self.parenthesized_call_arg_skip(inner, body, p, ctx)
-            || self.assignment_in_condition(inner, p)
-            || self.logical_in_ternary_condition(inner, p)
-            || self.comparison_in_ternary_condition(inner, p)
-            || inner.keyword_with_bare_args(ctx.source)
-            || self.unary_op_in_call_receiver(inner, p)
-            || self.unary_in_chained_unary_minus(inner, p)
-            || self.binary_op_skip(inner, body, p, ctx)
-            || self.call_receiver_skip(inner, p, ctx)
-            || self.ternary_branch_with_required_parens(inner, p)
-            || self.hash_value_operator_call_with_args(inner, p)
-            || self.assignment_with_kw_or_compound(inner, body, p, ctx)
-            || self.do_end_chain_in_context(inner, p, ctx)
-            || inner.lambda_proc_do_end(ctx.source)
-            || self.do_end_in_unparen_call(inner, p, ctx)
-            || self.rescue_modifier_in_disallowed_context(inner, p)
-            || self.pattern_match_in_disallowed_context(inner, p)
-            || self.ternary_parens_required_by_config(p)
-            || self.multiline_logical_when_allowed(inner, ctx, open, close)
+    fn parens_allowed(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        self.allowed_pin_operator(current, path)
+            || self.multiline_control_flow_statement(current, path)
+            || self.condition_no_space_before_paren(current, path)
+            || current.touches_keyword()
+            || path.is_range_operand()
+            || self.range_outside_call_arg(current, path)
+            || self.raised_to_power_negative_numeric(current, path)
+            || self.like_method_argument_parentheses(current, path)
+            || path.is_splat()
+            || self.parenthesized_call_arg_skip(current, path)
+            || self.assignment_in_condition(current, path)
+            || self.logical_in_ternary_condition(current, path)
+            || self.comparison_in_ternary_condition(current, path)
+            || current.inner.keyword_with_bare_args(current.source())
+            || self.unary_op_in_call_receiver(current, path)
+            || self.unary_in_chained_unary_minus(current, path)
+            || self.binary_op_skip(current, path)
+            || self.call_receiver_skip(current, path)
+            || self.ternary_branch_with_required_parens(current, path)
+            || self.hash_value_operator_call_with_args(current, path)
+            || self.assignment_with_kw_or_compound(current, path)
+            || self.do_end_chain_in_context(current, path)
+            || current.inner.lambda_proc_do_end(current.source())
+            || self.do_end_in_unparen_call(current, path)
+            || self.rescue_modifier_in_disallowed_context(current, path)
+            || self.pattern_match_in_disallowed_context(current, path)
+            || self.ternary_parens_required_by_config(path)
+            || self.multiline_logical_when_allowed(current, path)
     }
 
     /// RuboCop: `check(begin_node)` + `check_send` + `check_unary`, fused.
@@ -153,18 +144,15 @@ impl RedundantParentheses {
     /// `check_unary`-specific gates skip emission.
     fn check(
         &self,
-        body: &Node,
-        inner: &Node,
-        p: &AstPath,
+        current: &Parenthesized,
+        path: &AstPath,
         ctx: &CheckContext,
-        open: usize,
-        close: usize,
         offenses: &mut Vec<Offense>,
     ) {
         // Nested `((x))` — outer covers it unless inner is a range (the outer
         // bail wouldn't reach a range otherwise).
-        if let Node::ParenthesesNode { .. } = inner {
-            let inner_body = match inner.as_parentheses_node().unwrap().body() {
+        if let Node::ParenthesesNode { .. } = current.inner {
+            let inner_body = match current.inner.as_parentheses_node().unwrap().body() {
                 Some(b) => b,
                 None => return,
             };
@@ -175,55 +163,65 @@ impl RedundantParentheses {
 
         // Operator-method call (e.g. `(a==b)+c`) inside a binary slot — the
         // operator method call is the parent, not the parens' content.
-        if let Node::CallNode { .. } = inner {
-            let call = inner.as_call_node().unwrap();
+        if let Node::CallNode { .. } = current.inner {
+            let call = current.inner.as_call_node().unwrap();
             let m = node_name!(call);
             if pred::operator_method(&m)
                 && !pred::unary_operation(&call)
                 && call.call_operator_loc().is_none()
-                && (p.is_binary_op() || p.is_exponent_base() || p.is_exponent_power())
+                && (path.is_binary_op() || path.is_exponent_base() || path.is_exponent_power())
             {
                 return;
             }
         }
 
-        let msg = self.find_offense_message(body, inner, p);
+        let msg = self.find_offense_message(current, path);
 
         // `-(1.foo)` keeps parens — without them, `-1.foo` parses as `(-1).foo`.
         if (msg == "a method call" || msg == "a unary operation")
-            && inner.call_chain_starts_with_int()
+            && current.inner.call_chain_starts_with_int()
         {
             return;
         }
 
-        emit(ctx, body, msg, open, close, offenses);
+        let full = format!("Don't use parentheses around {}.", msg);
+        offenses.push(
+            Offense::new(
+                RedundantParentheses::NAME,
+                &full,
+                Severity::Convention,
+                current.offense_location(),
+                ctx.filename,
+            )
+            .with_correction(current.remove_correction()),
+        );
     }
 
     /// RuboCop: `find_offense_message(begin_node, node)`. Never returns
     /// `None`; AstPath slot-checks stand in for `node.parent`.
-    fn find_offense_message(&self, body: &Node, inner: &Node, p: &AstPath) -> &'static str {
-        let kind = classify(inner);
-        let single_range =
-            matches!(inner, Node::RangeNode { .. }) && !pred::compound_statements(body);
+    fn find_offense_message(&self, current: &Parenthesized, path: &AstPath) -> &'static str {
+        let kind = classify(current.inner);
+        let single_range = matches!(current.inner, Node::RangeNode { .. })
+            && !pred::compound_statements(current.body);
         match kind {
             "a keyword" | "a variable" | "a constant" => return kind,
             "a literal" if !single_range => return kind,
             _ => {}
         }
-        if p.is_block_body() {
+        if path.is_block_body() {
             return "block body";
         }
-        if p.is_def_body() {
+        if path.is_def_body() {
             return kind;
         }
         match kind {
             "an assignment" | "an expression" | "a one-line pattern matching" => return kind,
             _ => {}
         }
-        if p.is_interpolation() {
+        if path.is_interpolation() {
             return "an interpolated expression";
         }
-        if p.is_call_arg() {
+        if path.is_call_arg() {
             return "a method argument";
         }
         kind
@@ -231,10 +229,10 @@ impl RedundantParentheses {
 
     // ── parens_allowed? predicates (mirror RuboCop's named methods) ─────────
 
-    fn allowed_pin_operator(&self, inner: &Node, p: &AstPath) -> bool {
-        p.is_pin_expression()
+    fn allowed_pin_operator(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_pin_expression()
             && !matches!(
-                inner,
+                current.inner,
                 Node::LocalVariableReadNode { .. }
                     | Node::InstanceVariableReadNode { .. }
                     | Node::ClassVariableReadNode { .. }
@@ -242,109 +240,81 @@ impl RedundantParentheses {
             )
     }
 
-    fn range_outside_call_arg(&self, inner: &Node, p: &AstPath) -> bool {
-        matches!(inner, Node::RangeNode { .. }) && !p.is_call_arg()
+    fn range_outside_call_arg(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        matches!(current.inner, Node::RangeNode { .. }) && !path.is_call_arg()
     }
 
-    fn raised_to_power_negative_numeric(
-        &self,
-        inner: &Node,
-        p: &AstPath,
-        ctx: &CheckContext,
-    ) -> bool {
-        p.is_exponent_base() && inner.negative_numeric(ctx.source)
+    fn raised_to_power_negative_numeric(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_exponent_base() && current.inner.negative_numeric(current.source())
     }
 
-    fn assignment_in_condition(&self, inner: &Node, p: &AstPath) -> bool {
-        p.is_condition() && inner.assignment()
+    fn assignment_in_condition(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_condition() && current.inner.assignment()
     }
 
-    fn logical_in_ternary_condition(&self, inner: &Node, p: &AstPath) -> bool {
-        p.is_ternary_condition() && inner.operator_keyword()
+    fn logical_in_ternary_condition(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_ternary_condition() && current.inner.operator_keyword()
     }
 
-    fn unary_op_in_call_receiver(&self, inner: &Node, p: &AstPath) -> bool {
-        inner.unary_operation() && p.is_call_receiver()
+    fn unary_op_in_call_receiver(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        current.inner.unary_operation() && path.is_call_receiver()
     }
 
-    fn multiline_control_flow_statements(
-        &self,
-        p: &AstPath,
-        ctx: &CheckContext,
-        open: usize,
-        close: usize,
-    ) -> bool {
-        (p.is_flow_control() || p.is_keyword_call())
-            && ctx.line_of(open) != ctx.line_of(close - 1)
+    fn multiline_control_flow_statement(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_flow_control_or_keyword_call() && current.multiline()
     }
 
-    fn condition_no_space_before_paren(
-        &self,
-        p: &AstPath,
-        ctx: &CheckContext,
-        open: usize,
-    ) -> bool {
-        if !p.is_condition() || open == 0 {
+    fn condition_no_space_before_paren(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        if !path.is_condition() || current.open == 0 {
             return false;
         }
-        let b = ctx.source.as_bytes()[open - 1];
+        let b = current.source().as_bytes()[current.open - 1];
         b != b' ' && b != b'\t' && b != b'\n'
     }
 
-    fn like_method_argument_parentheses(&self, inner: &Node, p: &AstPath) -> bool {
-        p.is_method_call_unparen()
-            && !p.call_has_parens()
-            && ((p.is_first_arg() && inner.starts_with_hash()) || p.arg_count() == 1)
+    fn like_method_argument_parentheses(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_method_call_unparen()
+            && !path.call_has_parens()
+            && ((path.is_first_arg() && current.inner.starts_with_hash()) || path.arg_count() == 1)
     }
 
-    fn parenthesized_call_arg_skip(
-        &self,
-        inner: &Node,
-        body: &Node,
-        p: &AstPath,
-        ctx: &CheckContext,
-    ) -> bool {
-        p.is_call_arg()
-            && (inner.modifier_conditional(ctx.source)
-                || inner.unparenthesized_call()
-                || matches!(inner, Node::RescueModifierNode { .. })
-                || pred::compound_statements(body))
+    fn parenthesized_call_arg_skip(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_call_arg()
+            && (current.inner.modifier_conditional(current.source())
+                || current.inner.unparenthesized_call()
+                || current.inner.rescue_modifier()
+                || pred::compound_statements(current.body))
     }
 
-    fn comparison_in_ternary_condition(&self, inner: &Node, p: &AstPath) -> bool {
-        p.is_ternary_condition()
-            && matches!(inner, Node::CallNode { .. })
-            && pred::comparison_method(&node_name!(inner.as_call_node().unwrap()))
+    fn comparison_in_ternary_condition(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_ternary_condition()
+            && matches!(current.inner, Node::CallNode { .. })
+            && pred::comparison_method(&node_name!(current.inner.as_call_node().unwrap()))
     }
 
-    fn unary_in_chained_unary_minus(&self, inner: &Node, p: &AstPath) -> bool {
-        if !p.is_unary_op_operand() {
+    fn unary_in_chained_unary_minus(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        if !path.is_unary_op_operand() {
             return false;
         }
-        let op = p.operator();
+        let op = path.operator();
         if !matches!(op.as_deref(), Some("-@") | Some("+@")) {
             return false;
         }
-        matches!(inner, Node::CallNode { .. }) && inner.as_call_node().unwrap().receiver().is_some()
+        matches!(current.inner, Node::CallNode { .. })
+            && current.inner.as_call_node().unwrap().receiver().is_some()
     }
 
-    fn binary_op_skip(
-        &self,
-        inner: &Node,
-        body: &Node,
-        p: &AstPath,
-        ctx: &CheckContext,
-    ) -> bool {
-        if !p.is_binary_op() {
+    fn binary_op_skip(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        if !path.is_binary_op() {
             return false;
         }
-        let op_owned = p.operator();
+        let op_owned = path.operator();
         let op = op_owned.as_deref().unwrap_or("");
-        if pred::logical_parens_needed(ctx.source, inner, op) {
+        if pred::logical_parens_needed(current.source(), current.inner, op) {
             return true;
         }
-        let inner_logical = matches!(inner, Node::AndNode { .. } | Node::OrNode { .. });
-        let inner_call_name = || node_name!(inner.as_call_node().unwrap());
+        let inner_logical = current.inner.logical_operation();
+        let inner_call_name = || node_name!(current.inner.as_call_node().unwrap());
         if pred::arith_op(op) && inner_logical {
             return true;
         }
@@ -352,7 +322,7 @@ impl RedundantParentheses {
             return true;
         }
         if pred::logical_op(op)
-            && matches!(inner, Node::CallNode { .. })
+            && matches!(current.inner, Node::CallNode { .. })
             && pred::comparison_method(&inner_call_name())
         {
             return true;
@@ -360,138 +330,89 @@ impl RedundantParentheses {
         if op == "=~" && inner_logical {
             return true;
         }
-        if inner.keyword_logical(ctx.source) && pred::kw_logical_op(op) {
+        if current.inner.keyword_logical(current.source()) && pred::kw_logical_op(op) {
             return true;
         }
         if pred::comparison_method(op)
-            && matches!(inner, Node::CallNode { .. })
+            && matches!(current.inner, Node::CallNode { .. })
             && pred::arith_op(&inner_call_name())
         {
             return true;
         }
-        inner.unparenthesized_call()
-            || inner.unary_with_unparenthesized_call()
-            || inner.assignment()
-            || pred::compound_statements(body)
+        current.inner.unparenthesized_call()
+            || current.inner.unary_with_unparenthesized_call()
+            || current.inner.assignment()
+            || pred::compound_statements(current.body)
     }
 
-    fn operator_call_with_args(&self, inner: &Node) -> bool {
-        let Node::CallNode { .. } = inner else {
-            return false;
-        };
-        let call = inner.as_call_node().unwrap();
-        let m = node_name!(call);
-        pred::operator_method(&m)
-            && call.call_operator_loc().is_none()
-            && call
-                .arguments()
-                .map_or(false, |a| a.arguments().iter().count() > 0)
-            && call.opening_loc().is_none()
-    }
-
-    fn call_receiver_skip(&self, inner: &Node, p: &AstPath, ctx: &CheckContext) -> bool {
-        if !p.is_call_receiver() {
+    fn call_receiver_skip(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        if !path.is_call_receiver() {
             return false;
         }
-        match inner {
+        match current.inner {
             Node::AndNode { .. } | Node::OrNode { .. } => return true,
             Node::CallNode { .. } => {
-                let m = node_name!(inner.as_call_node().unwrap());
+                let m = node_name!(current.inner.as_call_node().unwrap());
                 if pred::comparison_method(&m) || m == "&" {
                     return true;
                 }
-                if self.operator_call_with_args(inner) {
+                if current.inner.operator_call_with_args() {
                     return true;
                 }
-                if inner.has_do_end(ctx.source) {
+                if current.inner.has_do_end(current.source()) {
                     return true;
                 }
             }
             _ => {}
         }
-        // `x ({h}).merge(...)` — without parens `{h}` parses as a block.
-        inner.starts_with_hash() && p.has_unparen_call_ancestor
+        current.inner.starts_with_hash() && path.has_unparen_call_ancestor
     }
 
-    fn ternary_branch_with_required_parens(&self, inner: &Node, p: &AstPath) -> bool {
-        p.is_ternary_branch()
-            && (inner.operator_keyword()
-                || matches!(
-                    inner,
-                    Node::RescueModifierNode { .. } | Node::CaseNode { .. } | Node::IfNode { .. }
-                ))
+    fn ternary_branch_with_required_parens(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_ternary_branch()
+            && (current.inner.operator_keyword()
+                || current.inner.rescue_modifier()
+                || matches!(current.inner, Node::CaseNode { .. } | Node::IfNode { .. }))
     }
 
-    fn hash_value_operator_call_with_args(&self, inner: &Node, p: &AstPath) -> bool {
-        p.is_hash() && self.operator_call_with_args(inner)
+    fn hash_value_operator_call_with_args(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_hash() && current.inner.operator_call_with_args()
     }
 
-    fn assignment_with_kw_or_compound(
+    fn assignment_with_kw_or_compound(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_assignment()
+            && (current.inner.keyword_logical(current.source())
+                || pred::compound_statements(current.body))
+    }
+
+    fn do_end_chain_in_context(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        current.inner.has_do_end_chain(current.source()) && path.is_do_end_chain_context()
+    }
+
+    fn do_end_in_unparen_call(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_method_call_unparen() && current.inner.has_do_end(current.source())
+    }
+
+    fn rescue_modifier_in_disallowed_context(
         &self,
-        inner: &Node,
-        body: &Node,
-        p: &AstPath,
-        ctx: &CheckContext,
+        current: &Parenthesized,
+        path: &AstPath,
     ) -> bool {
-        (p.is_plain_assignment() || p.is_op_assignment())
-            && (inner.keyword_logical(ctx.source) || pred::compound_statements(body))
+        current.inner.rescue_modifier() && path.is_rescue_modifier_restricted_context()
     }
 
-    fn do_end_chain_in_context(&self, inner: &Node, p: &AstPath, ctx: &CheckContext) -> bool {
-        inner.has_do_end_chain(ctx.source)
-            && (p.is_method_call_unparen()
-                || p.is_hash()
-                || p.is_plain_assignment()
-                || p.is_other())
+    fn pattern_match_in_disallowed_context(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        current.inner.pattern_match() && path.is_pattern_match_restricted_context()
     }
 
-    fn do_end_in_unparen_call(&self, inner: &Node, p: &AstPath, ctx: &CheckContext) -> bool {
-        p.is_method_call_unparen() && inner.has_do_end(ctx.source)
+    fn ternary_parens_required_by_config(&self, path: &AstPath) -> bool {
+        self.ternary_parentheses_required && path.is_ternary_condition()
     }
 
-    fn ternary_parens_required_by_config(&self, p: &AstPath) -> bool {
-        self.ternary_parentheses_required && p.is_ternary_condition()
-    }
-
-    fn rescue_modifier_in_disallowed_context(&self, inner: &Node, p: &AstPath) -> bool {
-        matches!(inner, Node::RescueModifierNode { .. })
-            && (p.is_condition()
-                || p.is_array()
-                || p.is_hash()
-                || p.is_ternary_condition()
-                || p.is_ternary_branch()
-                || p.is_case_condition())
-    }
-
-    fn pattern_match_in_disallowed_context(&self, inner: &Node, p: &AstPath) -> bool {
-        matches!(
-            inner,
-            Node::MatchPredicateNode { .. } | Node::MatchRequiredNode { .. }
-        ) && (p.is_call_arg()
-            || p.is_binary_op()
-            || p.is_plain_assignment()
-            || p.is_op_assignment()
-            || p.is_endless_method_body())
-    }
-
-    fn multiline_logical_when_allowed(
-        &self,
-        inner: &Node,
-        ctx: &CheckContext,
-        open: usize,
-        close: usize,
-    ) -> bool {
+    fn multiline_logical_when_allowed(&self, current: &Parenthesized, _path: &AstPath) -> bool {
         self.allow_in_multiline_conditions
-            && matches!(inner, Node::AndNode { .. } | Node::OrNode { .. })
-            && ctx.line_of(open) != ctx.line_of(close - 1)
-    }
-
-    fn touches_keyword(&self, ctx: &CheckContext, open: usize, close: usize) -> bool {
-        let bytes = ctx.source.as_bytes();
-        let touches =
-            |b: u8, with_q: bool| b.is_ascii_alphanumeric() || b == b'_' || (with_q && b == b'?');
-        (open > 0 && touches(bytes[open - 1], true))
-            || (close < bytes.len() && touches(bytes[close], false))
+            && current.inner.logical_operation()
+            && current.multiline()
     }
 }
 
@@ -501,7 +422,7 @@ fn classify(node: &Node) -> &'static str {
     if node.literal() {
         return "a literal";
     }
-    if is_keyword(node) {
+    if node.keyword() {
         return "a keyword";
     }
     if node.variable() {
@@ -516,10 +437,8 @@ fn classify(node: &Node) -> &'static str {
 
     match node {
         Node::AndNode { .. } | Node::OrNode { .. } => "a logical expression",
-        Node::MatchPredicateNode { .. } | Node::MatchRequiredNode { .. } => {
-            "a one-line pattern matching"
-        }
-        Node::RescueModifierNode { .. } => "a one-line rescue",
+        _ if node.pattern_match() => "a one-line pattern matching",
+        _ if node.rescue_modifier() => "a one-line rescue",
         Node::LambdaNode { .. } => "an expression",
 
         Node::CallNode { .. } => {
@@ -559,49 +478,6 @@ fn classify(node: &Node) -> &'static str {
 
         _ => "a method call",
     }
-}
-
-fn is_keyword(node: &Node) -> bool {
-    matches!(
-        node,
-        Node::SourceFileNode { .. }
-            | Node::SourceLineNode { .. }
-            | Node::SourceEncodingNode { .. }
-            | Node::SelfNode { .. }
-            | Node::RedoNode { .. }
-            | Node::RetryNode { .. }
-            | Node::ReturnNode { .. }
-            | Node::BreakNode { .. }
-            | Node::NextNode { .. }
-            | Node::YieldNode { .. }
-            | Node::SuperNode { .. }
-            | Node::ForwardingSuperNode { .. }
-            | Node::DefinedNode { .. }
-    )
-}
-
-fn emit(
-    ctx: &CheckContext,
-    body: &Node,
-    msg: &str,
-    open: usize,
-    close: usize,
-    offenses: &mut Vec<Offense>,
-) {
-    let full = format!("Don't use parentheses around {}.", msg);
-    let loc = parentheses::offense_location(ctx.source, open, close);
-    let offense = Offense::new(
-        RedundantParentheses::NAME,
-        &full,
-        Severity::Convention,
-        loc,
-        ctx.filename,
-    )
-    .with_correction(parentheses_corrector::remove_surrounding_parens(
-        ctx.source, body, open, close,
-    ));
-
-    offenses.push(offense);
 }
 
 /// RuboCop's separate pin path: `^(x)` is redundant for plain variables.

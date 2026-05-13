@@ -10,6 +10,36 @@
 use crate::ast::predicates as pred;
 use ruby_prism::Node;
 
+/// Effective slot occupied by the current node in its parent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AstRole {
+    CallReceiver,
+    CallArg,
+    MethodCallUnparen,
+    KeywordCall,
+    BinaryOp,
+    ExponentBase,
+    ExponentPower,
+    UnaryOpOperand,
+    Condition,
+    TernaryCondition,
+    TernaryBranch,
+    CaseCondition,
+    DefBody,
+    EndlessMethodBody,
+    BlockBody,
+    PlainAssignment,
+    OpAssignment,
+    FlowControl,
+    Splat,
+    Array,
+    Hash,
+    RangeOperand,
+    Interpolation,
+    PinExpression,
+    Other,
+}
+
 /// Path context for a node currently being inspected by `ast::walk`.
 ///
 /// The context answers common parent-slot questions such as "is this node the
@@ -19,6 +49,7 @@ use ruby_prism::Node;
 pub struct AstPath<'pr, 'a> {
     node: &'a Node<'pr>,
     parent: Option<&'a Node<'pr>>,
+    ancestors: &'a [Node<'pr>],
     src: &'a str,
     pub has_unparen_call_ancestor: bool,
 }
@@ -28,11 +59,7 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
         Self::from_ancestors(src, node, ancestors)
     }
 
-    pub fn from_ancestors(
-        src: &'a str,
-        node: &'a Node<'pr>,
-        ancestors: &'a [Node<'pr>],
-    ) -> Self {
+    pub fn from_ancestors(src: &'a str, node: &'a Node<'pr>, ancestors: &'a [Node<'pr>]) -> Self {
         let parent = ancestors.iter().rev().find(|a| {
             !matches!(
                 a,
@@ -42,6 +69,7 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
         Self {
             node,
             parent,
+            ancestors,
             src,
             has_unparen_call_ancestor: pred::has_unparen_call_ancestor(ancestors),
         }
@@ -49,6 +77,101 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
 
     pub fn parent(&self) -> Option<&'a Node<'pr>> {
         self.parent
+    }
+
+    /// Ancestors from root to immediate parent, matching the order supplied by
+    /// `ast::walk`.
+    pub fn ancestors(&self) -> &'a [Node<'pr>] {
+        self.ancestors
+    }
+
+    /// Ancestors from immediate parent back to root, matching RuboCop's
+    /// nearest-first `each_ancestor` ergonomics.
+    pub fn each_ancestor(&self) -> impl Iterator<Item = &'a Node<'pr>> + '_ {
+        self.ancestors.iter().rev()
+    }
+
+    pub fn any_ancestor(&self, mut pred: impl FnMut(&Node<'pr>) -> bool) -> bool {
+        self.each_ancestor().any(|ancestor| pred(ancestor))
+    }
+
+    pub fn role(&self) -> AstRole {
+        if self.is_call_receiver() {
+            AstRole::CallReceiver
+        } else if self.is_call_arg() {
+            AstRole::CallArg
+        } else if self.is_method_call_unparen() {
+            AstRole::MethodCallUnparen
+        } else if self.is_keyword_call() {
+            AstRole::KeywordCall
+        } else if self.is_binary_op() {
+            AstRole::BinaryOp
+        } else if self.is_exponent_base() {
+            AstRole::ExponentBase
+        } else if self.is_exponent_power() {
+            AstRole::ExponentPower
+        } else if self.is_unary_op_operand() {
+            AstRole::UnaryOpOperand
+        } else if self.is_condition() {
+            AstRole::Condition
+        } else if self.is_ternary_condition() {
+            AstRole::TernaryCondition
+        } else if self.is_ternary_branch() {
+            AstRole::TernaryBranch
+        } else if self.is_case_condition() {
+            AstRole::CaseCondition
+        } else if self.is_def_body() {
+            AstRole::DefBody
+        } else if self.is_endless_method_body() {
+            AstRole::EndlessMethodBody
+        } else if self.is_block_body() {
+            AstRole::BlockBody
+        } else if self.is_plain_assignment() {
+            AstRole::PlainAssignment
+        } else if self.is_op_assignment() {
+            AstRole::OpAssignment
+        } else if self.is_flow_control() {
+            AstRole::FlowControl
+        } else if self.is_splat() {
+            AstRole::Splat
+        } else if self.is_array() {
+            AstRole::Array
+        } else if self.is_hash() {
+            AstRole::Hash
+        } else if self.is_range_operand() {
+            AstRole::RangeOperand
+        } else if self.is_interpolation() {
+            AstRole::Interpolation
+        } else if self.is_pin_expression() {
+            AstRole::PinExpression
+        } else {
+            AstRole::Other
+        }
+    }
+
+    pub fn has_role(&self, role: AstRole) -> bool {
+        self.role() == role
+    }
+
+    pub fn condition_role(&self) -> bool {
+        matches!(
+            self.role(),
+            AstRole::Condition | AstRole::TernaryCondition | AstRole::CaseCondition
+        )
+    }
+
+    pub fn call_argument_role(&self) -> bool {
+        matches!(
+            self.role(),
+            AstRole::CallArg | AstRole::MethodCallUnparen | AstRole::KeywordCall
+        )
+    }
+
+    pub fn assignment_role(&self) -> bool {
+        matches!(
+            self.role(),
+            AstRole::PlainAssignment | AstRole::OpAssignment
+        )
     }
 
     fn node_offsets(&self) -> (usize, usize) {
@@ -372,6 +495,10 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
         )
     }
 
+    pub fn is_assignment(&self) -> bool {
+        self.is_plain_assignment() || self.is_op_assignment()
+    }
+
     pub fn is_flow_control(&self) -> bool {
         matches!(
             self.parent,
@@ -379,6 +506,10 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
                 | Some(Node::BreakNode { .. })
                 | Some(Node::NextNode { .. })
         )
+    }
+
+    pub fn is_flow_control_or_keyword_call(&self) -> bool {
+        self.is_flow_control() || self.is_keyword_call()
     }
 
     pub fn is_splat(&self) -> bool {
@@ -401,6 +532,10 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
         )
     }
 
+    pub fn is_array_or_hash(&self) -> bool {
+        self.is_array() || self.is_hash()
+    }
+
     pub fn is_range_operand(&self) -> bool {
         matches!(self.parent, Some(Node::RangeNode { .. }))
     }
@@ -411,6 +546,24 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
 
     pub fn is_pin_expression(&self) -> bool {
         matches!(self.parent, Some(Node::PinnedExpressionNode { .. }))
+    }
+
+    pub fn is_rescue_modifier_restricted_context(&self) -> bool {
+        self.condition_role() || self.is_array_or_hash() || self.is_ternary_branch()
+    }
+
+    pub fn is_pattern_match_restricted_context(&self) -> bool {
+        self.is_call_arg()
+            || self.is_binary_op()
+            || self.assignment_role()
+            || self.is_endless_method_body()
+    }
+
+    pub fn is_do_end_chain_context(&self) -> bool {
+        self.is_method_call_unparen()
+            || self.is_hash()
+            || self.is_plain_assignment()
+            || self.is_other()
     }
 
     /// Total args in the parent call/super/yield, regardless of paren-ness.
@@ -449,30 +602,7 @@ impl<'pr, 'a> AstPath<'pr, 'a> {
     /// Catch-all "none of the recognized slots fits." Used by the do/end-
     /// chain rule which permits the chain in unstructured slots.
     pub fn is_other(&self) -> bool {
-        !self.is_call_receiver()
-            && !self.is_call_arg()
-            && !self.is_method_call_unparen()
-            && !self.is_keyword_call()
-            && !self.is_binary_op()
-            && !self.is_exponent_base()
-            && !self.is_exponent_power()
-            && !self.is_unary_op_operand()
-            && !self.is_condition()
-            && !self.is_ternary_condition()
-            && !self.is_ternary_branch()
-            && !self.is_case_condition()
-            && !self.is_def_body()
-            && !self.is_endless_method_body()
-            && !self.is_block_body()
-            && !self.is_plain_assignment()
-            && !self.is_op_assignment()
-            && !self.is_flow_control()
-            && !self.is_splat()
-            && !self.is_array()
-            && !self.is_hash()
-            && !self.is_range_operand()
-            && !self.is_interpolation()
-            && !self.is_pin_expression()
+        self.role() == AstRole::Other
     }
 
     /// True when the parent call/super/yield uses parentheses around its args.
