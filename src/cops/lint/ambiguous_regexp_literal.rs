@@ -98,6 +98,11 @@ impl<'a> Visitor<'a> {
         }
         let first_arg = &arg_list[0];
 
+        let method = node_name!(node);
+        if (method == "=~" || method == "!~") && node.receiver().is_some() && Self::is_regexp(first_arg) {
+            return;
+        }
+
         // First arg's source must begin with `/` — the ambiguity happens only for
         // slash-delimited regexps. `%r{...}` is unambiguous.
         let first_start = first_arg.location().start_offset();
