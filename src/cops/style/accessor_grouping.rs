@@ -3,7 +3,8 @@
 //! Checks for grouping of accessors in class and module bodies.
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Edit, Offense, Severity};
+use crate::helpers::access_modifier::is_access_modifier;
+use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const GROUPED_MSG: &str = "Group together all `%accessor%` attributes.";
@@ -43,7 +44,11 @@ impl Cop for AccessorGrouping {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = AccessorGroupingVisitor { ctx, cop: self, offenses: Vec::new() };
+        let mut visitor = AccessorGroupingVisitor {
+            ctx,
+            cop: self,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -84,14 +89,18 @@ impl<'a> AccessorGroupingVisitor<'a> {
         let bytes = self.ctx.source.as_bytes();
         let mut line = 0usize; // 0-based
         for &b in &bytes[..offset.min(bytes.len())] {
-            if b == b'\n' { line += 1; }
+            if b == b'\n' {
+                line += 1;
+            }
         }
         line
     }
 
     fn has_comment_before(&self, node: &Node) -> bool {
         let start_line = self.line_of_offset(node.location().start_offset());
-        if start_line == 0 { return false; }
+        if start_line == 0 {
+            return false;
+        }
         self.is_comment_line(start_line - 1)
     }
 
@@ -101,7 +110,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
         let end_line = self.line_of_offset(node.location().end_offset());
         let src = self.ctx.source;
         let lines: Vec<&str> = src.lines().collect();
-        if end_line >= lines.len() { return false; }
+        if end_line >= lines.len() {
+            return false;
+        }
         let line = lines[end_line];
         // Find the first `#` on the line (after code)
         // If the first `#` is followed by `:`, it's an RBS annotation.
@@ -111,7 +122,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
                 let bytes = src.as_bytes();
                 let mut off = 0usize;
                 for i in 0..end_line {
-                    while off < bytes.len() && bytes[off] != b'\n' { off += 1; }
+                    while off < bytes.len() && bytes[off] != b'\n' {
+                        off += 1;
+                    }
                     off += 1; // skip \n
                 }
                 off
@@ -129,7 +142,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
     }
 
     fn has_prev_sorbet_sig(&self, siblings: &[Node], idx: usize) -> bool {
-        if idx == 0 { return false; }
+        if idx == 0 {
+            return false;
+        }
         let prev = &siblings[idx - 1];
         // Check if previous sibling is a block node (Sorbet sig { ... })
         match prev {
@@ -150,7 +165,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
     }
 
     fn has_prev_non_accessor_send(&self, siblings: &[Node], idx: usize) -> bool {
-        if idx == 0 { return false; }
+        if idx == 0 {
+            return false;
+        }
         let prev = &siblings[idx - 1];
         match prev {
             Node::CallNode { .. } => {
@@ -161,10 +178,18 @@ impl<'a> AccessorGroupingVisitor<'a> {
                     return false;
                 }
                 // If prev is an access modifier (private/protected/public), no problem
-                if matches!(name, b"private" | b"protected" | b"public" | b"private_class_method" | b"public_class_method") {
+                if is_access_modifier(&call)
+                    || matches!(name, b"private_class_method" | b"public_class_method")
+                {
                     return false;
                 }
-                // Otherwise it's a "method call before accessor" — allow
+                // RuboCop treats a blank line after an arbitrary send as an
+                // intentional section break, so accessors after include/extend
+                // remain groupable.
+                if self.is_blank_line_between(prev, &siblings[idx]) {
+                    return false;
+                }
+                // Otherwise it's a method call directly before the accessor.
                 true
             }
             _ => false,
@@ -179,7 +204,10 @@ impl<'a> AccessorGroupingVisitor<'a> {
 
     fn is_constant_between(&self, siblings: &[Node], from_idx: usize, to_idx: usize) -> bool {
         for i in (from_idx + 1)..to_idx {
-            if matches!(siblings[i], Node::ConstantWriteNode { .. } | Node::ConstantPathWriteNode { .. }) {
+            if matches!(
+                siblings[i],
+                Node::ConstantWriteNode { .. } | Node::ConstantPathWriteNode { .. }
+            ) {
                 return true;
             }
         }
@@ -228,7 +256,11 @@ impl<'a> AccessorGroupingVisitor<'a> {
         }
         let mut indent = String::new();
         for &b in &bytes[line_start..node_start] {
-            if b == b' ' || b == b'\t' { indent.push(b as char); } else { break; }
+            if b == b' ' || b == b'\t' {
+                indent.push(b as char);
+            } else {
+                break;
+            }
         }
         indent
     }
@@ -237,19 +269,31 @@ impl<'a> AccessorGroupingVisitor<'a> {
     fn whole_line_range(source: &str, node_start: usize, node_end: usize) -> (usize, usize) {
         let bytes = source.as_bytes();
         let mut line_start = node_start;
-        while line_start > 0 && bytes[line_start - 1] != b'\n' { line_start -= 1; }
+        while line_start > 0 && bytes[line_start - 1] != b'\n' {
+            line_start -= 1;
+        }
         let mut line_end = node_end;
-        while line_end < bytes.len() && bytes[line_end] != b'\n' { line_end += 1; }
-        if line_end < bytes.len() && bytes[line_end] == b'\n' { line_end += 1; }
+        while line_end < bytes.len() && bytes[line_end] != b'\n' {
+            line_end += 1;
+        }
+        if line_end < bytes.len() && bytes[line_end] == b'\n' {
+            line_end += 1;
+        }
         (line_start, line_end)
     }
 
     /// Returns range covering the whole line plus any preceding blank lines
-    fn whole_line_with_preceding_blank(source: &str, node_start: usize, node_end: usize) -> (usize, usize) {
+    fn whole_line_with_preceding_blank(
+        source: &str,
+        node_start: usize,
+        node_end: usize,
+    ) -> (usize, usize) {
         let bytes = source.as_bytes();
         // Find start of node's line
         let mut line_start = node_start;
-        while line_start > 0 && bytes[line_start - 1] != b'\n' { line_start -= 1; }
+        while line_start > 0 && bytes[line_start - 1] != b'\n' {
+            line_start -= 1;
+        }
         // Expand left to also consume preceding blank lines
         let mut expanded_start = line_start;
         // Walk backwards: if the line before is blank, consume it too
@@ -258,7 +302,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
             let prev_line_end = expanded_start - 1; // points to the \n before our line_start
             // Find start of previous line
             let mut prev_line_start = prev_line_end;
-            while prev_line_start > 0 && bytes[prev_line_start - 1] != b'\n' { prev_line_start -= 1; }
+            while prev_line_start > 0 && bytes[prev_line_start - 1] != b'\n' {
+                prev_line_start -= 1;
+            }
             let prev_line_content = &source[prev_line_start..prev_line_end];
             if prev_line_content.trim().is_empty() {
                 expanded_start = prev_line_start;
@@ -268,17 +314,25 @@ impl<'a> AccessorGroupingVisitor<'a> {
         }
         // Line end (past newline)
         let mut line_end = node_end;
-        while line_end < bytes.len() && bytes[line_end] != b'\n' { line_end += 1; }
-        if line_end < bytes.len() && bytes[line_end] == b'\n' { line_end += 1; }
+        while line_end < bytes.len() && bytes[line_end] != b'\n' {
+            line_end += 1;
+        }
+        if line_end < bytes.len() && bytes[line_end] == b'\n' {
+            line_end += 1;
+        }
         (expanded_start, line_end)
     }
 
     fn node_args_srcs(node: &Node, source: &str) -> Vec<String> {
         if let Some(call) = node.as_call_node() {
             if let Some(args) = call.arguments() {
-                return args.arguments().iter().map(|a| {
-                    source[a.location().start_offset()..a.location().end_offset()].to_string()
-                }).collect();
+                return args
+                    .arguments()
+                    .iter()
+                    .map(|a| {
+                        source[a.location().start_offset()..a.location().end_offset()].to_string()
+                    })
+                    .collect();
             }
         }
         vec![]
@@ -287,7 +341,10 @@ impl<'a> AccessorGroupingVisitor<'a> {
     /// Check if between stmts[idx] and stmts[j] (j > idx) there's a constant that separates them
     fn has_constant_between(stmts: &[Node], from_idx: usize, to_idx: usize) -> bool {
         for k in (from_idx + 1)..to_idx {
-            if matches!(stmts[k], Node::ConstantWriteNode { .. } | Node::ConstantPathWriteNode { .. }) {
+            if matches!(
+                stmts[k],
+                Node::ConstantWriteNode { .. } | Node::ConstantPathWriteNode { .. }
+            ) {
                 return true;
             }
         }
@@ -297,7 +354,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
     /// RuboCop's skip_for_grouping?: node has a constant to the right before another groupable sibling
     fn skip_for_grouping(stmts: &[Node], idx: usize, groupable_siblings: &[usize]) -> bool {
         for &j in groupable_siblings {
-            if j <= idx { continue; }
+            if j <= idx {
+                continue;
+            }
             if Self::has_constant_between(stmts, idx, j) {
                 return true;
             }
@@ -312,13 +371,23 @@ impl<'a> AccessorGroupingVisitor<'a> {
                 None => continue,
             };
 
-            if self.has_comment_before(node) { continue; }
-            if self.has_prev_sorbet_sig(stmts, i) { continue; }
-            if self.has_prev_non_accessor_send(stmts, i) { continue; }
-            if self.has_rbs_inline_comment_after(node) { continue; }
+            if self.has_comment_before(node) {
+                continue;
+            }
+            if self.has_prev_sorbet_sig(stmts, i) {
+                continue;
+            }
+            if self.has_prev_non_accessor_send(stmts, i) {
+                continue;
+            }
+            if self.has_rbs_inline_comment_after(node) {
+                continue;
+            }
 
             let groupable_siblings = self.find_groupable_siblings(stmts, i, &name);
-            if groupable_siblings.len() <= 1 { continue; }
+            if groupable_siblings.len() <= 1 {
+                continue;
+            }
 
             let start = node.location().start_offset();
             let end = node.location().end_offset();
@@ -326,7 +395,8 @@ impl<'a> AccessorGroupingVisitor<'a> {
             let msg = GROUPED_MSG.replace("%accessor%", &name_str);
 
             // Determine correction for this offense node
-            let correction = self.build_grouped_correction(stmts, i, &groupable_siblings, &name_str);
+            let correction =
+                self.build_grouped_correction(stmts, i, &groupable_siblings, &name_str);
 
             let offense = self.ctx.offense_with_range(
                 "Style/AccessorGrouping",
@@ -370,7 +440,8 @@ impl<'a> AccessorGroupingVisitor<'a> {
                 // Not the leader: remove (with preceding blank lines)
                 let node_start = node.location().start_offset();
                 let node_end = node.location().end_offset();
-                let (line_start, line_end) = Self::whole_line_with_preceding_blank(source, node_start, node_end);
+                let (line_start, line_end) =
+                    Self::whole_line_with_preceding_blank(source, node_start, node_end);
                 return Some(Correction::delete(line_start, line_end));
             }
 
@@ -402,7 +473,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
                 // Find end of the line
                 let bytes = source.as_bytes();
                 let mut e = node_end;
-                while e < bytes.len() && bytes[e] != b'\n' { e += 1; }
+                while e < bytes.len() && bytes[e] != b'\n' {
+                    e += 1;
+                }
                 e
             } else {
                 node_end
@@ -418,13 +491,17 @@ impl<'a> AccessorGroupingVisitor<'a> {
         let source = self.ctx.source;
         let end_line = self.line_of_offset(node.location().end_offset());
         let lines: Vec<&str> = source.lines().collect();
-        if end_line >= lines.len() { return None; }
+        if end_line >= lines.len() {
+            return None;
+        }
         let line = lines[end_line];
         let node_end_col = {
             let bytes = source.as_bytes();
             let mut off = 0usize;
             for _ in 0..end_line {
-                while off < bytes.len() && bytes[off] != b'\n' { off += 1; }
+                while off < bytes.len() && bytes[off] != b'\n' {
+                    off += 1;
+                }
                 off += 1;
             }
             node.location().end_offset().saturating_sub(off)
@@ -441,32 +518,49 @@ impl<'a> AccessorGroupingVisitor<'a> {
         None
     }
 
-    fn find_groupable_siblings<'b>(&self, stmts: &'b [Node], idx: usize, name: &[u8]) -> Vec<usize> {
+    fn find_groupable_siblings<'b>(
+        &self,
+        stmts: &'b [Node],
+        idx: usize,
+        name: &[u8],
+    ) -> Vec<usize> {
         let node = &stmts[idx];
         let node_visibility = self.get_visibility(stmts, idx);
 
         let mut result = vec![idx];
 
         for (j, sib) in stmts.iter().enumerate() {
-            if j == idx { continue; }
+            if j == idx {
+                continue;
+            }
 
             let sib_name = match Self::accessor_call_method_name(sib) {
                 Some(x) => x,
                 None => continue,
             };
-            if sib_name.as_slice() != name { continue; }
+            if sib_name.as_slice() != name {
+                continue;
+            }
 
             // Same visibility
-            if self.get_visibility(stmts, j) != node_visibility { continue; }
+            if self.get_visibility(stmts, j) != node_visibility {
+                continue;
+            }
 
             // Not groupable if has comment before
-            if self.has_comment_before(sib) { continue; }
+            if self.has_comment_before(sib) {
+                continue;
+            }
 
             // Not groupable if has Sorbet sig before
-            if self.has_prev_sorbet_sig(stmts, j) { continue; }
+            if self.has_prev_sorbet_sig(stmts, j) {
+                continue;
+            }
 
             // Not groupable if has non-accessor send before
-            if self.has_prev_non_accessor_send(stmts, j) { continue; }
+            if self.has_prev_non_accessor_send(stmts, j) {
+                continue;
+            }
 
             // No adjacency restriction — accessors of the same kind/visibility are always groupable
             // (only constants and visibility changes between them matter, handled elsewhere)
@@ -541,7 +635,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
         let call = node.as_call_node()?;
         let args_node = call.arguments()?;
         let args: Vec<_> = args_node.arguments().iter().collect();
-        if args.len() <= 1 { return None; }
+        if args.len() <= 1 {
+            return None;
+        }
 
         let node_start = node.location().start_offset();
         let indent = Self::get_indent_of(source, node_start);
@@ -605,7 +701,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
                         let bytes = source.as_bytes();
                         let mut off = 0usize;
                         for _ in 0..arg_end_line {
-                            while off < bytes.len() && bytes[off] != b'\n' { off += 1; }
+                            while off < bytes.len() && bytes[off] != b'\n' {
+                                off += 1;
+                            }
                             off += 1;
                         }
                         off
@@ -616,9 +714,15 @@ impl<'a> AccessorGroupingVisitor<'a> {
                         let comment_text = after[hp..].trim_end();
                         if !comment_text.starts_with("#:") {
                             Some(comment_text.to_string())
-                        } else { None }
-                    } else { None }
-                } else { None };
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
 
                 // Build this arg's line(s)
                 for comment in &preceding_comments {
@@ -683,7 +787,9 @@ impl<'a> AccessorGroupingVisitor<'a> {
                         let bytes = source.as_bytes();
                         let mut off = 0usize;
                         for _ in 0..arg_end_line {
-                            while off < bytes.len() && bytes[off] != b'\n' { off += 1; }
+                            while off < bytes.len() && bytes[off] != b'\n' {
+                                off += 1;
+                            }
                             off += 1;
                         }
                         off
@@ -693,8 +799,12 @@ impl<'a> AccessorGroupingVisitor<'a> {
                     if let Some(hp) = after.find('#') {
                         let comment_text = after[hp..].trim_end();
                         Some(comment_text.to_string())
-                    } else { None }
-                } else { None };
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
 
                 // Add comment before attr_reader line if present
                 if let Some(ref tc) = trailing_comment {
@@ -728,12 +838,17 @@ impl<'a> AccessorGroupingVisitor<'a> {
                     let bytes = source.as_bytes();
                     let mut off = 0usize;
                     for _ in 0..last_arg_end_line {
-                        while off < bytes.len() && bytes[off] != b'\n' { off += 1; }
+                        while off < bytes.len() && bytes[off] != b'\n' {
+                            off += 1;
+                        }
                         off += 1;
                     }
                     off
                 };
-                let col = last_arg.location().end_offset().saturating_sub(line_start_off);
+                let col = last_arg
+                    .location()
+                    .end_offset()
+                    .saturating_sub(line_start_off);
                 let after = &line[col.min(line.len())..];
                 if after.trim_start().starts_with('#') {
                     line_start_off + line.len()
@@ -787,7 +902,8 @@ impl<'a> AccessorGroupingVisitor<'a> {
 }
 
 crate::register_cop!("Style/AccessorGrouping", |cfg| {
-    let style_str = cfg.get_cop_config("Style/AccessorGrouping")
+    let style_str = cfg
+        .get_cop_config("Style/AccessorGrouping")
         .and_then(|c| c.raw.get("EnforcedStyle"))
         .and_then(|v| v.as_str())
         .unwrap_or("grouped");

@@ -219,6 +219,39 @@ offenses = []
 EnforcedStyle = "grouped"
 
 [[tests]]
+name = "when_enforcedstyle_is_grouped_registers_an_offense_for_accessors_after_non_accessor_send_separated_by_blank_line"
+source = '''
+class Foo
+  include Bar
+
+  attr_reader :one
+  attr_reader :two
+end
+'''
+corrected = '''
+class Foo
+  include Bar
+
+  attr_reader :one, :two
+end
+'''
+
+[[tests.offenses]]
+line = 4
+column_start = 2
+column_end = 18
+message = "Group together all `attr_reader` attributes."
+
+[[tests.offenses]]
+line = 5
+column_start = 2
+column_end = 18
+message = "Group together all `attr_reader` attributes."
+
+[tests.config]
+EnforcedStyle = "grouped"
+
+[[tests]]
 name = "rubocopcopstyleaccessorgrouping_when_enforcedstyle_is_grouped_does_not_register_an_offense_for_grouped_accessors_below_a_typechecked_accessor_method"
 source = '''
 class Foo
