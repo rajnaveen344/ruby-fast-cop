@@ -90,13 +90,14 @@ impl<'a> Visitor<'a> {
             Some(l) => l,
             None => return,
         };
-        // Only check real `[...]` arrays — skip `%w[]`, `%i[]`, etc.
+        // Check real `[...]` arrays and percent arrays using `[` (`%w[...]`,
+        // `%i[...]`). Other percent delimiters have different RuboCop handling.
         let open_slice = open_loc.as_slice();
-        if open_slice != b"[" {
+        if !open_slice.ends_with(b"[") {
             return;
         }
 
-        let left_bracket_off = open_loc.start_offset();
+        let left_bracket_off = open_loc.end_offset().saturating_sub(1);
         let right_bracket_off = close_loc.start_offset();
         let left_bracket_col = self.ctx.col_of(left_bracket_off);
         let left_bracket_line_start = self.ctx.line_start(left_bracket_off);

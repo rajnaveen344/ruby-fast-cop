@@ -325,6 +325,44 @@ IndentationWidth = ""
 Width = 2
 
 [[tests]]
+name = "registers_an_offense_for_percent_array_argument_with_special_indentation"
+source = '''
+keys = Set.new(%w[
+      queue class args retry_count retried_at failed_at
+      jid error_message error_class backtrace
+      error_backtrace enqueued_at retry wrapped
+      created_at tags display_class
+    ])
+'''
+corrected = '''
+keys = Set.new(%w[
+                 queue class args retry_count retried_at failed_at
+      jid error_message error_class backtrace
+      error_backtrace enqueued_at retry wrapped
+      created_at tags display_class
+               ])
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 6
+column_end = 11
+message = "Use 2 spaces for indentation in an array, relative to the first position after the preceding left parenthesis."
+
+[[tests.offenses]]
+line = 6
+column_start = 4
+column_end = 5
+message = "Indent the right bracket the same as the first position after the preceding left parenthesis."
+
+[tests.config]
+EnforcedStyle = "special_inside_parentheses"
+IndentationWidth = ""
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
 name = "rubocopcoplayoutfirstarrayelementindentation_when_array_is_method_argument_and_arguments_are_surrounded_by_parentheses_and_enforcedstyle_is_special_inside_parentheses_registers_an_offense_and_corrects_consistent_indentation"
 source = '''
 func([
