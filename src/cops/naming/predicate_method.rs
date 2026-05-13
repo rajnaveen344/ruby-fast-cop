@@ -8,6 +8,8 @@ use ruby_prism::Node;
 
 const MSG_PREDICATE: &str = "Predicate method names should end with `?`.";
 const MSG_NON_PREDICATE: &str = "Non-predicate method names should not end with `?`.";
+const DEFAULT_ALLOWED_METHODS: &[&str] = &["call"];
+const DEFAULT_WAYWARD_PREDICATES: &[&str] = &["infinite?", "nonzero?"];
 
 const OPERATOR_METHODS: &[&str] = &[
     "==", "===", "!=", "<=>", "<", ">", "<=", ">=", "=~", "!~", "&", "|", "^", "~", "<<", ">>",
@@ -24,6 +26,7 @@ pub enum Mode {
 enum ReturnKind {
     Boolean,
     NonBoolean,
+    UnknownAcceptable,
     Unknown,
 }
 
@@ -53,23 +56,38 @@ impl PredicateMethod {
         allowed_patterns: Vec<String>,
         wayward_predicates: Vec<String>,
     ) -> Self {
-        Self { mode, allow_bang_methods, allowed_methods, allowed_patterns, wayward_predicates }
+        Self {
+            mode,
+            allow_bang_methods,
+            allowed_methods,
+            allowed_patterns,
+            wayward_predicates,
+        }
     }
 
     fn is_allowed_method(&self, method_name: &str) -> bool {
         if self.allowed_methods.iter().any(|m| m == method_name) {
             return true;
         }
-        self.allowed_patterns.iter().any(|pattern| {
-            Regex::new(pattern).map_or(false, |re| re.is_match(method_name))
-        })
+        self.allowed_patterns
+            .iter()
+            .any(|pattern| Regex::new(pattern).map_or(false, |re| re.is_match(method_name)))
     }
 
     /// Classify the last statement of an optional StatementsNode, defaulting to NonBoolean (nil).
-    fn classify_stmts_last(&self, stmts: Option<ruby_prism::StatementsNode>, source: &str) -> ReturnKind {
+    fn classify_stmts_last(
+        &self,
+        stmts: Option<ruby_prism::StatementsNode>,
+        source: &str,
+    ) -> ReturnKind {
         stmts
-            .and_then(|s| { let b: Vec<_> = s.body().iter().collect(); b.into_iter().last() })
-            .map_or(ReturnKind::NonBoolean, |last| self.classify_return(&last, source))
+            .and_then(|s| {
+                let b: Vec<_> = s.body().iter().collect();
+                b.into_iter().last()
+            })
+            .map_or(ReturnKind::NonBoolean, |last| {
+                self.classify_return(&last, source)
+            })
     }
 
     fn classify_return(&self, node: &Node, source: &str) -> ReturnKind {
@@ -91,15 +109,26 @@ impl PredicateMethod {
 
             Node::TrueNode { .. } | Node::FalseNode { .. } => ReturnKind::Boolean,
 
-            Node::NilNode { .. } | Node::IntegerNode { .. } | Node::FloatNode { .. }
-            | Node::RationalNode { .. } | Node::ImaginaryNode { .. }
-            | Node::StringNode { .. } | Node::InterpolatedStringNode { .. }
-            | Node::SymbolNode { .. } | Node::InterpolatedSymbolNode { .. }
-            | Node::RegularExpressionNode { .. } | Node::InterpolatedRegularExpressionNode { .. }
-            | Node::ArrayNode { .. } | Node::HashNode { .. } | Node::RangeNode { .. }
-            | Node::SelfNode { .. } | Node::LambdaNode { .. }
-            | Node::XStringNode { .. } | Node::InterpolatedXStringNode { .. }
-            | Node::DefinedNode { .. } => ReturnKind::NonBoolean,
+            Node::NilNode { .. }
+            | Node::IntegerNode { .. }
+            | Node::FloatNode { .. }
+            | Node::RationalNode { .. }
+            | Node::ImaginaryNode { .. }
+            | Node::StringNode { .. }
+            | Node::InterpolatedStringNode { .. }
+            | Node::SymbolNode { .. }
+            | Node::InterpolatedSymbolNode { .. }
+            | Node::RegularExpressionNode { .. }
+            | Node::InterpolatedRegularExpressionNode { .. }
+            | Node::ArrayNode { .. }
+            | Node::HashNode { .. }
+            | Node::RangeNode { .. }
+            | Node::SelfNode { .. }
+            | Node::LambdaNode { .. }
+            | Node::XStringNode { .. }
+            | Node::InterpolatedXStringNode { .. } => ReturnKind::NonBoolean,
+
+            Node::DefinedNode { .. } => ReturnKind::Unknown,
 
             Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
@@ -113,48 +142,80 @@ impl PredicateMethod {
                     }
                     return ReturnKind::Boolean;
                 }
-                ReturnKind::Unknown
+                ReturnKind::UnknownAcceptable
             }
 
             Node::AndNode { .. } => {
                 let n = node.as_and_node().unwrap();
-                combine_and_or(self.classify_return(&n.left(), source), self.classify_return(&n.right(), source))
+                combine_values(
+                    self.classify_return(&n.left(), source),
+                    self.classify_return(&n.right(), source),
+                    self.mode,
+                )
             }
             Node::OrNode { .. } => {
                 let n = node.as_or_node().unwrap();
-                combine_and_or(self.classify_return(&n.left(), source), self.classify_return(&n.right(), source))
+                combine_values(
+                    self.classify_return(&n.left(), source),
+                    self.classify_return(&n.right(), source),
+                    self.mode,
+                )
             }
 
             Node::IfNode { .. } => self.classify_if_chain(node, source),
             Node::UnlessNode { .. } => {
                 let n = node.as_unless_node().unwrap();
                 let then_kind = self.classify_stmts_last(n.statements(), source);
-                let else_kind = n.else_clause()
+                let else_kind = n
+                    .else_clause()
                     .and_then(|ec| ec.statements())
-                    .map_or(ReturnKind::NonBoolean, |stmts| self.classify_stmts_last(Some(stmts), source));
-                combine_branches(then_kind, else_kind, self.mode)
+                    .map_or(ReturnKind::NonBoolean, |stmts| {
+                        self.classify_stmts_last(Some(stmts), source)
+                    });
+                combine_values(then_kind, else_kind, self.mode)
             }
 
-            Node::WhileNode { .. } => self.classify_stmts_last(node.as_while_node().unwrap().statements(), source),
-            Node::UntilNode { .. } => self.classify_stmts_last(node.as_until_node().unwrap().statements(), source),
+            Node::WhileNode { .. } => {
+                self.classify_stmts_last(node.as_while_node().unwrap().statements(), source)
+            }
+            Node::UntilNode { .. } => {
+                self.classify_stmts_last(node.as_until_node().unwrap().statements(), source)
+            }
 
             Node::CaseNode { .. } => self.classify_case_branches(node, source),
             Node::CaseMatchNode { .. } => self.classify_case_match_branches(node, source),
 
-            Node::BeginNode { .. } => self.classify_stmts_last(node.as_begin_node().unwrap().statements(), source),
+            Node::BeginNode { .. } => {
+                let begin = node.as_begin_node().unwrap();
+                if let Some(ensure_clause) = begin.ensure_clause() {
+                    self.classify_stmts_last(ensure_clause.statements(), source)
+                } else {
+                    self.classify_stmts_last(begin.statements(), source)
+                }
+            }
 
             Node::ParenthesesNode { .. } => {
                 let paren = node.as_parentheses_node().unwrap();
-                paren.body().map_or(ReturnKind::NonBoolean, |b| self.classify_return(&b, source))
+                paren
+                    .body()
+                    .map_or(ReturnKind::NonBoolean, |b| self.classify_return(&b, source))
             }
 
-            Node::StatementsNode { .. } => self.classify_stmts_last(Some(node.as_statements_node().unwrap()), source),
+            Node::StatementsNode { .. } => {
+                self.classify_stmts_last(Some(node.as_statements_node().unwrap()), source)
+            }
 
-            Node::LocalVariableReadNode { .. } | Node::InstanceVariableReadNode { .. }
-            | Node::ClassVariableReadNode { .. } | Node::GlobalVariableReadNode { .. }
-            | Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
-            | Node::SuperNode { .. } | Node::ForwardingSuperNode { .. }
+            Node::LocalVariableReadNode { .. }
+            | Node::InstanceVariableReadNode { .. }
+            | Node::ClassVariableReadNode { .. }
+            | Node::GlobalVariableReadNode { .. }
+            | Node::ConstantReadNode { .. }
+            | Node::ConstantPathNode { .. }
             | Node::YieldNode { .. } => ReturnKind::Unknown,
+
+            Node::SuperNode { .. } | Node::ForwardingSuperNode { .. } => {
+                ReturnKind::UnknownAcceptable
+            }
 
             _ => ReturnKind::Unknown,
         }
@@ -177,7 +238,7 @@ impl PredicateMethod {
             None => ReturnKind::NonBoolean,
         };
 
-        combine_branches(then_kind, else_kind, self.mode)
+        combine_values(then_kind, else_kind, self.mode)
     }
 
     /// Classify case/when branches, folding results.
@@ -187,15 +248,19 @@ impl PredicateMethod {
 
         for condition in case_node.conditions().iter() {
             if let Node::WhenNode { .. } = &condition {
-                let kind = self.classify_stmts_last(condition.as_when_node().unwrap().statements(), source);
-                result = Some(result.map_or(kind, |prev| combine_branches(prev, kind, self.mode)));
+                let kind = self
+                    .classify_stmts_last(condition.as_when_node().unwrap().statements(), source);
+                result = Some(result.map_or(kind, |prev| combine_values(prev, kind, self.mode)));
             }
         }
 
-        let else_kind = case_node.else_clause()
-            .map_or(ReturnKind::NonBoolean, |ec| self.classify_stmts_last(ec.statements(), source));
+        let else_kind = case_node
+            .else_clause()
+            .map_or(ReturnKind::NonBoolean, |ec| {
+                self.classify_stmts_last(ec.statements(), source)
+            });
 
-        result.map_or(else_kind, |prev| combine_branches(prev, else_kind, self.mode))
+        result.map_or(else_kind, |prev| combine_values(prev, else_kind, self.mode))
     }
 
     /// Classify case/in (pattern matching) branches, folding results.
@@ -205,18 +270,26 @@ impl PredicateMethod {
 
         for condition in case_match.conditions().iter() {
             if let Node::InNode { .. } = &condition {
-                let kind = self.classify_stmts_last(condition.as_in_node().unwrap().statements(), source);
-                result = Some(result.map_or(kind, |prev| combine_branches(prev, kind, self.mode)));
+                let kind =
+                    self.classify_stmts_last(condition.as_in_node().unwrap().statements(), source);
+                result = Some(result.map_or(kind, |prev| combine_values(prev, kind, self.mode)));
             }
         }
 
-        let else_kind = case_match.else_clause()
-            .map_or(ReturnKind::NonBoolean, |ec| self.classify_stmts_last(ec.statements(), source));
+        let else_kind = case_match
+            .else_clause()
+            .map_or(ReturnKind::NonBoolean, |ec| {
+                self.classify_stmts_last(ec.statements(), source)
+            });
 
-        result.map_or(else_kind, |prev| combine_branches(prev, else_kind, self.mode))
+        result.map_or(else_kind, |prev| combine_values(prev, else_kind, self.mode))
     }
 
-    fn collect_returns(&self, body_node: &Node, source: &str) -> (Vec<ReturnKind>, Option<ReturnKind>) {
+    fn collect_returns(
+        &self,
+        body_node: &Node,
+        source: &str,
+    ) -> (Vec<ReturnKind>, Option<ReturnKind>) {
         let mut explicit_returns = Vec::new();
 
         if let Some(stmts) = body_node.as_statements_node() {
@@ -224,7 +297,8 @@ impl PredicateMethod {
             for stmt in &body {
                 self.collect_explicit_returns(stmt, source, &mut explicit_returns);
             }
-            let implicit = body.last()
+            let implicit = body
+                .last()
                 .filter(|last| !matches!(last, Node::ReturnNode { .. }))
                 .map(|last| self.classify_return(last, source));
             return (explicit_returns, implicit);
@@ -240,7 +314,12 @@ impl PredicateMethod {
     }
 
     /// Helper: recurse into statements of a node to collect explicit returns.
-    fn recurse_stmts(&self, stmts: Option<ruby_prism::StatementsNode>, source: &str, returns: &mut Vec<ReturnKind>) {
+    fn recurse_stmts(
+        &self,
+        stmts: Option<ruby_prism::StatementsNode>,
+        source: &str,
+        returns: &mut Vec<ReturnKind>,
+    ) {
         if let Some(s) = stmts {
             for stmt in s.body().iter() {
                 self.collect_explicit_returns(&stmt, source, returns);
@@ -272,7 +351,9 @@ impl PredicateMethod {
                     self.collect_explicit_returns(&sub, source, returns);
                 }
             }
-            Node::ElseNode { .. } => self.recurse_stmts(node.as_else_node().unwrap().statements(), source, returns),
+            Node::ElseNode { .. } => {
+                self.recurse_stmts(node.as_else_node().unwrap().statements(), source, returns)
+            }
             Node::UnlessNode { .. } => {
                 let n = node.as_unless_node().unwrap();
                 self.recurse_stmts(n.statements(), source, returns);
@@ -280,8 +361,12 @@ impl PredicateMethod {
                     self.recurse_stmts(ec.statements(), source, returns);
                 }
             }
-            Node::WhileNode { .. } => self.recurse_stmts(node.as_while_node().unwrap().statements(), source, returns),
-            Node::UntilNode { .. } => self.recurse_stmts(node.as_until_node().unwrap().statements(), source, returns),
+            Node::WhileNode { .. } => {
+                self.recurse_stmts(node.as_while_node().unwrap().statements(), source, returns)
+            }
+            Node::UntilNode { .. } => {
+                self.recurse_stmts(node.as_until_node().unwrap().statements(), source, returns)
+            }
             Node::CaseNode { .. } => {
                 let case_node = node.as_case_node().unwrap();
                 for condition in case_node.conditions().iter() {
@@ -291,8 +376,12 @@ impl PredicateMethod {
                     self.recurse_stmts(ec.statements(), source, returns);
                 }
             }
-            Node::WhenNode { .. } => self.recurse_stmts(node.as_when_node().unwrap().statements(), source, returns),
-            Node::BeginNode { .. } => self.recurse_stmts(node.as_begin_node().unwrap().statements(), source, returns),
+            Node::WhenNode { .. } => {
+                self.recurse_stmts(node.as_when_node().unwrap().statements(), source, returns)
+            }
+            Node::BeginNode { .. } => {
+                self.recurse_stmts(node.as_begin_node().unwrap().statements(), source, returns)
+            }
             Node::RescueNode { .. } => {
                 let rescue = node.as_rescue_node().unwrap();
                 self.recurse_stmts(rescue.statements(), source, returns);
@@ -303,7 +392,9 @@ impl PredicateMethod {
                     self.recurse_stmts(subsequent.statements(), source, returns);
                 }
             }
-            Node::StatementsNode { .. } => self.recurse_stmts(Some(node.as_statements_node().unwrap()), source, returns),
+            Node::StatementsNode { .. } => {
+                self.recurse_stmts(Some(node.as_statements_node().unwrap()), source, returns)
+            }
             _ => {}
         }
     }
@@ -345,13 +436,20 @@ impl PredicateMethod {
             _ => return vec![],
         };
 
-        vec![ctx.offense_with_range(self.name(), msg, self.severity(), name_start_offset, name_end_offset)]
+        vec![ctx.offense_with_range(
+            self.name(),
+            msg,
+            self.severity(),
+            name_start_offset,
+            name_end_offset,
+        )]
     }
 
     fn is_body_empty(&self, body: &Node) -> bool {
         if let Some(stmts) = body.as_statements_node() {
             let body_stmts: Vec<_> = stmts.body().iter().collect();
-            return body_stmts.is_empty() || (body_stmts.len() == 1 && self.is_empty_parens_tree(&body_stmts[0]));
+            return body_stmts.is_empty()
+                || (body_stmts.len() == 1 && self.is_empty_parens_tree(&body_stmts[0]));
         }
         false
     }
@@ -390,6 +488,11 @@ impl PredicateMethod {
             return MethodClassification::Acceptable;
         }
 
+        let any_boolean = all_returns.iter().any(|k| *k == ReturnKind::Boolean);
+        let any_non_boolean = all_returns.iter().any(|k| *k == ReturnKind::NonBoolean);
+        let any_conservative_acceptable = all_returns
+            .iter()
+            .any(|k| *k == ReturnKind::UnknownAcceptable);
         let all_boolean = all_returns.iter().all(|k| *k == ReturnKind::Boolean);
         if all_boolean {
             return MethodClassification::Predicate;
@@ -397,7 +500,10 @@ impl PredicateMethod {
 
         match self.mode {
             Mode::Conservative => {
-                if all_returns.iter().all(|k| *k == ReturnKind::NonBoolean) {
+                if any_conservative_acceptable {
+                    return MethodClassification::Acceptable;
+                }
+                if any_non_boolean && !any_boolean {
                     MethodClassification::NonPredicate
                 } else {
                     MethodClassification::Acceptable
@@ -415,24 +521,28 @@ impl PredicateMethod {
 }
 
 fn is_comparison_method(name: &str) -> bool {
-    matches!(name, "==" | "===" | "!=" | "<" | ">" | "<=" | ">=" | "=~" | "!~" | "match?")
+    matches!(
+        name,
+        "==" | "===" | "!=" | "<" | ">" | "<=" | ">=" | "=~" | "!~" | "match?"
+    )
 }
 
-fn combine_and_or(left: ReturnKind, right: ReturnKind) -> ReturnKind {
-    match (left, right) {
-        (ReturnKind::Boolean, ReturnKind::Boolean) => ReturnKind::Boolean,
-        (ReturnKind::NonBoolean, _) | (_, ReturnKind::NonBoolean) => ReturnKind::NonBoolean,
-        _ => ReturnKind::Unknown,
-    }
-}
-
-fn combine_branches(a: ReturnKind, b: ReturnKind, mode: Mode) -> ReturnKind {
+fn combine_values(a: ReturnKind, b: ReturnKind, mode: Mode) -> ReturnKind {
     match (a, b) {
         (ReturnKind::Boolean, ReturnKind::Boolean) => ReturnKind::Boolean,
         (ReturnKind::NonBoolean, ReturnKind::NonBoolean) => ReturnKind::NonBoolean,
-        _ if mode == Mode::Aggressive && (a == ReturnKind::NonBoolean || b == ReturnKind::NonBoolean) => {
+        _ if mode == Mode::Aggressive
+            && (a == ReturnKind::NonBoolean || b == ReturnKind::NonBoolean) =>
+        {
             ReturnKind::NonBoolean
         }
+        (ReturnKind::UnknownAcceptable, _) | (_, ReturnKind::UnknownAcceptable)
+            if mode == Mode::Conservative =>
+        {
+            ReturnKind::UnknownAcceptable
+        }
+        (ReturnKind::NonBoolean, ReturnKind::Unknown)
+        | (ReturnKind::Unknown, ReturnKind::NonBoolean) => ReturnKind::NonBoolean,
         _ => ReturnKind::Unknown,
     }
 }
@@ -456,7 +566,14 @@ impl Cop for PredicateMethod {
     fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         let method_name = node_name!(node).to_string();
         let name_loc = node.name_loc();
-        self.check_method(&method_name, name_loc.start_offset(), name_loc.end_offset(), node.body(), ctx.source, ctx)
+        self.check_method(
+            &method_name,
+            name_loc.start_offset(),
+            name_loc.end_offset(),
+            node.body(),
+            ctx.source,
+            ctx,
+        )
     }
 }
 
@@ -477,17 +594,45 @@ crate::register_cop!("Naming/PredicateMethod", |cfg| {
     let allowed_methods = cop_config
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-        .unwrap_or_default();
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_else(|| {
+            DEFAULT_ALLOWED_METHODS
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect()
+        });
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-        .unwrap_or_default();
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_else(|| Vec::new());
     let wayward_predicates = cop_config
         .and_then(|c| c.raw.get("WaywardPredicates"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-        .unwrap_or_default();
-    Some(Box::new(PredicateMethod::with_config(mode, allow_bang, allowed_methods, allowed_patterns, wayward_predicates)))
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_else(|| {
+            DEFAULT_WAYWARD_PREDICATES
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect()
+        });
+    Some(Box::new(PredicateMethod::with_config(
+        mode,
+        allow_bang,
+        allowed_methods,
+        allowed_patterns,
+        wayward_predicates,
+    )))
 });

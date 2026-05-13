@@ -11732,6 +11732,60 @@ Mode = "aggressive"
 WaywardPredicates = []
 
 [[tests]]
+name = "sidekiq_parity_defined_predicate_return_is_unknown"
+source = '''
+def server?
+  defined?(Sidekiq::CLI)
+end
+'''
+offenses = []
+
+[[tests]]
+name = "sidekiq_parity_ensure_makes_boolean_body_unknown"
+source = '''
+def iterate_with_enumerator
+  return true
+  true
+ensure
+  cleanup
+end
+'''
+offenses = []
+
+[[tests]]
+name = "sidekiq_parity_unknown_and_nil_predicate_is_non_predicate"
+source = '''
+def unfiltered?
+  s = url_params("substr")
+  yield unless s && s.size > 0
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 4
+column_end = 15
+message = "Non-predicate method names should not end with `?`."
+
+[[tests]]
+name = "rubocop_default_allowed_method_call"
+source = '''
+def call
+  true
+end
+'''
+offenses = []
+
+[[tests]]
+name = "rubocop_default_wayward_predicate_nonzero"
+source = '''
+def status
+  size.nonzero?
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopnamingpredicatemethod_with_mode_aggressive_behaves_like_common_functionality_does_not_register_an_offense_for_a_defs_without_a_body"
 source = '''
 def self.foo
