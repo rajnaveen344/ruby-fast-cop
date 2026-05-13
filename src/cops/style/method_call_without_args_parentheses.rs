@@ -75,7 +75,8 @@ enum AncestorKind<'pr> {
 impl<'a, 'pr> Visitor<'a, 'pr> {
     fn check_call(&mut self, node: &ruby_prism::CallNode<'pr>) {
         // no args AND parens present
-        let has_args = node.arguments().is_some();
+        let has_args = node.arguments().is_some()
+            || node.block().map_or(false, |block| matches!(block, Node::BlockArgumentNode { .. }));
         let open = node.opening_loc();
         let close = node.closing_loc();
         let (open_loc, close_loc) = match (open, close) {

@@ -47,6 +47,19 @@ AllowedMethods = []
 AllowedPatterns = []
 
 [[tests]]
+name = "rubocopcopstylemethodcallwithoutargsparentheses_accepts_parens_in_method_call_with_block_arg"
+source = '''
+jobs.group_by(&:class)
+foo(&block)
+foo(&)
+'''
+offenses = []
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+
+[[tests]]
 name = "rubocopcopstylemethodcallwithoutargsparentheses_accepts_special_lambda_call_syntax"
 strip_trailing_newline = true
 source = '''
