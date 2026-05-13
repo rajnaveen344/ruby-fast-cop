@@ -1755,3 +1755,35 @@ EnforcedHashRocketStyle = "key"
 
 [tests.config."Layout/IndentationWidth"]
 Width = 2
+
+[[tests]]
+name = "accepts_hash_assigned_through_index_write_without_treating_brackets_as_call_parentheses"
+source = '''
+@data[:stats] = {
+  processed: stats.processed,
+  failed: stats.failed
+}
+@data[:chart] ||= {
+  previous_stats: {
+    processed: stats.processed,
+    failed: stats.failed
+  },
+  deltas: {
+    processed: Array.new(50, 0),
+    failed: Array.new(50, 0)
+  }
+}
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "special_inside_parentheses"
+IndentationWidth = ""
+
+[tests.config."Layout/HashAlignment"]
+Enabled = true
+EnforcedColonStyle = "key"
+EnforcedHashRocketStyle = "key"
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2

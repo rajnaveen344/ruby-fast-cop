@@ -372,8 +372,12 @@ impl<'a> Visit<'_> for Visitor<'a> {
             self.visit(&recv);
         }
 
-        // If this call has `(`, push it as parent-call context while walking args+block.
-        let has_parens = node.opening_loc().is_some();
+        // `opening_loc` is also present for index calls (`[]` / `[]=`). RuboCop's
+        // method-call path only treats a real `(` as the special indentation base.
+        let has_parens = node
+            .opening_loc()
+            .map(|loc| loc.as_slice() == b"(")
+            .unwrap_or(false);
         if has_parens {
             let open = node.opening_loc().unwrap();
             let col = self.ctx.col_of(open.start_offset());
