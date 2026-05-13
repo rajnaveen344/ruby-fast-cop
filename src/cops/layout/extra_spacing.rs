@@ -8,7 +8,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::preceding_following_alignment::{
-    AlignRange, AlignmentIndex, aligned_with_something,
+    aligned_with_something, AlignRange, AlignmentIndex,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::Visit;
@@ -180,10 +180,12 @@ impl<'a> Visit<'_> for PrePass<'a> {
     }
 
     fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
-        if let Some(content) =
-            string_content_range(node.opening_loc(), node.closing_loc(), &node.location())
-        {
-            self.opaque_ranges.push(content);
+        let loc = node.location();
+        let start = loc.start_offset();
+        let end = loc.end_offset();
+        self.opaque_ranges.push((start, end));
+        if loc.as_slice().starts_with(b"<<") {
+            self.push_heredoc_modifier_gap(end);
         }
         ruby_prism::visit_string_node(self, node);
     }
@@ -192,10 +194,12 @@ impl<'a> Visit<'_> for PrePass<'a> {
         // Blindly mask the inside of the string (interpolation embeds may
         // contain spaces, but RuboCop's tokenizer treats interpolation parts
         // as non-ws tokens for alignment; safer to mask the whole thing).
-        if let Some(content) =
-            string_content_range(node.opening_loc(), node.closing_loc(), &node.location())
-        {
-            self.opaque_ranges.push(content);
+        let loc = node.location();
+        let start = loc.start_offset();
+        let end = loc.end_offset();
+        self.opaque_ranges.push((start, end));
+        if loc.as_slice().starts_with(b"<<") {
+            self.push_heredoc_modifier_gap(end);
         }
         ruby_prism::visit_interpolated_string_node(self, node);
     }
@@ -219,13 +223,9 @@ impl<'a> Visit<'_> for PrePass<'a> {
     }
 
     fn visit_symbol_node(&mut self, node: &ruby_prism::SymbolNode) {
-        if let (Some(_), Some(_)) = (node.opening_loc(), node.closing_loc()) {
-            if let Some(content) =
-                string_content_range(node.opening_loc(), node.closing_loc(), &node.location())
-            {
-                self.opaque_ranges.push(content);
-            }
-        }
+        let loc = node.location();
+        self.opaque_ranges
+            .push((loc.start_offset(), loc.end_offset()));
         ruby_prism::visit_symbol_node(self, node);
     }
 
@@ -411,6 +411,25 @@ impl<'a> Visit<'_> for PrePass<'a> {
     }
 }
 
+impl PrePass<'_> {
+    fn push_heredoc_modifier_gap(&mut self, marker_end: usize) {
+        let bytes = self.ctx.source.as_bytes();
+        let line_end = self.ctx.source[marker_end..]
+            .find('\n')
+            .map(|pos| marker_end + pos)
+            .unwrap_or(self.ctx.source.len());
+        let mut first_non_ws = marker_end;
+        while first_non_ws < line_end
+            && (bytes[first_non_ws] == b' ' || bytes[first_non_ws] == b'\t')
+        {
+            first_non_ws += 1;
+        }
+        if first_non_ws > marker_end {
+            self.ignored_pair_gaps.push((marker_end, first_non_ws));
+        }
+    }
+}
+
 fn string_content_range(
     opening: Option<ruby_prism::Location>,
     closing: Option<ruby_prism::Location>,
@@ -424,7 +443,11 @@ fn string_content_range(
         Some(c) => c.start_offset(),
         None => full.end_offset(),
     };
-    if e > s { Some((s, e)) } else { None }
+    if e > s {
+        Some((s, e))
+    } else {
+        None
+    }
 }
 
 // ── Token-pair pass ──

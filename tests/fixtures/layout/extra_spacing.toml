@@ -188,6 +188,32 @@ AllowForAlignment = true
 ForceEqualSignAlignment = false
 
 [[tests]]
+name = "rubocopcoplayoutextraspacing_when_allowforalignment_is_true_ignores_padding_at_the_start_of_a_string"
+source = '''
+puts "  Processed: #{stats.processed}"
+'''
+offenses = []
+
+[tests.config]
+AllowBeforeTrailingComments = false
+AllowForAlignment = true
+ForceEqualSignAlignment = false
+
+[[tests]]
+name = "rubocopcoplayoutextraspacing_when_allowforalignment_is_true_ignores_space_between_heredoc_marker_and_modifier"
+source = '''
+fail <<~EOM  if mismatched?
+  message
+EOM
+'''
+offenses = []
+
+[tests.config]
+AllowBeforeTrailingComments = false
+AllowForAlignment = true
+ForceEqualSignAlignment = false
+
+[[tests]]
 name = "rubocopcoplayoutextraspacing_when_allowforalignment_is_true_behaves_like_common_behavior_ignores_trailing_whitespace"
 strip_trailing_newline = true
 source = '''
