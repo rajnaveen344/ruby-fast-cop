@@ -142,3 +142,6 @@ echo "diff:                    $(( RUBOCOP_TOTAL - FASTCOP_TOTAL ))"
 
 echo ""
 echo "Artifacts in $OUT_DIR/"
+
+echo ""
+"$REPO_ROOT/scripts/corpus_diff.sh" "$RUBOCOP_OUT" "$FASTCOP_OUT" "$SUBDIR" "$OUT_DIR"

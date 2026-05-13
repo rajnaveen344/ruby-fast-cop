@@ -343,11 +343,14 @@ impl<'a> VoidVisitor<'a> {
                 && !matches!(name_str, "==" | "===" | "!=" | "<=" | ">=" | "<=>"))
     }
 
-    fn check_block_body(&mut self, block_node: &Node, is_each: bool, _is_tap: bool) {
+    fn check_block_body(&mut self, block_node: &Node, is_each: bool, is_tap: bool) {
         let block = match block_node {
             Node::BlockNode { .. } => block_node.as_block_node().unwrap(),
             _ => return,
         };
+        if !is_each && !is_tap {
+            return;
+        }
         if let Some(body) = block.body() {
             match &body {
                 Node::StatementsNode { .. } => {

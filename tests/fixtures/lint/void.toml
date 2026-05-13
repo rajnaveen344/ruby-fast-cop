@@ -4021,6 +4021,39 @@ message = "Literal `42` used in void context."
 CheckForMethodsWithNoSideEffects = false
 
 [[tests]]
+name = "rubocopcoplintvoid_does_not_register_an_offense_for_literal_returned_from_non_tap_block"
+source = '''
+logger.info { "message" }
+do_something
+'''
+offenses = []
+
+[tests.config]
+CheckForMethodsWithNoSideEffects = false
+
+[[tests]]
+name = "rubocopcoplintvoid_does_not_register_an_offense_for_operator_returned_from_sort_by_block"
+source = '''
+items.sort_by { |item| -item }
+do_something
+'''
+offenses = []
+
+[tests.config]
+CheckForMethodsWithNoSideEffects = false
+
+[[tests]]
+name = "rubocopcoplintvoid_does_not_register_an_offense_for_literal_returned_from_times_block"
+source = '''
+3.times { 42 }
+do_something
+'''
+offenses = []
+
+[tests.config]
+CheckForMethodsWithNoSideEffects = false
+
+[[tests]]
 name = "rubocopcoplintvoid_registers_two_offenses_for_void_literals_in_a_for"
 source = '''
 for _item in array do
