@@ -4103,6 +4103,48 @@ AllowInMultilineConditions = true
 Enabled = false
 
 [[tests]]
+name = "does_not_register_an_offense_for_parenthesized_shorthand_assignment_receiver"
+source = '''
+(@config_blocks ||= []) << block
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_register_an_offense_for_parenthesized_ternary_rhs"
+source = '''
+ts = ((int < 1_000_000_000) ? now + int : int)
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_register_an_offense_for_parenthesized_ternary_operator_argument"
+source = '''
+row_cells << (queue_summary.paused? ? "yes" : "")
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_register_an_offense_for_parenthesized_operator_call_in_op_assignment"
+source = '''
+@_runtime += (mono_now - @_start_time)
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_register_an_offense_for_parenthesized_logical_index_assignment_rhs"
+source = '''
+msg["queue"] = (msg["retry_queue"] || queue)
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_register_an_offense_for_parenthesized_setter_assignment_rhs"
+source = '''
+obj.foo = (value)
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstyleredundantparentheses_when_allowinmultilineconditions_true_of_styleparenthesesaroundcondition_when_styleparenthesesaroundcondition_is_disabled_when_single_line_conditions_behaves_like_redundant_registers_an_offense_for_parentheses_around_a_logical_expression_2"
 source = '''
 (x || y)

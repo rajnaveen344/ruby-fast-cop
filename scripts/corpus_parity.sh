@@ -74,7 +74,7 @@ echo ">> Running rubocop on $CORPUS/$SUBDIR"
 (
   cd "$CORPUS"
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-    bundle exec rubocop --no-color -f emacs "$SUBDIR" \
+    bundle exec rubocop --cache false --no-color -f emacs "$SUBDIR" \
     > "$RUBOCOP_OUT" 2>/dev/null || true
 )
 

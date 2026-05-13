@@ -118,6 +118,10 @@ impl RedundantParentheses {
             || self.raised_to_power_negative_numeric(current, path)
             || self.like_method_argument_parentheses(current, path)
             || path.is_splat()
+            || current.inner.basic_conditional()
+            || self.shorthand_assignment_receiver(current, path)
+            || self.setter_rhs_parentheses(current, path)
+            || self.infix_operator_assignment_rhs(current, path)
             || self.parenthesized_call_arg_skip(current, path)
             || self.assignment_in_condition(current, path)
             || self.logical_in_ternary_condition(current, path)
@@ -250,6 +254,37 @@ impl RedundantParentheses {
 
     fn assignment_in_condition(&self, current: &Parenthesized, path: &AstPath) -> bool {
         path.is_condition() && current.inner.assignment()
+    }
+
+    fn shorthand_assignment_receiver(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        (path.is_call_receiver() || path.is_binary_op()) && current.inner.shorthand_assignment()
+    }
+
+    fn setter_rhs_parentheses(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        let Some(Node::CallNode { .. }) = path.parent() else {
+            return false;
+        };
+        let parent = path.parent().unwrap().as_call_node().unwrap();
+        let name = node_name!(parent);
+        if !name.ends_with('=') || (name.as_ref() != "[]=" && pred::comparison_method(&name)) {
+            return false;
+        }
+        if parent.receiver().map_or(false, |receiver| {
+            let loc = receiver.location();
+            loc.start_offset() == current.open && loc.end_offset() == current.close
+        }) {
+            return false;
+        }
+        if name.as_ref() == "[]=" {
+            return current.inner.logical_operation()
+                || current.inner.basic_conditional()
+                || infix_operator_call_with_args(current.inner);
+        }
+        true
+    }
+
+    fn infix_operator_assignment_rhs(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_assignment() && infix_operator_call_with_args(current.inner)
     }
 
     fn logical_in_ternary_condition(&self, current: &Parenthesized, path: &AstPath) -> bool {
@@ -414,6 +449,18 @@ impl RedundantParentheses {
             && current.inner.logical_operation()
             && current.multiline()
     }
+}
+
+fn infix_operator_call_with_args(node: &Node) -> bool {
+    let Node::CallNode { .. } = node else {
+        return false;
+    };
+    let call = node.as_call_node().unwrap();
+    let name = node_name!(call);
+    pred::operator_method(&name)
+        && call
+            .arguments()
+            .map_or(false, |args| args.arguments().iter().count() > 0)
 }
 
 /// RuboCop: a fold of `node.literal? / variable? / constant? / assignment? /
