@@ -1117,6 +1117,7 @@ crate::register_cop!("Layout/LineLength", |cfg| {
         .and_then(|c| c.raw.get("AllowURI"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
+    let has_cop_config = cop_config.is_some();
     let allow_heredoc = cop_config
         .and_then(|c| c.raw.get("AllowHeredoc"))
         .map(|v| {
@@ -1131,15 +1132,19 @@ crate::register_cop!("Layout/LineLength", |cfg| {
                 AllowHeredoc::Disabled
             }
         })
-        .unwrap_or(AllowHeredoc::Disabled);
+        .unwrap_or(if has_cop_config {
+            AllowHeredoc::Disabled
+        } else {
+            AllowHeredoc::All
+        });
     let allow_qualified_name = cop_config
         .and_then(|c| c.raw.get("AllowQualifiedName"))
         .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+        .unwrap_or(!has_cop_config);
     let allow_cop_directives = cop_config
         .and_then(|c| c.raw.get("AllowCopDirectives"))
         .and_then(|v| v.as_bool())
-        .unwrap_or(false);
+        .unwrap_or(!has_cop_config);
     let allow_rbs_inline_annotation = cop_config
         .and_then(|c| c.raw.get("AllowRBSInlineAnnotation"))
         .and_then(|v| v.as_bool())
