@@ -1074,7 +1074,14 @@ impl<'a> Visit<'a> for Visitor<'a> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode<'a>) {
         self.walk_def(node.body().and_then(|b| match b {
             Node::StatementsNode { .. } => Some(b.as_statements_node().unwrap()),
-            Node::BeginNode { .. } => b.as_begin_node().unwrap().statements(),
+            Node::BeginNode { .. } => {
+                let begin = b.as_begin_node().unwrap();
+                if begin.rescue_clause().is_some() || begin.ensure_clause().is_some() {
+                    None
+                } else {
+                    begin.statements()
+                }
+            }
             _ => None,
         }));
         // Also check the body as a single expression if not statements

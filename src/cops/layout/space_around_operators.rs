@@ -352,6 +352,11 @@ impl<'a> Visit<'_> for Collector<'a> {
         // Binary operator send: `a + b`, `a == b`, etc.
         if node.call_operator_loc().is_none() && node.receiver().is_some() {
             if let Some(sel) = node.message_loc() {
+                let method_name = node_name!(node);
+                if IRREGULAR_METHODS.contains(&method_name.as_ref()) {
+                    ruby_prism::visit_call_node(self, node);
+                    return;
+                }
                 let name = &self.ctx.source[sel.start_offset()..sel.end_offset()];
                 let is_op = !name.is_empty()
                     && name.chars().all(|c| !c.is_alphanumeric() && c != '_')

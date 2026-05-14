@@ -88,7 +88,7 @@ impl<'a> MultilineBlockChainVisitor<'a> {
         loop {
             // Check if current_recv is a call whose block is multiline
             if let Some(block) = Self::block_of_call(&current_recv) {
-                if Self::is_multiline_node(&current_recv, ctx) {
+                if Self::is_multiline_node(&block, ctx) {
                     // Get closing_loc of the block (the `end` keyword start)
                     let end_kw_start = closing_loc_start(&block)?;
                     return Some((end_kw_start, outer_msg_end));

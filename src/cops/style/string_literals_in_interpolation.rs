@@ -60,6 +60,26 @@ impl StringLiteralsInInterpolation {
         result.push('"');
         result
     }
+
+    fn can_convert_to_single_quotes(s: &str) -> bool {
+        let inner = &s[1..s.len() - 1];
+        let chars: Vec<char> = inner.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i] == '\\' {
+                let Some(next) = chars.get(i + 1) else {
+                    return false;
+                };
+                if !matches!(next, '\\' | '"' | '\'') {
+                    return false;
+                }
+                i += 2;
+                continue;
+            }
+            i += 1;
+        }
+        true
+    }
 }
 
 impl Cop for StringLiteralsInInterpolation {
@@ -106,7 +126,7 @@ impl InterpStringVisitor<'_> {
         }
         match self.cop.enforced_style {
             EnforcedStyle::SingleQuotes => {
-                if is_double {
+                if is_double && StringLiteralsInInterpolation::can_convert_to_single_quotes(src) {
                     let corrected = StringLiteralsInInterpolation::to_single(src);
                     let msg = "Prefer single-quoted strings inside interpolations.";
                     let correction =

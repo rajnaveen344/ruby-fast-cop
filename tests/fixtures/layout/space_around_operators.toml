@@ -24,6 +24,25 @@ ForceEqualSignAlignment = false
 EnforcedHashRocketStyle = "key"
 
 [[tests]]
+name = "does_not_check_bracket_reader_calls_as_operators"
+source = '''
+line[/^ */].length
+'''
+offenses = []
+
+[tests.config]
+AllowForAlignment = true
+EnforcedStyleForExponentOperator = ""
+EnforcedStyleForRationalLiterals = ""
+
+[tests.config."Layout/ExtraSpacing"]
+Enabled = false
+ForceEqualSignAlignment = false
+
+[tests.config."Layout/HashAlignment"]
+EnforcedHashRocketStyle = "key"
+
+[[tests]]
 name = "rubocopcoplayoutspacearoundoperators_accepts_operator_symbols"
 strip_trailing_newline = true
 source = '''

@@ -466,6 +466,9 @@ impl<'a> Visit<'a> for Calc {
     }
     fn visit_rescue_node(&mut self, n: &ruby_prism::RescueNode) {
         ruby_prism::visit_rescue_node(self, n);
+        if n.reference().is_some() {
+            self.a += 1;
+        }
         self.c += 1;
     }
 

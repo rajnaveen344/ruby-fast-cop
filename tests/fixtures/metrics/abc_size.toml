@@ -1592,3 +1592,25 @@ AllowedPatterns = []
 CountRepeatedAttributes = true
 Max = 1000.3
 References = ["https://wiki.c2.com/?AbcMetric", "https://en.wikipedia.org/wiki/ABC_Software_Metric"]
+
+[[tests]]
+name = "counts_rescue_exception_assignment"
+source = '''
+def foo
+  a
+rescue => e
+  b
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 7
+message = "Assignment Branch Condition size for `foo` is too high. [<1, 2, 1> 2.45/2.3]"
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+CountRepeatedAttributes = true
+Max = 2.3

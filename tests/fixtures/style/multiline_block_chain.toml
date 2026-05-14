@@ -78,6 +78,15 @@ column_end = 9
 message = "Avoid multi-line chains of blocks."
 
 [[tests]]
+name = "accepts_a_multiline_call_chain_when_the_receiver_block_is_single_line"
+source = '''
+text.lines
+  .reject { |l| l.strip.empty? }
+  .map { |l| l[/^ */].length }
+'''
+offenses = []
+
+[[tests]]
 name = "accepts_a_block_pass_after_a_multiline_block"
 source = '''
 items.map { |item|

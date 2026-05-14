@@ -25,6 +25,27 @@ Enabled = true
 Max = 80
 
 [[tests]]
+name = "does_not_check_the_last_statement_before_a_method_rescue_as_the_method_ending_body"
+source = '''
+def expect_correction(correction)
+  if pending_capture
+    flush_pending!
+  end
+rescue => e
+  warn e.message
+end
+'''
+offenses = []
+
+[tests.config]
+AllowConsecutiveConditionals = false
+MinBodyLength = 1
+
+[tests.config."Layout/LineLength"]
+Enabled = true
+Max = 80
+
+[[tests]]
 name = "rubocopcopstyleguardclause_does_not_report_an_offense_if_block_body_is_ifelsifend"
 source = '''
 define_method(:func) do

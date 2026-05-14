@@ -210,3 +210,13 @@ offenses = []
 
 [tests.config]
 EnforcedStyle = "other"
+
+[[tests]]
+name = "does_not_register_an_offense_for_escape_dependent_double_quoted_strings_inside_interpolation"
+source = '''
+"#{"\n  "}"
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "single_quotes"
