@@ -173,13 +173,25 @@ impl TrailingCommaInArguments {
         let close_on_same_line = ctx.same_line(last_end, close_offset);
 
         if !consistent {
-            if close_on_same_line {
+            let should_have_comma =
+                !close_on_same_line && no_elements_on_same_line(args, ctx, close_offset, source);
+            if let Some(comma_offset) = trailing_comma_pos {
+                if !should_have_comma {
+                    let msg = self.single_line_message();
+                    let offense = ctx
+                        .offense_with_range(
+                            self.name(),
+                            msg,
+                            Severity::Convention,
+                            comma_offset,
+                            comma_offset + 1,
+                        )
+                        .with_correction(Correction::delete(comma_offset, comma_offset + 1));
+                    return vec![offense];
+                }
                 return vec![];
             }
-            if has_multiple_items_on_same_line(args, ctx) {
-                return vec![];
-            }
-            if args.len() == 1 {
+            if !should_have_comma {
                 return vec![];
             }
         } else {
@@ -193,10 +205,10 @@ impl TrailingCommaInArguments {
             }
         }
 
-        if trailing_comma_pos.is_some() {
-            vec![]
-        } else {
+        if trailing_comma_pos.is_none() {
             self.missing_comma_offense(ctx, last_arg, source)
+        } else {
+            vec![]
         }
     }
 
@@ -254,7 +266,7 @@ impl TrailingCommaInArguments {
         source: &str,
     ) -> Vec<Offense> {
         let msg = "Put a comma after the last parameter of a multiline method call.";
-        let (offense_start, offense_end) = trailing_comma::offense_range(last_arg, source);
+        let (offense_start, offense_end) = argument_autocorrect_range(last_arg, source);
         let insert_pos = trailing_comma::insertion_point_for_comma(last_arg, source);
         let offense = ctx
             .offense_with_range(
@@ -303,26 +315,70 @@ impl Cop for TrailingCommaInArguments {
 // ─── Arg-specific same-line helpers ────────────────────────────────────
 
 fn has_multiple_items_on_same_line(args: &[Node], ctx: &CheckContext) -> bool {
-    let mut all_lines: Vec<usize> = Vec::new();
+    let mut previous_last_line = None;
     for arg in args {
-        match arg {
-            Node::KeywordHashNode { .. } => {
-                let kh = arg.as_keyword_hash_node().unwrap();
-                for elem in kh.elements().iter() {
-                    all_lines.push(ctx.line_of(elem.location().start_offset()));
-                }
-            }
-            _ => {
-                all_lines.push(ctx.line_of(arg.location().start_offset()));
-            }
-        }
-    }
-    for i in 1..all_lines.len() {
-        if all_lines[i] == all_lines[i - 1] {
+        let start_line = ctx.line_of(arg.location().start_offset());
+        if previous_last_line == Some(start_line) {
             return true;
         }
+        previous_last_line = Some(end_line_of(ctx, arg.location().end_offset()));
     }
     false
+}
+
+fn no_elements_on_same_line(
+    args: &[Node],
+    ctx: &CheckContext,
+    close_offset: usize,
+    source: &str,
+) -> bool {
+    let mut previous_last_line = None;
+    for arg in args {
+        if let Node::KeywordHashNode { .. } = arg {
+            if !ctx.same_line(arg.location().start_offset(), arg.location().end_offset()) {
+                let kh = arg.as_keyword_hash_node().unwrap();
+                for elem in kh.elements().iter() {
+                    let start_line = ctx.line_of(elem.location().start_offset());
+                    if previous_last_line == Some(start_line) {
+                        return false;
+                    }
+                    previous_last_line =
+                        Some(end_line_of(ctx, effective_end_offset(&elem, source)));
+                }
+                continue;
+            }
+        }
+
+        let start_line = ctx.line_of(arg.location().start_offset());
+        if previous_last_line == Some(start_line) {
+            return false;
+        }
+        previous_last_line = Some(end_line_of(ctx, effective_end_offset(arg, source)));
+    }
+    previous_last_line != Some(ctx.line_of(close_offset))
+}
+
+fn end_line_of(ctx: &CheckContext, end: usize) -> usize {
+    if end == 0 {
+        return 1;
+    }
+    ctx.line_of(end - 1)
+}
+
+fn argument_autocorrect_range(arg: &Node, source: &str) -> (usize, usize) {
+    if matches!(arg, Node::KeywordHashNode { .. } | Node::AssocNode { .. }) {
+        return trailing_comma::offense_range(arg, source);
+    }
+
+    let start = arg.location().start_offset();
+    let end = arg.location().end_offset();
+    let expr = &source[start..end];
+    let line_start = expr.rfind('\n').map_or(0, |idx| idx + 1);
+    let first_non_space = expr[line_start..]
+        .bytes()
+        .position(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+        .unwrap_or(0);
+    (start + line_start + first_non_space, end)
 }
 
 fn is_multiline_single_arg_needing_comma(

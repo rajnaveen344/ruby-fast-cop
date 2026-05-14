@@ -4,6 +4,163 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "registers_missing_comma_for_multiline_keyword_arguments_only"
+source = '''
+create!(
+  placement_area: area,
+  signed_in_rate: 100,
+  signed_out_rate: 100
+)
+'''
+corrected = '''
+create!(
+  placement_area: area,
+  signed_in_rate: 100,
+  signed_out_rate: 100,
+)
+'''
+
+[[tests.offenses]]
+line = 4
+column_start = 2
+column_end = 22
+message = "Put a comma after the last parameter of a multiline method call."
+
+[tests.config]
+EnforcedStyleForMultiline = "comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
+name = "registers_missing_comma_on_closing_bracket_for_keyword_array_argument"
+source = '''
+permit(
+  :signed_in_rate,
+  :signed_out_rate,
+  selection_weights: [
+    :random_selection,
+    :new_and_priority
+  ]
+)
+'''
+corrected = '''
+permit(
+  :signed_in_rate,
+  :signed_out_rate,
+  selection_weights: [
+    :random_selection,
+    :new_and_priority
+  ],
+)
+'''
+
+[[tests.offenses]]
+line = 7
+column_start = 2
+column_end = 3
+message = "Put a comma after the last parameter of a multiline method call."
+
+[tests.config]
+EnforcedStyleForMultiline = "comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
+name = "registers_missing_comma_on_closing_brace_for_keyword_hash_argument"
+source = '''
+render(
+  partial: PARTIAL,
+  locals: {
+    html: html
+  }
+)
+'''
+corrected = '''
+render(
+  partial: PARTIAL,
+  locals: {
+    html: html
+  },
+)
+'''
+
+[[tests.offenses]]
+line = 5
+column_start = 2
+column_end = 3
+message = "Put a comma after the last parameter of a multiline method call."
+
+[tests.config]
+EnforcedStyleForMultiline = "comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
+name = "registers_missing_comma_on_last_argument_inside_nested_call"
+source = '''
+mail(
+  to: user.email,
+  subject: I18n.t("subject",
+                  organization_name: organization.name,
+                  community: community_name)
+)
+'''
+corrected = '''
+mail(
+  to: user.email,
+  subject: I18n.t("subject",
+                  organization_name: organization.name,
+                  community: community_name),
+)
+'''
+
+[[tests.offenses]]
+line = 5
+column_start = 18
+column_end = 43
+message = "Put a comma after the last parameter of a multiline method call."
+
+[tests.config]
+EnforcedStyleForMultiline = "comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
+name = "registers_trailing_comma_when_comma_style_has_multiline_keyword_hash_items_sharing_a_line"
+source = '''
+create!(
+  user_id: user.id, category: category,
+  created_at: Time.now,
+)
+'''
+corrected = '''
+create!(
+  user_id: user.id, category: category,
+  created_at: Time.now
+)
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 22
+column_end = 23
+message = "Avoid comma after the last parameter of a method call, unless each item is on its own line."
+
+[tests.config]
+EnforcedStyleForMultiline = "comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
+name = "accepts_trailing_comma_when_comma_style_has_single_line_keyword_hash_argument"
+source = '''
+AnalyticsService.new(
+  owner,
+  start_date: params[:start], end_date: params[:end], article_id: params[:article_id],
+)
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyleForMultiline = "comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
 name = "rubocopcopstyletrailingcommainarguments_with_single_line_list_of_values_when_enforcedstyleformultiline_is_no_comma_behaves_like_single_line_lists_accepts_method_call_without_parameters"
 strip_trailing_newline = true
 source = '''

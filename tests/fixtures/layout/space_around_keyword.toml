@@ -4,6 +4,14 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_not_method_call"
+source = '''
+scope.where.not(id: pinned_article)
+scope&.where&.not(id: pinned_article)
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplayoutspacearoundkeyword_behaves_like_missing_after_registers_an_offense_for_missing_space_after_keyword_in_begin_and_autocorrects"
 source = '''
 BEGIN{}

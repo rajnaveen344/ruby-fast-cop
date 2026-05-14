@@ -82,7 +82,7 @@ pub fn check_file_with_config_and_cops(
     let filename = path.to_string_lossy();
 
     let result = parse(source.as_bytes());
-    let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.5);
+    let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
     let offenses = run_cops_for_file(
         config,
         cops,
@@ -134,7 +134,7 @@ pub fn check_and_correct_file_with_cops(
 
     let source = std::fs::read_to_string(path)?;
     let filename = path.to_string_lossy();
-    let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.5);
+    let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
 
     if !autocorrect {
         // Non-autocorrect path: single parse + lint (unchanged)

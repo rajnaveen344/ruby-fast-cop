@@ -51,8 +51,6 @@ impl InverseMethods {
         for (a, b) in &[
             ("any?", "none?"),
             ("even?", "odd?"),
-            ("present?", "blank?"),
-            ("include?", "exclude?"),
             ("==", "!="),
             ("=~", "!~"),
             ("<", ">="),

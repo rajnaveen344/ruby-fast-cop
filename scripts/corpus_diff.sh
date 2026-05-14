@@ -44,12 +44,25 @@ normalize_records() {
   local col_delta="$3"
 
   awk -v subdir="$SUBDIR" -v col_delta="$col_delta" -F': ' '
+    BEGIN {
+      split(subdir, subdirs, ",")
+      for (i in subdirs) {
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", subdirs[i])
+      }
+    }
+
     function normalize_path(path, marker, idx) {
       gsub(/^\.\//, "", path)
-      marker = "/" subdir "/"
-      idx = index(path, marker)
-      if (idx > 0) {
-        path = substr(path, idx + 1)
+      for (i in subdirs) {
+        if (subdirs[i] == "" || subdirs[i] == ".") {
+          continue
+        }
+        marker = "/" subdirs[i] "/"
+        idx = index(path, marker)
+        if (idx > 0) {
+          path = substr(path, idx + 1)
+          break
+        }
       }
       return path
     }
@@ -76,6 +89,9 @@ normalize_records() {
       sub(/^.*:/, "", line)
       path = path_and_line
       sub(/:[0-9]+$/, "", path)
+      if (path == "") {
+        next
+      }
 
       cop = $3
       sub(/^\[Correctable\] /, "", cop)

@@ -46,6 +46,24 @@ AllowForAlignment = false
 Width = 2
 
 [[tests]]
+name = "accepts_comments_inside_heredoc_body"
+source = '''
+html = <<~HTML
+  <script>
+    // JavaScript comment
+    # Template comment text
+  </script>
+HTML
+'''
+offenses = []
+
+[tests.config]
+AllowForAlignment = false
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
 name = "rubocopcoplayoutcommentindentation_when_allow_for_alignment_is_false_behaves_like_any_allow_for_alignment_registers_offenses_and_corrects_before___end___but_not_after"
 source = '''
  #

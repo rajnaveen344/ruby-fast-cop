@@ -4105,6 +4105,17 @@ URISchemes = ["http", "https"]
 IndentationWidth = 2
 
 [[tests]]
+name = "uses_rubocop_boolean_defaults_when_partial_config_exists"
+source = '''
+format.html { redirect_to edit_agent_session_path(@agent_session), notice: "Session updated." } # rubocop:disable Rails/I18nLocaleTexts
+'''
+offenses = []
+
+[tests.config]
+AutoCorrect = true
+Max = 120
+
+[[tests]]
 name = "rubocopcoplayoutlinelength_autocorrection_comments_when_over_limit_with_semicolon_adds_offense_and_does_not_autocorrect"
 source = '''
 # a b c d a b c d a b c d ; a b c d a b c d a b c d a

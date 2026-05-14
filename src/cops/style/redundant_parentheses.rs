@@ -123,7 +123,9 @@ impl RedundantParentheses {
             || self.setter_rhs_parentheses(current, path)
             || self.infix_operator_assignment_rhs(current, path)
             || self.parenthesized_call_arg_skip(current, path)
+            || self.unparenthesized_call_arg_skip(current, path)
             || self.assignment_in_condition(current, path)
+            || self.assignment_call_receiver(current, path)
             || self.logical_in_ternary_condition(current, path)
             || self.comparison_in_ternary_condition(current, path)
             || current.inner.keyword_with_bare_args(current.source())
@@ -180,6 +182,18 @@ impl RedundantParentheses {
         }
 
         let msg = self.find_offense_message(current, path);
+        if msg == "a logical expression"
+            && matches!(current.inner, Node::AndNode { .. } | Node::OrNode { .. })
+            && matches!(path.parent(), Some(Node::CallNode { .. }))
+        {
+            return;
+        }
+        if msg == "a method call"
+            && matches!(current.inner, Node::CallNode { .. })
+            && !method_call_with_redundant_parentheses(current.inner, path)
+        {
+            return;
+        }
 
         // `-(1.foo)` keeps parens — without them, `-1.foo` parses as `(-1).foo`.
         if (msg == "a method call" || msg == "a unary operation")
@@ -321,6 +335,21 @@ impl RedundantParentheses {
                 || pred::compound_statements(current.body))
     }
 
+    fn unparenthesized_call_arg_skip(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_method_call_unparen()
+            && (current.inner.logical_operation()
+                || current.inner.assignment()
+                || current.inner.basic_conditional()
+                || current.inner.modifier_conditional(current.source())
+                || current.inner.rescue_modifier()
+                || infix_operator_call_with_args(current.inner)
+                || pred::compound_statements(current.body))
+    }
+
+    fn assignment_call_receiver(&self, current: &Parenthesized, path: &AstPath) -> bool {
+        path.is_call_receiver() && current.inner.assignment()
+    }
+
     fn comparison_in_ternary_condition(&self, current: &Parenthesized, path: &AstPath) -> bool {
         path.is_ternary_condition()
             && matches!(current.inner, Node::CallNode { .. })
@@ -407,6 +436,7 @@ impl RedundantParentheses {
         path.is_ternary_branch()
             && (current.inner.operator_keyword()
                 || current.inner.rescue_modifier()
+                || infix_operator_call_with_args(current.inner)
                 || matches!(current.inner, Node::CaseNode { .. } | Node::IfNode { .. }))
     }
 
@@ -459,6 +489,78 @@ fn infix_operator_call_with_args(node: &Node) -> bool {
     let name = node_name!(call);
     pred::operator_method(&name)
         && call
+            .arguments()
+            .map_or(false, |args| args.arguments().iter().count() > 0)
+}
+
+fn method_call_with_redundant_parentheses(node: &Node, path: &AstPath) -> bool {
+    match node {
+        Node::CallNode { .. } => {
+            let call = node.as_call_node().unwrap();
+            if node.unary_operation() {
+                return false;
+            }
+            if square_brackets_call(node) {
+                return true;
+            }
+            if infix_operator_call_with_args(node) {
+                return !nontrivial_operator_call_operand(&call);
+            }
+            if singular_parenthesized_parent(path) {
+                return true;
+            }
+            let has_args = call
+                .arguments()
+                .map_or(false, |args| args.arguments().iter().count() > 0);
+            !has_args
+                || call.opening_loc().is_some_and(|loc| loc.as_slice() == b"(")
+                || square_brackets_call(node)
+        }
+        Node::SuperNode { .. } | Node::YieldNode { .. } | Node::DefinedNode { .. } => true,
+        _ => false,
+    }
+}
+
+fn singular_parenthesized_parent(path: &AstPath) -> bool {
+    let Some(parent) = path.parent() else {
+        return true;
+    };
+    matches!(
+        parent,
+        Node::ProgramNode { .. }
+            | Node::StatementsNode { .. }
+            | Node::ReturnNode { .. }
+            | Node::NextNode { .. }
+            | Node::BreakNode { .. }
+    )
+}
+
+fn square_brackets_call(node: &Node) -> bool {
+    let Node::CallNode { .. } = node else {
+        return false;
+    };
+    let call = node.as_call_node().unwrap();
+    node_name!(call).as_ref() == "[]" && call.opening_loc().is_some()
+}
+
+fn nontrivial_operator_call_operand(call: &ruby_prism::CallNode) -> bool {
+    call.receiver()
+        .map_or(false, |receiver| nontrivial_call_operand(&receiver))
+        || call.arguments().map_or(false, |args| {
+            args.arguments()
+                .iter()
+                .any(|arg| nontrivial_call_operand(&arg))
+        })
+}
+
+fn nontrivial_call_operand(node: &Node) -> bool {
+    let Node::CallNode { .. } = node else {
+        return false;
+    };
+    let call = node.as_call_node().unwrap();
+    call.receiver().is_some()
+        || call.opening_loc().is_some()
+        || call
             .arguments()
             .map_or(false, |args| args.arguments().iter().count() > 0)
 }

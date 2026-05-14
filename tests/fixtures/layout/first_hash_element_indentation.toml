@@ -26,6 +26,31 @@ EnforcedHashRocketStyle = "key"
 Width = 2
 
 [[tests]]
+name = "accepts_hash_inside_array_value_of_keyword_hash_pair"
+source = '''
+create(
+  line_items: [
+    {
+      price: item_code,
+      quantity: 1
+    },
+  ],
+  mode: mode,
+)
+'''
+offenses = []
+
+[[tests]]
+name = "accepts_hash_receiver_inside_parenthesized_call_argument"
+source = '''
+Notification.create!({
+  notifiable_id: article.id,
+  notifiable_type: "Article"
+}.merge(hash_id))
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplayoutfirsthashelementindentation_when_the_hashalignment_style_is_separator_for__registers_an_offense_and_corrects_incorrectly_indented_first_pair_with_"
 source = '''
 a << {

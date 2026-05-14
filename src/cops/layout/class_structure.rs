@@ -33,6 +33,32 @@ impl Default for ClassStructure {
 }
 
 impl ClassStructure {
+    fn default_expected_order() -> Vec<String> {
+        [
+            "module_inclusion",
+            "constants",
+            "public_class_methods",
+            "initializer",
+            "public_methods",
+            "protected_methods",
+            "private_methods",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+    }
+
+    fn default_categories() -> HashMap<String, Vec<String>> {
+        HashMap::from([(
+            "module_inclusion".to_string(),
+            vec![
+                "include".to_string(),
+                "prepend".to_string(),
+                "extend".to_string(),
+            ],
+        )])
+    }
+
     pub fn new(expected_order: Vec<String>, categories: HashMap<String, Vec<String>>) -> Self {
         let mut name_to_category = HashMap::new();
         for (cat, names) in categories {
@@ -688,11 +714,12 @@ impl Cop for ClassStructure {
 }
 
 crate::register_cop!("Layout/ClassStructure", |cfg| {
-    let mut expected_order = Vec::new();
-    let mut categories: HashMap<String, Vec<String>> = HashMap::new();
+    let mut expected_order = ClassStructure::default_expected_order();
+    let mut categories = ClassStructure::default_categories();
 
     if let Some(cc) = cfg.get_cop_config("Layout/ClassStructure") {
         if let Some(serde_yaml::Value::Sequence(seq)) = cc.raw.get("ExpectedOrder") {
+            expected_order.clear();
             for v in seq {
                 if let Some(s) = v.as_str() {
                     expected_order.push(s.to_string());

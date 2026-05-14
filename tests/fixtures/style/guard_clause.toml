@@ -46,6 +46,52 @@ Enabled = true
 Max = 80
 
 [[tests]]
+name = "does_not_report_when_else_branch_has_multiple_statements_before_return"
+source = '''
+def func(user)
+  if user
+    work(user)
+  else
+    log_missing_user
+    return
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowConsecutiveConditionals = false
+MinBodyLength = 1
+
+[tests.config."Layout/LineLength"]
+Enabled = true
+Max = 80
+
+[[tests]]
+name = "does_not_check_the_last_statement_inside_explicit_begin_rescue_as_method_ending_body"
+source = '''
+def variable_definitions_must_be_valid_json
+  begin
+    parsed = JSON.parse(variable_definitions)
+    unless parsed.is_a?(Hash)
+      errors.add(:variable_definitions, "must be a valid JSON object")
+    end
+  rescue JSON::ParserError => e
+    errors.add(:variable_definitions, "must be valid JSON: #{e.message}")
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowConsecutiveConditionals = false
+MinBodyLength = 1
+
+[tests.config."Layout/LineLength"]
+Enabled = true
+Max = 80
+
+[[tests]]
 name = "rubocopcopstyleguardclause_does_not_report_an_offense_if_block_body_is_ifelsifend"
 source = '''
 define_method(:func) do

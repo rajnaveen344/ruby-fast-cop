@@ -4,6 +4,27 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "uses_default_expected_order_when_config_only_enables_cop"
+source = '''
+class Foo
+  def instance_method; end
+  def self.class_method; end
+end
+'''
+corrected = '''
+class Foo
+  def self.class_method; end
+  def instance_method; end
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 2
+column_end = 28
+message = "`public_class_methods` is supposed to appear before `public_methods`."
+
+[[tests]]
 name = "rubocopcoplayoutclassstructure_registers_an_offense_and_corrects_when_public_instance_method_is_before_class_method"
 source = '''
 class Foo

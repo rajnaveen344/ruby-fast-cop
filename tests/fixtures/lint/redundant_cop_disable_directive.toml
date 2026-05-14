@@ -108,6 +108,13 @@ column_end = 28
 message = "Unnecessary disabling of `UnknownCop` (unknown cop)."
 
 [[tests]]
+name = "does_not_register_an_offense_for_external_rails_cop_disable"
+source = '''
+render json: { success: "okay" }, status: :no_content # rubocop:disable Rails/UnusedRenderContent - external cop
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintredundantcopdisabledirectivecheck_when_there_are_disabled_lines_and_there_are_no_offenses_and_a_comment_disables_when_using_a_directive_comment_after_a_nondirective_comment_returns_an_offense"
 source = '''
 # not very long comment # rubocop:disable Layout/LineLength
@@ -812,3 +819,18 @@ offenses = []
 [[tests.peer_offenses]]
 cop_name = "Style/GlobalVars"
 line = 1
+
+[[tests]]
+name = "does_not_register_an_offense_for_external_rails_disable"
+source = '''
+puts "seed" # rubocop:disable Rails/Output
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_register_an_offense_for_legacy_style_disable_without_peer_data"
+source = '''
+def call(options = {}) # rubocop:disable Style/OptionHash
+end
+'''
+offenses = []

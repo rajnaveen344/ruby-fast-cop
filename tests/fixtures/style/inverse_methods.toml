@@ -23,6 +23,14 @@ InverseBlocks = { select = "reject", "select!" = "reject!" }
 InverseMethods = { "any?" = "none?", "even?" = "odd?", "present?" = "blank?", "include?" = "exclude?", "==" = "!=", "=~" = "!~", "<" = ">=", ">" = "<=" }
 
 [[tests]]
+name = "accepts_include_and_present_inversions_by_default"
+source = '''
+!array.include?(value)
+!thing.present?
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstyleinversemethods_does_not_register_an_offense_for_safe_navigation_calling_none_with_a_symbol_proc"
 source = '''
 !foo&.none?(&:even?)

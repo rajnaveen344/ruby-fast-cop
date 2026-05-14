@@ -3,7 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/v1.85.0/lib/rubocop/cop/style/guard_clause.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::guard_clause::{is_guard_clause, match_terminator};
+use crate::helpers::guard_clause::is_guard_clause;
 use crate::node_name;
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
@@ -152,6 +152,9 @@ impl<'a> Visitor<'a> {
                 // A method body with multiple statements is a StatementsNode, not BeginNode
                 // (BeginNode is explicit begin/rescue). But handle it for completeness.
                 let begin = body.as_begin_node().unwrap();
+                if begin.rescue_clause().is_some() || begin.ensure_clause().is_some() {
+                    return;
+                }
                 if let Some(stmts) = begin.statements() {
                     let list: Vec<Node> = stmts.body().iter().collect();
                     if let Some(last) = list.last() {
@@ -236,20 +239,17 @@ impl<'a> Visitor<'a> {
         // Find guard clause in either branch.
         // Guard clause source is the whole branch expression (e.g. `work and return`).
         let then_last = info.then_statements.as_ref().and_then(|s| last_stmt(s));
-        let else_last = info.else_statements.as_ref().and_then(|s| last_stmt(s));
 
         // Borrow (don't move) so `then_last` stays usable for the trivial check below.
-        let (guard_source_node, kw, guard_in_if) = if then_last
-            .as_ref()
-            .map_or(false, |n| is_guard_clause(n, self.ctx.source))
-        {
-            (then_last.as_ref().unwrap(), info.keyword.clone(), true)
-        } else if else_last
-            .as_ref()
-            .map_or(false, |n| is_guard_clause(n, self.ctx.source))
-        {
+        let (guard_source_node, kw, guard_in_if) =
+            if let Some(guard_clause) = branch_guard_clause(&info.then_statements, self.ctx.source)
+            {
+                (guard_clause, info.keyword.clone(), true)
+            } else if let Some(guard_clause) =
+                branch_guard_clause(&info.else_statements, self.ctx.source)
+            {
             (
-                else_last.as_ref().unwrap(),
+                guard_clause,
                 inverse_keyword(&info.keyword).to_string(),
                 false,
             )
@@ -264,7 +264,7 @@ impl<'a> Visitor<'a> {
         );
 
         // Build example: e.g., "return if foo", "raise 'x' unless bar"
-        let guard_src = self.src(guard_source_node);
+        let guard_src = self.src(&guard_source_node);
         let cond_src = self.src(&info.condition);
         let single_line = format!("{} {} {}", guard_src, kw, cond_src);
 
@@ -1038,6 +1038,19 @@ impl<'a> Visitor<'a> {
 
 fn last_stmt<'a>(stmts: &ruby_prism::StatementsNode<'a>) -> Option<Node<'a>> {
     stmts.body().iter().last()
+}
+
+fn branch_guard_clause<'a>(
+    stmts: &Option<ruby_prism::StatementsNode<'a>>,
+    source: &str,
+) -> Option<Node<'a>> {
+    let stmts = stmts.as_ref()?;
+    let mut items = stmts.body().iter();
+    let first = items.next()?;
+    if items.next().is_some() {
+        return None;
+    }
+    is_guard_clause(&first, source).then_some(first)
 }
 
 fn collect_lvasgn_names<'pr>(node: &Node<'pr>) -> Vec<String> {

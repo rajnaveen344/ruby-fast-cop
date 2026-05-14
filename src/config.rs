@@ -72,6 +72,8 @@ const DEFAULT_ALL_COPS_INCLUDE: &[&str] = &[
 const DEFAULT_ALL_COPS_EXCLUDE: &[&str] =
     &["node_modules/**/*", "tmp/**/*", "vendor/**/*", ".git/**/*"];
 
+const DEFAULT_TARGET_RUBY_VERSION: f64 = 2.7;
+
 /// Main configuration structure
 #[derive(Debug, Default)]
 pub struct Config {
@@ -297,18 +299,30 @@ impl Config {
         if config_path.exists() {
             Self::load_from_file(&config_path).unwrap_or_default()
         } else {
-            Self::default()
+            let mut config = Self::default();
+            config.all_cops.target_ruby_version =
+                detect_target_ruby_version(dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
+            config
         }
     }
 
     /// Load configuration from a specific file
     pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
-        let base_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let base_dir = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .to_path_buf();
         let content = std::fs::read_to_string(path)
             .map_err(|e| ConfigError::IoError(path.to_path_buf(), e.to_string()))?;
         let content = Self::preprocess_erb_if_needed(path, &content)?;
 
-        Self::parse_with_inheritance(&content, &base_dir)
+        let mut config = Self::parse_with_inheritance(&content, &base_dir)?;
+        if config.all_cops.target_ruby_version.is_none() {
+            config.all_cops.target_ruby_version =
+                detect_target_ruby_version(&base_dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
+        }
+        Ok(config)
     }
 
     fn load_remote(url: &str) -> Result<Self, ConfigError> {
@@ -441,6 +455,7 @@ impl Config {
             }
 
             let cop_config = Self::parse_cop_config(&value)?;
+            let name = canonical_cop_name(&name).to_string();
             // Merge with existing config (from inherit_from) rather than overwriting
             config
                 .cops
@@ -818,7 +833,7 @@ impl Config {
 
     /// Get cop configuration
     pub fn get_cop_config(&self, cop_name: &str) -> Option<&CopConfig> {
-        self.cops.get(cop_name)
+        self.cops.get(canonical_cop_name(cop_name))
     }
 
     /// Deserialize a cop's raw YAML config into a typed struct.
@@ -995,7 +1010,9 @@ impl Config {
                         // Full cop name with slash (e.g., "Layout/LineLength") - cross-department config
                         if key_str.contains('/') {
                             if let Ok(cross_config) = Self::parse_cop_config(val) {
-                                config.cops.insert(key_str.to_string(), cross_config);
+                                config
+                                    .cops
+                                    .insert(canonical_cop_name(key_str).to_string(), cross_config);
                             }
                         }
                         // PascalCase short name (e.g., "SpaceInsideBlockBraces") - same department
@@ -1011,10 +1028,19 @@ impl Config {
         }
 
         if let Ok(cop_config) = Self::parse_cop_config(yaml_value) {
-            config.cops.insert(cop_name.to_string(), cop_config);
+            config
+                .cops
+                .insert(canonical_cop_name(cop_name).to_string(), cop_config);
         }
 
         config
+    }
+}
+
+fn canonical_cop_name(name: &str) -> &str {
+    match name {
+        "Naming/PredicateName" => "Naming/PredicatePrefix",
+        _ => name,
     }
 }
 
@@ -1348,6 +1374,115 @@ fn set_raw_vec(raw: &mut HashMap<String, serde_yaml::Value>, key: &str, values: 
     );
 }
 
+fn detect_target_ruby_version(base_dir: &Path) -> Option<f64> {
+    let mut dir = base_dir.to_path_buf();
+    loop {
+        if let Some(version) = detect_tool_versions(&dir.join(".tool-versions")) {
+            return Some(version);
+        }
+        if let Some(version) = detect_ruby_version_file(&dir.join(".ruby-version")) {
+            return Some(version);
+        }
+        if let Some(version) = detect_gemfile_lock_version(&dir.join("Gemfile.lock")) {
+            return Some(version);
+        }
+        if let Some(version) = detect_gemspec_required_ruby_version(&dir) {
+            return Some(version);
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    None
+}
+
+fn detect_tool_versions(path: &Path) -> Option<f64> {
+    let content = std::fs::read_to_string(path).ok()?;
+    for line in content.lines() {
+        let line = line.trim();
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let mut parts = line.split_whitespace();
+        if parts.next()? == "ruby" {
+            return parts.next().and_then(parse_ruby_version_number);
+        }
+    }
+    None
+}
+
+fn detect_ruby_version_file(path: &Path) -> Option<f64> {
+    let content = std::fs::read_to_string(path).ok()?;
+    parse_ruby_version_number(content.trim())
+}
+
+fn detect_gemfile_lock_version(path: &Path) -> Option<f64> {
+    let content = std::fs::read_to_string(path).ok()?;
+    let mut in_ruby_version = false;
+    for line in content.lines() {
+        if line == "RUBY VERSION" {
+            in_ruby_version = true;
+            continue;
+        }
+        if !in_ruby_version {
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let version = trimmed.strip_prefix("ruby ").unwrap_or(trimmed);
+        return parse_ruby_version_number(version);
+    }
+    None
+}
+
+fn detect_gemspec_required_ruby_version(dir: &Path) -> Option<f64> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut gemspecs = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("gemspec"))
+        .collect::<Vec<_>>();
+    gemspecs.sort();
+
+    for path in gemspecs {
+        let content = match std::fs::read_to_string(path) {
+            Ok(content) => content,
+            Err(_) => continue,
+        };
+        for line in content.lines() {
+            if !line.contains("required_ruby_version") {
+                continue;
+            }
+            let Some(version_start) = line.find(|ch: char| ch.is_ascii_digit()) else {
+                continue;
+            };
+            if let Some(version) = parse_ruby_version_number(&line[version_start..]) {
+                return Some(version);
+            }
+        }
+    }
+
+    None
+}
+
+fn parse_ruby_version_number(raw: &str) -> Option<f64> {
+    let raw = raw.trim();
+    let raw = match raw.find(|ch: char| ch.is_ascii_digit()) {
+        Some(index) => &raw[index..],
+        None => raw,
+    };
+    let mut parts = raw
+        .trim()
+        .trim_start_matches("ruby-")
+        .trim_start_matches("ruby ")
+        .split(['.', 'p', '-', '+']);
+    let major = parts.next()?.parse::<u32>().ok()?;
+    let minor = parts.next()?.parse::<u32>().ok()?;
+    Some(major as f64 + minor as f64 / 10.0)
+}
+
 /// Errors that can occur during config parsing
 #[derive(Debug)]
 pub enum ConfigError {
@@ -1487,6 +1622,28 @@ AllCops:
         let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
 
         assert_eq!(config.all_cops.target_ruby_version, Some(3.3));
+    }
+
+    #[test]
+    fn test_detect_target_ruby_version_from_gemspec() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_target_ruby_gemspec");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        fs::write(temp_dir.join(".rubocop.yml"), "AllCops: {}\n").unwrap();
+        fs::write(
+            temp_dir.join("example.gemspec"),
+            r#"Gem::Specification.new do |s|
+  s.required_ruby_version = ">= 3.3.1"
+end
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir);
+        assert_eq!(config.all_cops.target_ruby_version, Some(3.3));
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 
     #[test]
@@ -1664,14 +1821,18 @@ Metrics/BlockLength:
         assert!(!config.is_excluded(Path::new("app/models/user.rb")));
 
         // Cop-specific excludes
-        assert!(config
-            .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength"));
+        assert!(
+            config
+                .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength")
+        );
         assert!(config.is_excluded_for_cop(
             Path::new("db/migrate/001_create_users.rb"),
             "Metrics/BlockLength"
         ));
         assert!(config.is_excluded_for_cop(Path::new("config/routes.rb"), "Metrics/BlockLength"));
-        assert!(!config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength"));
+        assert!(
+            !config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength")
+        );
 
         // Global exclude applies to all cops
         assert!(
@@ -2194,6 +2355,20 @@ Lint/Debugger:
             cfg.debugger_methods,
             vec!["pry".to_string(), "byebug".to_string()]
         );
+    }
+
+    #[test]
+    fn test_renamed_cop_config_is_canonicalized() {
+        let yaml = r#"
+Naming/PredicateName:
+  ForbiddenPrefixes:
+    - is_
+"#;
+        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+        assert!(config.get_cop_config("Naming/PredicateName").is_some());
+        assert!(config.get_cop_config("Naming/PredicatePrefix").is_some());
+        assert!(config.cops.contains_key("Naming/PredicatePrefix"));
+        assert!(!config.cops.contains_key("Naming/PredicateName"));
     }
 
     #[test]

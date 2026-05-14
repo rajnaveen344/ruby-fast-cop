@@ -374,7 +374,9 @@ impl<'a> Visit<'_> for Visitor<'a> {
         // Visit the receiver without the parent-call context.
         let old_stack_len = self.parent_call_parens.len();
         if let Some(recv) = node.receiver() {
+            let old_parens = std::mem::take(&mut self.parent_call_parens);
             self.visit(&recv);
+            self.parent_call_parens = old_parens;
         }
 
         // `opening_loc` is also present for index calls (`[]` / `[]=`). RuboCop's
@@ -413,6 +415,12 @@ impl<'a> Visit<'_> for Visitor<'a> {
         // parent is a keyword-hash pair can use the ParentHashKey base.
         let elements: Vec<Node> = node.elements().iter().collect();
         self.walk_assoc_elements(&elements);
+    }
+
+    fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode) {
+        let old = self.parent_pair.take();
+        ruby_prism::visit_array_node(self, node);
+        self.parent_pair = old;
     }
 
     fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode) {

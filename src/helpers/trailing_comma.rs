@@ -519,7 +519,75 @@ pub fn offense_range(last: &Node, source: &str) -> (usize, usize) {
         }
         Node::CallNode { .. } => {
             let call = last.as_call_node().unwrap();
+            if let Some(args) = call.arguments() {
+                let arguments: Vec<Node> = args.arguments().iter().collect();
+                if let Some(arg) = arguments.last() {
+                    return offense_range(arg, source);
+                }
+            }
             (call.location().start_offset(), call.location().end_offset())
+        }
+        Node::ArrayNode { .. } => {
+            let array = last.as_array_node().unwrap();
+            if let Some(closing_loc) = array.closing_loc() {
+                return (closing_loc.start_offset(), closing_loc.end_offset());
+            }
+            (
+                array.location().start_offset(),
+                array.location().end_offset(),
+            )
+        }
+        Node::AssocNode { .. } => {
+            let assoc = last.as_assoc_node().unwrap();
+            let value = assoc.value();
+            match value {
+                Node::ArrayNode { .. } => {
+                    let array = value.as_array_node().unwrap();
+                    if let Some(closing_loc) = array.closing_loc() {
+                        if !same_line_offsets(
+                            array.location().start_offset(),
+                            closing_loc.start_offset(),
+                            source,
+                        ) {
+                            return offense_range(&value, source);
+                        }
+                    }
+                }
+                Node::HashNode { .. } => {
+                    let hash = value.as_hash_node().unwrap();
+                    if !same_line_offsets(
+                        hash.opening_loc().start_offset(),
+                        hash.closing_loc().start_offset(),
+                        source,
+                    ) {
+                        return offense_range(&value, source);
+                    }
+                }
+                Node::CallNode { .. } => {
+                    let call = value.as_call_node().unwrap();
+                    if let (Some(open_loc), Some(close_loc)) =
+                        (call.opening_loc(), call.closing_loc())
+                    {
+                        if !same_line_offsets(
+                            open_loc.start_offset(),
+                            close_loc.start_offset(),
+                            source,
+                        ) {
+                            return offense_range(&value, source);
+                        }
+                    }
+                }
+                _ => {}
+            }
+            (
+                assoc_key_start(&assoc, source),
+                assoc.location().end_offset(),
+            )
+        }
+        Node::HashNode { .. } => {
+            let hash = last.as_hash_node().unwrap();
+            let closing_loc = hash.closing_loc();
+            (closing_loc.start_offset(), closing_loc.end_offset())
         }
         Node::InterpolatedStringNode { .. } => {
             let n = last.as_interpolated_string_node().unwrap();
@@ -549,6 +617,36 @@ pub fn offense_range(last: &Node, source: &str) -> (usize, usize) {
 
 fn is_braced_hash_arg(node: &Node) -> bool {
     matches!(node, Node::HashNode { .. })
+}
+
+fn same_line_offsets(a: usize, b: usize, source: &str) -> bool {
+    source[..a].bytes().filter(|&c| c == b'\n').count()
+        == source[..b].bytes().filter(|&c| c == b'\n').count()
+}
+
+fn assoc_key_start(assoc: &ruby_prism::AssocNode, source: &str) -> usize {
+    if let Some(operator_loc) = assoc.operator_loc() {
+        return assoc_key_start_before(operator_loc.start_offset(), source);
+    }
+    assoc_key_start_before(assoc.key().location().start_offset(), source)
+}
+
+fn assoc_key_start_before(offset: usize, source: &str) -> usize {
+    let line_start = source[..offset].rfind('\n').map_or(0, |idx| idx + 1);
+    let prefix = &source[line_start..offset];
+    let trimmed_end = prefix.trim_end_matches([' ', '\t']).len();
+    let Some(search_end) = prefix[..trimmed_end].rfind(':') else {
+        return offset;
+    };
+    let mut key_start = search_end;
+    while key_start > 0 {
+        let b = prefix.as_bytes()[key_start - 1];
+        if matches!(b, b' ' | b'\t' | b',' | b'(' | b'[' | b'{') {
+            break;
+        }
+        key_start -= 1;
+    }
+    line_start + key_start
 }
 
 pub fn insertion_point_for_comma(last: &Node, source: &str) -> usize {

@@ -47,6 +47,8 @@ pub struct RedundantCopDisableDirective {
     disabled_depts_in_config: HashSet<String>,
     /// Known cop names (from the registry snapshot + common extras).
     known_cops: HashSet<String>,
+    /// Third-party cops RuboCop may run but ruby-fast-cop cannot verify.
+    external_cops: HashSet<String>,
 }
 
 impl RedundantCopDisableDirective {
@@ -54,11 +56,13 @@ impl RedundantCopDisableDirective {
         disabled_in_config: HashSet<String>,
         disabled_depts_in_config: HashSet<String>,
         known_cops: HashSet<String>,
+        external_cops: HashSet<String>,
     ) -> Self {
         Self {
             disabled_in_config,
             disabled_depts_in_config,
             known_cops,
+            external_cops,
         }
     }
 }
@@ -473,6 +477,10 @@ impl Cop for RedundantCopDisableDirective {
             }
 
             for n in &dir.names {
+                if self.external_cops.contains(&n.name) {
+                    continue;
+                }
+
                 // Unknown/misspelled — always redundant.
                 let known = self.known_cops.contains(&n.name)
                     || KNOWN_DEPARTMENTS.contains(&n.name.as_str())
@@ -921,6 +929,31 @@ fn collect_known_cops() -> HashSet<String> {
     s
 }
 
+fn collect_external_cops(cfg: &crate::config::Config) -> HashSet<String> {
+    let mut s: HashSet<String> = cfg
+        .cops
+        .keys()
+        .filter(|name| name.contains('/') && !crate::cops::registry::is_registered(name))
+        .cloned()
+        .collect();
+    for extra in &[
+        "Rails/HelperInstanceVariable",
+        "Rails/HasAndBelongsToMany",
+        "Rails/DynamicFindBy",
+        "Rails/Exit",
+        "Rails/I18nLocaleTexts",
+        "Rails/Output",
+        "Rails/OutputSafety",
+        "Rails/PluckId",
+        "Rails/UnusedRenderContent",
+        "Style/HashEachMethods",
+        "Style/OptionHash",
+    ] {
+        s.insert((*extra).to_string());
+    }
+    s
+}
+
 crate::register_cop!("Lint/RedundantCopDisableDirective", |cfg| {
     let mut disabled_cops = HashSet::new();
     let mut disabled_depts = HashSet::new();
@@ -934,9 +967,11 @@ crate::register_cop!("Lint/RedundantCopDisableDirective", |cfg| {
         }
     }
     let known = collect_known_cops();
+    let external = collect_external_cops(cfg);
     Some(Box::new(RedundantCopDisableDirective::new(
         disabled_cops,
         disabled_depts,
         known,
+        external,
     )))
 });

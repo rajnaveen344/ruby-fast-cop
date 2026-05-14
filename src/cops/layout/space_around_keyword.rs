@@ -37,6 +37,7 @@ impl Cop for SpaceAroundKeyword {
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = KeywordVisitor {
             source: ctx.source,
+            filename: ctx.filename,
             offenses: Vec::new(),
             cop_name: self.name(),
         };
@@ -47,6 +48,7 @@ impl Cop for SpaceAroundKeyword {
 
 struct KeywordVisitor<'a> {
     source: &'a str,
+    filename: &'a str,
     offenses: Vec<Offense>,
     cop_name: &'static str,
 }
@@ -143,8 +145,14 @@ impl<'a> KeywordVisitor<'a> {
             Correction::insert(end, " ")
         };
         self.offenses.push(
-            Offense::new(self.cop_name, msg, Severity::Convention, location, "")
-                .with_correction(correction),
+            Offense::new(
+                self.cop_name,
+                msg,
+                Severity::Convention,
+                location,
+                self.filename,
+            )
+            .with_correction(correction),
         );
     }
 
@@ -483,10 +491,12 @@ impl Visit<'_> for KeywordVisitor<'_> {
 
     // not (prefix `not` keyword, parsed as a call with method `!`)
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
-        if let Some(msg_loc) = node.message_loc() {
-            let (s, e) = self.loc(&msg_loc);
-            if e <= self.source.len() && &self.source[s..e] == "not" {
-                self.check_keyword(s, e);
+        if node.call_operator_loc().is_none() {
+            if let Some(msg_loc) = node.message_loc() {
+                let (s, e) = self.loc(&msg_loc);
+                if e <= self.source.len() && &self.source[s..e] == "not" {
+                    self.check_keyword(s, e);
+                }
             }
         }
         ruby_prism::visit_call_node(self, node);

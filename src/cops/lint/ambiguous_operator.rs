@@ -1,8 +1,9 @@
 //! Lint/AmbiguousOperator - Checks for ambiguous operators in unparenthesized method calls.
 
+use crate::ast::{self, NodeExt};
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Edit, Offense, Severity};
-use ruby_prism::{Node, Visit};
+use ruby_prism::Node;
 
 #[derive(Default)]
 pub struct AmbiguousOperator;
@@ -43,7 +44,12 @@ impl Cop for AmbiguousOperator {
             ctx,
             offenses: Vec::new(),
         };
-        visitor.visit_program_node(node);
+        let root = node.as_node();
+        ast::walk(&root, |node, _ancestors| {
+            if let Node::CallNode { .. } = node {
+                visitor.check_call_node(node);
+            }
+        });
         visitor.offenses
     }
 }
@@ -54,9 +60,18 @@ struct Visitor<'a> {
 }
 
 impl<'a> Visitor<'a> {
-    fn check_call(&mut self, node: &ruby_prism::CallNode) {
+    fn check_call_node(&mut self, node: &Node) {
+        let call = node.as_call_node().unwrap();
+        self.check_call(node, &call);
+    }
+
+    fn check_call(&mut self, whole_node: &Node, node: &ruby_prism::CallNode) {
         // Must not have parentheses
         if node.opening_loc().is_some() {
+            return;
+        }
+        let method_name = node_name!(node);
+        if whole_node.operator_call_with_args() || method_name.ends_with('=') {
             return;
         }
 
@@ -208,13 +223,6 @@ impl<'a> Visitor<'a> {
         );
         offense.correction = Some(correction);
         self.offenses.push(offense);
-    }
-}
-
-impl<'a> Visit<'_> for Visitor<'a> {
-    fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
-        self.check_call(node);
-        ruby_prism::visit_call_node(self, node);
     }
 }
 

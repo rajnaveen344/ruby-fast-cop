@@ -5,6 +5,8 @@
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::source::line_byte_offset;
 use crate::offense::{Correction, Location, Offense, Severity};
+use regex::Regex;
+use std::collections::{HashSet, VecDeque};
 
 const COP_NAME: &str = "Layout/CommentIndentation";
 
@@ -111,6 +113,36 @@ impl CommentIndentation {
                 .trim_start_matches(|c: char| c == ' ' || c == '\t')
                 .len()
     }
+
+    fn heredoc_body_lines(source: &str) -> HashSet<usize> {
+        let lines: Vec<&str> = source.lines().collect();
+        let heredoc_re = Regex::new(r#"<<[-~]?['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?"#).unwrap();
+        let mut result = HashSet::new();
+        let mut queue: VecDeque<String> = VecDeque::new();
+
+        for (idx, line) in lines.iter().enumerate() {
+            if let Some(current_delim) = queue.front().cloned() {
+                if line.trim() == current_delim {
+                    queue.pop_front();
+                } else {
+                    result.insert(idx);
+                    let openings: Vec<_> = heredoc_re
+                        .captures_iter(line)
+                        .map(|c| c[1].to_string())
+                        .collect();
+                    for delim in openings.into_iter().rev() {
+                        queue.push_front(delim);
+                    }
+                }
+            } else {
+                for cap in heredoc_re.captures_iter(line) {
+                    queue.push_back(cap[1].to_string());
+                }
+            }
+        }
+
+        result
+    }
 }
 
 impl Cop for CommentIndentation {
@@ -133,6 +165,7 @@ impl Cop for CommentIndentation {
             Some(idx) => &all_lines[..idx],
             None => &all_lines[..],
         };
+        let heredoc_body_lines = Self::heredoc_body_lines(source);
 
         let mut offenses: Vec<Offense> = Vec::new();
         // Track consecutive own-line comments and their columns for AllowForAlignment
@@ -156,6 +189,9 @@ impl Cop for CommentIndentation {
         }
 
         for (idx, _line) in lines.iter().enumerate() {
+            if heredoc_body_lines.contains(&idx) {
+                continue;
+            }
             if !self.is_own_line_comment(lines, idx) {
                 continue;
             }

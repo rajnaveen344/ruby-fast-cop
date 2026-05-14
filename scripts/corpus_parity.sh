@@ -3,7 +3,7 @@
 # Ruby corpus, then prints per-cop offense-count divergence sorted by absolute
 # difference. Preserves corpus RuboCop config as-is.
 #
-# Usage: scripts/corpus_parity.sh [/path/to/corpus] [target_ruby_for_metadata] [subdir] [rubocop_bundle_gemfile]
+# Usage: scripts/corpus_parity.sh [/path/to/corpus] [target_ruby_for_metadata] [subdir_or_comma_paths] [rubocop_bundle_gemfile]
 #
 # Defaults: /tmp/sidekiq, 3.2, lib, $BUNDLE_GEMFILE or /tmp/rubocop-repo/Gemfile
 
@@ -14,17 +14,33 @@ TARGET_RUBY="${2:-3.2}"
 SUBDIR="${3:-lib}"
 BUNDLE_GEMFILE="${4:-${BUNDLE_GEMFILE:-/tmp/rubocop-repo/Gemfile}}"
 RUBY_BIN="${RUBY_BIN:-/opt/homebrew/opt/ruby/bin}"
+RUBOCOP_EXTRA_ARGS="${RUBOCOP_EXTRA_ARGS:-}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT_DIR="$REPO_ROOT/scripts/parity_results"
+OUT_DIR="${OUT_DIR:-$REPO_ROOT/scripts/parity_results}"
+if [[ "$OUT_DIR" != /* ]]; then
+  OUT_DIR="$REPO_ROOT/$OUT_DIR"
+fi
+if [[ "$BUNDLE_GEMFILE" != /* ]]; then
+  BUNDLE_GEMFILE="$REPO_ROOT/$BUNDLE_GEMFILE"
+fi
 mkdir -p "$OUT_DIR"
 METADATA_OUT="$OUT_DIR/metadata.txt"
 RUBOCOP_CACHE_ROOT="${RUBOCOP_CACHE_ROOT:-$OUT_DIR/rubocop_cache}"
 mkdir -p "$RUBOCOP_CACHE_ROOT"
 
-if [[ ! -d "$CORPUS/$SUBDIR" ]]; then
-  echo "error: $CORPUS/$SUBDIR not found" >&2
-  exit 1
+IFS=',' read -r -a RUN_PATHS <<< "$SUBDIR"
+RUBOCOP_EXTRA_ARGV=()
+if [[ -n "$RUBOCOP_EXTRA_ARGS" ]]; then
+  read -r -a RUBOCOP_EXTRA_ARGV <<< "$RUBOCOP_EXTRA_ARGS"
 fi
+for idx in "${!RUN_PATHS[@]}"; do
+  RUN_PATHS[$idx]="${RUN_PATHS[$idx]#"${RUN_PATHS[$idx]%%[![:space:]]*}"}"
+  RUN_PATHS[$idx]="${RUN_PATHS[$idx]%"${RUN_PATHS[$idx]##*[![:space:]]}"}"
+  if [[ ! -e "$CORPUS/${RUN_PATHS[$idx]}" ]]; then
+    echo "error: $CORPUS/${RUN_PATHS[$idx]} not found" >&2
+    exit 1
+  fi
+done
 
 if [[ ! -d "$BUNDLE_GEMFILE" && ! -f "$BUNDLE_GEMFILE" ]]; then
   echo "error: BUNDLE_GEMFILE=$BUNDLE_GEMFILE not found (clone rubocop repo first)" >&2
@@ -65,6 +81,7 @@ fi
   echo "ruby_fast_cop_git_sha: $(git_sha_or_unavailable "$REPO_ROOT")"
   echo "rubocop_version: $RUBOCOP_VERSION"
   echo "rubocop_gemfile: $BUNDLE_GEMFILE"
+  echo "rubocop_extra_args: ${RUBOCOP_EXTRA_ARGS:-none}"
   echo "rubocop_repo_git_sha: $(git_sha_or_unavailable "$RUBOCOP_REPO")"
   echo "rubocop_cache_root: $RUBOCOP_CACHE_ROOT"
 } > "$METADATA_OUT"
@@ -82,9 +99,15 @@ echo ">> Running rubocop on $CORPUS/$SUBDIR"
 set +e
 (
   cd "$CORPUS"
-  BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-    bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f emacs "$SUBDIR" \
-    > "$RUBOCOP_OUT" 2>"$RUBOCOP_ERR"
+  if [[ -n "$RUBOCOP_EXTRA_ARGS" ]]; then
+    BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
+      bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f emacs "${RUBOCOP_EXTRA_ARGV[@]}" "${RUN_PATHS[@]}" \
+      > "$RUBOCOP_OUT" 2>"$RUBOCOP_ERR"
+  else
+    BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
+      bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f emacs "${RUN_PATHS[@]}" \
+      > "$RUBOCOP_OUT" 2>"$RUBOCOP_ERR"
+  fi
 )
 RUBOCOP_STATUS=$?
 set -e
@@ -99,7 +122,7 @@ set +e
 (
   cd "$CORPUS"
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-    "$FASTCOP" --no-warnings -f emacs "$SUBDIR" > "$FASTCOP_OUT" 2>"$FASTCOP_ERR"
+    "$FASTCOP" --no-warnings -f emacs "${RUN_PATHS[@]}" > "$FASTCOP_OUT" 2>"$FASTCOP_ERR"
 )
 FASTCOP_STATUS=$?
 set -e
