@@ -146,6 +146,8 @@ struct OperatorIndex {
     line_starts: Vec<usize>,
     /// Leading whitespace width per line (col of first non-ws char), or None for blank.
     line_indent: Vec<Option<usize>>,
+    /// Whether the first non-whitespace token on the line is a comment.
+    line_comment: Vec<bool>,
     /// Source length for bounds checks.
     source_len: usize,
 }
@@ -159,6 +161,7 @@ impl OperatorIndex {
                 line_starts.push(i + 1);
             }
         }
+        let mut line_comment = Vec::with_capacity(line_starts.len());
         let line_indent = line_starts
             .iter()
             .enumerate()
@@ -174,6 +177,7 @@ impl OperatorIndex {
                 {
                     col += 1;
                 }
+                line_comment.push(start + col < end && bytes[start + col] == b'#');
                 if start + col >= end {
                     None
                 } else {
@@ -186,6 +190,7 @@ impl OperatorIndex {
             by_line: HashMap::new(),
             line_starts,
             line_indent,
+            line_comment,
             source_len: bytes.len(),
         }
     }
@@ -248,6 +253,10 @@ impl OperatorIndex {
     /// True if `line` is blank (only whitespace).
     fn is_blank(&self, line: usize) -> bool {
         self.line_indent(line).is_none()
+    }
+
+    fn is_comment_line(&self, line: usize) -> bool {
+        self.line_comment.get(line).copied().unwrap_or(false)
     }
 
     /// Extract the substring for a given line (excluding trailing newline).
@@ -998,6 +1007,9 @@ fn adjacent_line_any(
                        pred: &mut dyn FnMut(usize) -> bool|
      -> bool {
         for &l in lines {
+            if index.is_comment_line(l) {
+                continue;
+            }
             match indent_filter {
                 None => {
                     if index.is_blank(l) {
