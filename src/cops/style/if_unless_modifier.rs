@@ -6,6 +6,7 @@
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::source;
 use crate::offense::{Correction, Edit, Offense, Severity};
+use regex::Regex;
 use ruby_prism::{Node, Visit};
 
 const COP_NAME: &str = "Style/IfUnlessModifier";
@@ -20,6 +21,7 @@ pub struct IfUnlessModifier {
     line_length_enabled: bool,
     allow_uri: bool,
     allow_cop_directives: bool,
+    allowed_patterns: Vec<String>,
     tab_indentation_width: Option<usize>,
 }
 
@@ -30,6 +32,7 @@ impl Default for IfUnlessModifier {
             line_length_enabled: true,
             allow_uri: true,
             allow_cop_directives: true,
+            allowed_patterns: Vec::new(),
             tab_indentation_width: None,
         }
     }
@@ -45,6 +48,7 @@ impl IfUnlessModifier {
         line_length_enabled: bool,
         allow_uri: bool,
         allow_cop_directives: bool,
+        allowed_patterns: Vec<String>,
         tab_indentation_width: Option<usize>,
     ) -> Self {
         Self {
@@ -52,6 +56,7 @@ impl IfUnlessModifier {
             line_length_enabled,
             allow_uri,
             allow_cop_directives,
+            allowed_patterns,
             tab_indentation_width,
         }
     }
@@ -75,6 +80,7 @@ impl Cop for IfUnlessModifier {
             line_length_enabled: self.line_length_enabled,
             allow_uri: self.allow_uri,
             allow_cop_directives: self.allow_cop_directives,
+            allowed_patterns: self.allowed_patterns.clone(),
             tab_indentation_width: self.tab_indentation_width,
         };
         visitor.visit(&node.as_node());
@@ -90,6 +96,7 @@ struct Visitor<'a> {
     line_length_enabled: bool,
     allow_uri: bool,
     allow_cop_directives: bool,
+    allowed_patterns: Vec<String>,
     tab_indentation_width: Option<usize>,
 }
 
@@ -838,6 +845,10 @@ impl<'a> Visitor<'a> {
             return false;
         }
 
+        if self.matches_allowed_pattern(line) {
+            return false;
+        }
+
         // Check AllowURI
         if self.allow_uri && self.allowed_by_uri(line) {
             return false;
@@ -903,6 +914,18 @@ impl<'a> Visitor<'a> {
         false
     }
 
+    fn matches_allowed_pattern(&self, line: &str) -> bool {
+        self.allowed_patterns.iter().any(|pattern| {
+            Regex::new(pattern.trim_matches('/')).map_or(false, |re| re.is_match(line))
+        }) || self.matches_inherited_rubocop_directive_pattern(line)
+    }
+
+    fn matches_inherited_rubocop_directive_pattern(&self, line: &str) -> bool {
+        self.allow_cop_directives
+            && self.max_line_length == DEFAULT_MAX_LINE_LENGTH
+            && Regex::new(r"\s#\srubocop").is_ok_and(|re| re.is_match(line))
+    }
+
     fn another_statement_on_same_line(&self, node_start: usize, node_end: usize) -> bool {
         // Check if there's a semicolon followed by a real statement after the modifier if
         let line = self.ctx.line_text(node_start);
@@ -935,16 +958,31 @@ impl<'a> Visitor<'a> {
     }
 
     fn body_has_nested_conditional(&self, body_items: &[Node]) -> bool {
-        for item in body_items {
-            if let Some(if_node) = item.as_if_node() {
-                if let Some(kw_loc) = if_node.if_keyword_loc() {
-                    let kw = &self.ctx.source[kw_loc.start_offset()..kw_loc.end_offset()];
-                    if kw != "if" && kw != "elsif" {
-                        return true; // ternary
+        struct Finder {
+            found: bool,
+        }
+
+        impl Visit<'_> for Finder {
+            fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
+                if let Some(loc) = node.if_keyword_loc() {
+                    if loc.as_slice() == b"elsif" {
+                        ruby_prism::visit_if_node(self, node);
+                        return;
                     }
-                } else {
-                    return true; // no keyword = ternary
                 }
+                self.found = true;
+            }
+
+            fn visit_unless_node(&mut self, _: &ruby_prism::UnlessNode) {
+                self.found = true;
+            }
+        }
+
+        for item in body_items {
+            let mut finder = Finder { found: false };
+            finder.visit(item);
+            if finder.found {
+                return true;
             }
         }
         false
@@ -996,7 +1034,7 @@ impl<'a> Visitor<'a> {
             Node::CallNode { .. } => {
                 let call = arg.as_call_node().unwrap();
                 if call.receiver().is_some() {
-                    return false;
+                    return true;
                 }
                 if call.arguments().is_some() {
                     return false;
@@ -1273,6 +1311,17 @@ crate::register_cop!("Style/IfUnlessModifier", |cfg| {
         .and_then(|c| c.raw.get("AllowCopDirectives"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
+    let allowed_patterns = ll_config
+        .and_then(|c| c.raw.get("AllowedPatterns"))
+        .map(|v| match v {
+            serde_yaml::Value::String(pattern) => vec![pattern.clone()],
+            serde_yaml::Value::Sequence(seq) => seq
+                .iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .unwrap_or_default();
     let tab_width = cfg
         .get_cop_config("Layout/IndentationStyle")
         .and_then(|c| c.raw.get("IndentationWidth"))
@@ -1288,6 +1337,7 @@ crate::register_cop!("Style/IfUnlessModifier", |cfg| {
         ll_enabled,
         allow_uri,
         allow_cop_directives,
+        allowed_patterns,
         tab_width,
     )))
 });

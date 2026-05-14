@@ -955,6 +955,23 @@ Max = 80
 URISchemes = ["http", "https"]
 
 [[tests]]
+name = "rubocopcopstyleifunlessmodifier_modifier_if_that_matches_allowedpatterns_accepts"
+source = '''
+def f
+  puts '                                                         ' if condition # rubocop:disable Gitlab/Foo
+end
+'''
+offenses = []
+
+[tests.config."Layout/LineLength"]
+AllowCopDirectives = true
+AllowURI = true
+Enabled = true
+Max = 80
+AllowedPatterns = ["\\s#\\srubocop"]
+URISchemes = ["http", "https"]
+
+[[tests]]
 name = "rubocopcopstyleifunlessmodifier_modifier_if_that_does_not_fit_on_one_line_when_layoutlinelength_is_enabled_allowcopdirectives_and_the_long_line_is_too_long_because_allowcopdirectives_is_false_registers_an_offense"
 source = '''
 def f
@@ -1724,6 +1741,38 @@ name = "rubocopcopstyleifunlessmodifier_ifend_with_conditional_as_body_accepts"
 source = '''
 if condition
   foo ? "bar" : "baz"
+end
+'''
+offenses = []
+
+[tests.config."Layout/LineLength"]
+AllowCopDirectives = true
+AllowURI = true
+Enabled = true
+Max = 80
+URISchemes = ["http", "https"]
+
+[[tests]]
+name = "rubocopcopstyleifunlessmodifier_ifend_with_modifier_conditional_as_body_accepts"
+source = '''
+if condition
+  return value if guard
+end
+'''
+offenses = []
+
+[tests.config."Layout/LineLength"]
+AllowCopDirectives = true
+AllowURI = true
+Enabled = true
+Max = 80
+URISchemes = ["http", "https"]
+
+[[tests]]
+name = "rubocopcopstyleifunlessmodifier_ifend_with_defined_receiver_condition_accepts"
+source = '''
+if defined? object.value
+  object.value
 end
 '''
 offenses = []
