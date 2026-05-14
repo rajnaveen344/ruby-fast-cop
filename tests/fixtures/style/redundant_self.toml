@@ -667,3 +667,56 @@ line = 5
 column_start = 4
 column_end = 8
 message = "Redundant `self` detected."
+
+[[tests]]
+name = "accepts_a_self_receiver_after_prior_local_variable_assignment"
+source = '''
+def compute
+  comment_score = 1
+  changed = self.comment_score != comment_score
+end
+'''
+offenses = []
+
+[[tests]]
+name = "registers_an_offense_before_later_local_variable_assignment"
+source = '''
+def compute
+  self.comment_score
+  comment_score = 1
+end
+'''
+corrected = '''
+def compute
+  comment_score
+  comment_score = 1
+end
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 2
+column_end = 6
+message = "Redundant `self` detected."
+
+[[tests]]
+name = "accepts_a_self_receiver_after_prior_self_or_assignment"
+source = '''
+def format_stream_urls
+  self.data ||= {}
+  self.data["chat_url"] = url
+end
+'''
+offenses = []
+
+[[tests]]
+name = "accepts_a_self_receiver_after_prior_block_local_assignment"
+source = '''
+def define_readers
+  define_singleton_method(:writer) do |value|
+    value
+  end
+  define_method(:read_attribute_for_validation) { |_attr_key| self.value }
+end
+'''
+offenses = []

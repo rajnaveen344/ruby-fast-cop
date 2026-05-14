@@ -5,6 +5,7 @@
 //! setter methods, operator methods, keyword method names, CamelCase methods,
 //! Kernel methods, `self.it` in blocks without params, and `self.()` implicit calls.
 
+use crate::ast;
 use crate::cops::{CheckContext, Cop};
 use crate::node_name;
 use crate::offense::{Correction, Edit, Offense, Severity};
@@ -150,11 +151,10 @@ impl Cop for RedundantSelf {
     }
 }
 
-/// Scope entry: tracks parameter/variable names from enclosing def/block.
+/// Scope entry: tracks local names from enclosing def/block.
 /// These names make `self.name` non-redundant.
 struct Scope {
-    /// Names from params (always visible in the entire body)
-    param_names: HashSet<String>,
+    names: HashSet<String>,
 }
 
 struct RedundantSelfVisitor<'a> {
@@ -165,6 +165,8 @@ struct RedundantSelfVisitor<'a> {
     /// Temporary additional names that make `self.x` needed (from lvasgn RHS, if-condition, etc.)
     /// These are pushed/popped around specific subtree visits.
     temp_names: Vec<HashSet<String>>,
+    /// Temporary names that must not be treated as local clashes.
+    shadowed_names: Vec<HashSet<String>>,
     /// Track whether we're inside a block with no explicit params (for `self.it` check)
     block_no_params_depth: usize,
 }
@@ -175,17 +177,23 @@ impl<'a> RedundantSelfVisitor<'a> {
             ctx,
             offenses: Vec::new(),
             scope_stack: vec![Scope {
-                param_names: HashSet::new(),
+                names: HashSet::new(),
             }],
             temp_names: Vec::new(),
+            shadowed_names: Vec::new(),
             block_no_params_depth: 0,
         }
     }
 
     /// Check if a name clashes with any parameter or temporary variable in scope.
     fn name_clashes(&self, name: &str) -> bool {
+        for shadowed in self.shadowed_names.iter().rev() {
+            if shadowed.contains(name) {
+                return false;
+            }
+        }
         for scope in &self.scope_stack {
-            if scope.param_names.contains(name) {
+            if scope.names.contains(name) {
                 return true;
             }
         }
@@ -199,25 +207,27 @@ impl<'a> RedundantSelfVisitor<'a> {
 
     fn push_scope(&mut self) {
         self.scope_stack.push(Scope {
-            param_names: HashSet::new(),
+            names: HashSet::new(),
         });
     }
 
-    fn push_scope_with_params(&mut self, params: HashSet<String>) {
-        self.scope_stack.push(Scope {
-            param_names: params,
-        });
-    }
-
-    fn pop_scope(&mut self) {
+    fn pop_scope(&mut self) -> Option<Scope> {
         if self.scope_stack.len() > 1 {
-            self.scope_stack.pop();
+            self.scope_stack.pop()
+        } else {
+            None
         }
     }
 
-    fn add_param(&mut self, name: &str) {
+    fn add_name(&mut self, name: &str) {
         if let Some(scope) = self.scope_stack.last_mut() {
-            scope.param_names.insert(name.to_string());
+            scope.names.insert(name.to_string());
+        }
+    }
+
+    fn add_names(&mut self, names: HashSet<String>) {
+        if let Some(scope) = self.scope_stack.last_mut() {
+            scope.names.extend(names);
         }
     }
 
@@ -227,6 +237,14 @@ impl<'a> RedundantSelfVisitor<'a> {
 
     fn pop_temp_names(&mut self) {
         self.temp_names.pop();
+    }
+
+    fn push_shadowed_names(&mut self, names: HashSet<String>) {
+        self.shadowed_names.push(names);
+    }
+
+    fn pop_shadowed_names(&mut self) {
+        self.shadowed_names.pop();
     }
 
     fn is_self_receiver_call(&self, node: &ruby_prism::CallNode) -> bool {
@@ -369,89 +387,91 @@ impl<'a> RedundantSelfVisitor<'a> {
     }
 
     /// Collect argument names from parameter nodes.
-    fn collect_params(&mut self, node: &Node) {
+    fn collect_param_names(node: &Node, names: &mut HashSet<String>) {
         match node {
             Node::RequiredParameterNode { .. } => {
                 let param = node.as_required_parameter_node().unwrap();
                 let name = String::from_utf8_lossy(param.name().as_slice()).to_string();
-                self.add_param(&name);
+                names.insert(name);
             }
             Node::OptionalParameterNode { .. } => {
                 let param = node.as_optional_parameter_node().unwrap();
                 let name = String::from_utf8_lossy(param.name().as_slice()).to_string();
-                self.add_param(&name);
+                names.insert(name);
             }
             Node::RestParameterNode { .. } => {
                 let param = node.as_rest_parameter_node().unwrap();
                 if let Some(name_loc) = param.name() {
                     let name = String::from_utf8_lossy(name_loc.as_slice()).to_string();
-                    self.add_param(&name);
+                    names.insert(name);
                 }
             }
             Node::KeywordRestParameterNode { .. } => {
                 let param = node.as_keyword_rest_parameter_node().unwrap();
                 if let Some(name_loc) = param.name() {
                     let name = String::from_utf8_lossy(name_loc.as_slice()).to_string();
-                    self.add_param(&name);
+                    names.insert(name);
                 }
             }
             Node::RequiredKeywordParameterNode { .. } => {
                 let param = node.as_required_keyword_parameter_node().unwrap();
                 let name = String::from_utf8_lossy(param.name().as_slice()).to_string();
-                self.add_param(&name);
+                names.insert(name);
             }
             Node::OptionalKeywordParameterNode { .. } => {
                 let param = node.as_optional_keyword_parameter_node().unwrap();
                 let name = String::from_utf8_lossy(param.name().as_slice()).to_string();
-                self.add_param(&name);
+                names.insert(name);
             }
             Node::BlockParameterNode { .. } => {
                 let param = node.as_block_parameter_node().unwrap();
                 if let Some(name_loc) = param.name() {
                     let name = String::from_utf8_lossy(name_loc.as_slice()).to_string();
-                    self.add_param(&name);
+                    names.insert(name);
                 }
             }
             Node::MultiTargetNode { .. } => {
                 let multi = node.as_multi_target_node().unwrap();
                 for left in multi.lefts().iter() {
-                    self.collect_params(&left);
+                    Self::collect_param_names(&left, names);
                 }
                 if let Some(rest) = multi.rest() {
-                    self.collect_params(&rest);
+                    Self::collect_param_names(&rest, names);
                 }
                 for right in multi.rights().iter() {
-                    self.collect_params(&right);
+                    Self::collect_param_names(&right, names);
                 }
             }
             Node::BlockLocalVariableNode { .. } => {
                 let blv = node.as_block_local_variable_node().unwrap();
                 let name = String::from_utf8_lossy(blv.name().as_slice()).to_string();
-                self.add_param(&name);
+                names.insert(name);
             }
             _ => {}
         }
     }
 
-    fn collect_params_from_params_node(&mut self, params: &ruby_prism::ParametersNode) {
+    fn collect_names_from_params_node(params: &ruby_prism::ParametersNode) -> HashSet<String> {
+        let mut names = HashSet::new();
         for p in params.requireds().iter() {
-            self.collect_params(&p);
+            Self::collect_param_names(&p, &mut names);
         }
         for p in params.optionals().iter() {
-            self.collect_params(&p);
+            Self::collect_param_names(&p, &mut names);
         }
         if let Some(rest) = params.rest() {
-            self.collect_params(&rest);
+            Self::collect_param_names(&rest, &mut names);
         }
         for p in params.keywords().iter() {
-            self.collect_params(&p);
+            Self::collect_param_names(&p, &mut names);
         }
         if let Some(kw_rest) = params.keyword_rest() {
-            self.collect_params(&kw_rest);
+            Self::collect_param_names(&kw_rest, &mut names);
         }
         if let Some(block) = params.block() {
-            self.collect_params(&block.as_node());
+            Self::collect_param_names(&block.as_node(), &mut names);
         }
+        names
     }
 
     /// Collect all lvasgn and masgn variable names from a subtree.
@@ -467,6 +487,19 @@ impl<'a> RedundantSelfVisitor<'a> {
         let mut names = HashSet::new();
         let mut collector = MatchVarCollector { names: &mut names };
         collector.visit(node);
+        names
+    }
+
+    fn collect_pinned_var_names(node: &Node) -> HashSet<String> {
+        let mut names = HashSet::new();
+        ast::walk(node, |node, _ancestors| {
+            if let Some(pinned) = node.as_pinned_variable_node() {
+                if let Some(lvr) = pinned.variable().as_local_variable_read_node() {
+                    let name = String::from_utf8_lossy(lvr.name().as_slice()).to_string();
+                    names.insert(name);
+                }
+            }
+        });
         names
     }
 
@@ -500,7 +533,7 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
         self.push_scope();
         if let Some(params) = node.parameters() {
-            self.collect_params_from_params_node(&params);
+            self.add_names(Self::collect_names_from_params_node(&params));
         }
         if let Some(body) = node.body() {
             self.visit(&body);
@@ -520,16 +553,18 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         }
 
         // Collect block params
+        let mut block_param_names = HashSet::new();
         if let Some(bp_node) = params {
             if let Some(bp) = bp_node.as_block_parameters_node() {
                 if let Some(params) = bp.parameters() {
-                    self.collect_params_from_params_node(&params);
+                    block_param_names.extend(Self::collect_names_from_params_node(&params));
                 }
                 for local in bp.locals().iter() {
-                    self.collect_params(&local);
+                    Self::collect_param_names(&local, &mut block_param_names);
                 }
             }
         }
+        self.add_names(block_param_names);
 
         if let Some(body) = node.body() {
             self.visit(&body);
@@ -538,7 +573,10 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         if no_params {
             self.block_no_params_depth -= 1;
         }
-        self.pop_scope();
+        let child_scope = self.pop_scope();
+        if let Some(scope) = child_scope {
+            self.add_names(scope.names);
+        }
     }
 
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
@@ -563,25 +601,28 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
                 // Visit the full value (including the call and its args)
                 self.visit(&value);
                 self.pop_temp_names();
+                self.add_name(&name);
                 return;
             }
         }
 
         // Simple case: add name to scope of the entire RHS
         let mut names = HashSet::new();
-        names.insert(name);
+        names.insert(name.clone());
         self.push_temp_names(names);
         self.visit(&value);
         self.pop_temp_names();
+        self.add_name(&name);
     }
 
     fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let mut names = HashSet::new();
-        names.insert(name);
+        names.insert(name.clone());
         self.push_temp_names(names);
         self.visit(&node.value());
         self.pop_temp_names();
+        self.add_name(&name);
     }
 
     fn visit_local_variable_and_write_node(
@@ -590,10 +631,11 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
     ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let mut names = HashSet::new();
-        names.insert(name);
+        names.insert(name.clone());
         self.push_temp_names(names);
         self.visit(&node.value());
         self.pop_temp_names();
+        self.add_name(&name);
     }
 
     fn visit_local_variable_operator_write_node(
@@ -602,10 +644,11 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
     ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let mut names = HashSet::new();
-        names.insert(name);
+        names.insert(name.clone());
         self.push_temp_names(names);
         self.visit(&node.value());
         self.pop_temp_names();
+        self.add_name(&name);
     }
 
     fn visit_multi_write_node(&mut self, node: &ruby_prism::MultiWriteNode) {
@@ -620,6 +663,36 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         self.push_temp_names(names);
         self.visit(&node.value());
         self.pop_temp_names();
+        for target in node.lefts().iter() {
+            if let Some(lva) = target.as_local_variable_target_node() {
+                let name = String::from_utf8_lossy(lva.name().as_slice()).to_string();
+                self.add_name(&name);
+            }
+        }
+    }
+
+    fn visit_call_or_write_node(&mut self, node: &ruby_prism::CallOrWriteNode) {
+        ruby_prism::visit_call_or_write_node(self, node);
+        if matches!(node.receiver(), Some(Node::SelfNode { .. })) {
+            let name = String::from_utf8_lossy(node.read_name().as_slice()).to_string();
+            self.add_name(&name);
+        }
+    }
+
+    fn visit_call_and_write_node(&mut self, node: &ruby_prism::CallAndWriteNode) {
+        ruby_prism::visit_call_and_write_node(self, node);
+        if matches!(node.receiver(), Some(Node::SelfNode { .. })) {
+            let name = String::from_utf8_lossy(node.read_name().as_slice()).to_string();
+            self.add_name(&name);
+        }
+    }
+
+    fn visit_call_operator_write_node(&mut self, node: &ruby_prism::CallOperatorWriteNode) {
+        ruby_prism::visit_call_operator_write_node(self, node);
+        if matches!(node.receiver(), Some(Node::SelfNode { .. })) {
+            let name = String::from_utf8_lossy(node.read_name().as_slice()).to_string();
+            self.add_name(&name);
+        }
     }
 
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
@@ -707,6 +780,8 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
     fn visit_in_node(&mut self, node: &ruby_prism::InNode) {
         // Pattern matching: `in Integer => bar` — add match_var names to scope for this branch
         let match_vars = Self::collect_match_var_names(&node.pattern());
+        let pinned_vars = Self::collect_pinned_var_names(&node.pattern());
+        self.push_shadowed_names(pinned_vars);
         self.push_temp_names(match_vars);
         // Visit the pattern (for nested checks)
         self.visit(&node.pattern());
@@ -715,6 +790,7 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
             self.visit(&stmts.as_node());
         }
         self.pop_temp_names();
+        self.pop_shadowed_names();
     }
 }
 

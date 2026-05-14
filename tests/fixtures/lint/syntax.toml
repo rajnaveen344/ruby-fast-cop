@@ -1,6 +1,65 @@
 cop = "Lint/Syntax"
 department = "lint"
-severity = "warning"
+severity = "fatal"
 implemented = true
 
-tests = []
+[[tests]]
+name = "registers_hash_value_omission_as_syntax_error_before_ruby_31"
+ruby_version = ">= 3.0"
+source = '''
+class A
+  def item_statuses
+    items.map do |item|
+      {
+        key:,
+        label: "#{key}",
+        action_url: resolve_action_url(item),
+        completed: !items[key].nil?,
+      }
+    end
+  end
+
+  def completed_count
+    1
+  end
+end
+'''
+
+[[tests.offenses]]
+line = 5
+column_start = 12
+column_end = 13
+message = "unexpected token tCOMMA"
+
+[[tests.offenses]]
+line = 6
+column_start = 23
+column_end = 24
+message = "unexpected token tCOMMA"
+
+[[tests.offenses]]
+line = 7
+column_start = 44
+column_end = 45
+message = "unexpected token tCOMMA"
+
+[[tests.offenses]]
+line = 8
+column_start = 35
+column_end = 36
+message = "unexpected token tCOMMA"
+
+[[tests.offenses]]
+line = 17
+column_start = 0
+column_end = 1
+message = "unexpected token $end"
+
+[[tests]]
+name = "accepts_hash_value_omission_on_ruby_31"
+ruby_version = ">= 3.1"
+source = '''
+foo(key:)
+bar({ key: })
+'''
+offenses = []

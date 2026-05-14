@@ -23642,6 +23642,83 @@ Mode = "aggressive"
 WaywardPredicates = []
 
 [[tests]]
+name = "accepts_explicit_begin_body_as_unknown_in_conservative_mode"
+source = '''
+def begin_wrapped_boolean
+  begin
+    true
+  rescue Error
+    raise
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowBangMethods = false
+AllowedMethods = []
+AllowedPatterns = []
+Mode = "conservative"
+WaywardPredicates = ["infinite?", "nonzero?"]
+
+[[tests]]
+name = "accepts_grouped_logical_rhs_as_unknown_in_conservative_mode"
+source = '''
+def grouped_predicate_body
+  a? || (b? && !c)
+end
+'''
+offenses = []
+
+[tests.config]
+AllowBangMethods = false
+AllowedMethods = []
+AllowedPatterns = []
+Mode = "conservative"
+WaywardPredicates = ["infinite?", "nonzero?"]
+
+[[tests]]
+name = "accepts_receiver_not_call_as_unknown_in_conservative_mode"
+source = '''
+def profiles_to_fix
+  Profile
+    .where.not("website_url like 'http__/%'")
+    .where.not(website_url: [nil, ""])
+end
+'''
+offenses = []
+
+[tests.config]
+AllowBangMethods = false
+AllowedMethods = []
+AllowedPatterns = []
+Mode = "conservative"
+WaywardPredicates = ["infinite?", "nonzero?"]
+
+[[tests]]
+name = "accepts_predicate_method_with_case_boolean_branches_and_implicit_nil_in_conservative_mode"
+source = '''
+def should_send?
+  return if old?
+
+  case type
+  when "View"
+    last.blank? && count > next_count
+  when "Reaction"
+    last.blank? && reactions > next_count
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowBangMethods = false
+AllowedMethods = []
+AllowedPatterns = []
+Mode = "conservative"
+WaywardPredicates = ["infinite?", "nonzero?"]
+
+[[tests]]
 name = "rubocopcopnamingpredicatemethod_with_mode_aggressive_method_calls_behaves_like_nonpredicate_implicit_return_does_not_register_an_offense_when_a_defs_method_name_does_not_end_with__2"
 source = '''
 def self.foo

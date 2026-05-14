@@ -323,6 +323,7 @@ crate::register_cop!("Layout/HeredocIndentation", |cfg| {
                 .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
                 .and_then(|v| v.as_bool())
         })
+        .or(cfg.all_cops.active_support_extensions_enabled)
         .unwrap_or(false);
     let ll_config = cfg.get_cop_config("Layout/LineLength");
     let max_line_length = cop_config

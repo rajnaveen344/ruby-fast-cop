@@ -133,7 +133,10 @@ impl PredicateMethod {
             Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
                 let name = node_name!(call).to_string();
-                if name == "!" || is_comparison_method(&name) {
+                if name == "!"
+                    || (name == "not" && call.receiver().is_none())
+                    || is_comparison_method(&name)
+                {
                     return ReturnKind::Boolean;
                 }
                 if name.ends_with('?') {
@@ -186,12 +189,7 @@ impl PredicateMethod {
             Node::CaseMatchNode { .. } => self.classify_case_match_branches(node, source),
 
             Node::BeginNode { .. } => {
-                let begin = node.as_begin_node().unwrap();
-                if let Some(ensure_clause) = begin.ensure_clause() {
-                    self.classify_stmts_last(ensure_clause.statements(), source)
-                } else {
-                    self.classify_stmts_last(begin.statements(), source)
-                }
+                ReturnKind::Unknown
             }
 
             Node::ParenthesesNode { .. } => {
@@ -289,7 +287,7 @@ impl PredicateMethod {
         &self,
         body_node: &Node,
         source: &str,
-    ) -> (Vec<ReturnKind>, Option<ReturnKind>) {
+    ) -> (Vec<ReturnKind>, Vec<ReturnKind>) {
         let mut explicit_returns = Vec::new();
 
         if let Some(stmts) = body_node.as_statements_node() {
@@ -300,17 +298,176 @@ impl PredicateMethod {
             let implicit = body
                 .last()
                 .filter(|last| !matches!(last, Node::ReturnNode { .. }))
-                .map(|last| self.classify_return(last, source));
+                .map(|last| self.return_values(last, source, true))
+                .unwrap_or_default();
             return (explicit_returns, implicit);
         }
 
         self.collect_explicit_returns(body_node, source, &mut explicit_returns);
         let implicit = if matches!(body_node, Node::ReturnNode { .. }) {
-            None
+            Vec::new()
         } else {
-            Some(self.classify_return(body_node, source))
+            self.return_values(body_node, source, true)
         };
         (explicit_returns, implicit)
+    }
+
+    fn return_values(&self, node: &Node, source: &str, unwrap_grouping: bool) -> Vec<ReturnKind> {
+        match node {
+            Node::ReturnNode { .. } => {
+                let ret = node.as_return_node().unwrap();
+                match ret.arguments() {
+                    Some(args) => {
+                        let arg_list: Vec<_> = args.arguments().iter().collect();
+                        if arg_list.len() == 1 {
+                            self.return_values(&arg_list[0], source, true)
+                        } else {
+                            vec![ReturnKind::NonBoolean]
+                        }
+                    }
+                    None => vec![ReturnKind::NonBoolean],
+                }
+            }
+            Node::AndNode { .. } => {
+                let n = node.as_and_node().unwrap();
+                let mut values = self.return_values(&n.left(), source, false);
+                values.extend(self.return_values(&n.right(), source, false));
+                values
+            }
+            Node::OrNode { .. } => {
+                let n = node.as_or_node().unwrap();
+                let mut values = self.return_values(&n.left(), source, false);
+                values.extend(self.return_values(&n.right(), source, false));
+                values
+            }
+            Node::IfNode { .. } => self.if_return_values(node, source),
+            Node::UnlessNode { .. } => self.unless_return_values(node, source),
+            Node::CaseNode { .. } => self.case_return_values(node, source),
+            Node::CaseMatchNode { .. } => self.case_match_return_values(node, source),
+            Node::WhileNode { .. } => self
+                .last_stmt_values(node.as_while_node().unwrap().statements(), source)
+                .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+            Node::UntilNode { .. } => self
+                .last_stmt_values(node.as_until_node().unwrap().statements(), source)
+                .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+            Node::ParenthesesNode { .. } if unwrap_grouping => {
+                let paren = node.as_parentheses_node().unwrap();
+                paren
+                    .body()
+                    .map_or_else(|| vec![ReturnKind::NonBoolean], |body| {
+                        self.return_values(&body, source, true)
+                    })
+            }
+            Node::ParenthesesNode { .. } | Node::BeginNode { .. } => vec![ReturnKind::Unknown],
+            Node::StatementsNode { .. } => self
+                .last_stmt_values(Some(node.as_statements_node().unwrap()), source)
+                .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+            _ => vec![self.classify_return(node, source)],
+        }
+    }
+
+    fn last_stmt_values(
+        &self,
+        stmts: Option<ruby_prism::StatementsNode>,
+        source: &str,
+    ) -> Option<Vec<ReturnKind>> {
+        let stmt = stmts.and_then(|s| {
+            let body: Vec<_> = s.body().iter().collect();
+            body.into_iter().last()
+        })?;
+        Some(self.return_values(&stmt, source, true))
+    }
+
+    fn if_return_values(&self, node: &Node, source: &str) -> Vec<ReturnKind> {
+        let if_node = node.as_if_node().unwrap();
+        let mut values = self
+            .last_stmt_values(if_node.statements(), source)
+            .unwrap_or_else(|| vec![ReturnKind::NonBoolean]);
+
+        if let Some(sub) = if_node.subsequent() {
+            match &sub {
+                Node::ElseNode { .. } => {
+                    values.extend(
+                        self.last_stmt_values(sub.as_else_node().unwrap().statements(), source)
+                            .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+                    );
+                }
+                Node::IfNode { .. } => values.extend(self.if_return_values(&sub, source)),
+                _ => values.extend(self.return_values(&sub, source, true)),
+            }
+        } else {
+            values.push(ReturnKind::NonBoolean);
+        }
+
+        values
+    }
+
+    fn unless_return_values(&self, node: &Node, source: &str) -> Vec<ReturnKind> {
+        let unless_node = node.as_unless_node().unwrap();
+        let mut values = self
+            .last_stmt_values(unless_node.statements(), source)
+            .unwrap_or_else(|| vec![ReturnKind::NonBoolean]);
+
+        if let Some(else_clause) = unless_node.else_clause() {
+            values.extend(
+                self.last_stmt_values(else_clause.statements(), source)
+                    .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+            );
+        } else {
+            values.push(ReturnKind::NonBoolean);
+        }
+
+        values
+    }
+
+    fn case_return_values(&self, node: &Node, source: &str) -> Vec<ReturnKind> {
+        let case_node = node.as_case_node().unwrap();
+        let mut values = Vec::new();
+
+        for condition in case_node.conditions().iter() {
+            if let Node::WhenNode { .. } = &condition {
+                values.extend(
+                    self.last_stmt_values(condition.as_when_node().unwrap().statements(), source)
+                        .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+                );
+            }
+        }
+
+        if let Some(else_clause) = case_node.else_clause() {
+            values.extend(
+                self.last_stmt_values(else_clause.statements(), source)
+                    .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+            );
+        } else {
+            values.push(ReturnKind::NonBoolean);
+        }
+
+        values
+    }
+
+    fn case_match_return_values(&self, node: &Node, source: &str) -> Vec<ReturnKind> {
+        let case_match = node.as_case_match_node().unwrap();
+        let mut values = Vec::new();
+
+        for condition in case_match.conditions().iter() {
+            if let Node::InNode { .. } = &condition {
+                values.extend(
+                    self.last_stmt_values(condition.as_in_node().unwrap().statements(), source)
+                        .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+                );
+            }
+        }
+
+        if let Some(else_clause) = case_match.else_clause() {
+            values.extend(
+                self.last_stmt_values(else_clause.statements(), source)
+                    .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
+            );
+        } else {
+            values.push(ReturnKind::NonBoolean);
+        }
+
+        values
     }
 
     /// Helper: recurse into statements of a node to collect explicit returns.
@@ -330,19 +487,7 @@ impl PredicateMethod {
     fn collect_explicit_returns(&self, node: &Node, source: &str, returns: &mut Vec<ReturnKind>) {
         match node {
             Node::ReturnNode { .. } => {
-                let ret = node.as_return_node().unwrap();
-                let kind = match ret.arguments() {
-                    Some(args) => {
-                        let arg_list: Vec<_> = args.arguments().iter().collect();
-                        if arg_list.len() == 1 {
-                            self.classify_return(&arg_list[0], source)
-                        } else {
-                            ReturnKind::NonBoolean
-                        }
-                    }
-                    None => ReturnKind::NonBoolean,
-                };
-                returns.push(kind);
+                returns.extend(self.return_values(node, source, false));
             }
             Node::IfNode { .. } => {
                 let if_node = node.as_if_node().unwrap();
@@ -428,7 +573,7 @@ impl PredicateMethod {
 
         let has_question_mark = method_name.ends_with('?');
         let (explicit_returns, implicit_return) = self.collect_returns(&body_node, source);
-        let classification = self.determine_classification(&explicit_returns, implicit_return);
+        let classification = self.determine_classification(&explicit_returns, &implicit_return);
 
         let msg = match classification {
             MethodClassification::Predicate if !has_question_mark => MSG_PREDICATE,
@@ -478,12 +623,10 @@ impl PredicateMethod {
     fn determine_classification(
         &self,
         explicit_returns: &[ReturnKind],
-        implicit_return: Option<ReturnKind>,
+        implicit_return: &[ReturnKind],
     ) -> MethodClassification {
         let mut all_returns: Vec<ReturnKind> = explicit_returns.to_vec();
-        if let Some(implicit) = implicit_return {
-            all_returns.push(implicit);
-        }
+        all_returns.extend_from_slice(implicit_return);
         if all_returns.is_empty() {
             return MethodClassification::Acceptable;
         }

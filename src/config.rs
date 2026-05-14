@@ -104,6 +104,8 @@ pub struct AllCopsConfig {
     pub disabled_by_default: Option<bool>,
     /// Whether all default cops are opt-out unless explicitly disabled.
     pub enabled_by_default: Option<bool>,
+    /// Whether cops should treat ActiveSupport extension methods as available.
+    pub active_support_extensions_enabled: Option<bool>,
 }
 
 /// Per-cop configuration
@@ -150,6 +152,10 @@ struct RawConfig {
     /// inherit_gem is RuboCop's way to inherit from gems
     /// Format: { "gem-name": ["config/default.yml"] } or { "gem-name": "config/default.yml" }
     inherit_gem: Option<HashMap<String, GemConfigPaths>>,
+    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
+    require: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
+    plugins: Vec<String>,
     #[serde(rename = "AllCops")]
     all_cops: Option<RawAllCops>,
     #[serde(flatten)]
@@ -199,6 +205,8 @@ struct RawAllCops {
     disabled_by_default: Option<bool>,
     #[serde(rename = "EnabledByDefault")]
     enabled_by_default: Option<bool>,
+    #[serde(rename = "ActiveSupportExtensionsEnabled")]
+    active_support_extensions_enabled: Option<bool>,
 }
 
 fn deserialize_string_or_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
@@ -390,6 +398,10 @@ impl Config {
             ..Default::default()
         };
 
+        if loader_extensions_enable_active_support(&raw.require, &raw.plugins) {
+            config.all_cops.active_support_extensions_enabled = Some(true);
+        }
+
         let inherit_mode = raw.inherit_mode.clone().unwrap_or_default();
 
         // Process inherit_gem first (gems are loaded before files, per RuboCop behavior)
@@ -444,6 +456,10 @@ impl Config {
             }
             if all_cops.enabled_by_default.is_some() {
                 config.all_cops.enabled_by_default = all_cops.enabled_by_default;
+            }
+            if all_cops.active_support_extensions_enabled.is_some() {
+                config.all_cops.active_support_extensions_enabled =
+                    all_cops.active_support_extensions_enabled;
             }
         }
 
@@ -676,6 +692,10 @@ impl Config {
         }
         if other.all_cops.enabled_by_default.is_some() {
             self.all_cops.enabled_by_default = other.all_cops.enabled_by_default;
+        }
+        if other.all_cops.active_support_extensions_enabled.is_some() {
+            self.all_cops.active_support_extensions_enabled =
+                other.all_cops.active_support_extensions_enabled;
         }
 
         // Merge cops (other takes precedence)
@@ -1007,6 +1027,37 @@ impl Config {
             for (key, val) in mapping {
                 if let Some(key_str) = key.as_str() {
                     if val.is_mapping() {
+                        if key_str == "AllCops" {
+                            if let Ok(all_cops) =
+                                serde_yaml::from_value::<RawAllCops>(val.clone())
+                            {
+                                config.all_cops.include.extend(all_cops.include);
+                                config.all_cops.exclude.extend(all_cops.exclude);
+                                if all_cops.target_ruby_version.is_some() {
+                                    config.all_cops.target_ruby_version =
+                                        all_cops.target_ruby_version;
+                                }
+                                if all_cops.use_cache.is_some() {
+                                    config.all_cops.use_cache = all_cops.use_cache;
+                                }
+                                if all_cops.new_cops.is_some() {
+                                    config.all_cops.new_cops = all_cops.new_cops;
+                                }
+                                if all_cops.disabled_by_default.is_some() {
+                                    config.all_cops.disabled_by_default =
+                                        all_cops.disabled_by_default;
+                                }
+                                if all_cops.enabled_by_default.is_some() {
+                                    config.all_cops.enabled_by_default =
+                                        all_cops.enabled_by_default;
+                                }
+                                if all_cops.active_support_extensions_enabled.is_some() {
+                                    config.all_cops.active_support_extensions_enabled =
+                                        all_cops.active_support_extensions_enabled;
+                                }
+                            }
+                            continue;
+                        }
                         // Full cop name with slash (e.g., "Layout/LineLength") - cross-department config
                         if key_str.contains('/') {
                             if let Ok(cross_config) = Self::parse_cop_config(val) {
@@ -1049,6 +1100,13 @@ fn is_loader_config_key(name: &str) -> bool {
         name,
         "inherit_from" | "inherit_gem" | "inherit_mode" | "plugins" | "require"
     )
+}
+
+fn loader_extensions_enable_active_support(require: &[String], plugins: &[String]) -> bool {
+    require
+        .iter()
+        .chain(plugins)
+        .any(|name| matches!(name.as_str(), "rubocop-rails" | "rubocop/rails"))
 }
 
 fn is_remote_path(path: &str) -> bool {
@@ -1688,6 +1746,7 @@ plugins:
   - rubocop-rspec
 require:
   - rubocop-performance
+  - rubocop-rails
 
 Style/StringLiterals:
   Enabled: false
@@ -1697,6 +1756,10 @@ Style/StringLiterals:
         assert!(!config.cops.contains_key("plugins"));
         assert!(!config.cops.contains_key("require"));
         assert!(config.cops.contains_key("Style/StringLiterals"));
+        assert_eq!(
+            config.all_cops.active_support_extensions_enabled,
+            Some(true)
+        );
     }
 
     #[test]

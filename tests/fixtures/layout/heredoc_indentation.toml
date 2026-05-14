@@ -4,6 +4,37 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "registers_minus_heredoc_with_squish_when_active_support_extensions_enabled"
+ruby_version = ">= 2.3"
+source = '''
+def foo
+  sql = <<-SQL.squish
+    SELECT 1
+  SQL
+end
+'''
+corrected = '''
+def foo
+  sql = <<~SQL.squish
+    SELECT 1
+  SQL
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 0
+column_end = 12
+message = "Use 2 spaces for indentation in a heredoc by using `<<~` instead of `<<-`."
+
+[tests.config.AllCops]
+ActiveSupportExtensionsEnabled = true
+
+[tests.config."Layout/LineLength"]
+AllowHeredoc = true
+Max = 120
+
+[[tests]]
 name = "rubocopcoplayoutheredocindentation_when_ruby__23_behaves_like_all_heredoc_type_quoted_by_does_not_register_an_offense_when_not_indented_but_with_whitespace_with_"
 ruby_version = ">= 2.3"
 source = '''
