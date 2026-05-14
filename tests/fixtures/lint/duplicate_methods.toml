@@ -4,6 +4,42 @@ severity = "warning"
 implemented = true
 
 [[tests]]
+name = "accepts_instance_and_class_methods_defined_with_active_support_class_methods"
+filename = "example.rb"
+source = '''
+class Integration
+  class_methods do
+    def title
+      raise NotImplementedError
+    end
+  end
+
+  def title
+    self.class.title
+  end
+end
+'''
+offenses = []
+
+[[tests]]
+name = "accepts_explicit_singleton_method_and_active_support_class_methods_method"
+filename = "example.rb"
+source = '''
+module Routable
+  def self.find_by_full_path(path)
+    find(path)
+  end
+
+  class_methods do
+    def find_by_full_path(path)
+      all.find(path)
+    end
+  end
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintduplicatemethods_registers_an_offense_for_duplicate_class_methods_with_named_receiver_in_class"
 filename = "src.rb"
 source = '''
@@ -5813,4 +5849,3 @@ A.class_eval do
 end
 '''
 offenses = []
-

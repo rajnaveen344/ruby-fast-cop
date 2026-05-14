@@ -7,18 +7,21 @@ use std::collections::HashMap;
 
 pub struct DuplicateMethods {
     active_support_extensions: bool,
+    forwardable_delegators: bool,
 }
 
 impl DuplicateMethods {
     pub fn new() -> Self {
         Self {
             active_support_extensions: false,
+            forwardable_delegators: true,
         }
     }
 
-    pub fn with_config(active_support_extensions: bool) -> Self {
+    pub fn with_config(active_support_extensions: bool, forwardable_delegators: bool) -> Self {
         Self {
             active_support_extensions,
+            forwardable_delegators,
         }
     }
 }
@@ -553,6 +556,10 @@ impl<'a> DuplicateMethodsVisitor<'a> {
         name == "class_eval" || name == "module_eval"
     }
 
+    fn is_class_methods_call(&self, node: &ruby_prism::CallNode) -> bool {
+        node.receiver().is_none() && node_name!(node) == "class_methods"
+    }
+
     fn is_class_or_module_new(&self, node: &ruby_prism::CallNode) -> bool {
         if node_name!(node) != "new" {
             return false;
@@ -731,12 +738,23 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
                 | "def_instance_delegator"
                 | "def_delegators"
                 | "def_instance_delegators" => {
-                    self.check_forwardable_delegator(node);
+                    if self.cop.forwardable_delegators {
+                        self.check_forwardable_delegator(node);
+                    }
                     ruby_prism::visit_call_node(self, node);
                     return;
                 }
                 _ => {}
             }
+        }
+
+        if self.is_class_methods_call(node) {
+            let qualified = format!("{}::ClassMethods", self.current_scope_name());
+            self.with_named_scope(&qualified, false, None, |s| {
+                s.in_scope_creating_call = true;
+                ruby_prism::visit_call_node(s, node);
+            });
+            return;
         }
 
         if self.is_class_eval_call(node) {
@@ -827,5 +845,8 @@ crate::register_cop!("Lint/DuplicateMethods", |cfg| {
         .active_support_extensions_enabled
         .or(c.all_cops_active_support_extensions_enabled)
         .unwrap_or(false);
-    Some(Box::new(DuplicateMethods::with_config(active_support)))
+    Some(Box::new(DuplicateMethods::with_config(
+        active_support,
+        !cfg.rubocop_version_at_most(1, 81),
+    )))
 });
