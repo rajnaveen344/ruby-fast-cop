@@ -144,6 +144,28 @@ CheckVariables = true
 FlaggedTerms = { whitelist = { Regex = "(?-mix:white[-_\\s]?list)" } }
 
 [[tests]]
+name = "slash_delimited_regex_string_registers_an_offense_for_a_flagged_term"
+source = '''
+# white-list of IPs
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 2
+column_end = 12
+message = "Consider replacing 'white-list' with another term."
+
+[tests.config]
+CheckComments = true
+CheckConstants = true
+CheckFilepaths = true
+CheckIdentifiers = true
+CheckStrings = false
+CheckSymbols = true
+CheckVariables = true
+FlaggedTerms = { whitelist = { Regex = "/white[-_\\s]?list/" } }
+
+[[tests]]
 name = "rubocopcopnaminginclusivelanguage_flagged_term_matching_wholeword_true_only_flags_when_the_term_is_a_whole_word"
 source = '''
 # infix allowed

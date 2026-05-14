@@ -192,12 +192,18 @@ fn parse_directive(text: &str, abs_start: usize, line: u32, rel_hash: usize) -> 
         return None;
     }
     p += "rubocop".len();
+    let after_rubocop = p;
     skip_ws(bytes, &mut p);
+    let spaced_before_colon = p > after_rubocop;
     if p >= bytes.len() || bytes[p] != b':' {
         return None;
     }
     p += 1;
+    let after_colon = p;
     skip_ws(bytes, &mut p);
+    if !spaced_before_colon && p > after_colon {
+        return None;
+    }
     let mode_start = p;
     while p < bytes.len() && bytes[p].is_ascii_alphabetic() {
         p += 1;
@@ -226,6 +232,9 @@ fn parse_directive(text: &str, abs_start: usize, line: u32, rel_hash: usize) -> 
             break;
         }
         let name = &text[s..p];
+        if name.ends_with('/') || (p < bytes.len() && bytes[p] == b':') {
+            return None;
+        }
         if name == "all" {
             is_all = true;
         } else {
@@ -485,7 +494,7 @@ impl Cop for RedundantCopDisableDirective {
             }
 
             for n in &dir.names {
-                if self.external_cops.contains(&n.name) {
+                if self.external_cop_or_dept(&n.name) {
                     continue;
                 }
 
@@ -698,6 +707,49 @@ impl RedundantCopDisableDirective {
             None
         }
     }
+
+    fn external_cop_or_dept(&self, raw: &str) -> bool {
+        if self.external_cops.contains(raw) {
+            return true;
+        }
+
+        let raw_lower = raw.to_lowercase();
+        if self
+            .external_cops
+            .iter()
+            .any(|cop| cop.to_lowercase() == raw_lower)
+        {
+            return true;
+        }
+
+        let Some(dept) = raw.split_once('/').map(|(dept, _)| dept).or(Some(raw)) else {
+            return false;
+        };
+        if is_core_department(dept) {
+            return false;
+        }
+
+        let dept_prefix = format!("{}/", dept).to_lowercase();
+        self.external_cops
+            .iter()
+            .any(|cop| cop.to_lowercase().starts_with(&dept_prefix))
+            || KNOWN_DEPARTMENTS.contains(&dept)
+    }
+}
+
+fn is_core_department(name: &str) -> bool {
+    matches!(
+        name,
+        "Bundler"
+            | "Gemspec"
+            | "Layout"
+            | "Lint"
+            | "Metrics"
+            | "Migration"
+            | "Naming"
+            | "Security"
+            | "Style"
+    )
 }
 
 /// Compute deletion correction for a whole directive (all names redundant).
@@ -938,16 +990,13 @@ fn collect_known_cops() -> HashSet<String> {
 }
 
 fn collect_external_cops(cfg: &crate::config::Config) -> HashSet<String> {
-    let mut s: HashSet<String> = cfg
-        .get_unsupported_cops()
-        .into_iter()
-        .cloned()
-        .collect();
-    s.extend(cfg
-        .cops
-        .keys()
-        .filter(|name| name.contains('/') && !crate::cops::registry::is_registered(name))
-        .cloned());
+    let mut s: HashSet<String> = cfg.get_unsupported_cops().into_iter().cloned().collect();
+    s.extend(
+        cfg.cops
+            .keys()
+            .filter(|name| name.contains('/') && !crate::cops::registry::is_registered(name))
+            .cloned(),
+    );
     for extra in &[
         "Rails/HelperInstanceVariable",
         "Rails/HasAndBelongsToMany",

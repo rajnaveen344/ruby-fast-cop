@@ -115,6 +115,34 @@ render json: { success: "okay" }, status: :no_content # rubocop:disable Rails/Un
 offenses = []
 
 [[tests]]
+name = "does_not_register_an_offense_for_external_department_disable"
+source = '''
+# rubocop:disable Performance/ReverseEach
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_parse_space_after_colon_as_a_directive"
+source = '''
+# rubocop: disable Metrics/MethodLength
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_parse_malformed_cop_name_ending_in_slash_as_a_directive"
+source = '''
+# rubocop:disable Metrics/
+'''
+offenses = []
+
+[[tests]]
+name = "does_not_parse_colon_qualified_constant_as_a_cop_name"
+source = '''
+# rubocop:disable Graphql::AccessLevelEnum
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintredundantcopdisabledirectivecheck_when_there_are_disabled_lines_and_there_are_no_offenses_and_a_comment_disables_when_using_a_directive_comment_after_a_nondirective_comment_returns_an_offense"
 source = '''
 # not very long comment # rubocop:disable Layout/LineLength

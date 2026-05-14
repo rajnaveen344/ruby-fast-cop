@@ -268,8 +268,16 @@ fn process_allowed_regex(v: &YValue, out: &mut Vec<String>) {
 
 fn ensure_regex_string(v: &YValue) -> Option<String> {
     match v {
-        YValue::String(s) => Some(s.clone()),
+        YValue::String(s) => Some(strip_regex_delimiters(s).to_string()),
         _ => None,
+    }
+}
+
+fn strip_regex_delimiters(s: &str) -> &str {
+    if s.len() >= 2 && s.starts_with('/') && s.ends_with('/') {
+        &s[1..s.len() - 1]
+    } else {
+        s
     }
 }
 
