@@ -316,6 +316,11 @@ pub fn build_cops_from_config_filtered(
     cops::registry::build_from_config_filtered(config, only, except)
 }
 
+/// Return all implemented cop names in stable order.
+pub fn registered_cop_names() -> Vec<&'static str> {
+    cops::registry::registered_names()
+}
+
 fn run_cops_for_file<'a>(
     config: &Config,
     cops: &[Box<dyn cops::Cop>],
@@ -742,7 +747,7 @@ pub fn find_unsupported_cops(config: &Config) -> Vec<String> {
         }
 
         // Check if it's enabled but not supported
-        if config.is_cop_enabled(cop_name) && !config::is_supported_cop(cop_name) {
+        if config.is_cop_enabled(cop_name) && !cops::registry::is_registered(cop_name) {
             unsupported.push(cop_name.clone());
         }
     }

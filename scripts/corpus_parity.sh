@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Corpus-parity diff: runs both rubocop and ruby-fast-cop with default cops
-# only against an external Ruby corpus, then prints per-cop offense-count
-# divergence sorted by absolute difference.
+# Corpus-parity diff: runs both rubocop and ruby-fast-cop against an external
+# Ruby corpus, then prints per-cop offense-count divergence sorted by absolute
+# difference. Preserves corpus RuboCop config as-is.
 #
-# Usage: scripts/corpus_parity.sh [/path/to/corpus] [target_ruby] [subdir]
+# Usage: scripts/corpus_parity.sh [/path/to/corpus] [target_ruby_for_metadata] [subdir]
 #
 # Defaults: /tmp/sidekiq, 3.2, lib
 
@@ -48,6 +48,7 @@ RUBOCOP_VERSION="$(
   echo "generated_at_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "corpus: $CORPUS"
   echo "subdir: $SUBDIR"
+  echo "config_mode: real"
   echo "target_ruby: $TARGET_RUBY"
   echo "ruby_fast_cop_version: $FASTCOP_VERSION"
   echo "ruby_fast_cop_git_sha: $(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
@@ -56,43 +57,12 @@ RUBOCOP_VERSION="$(
   echo "rubocop_repo_git_sha: $(git -C "$RUBOCOP_REPO" rev-parse HEAD 2>/dev/null || true)"
 } > "$METADATA_OUT"
 
-# Strip any existing rubocop config in the corpus so both tools see only their
-# compiled-in defaults. Backup then restore on EXIT.
-BACKUP_DIR="$(mktemp -d)"
-trap 'restore_config' EXIT
-restore_config() {
-  for f in "$BACKUP_DIR"/*; do
-    [[ -f "$f" ]] || continue
-    name="$(basename "$f")"
-    cp "$f" "$CORPUS/$name"
-  done
-}
-for name in .rubocop.yml .rubocop_todo.yml .standard.yml; do
-  if [[ -f "$CORPUS/$name" ]]; then
-    cp "$CORPUS/$name" "$BACKUP_DIR/$name"
-    rm "$CORPUS/$name"
-  fi
-done
-
-# Minimal shared config: same target-ruby for both, exclude common
-# non-source dirs, no plugins, no inheritance.
-cat > "$CORPUS/.rubocop.yml" <<EOF
-AllCops:
-  TargetRubyVersion: $TARGET_RUBY
-  NewCops: enable
-  DisabledByDefault: false
-  SuggestExtensions: false
-  Exclude:
-    - 'tmp/**/*'
-    - 'vendor/**/*'
-    - 'node_modules/**/*'
-    - 'test/**/*'
-    - 'spec/**/*'
-    - 'bin/**/*'
-EOF
+echo ">> Using corpus RuboCop config as-is"
 
 RUBOCOP_OUT="$OUT_DIR/rubocop.emacs.txt"
 FASTCOP_OUT="$OUT_DIR/fastcop.emacs.txt"
+SUPPORTED_COPS="$OUT_DIR/fastcop_supported_cops.txt"
+"$FASTCOP" --list-cops > "$SUPPORTED_COPS"
 
 echo ">> Running rubocop on $CORPUS/$SUBDIR"
 (
@@ -132,10 +102,17 @@ FASTCOP_COUNTS="$OUT_DIR/fastcop_counts.tsv"
 extract_counts "$RUBOCOP_OUT" > "$RUBOCOP_COUNTS"
 extract_counts "$FASTCOP_OUT" > "$FASTCOP_COUNTS"
 
+CORE_RUBOCOP_COUNTS="$OUT_DIR/rubocop_counts.core.tsv"
+CORE_FASTCOP_COUNTS="$OUT_DIR/fastcop_counts.core.tsv"
+UNSUPPORTED_RUBOCOP_COUNTS="$OUT_DIR/rubocop_counts.unsupported.tsv"
+awk -F'\t' 'NR == FNR { supported[$1] = 1; next } $1 in supported' "$SUPPORTED_COPS" "$RUBOCOP_COUNTS" > "$CORE_RUBOCOP_COUNTS"
+awk -F'\t' 'NR == FNR { supported[$1] = 1; next } $1 in supported' "$SUPPORTED_COPS" "$FASTCOP_COUNTS" > "$CORE_FASTCOP_COUNTS"
+awk -F'\t' 'NR == FNR { supported[$1] = 1; next } !($1 in supported)' "$SUPPORTED_COPS" "$RUBOCOP_COUNTS" > "$UNSUPPORTED_RUBOCOP_COUNTS"
+
 echo ""
-echo "==== Per-cop offense counts (sorted by |diff| descending) ===="
+echo "==== Per-cop offense counts for implemented cops (sorted by |diff| descending) ===="
 # join → "cop\trubocop_count\tfastcop_count" (0 when missing)
-join -t $'\t' -a1 -a2 -e 0 -o '0,1.2,2.2' "$RUBOCOP_COUNTS" "$FASTCOP_COUNTS" \
+join -t $'\t' -a1 -a2 -e 0 -o '0,1.2,2.2' "$CORE_RUBOCOP_COUNTS" "$CORE_FASTCOP_COUNTS" \
   | awk -F'\t' '{
       r = $2 + 0; f = $3 + 0;
       d = r - f; ad = d < 0 ? -d : d;
@@ -160,13 +137,19 @@ echo ""
 echo "==== Summary ===="
 RUBOCOP_TOTAL=$(awk -F'\t' '{s += $2} END {print s+0}' "$RUBOCOP_COUNTS")
 FASTCOP_TOTAL=$(awk -F'\t' '{s += $2} END {print s+0}' "$FASTCOP_COUNTS")
-echo "rubocop  total offenses: $RUBOCOP_TOTAL"
-echo "fast-cop total offenses: $FASTCOP_TOTAL"
-echo "diff:                    $(( RUBOCOP_TOTAL - FASTCOP_TOTAL ))"
+CORE_RUBOCOP_TOTAL=$(awk -F'\t' '{s += $2} END {print s+0}' "$CORE_RUBOCOP_COUNTS")
+CORE_FASTCOP_TOTAL=$(awk -F'\t' '{s += $2} END {print s+0}' "$CORE_FASTCOP_COUNTS")
+UNSUPPORTED_RUBOCOP_TOTAL=$(awk -F'\t' '{s += $2} END {print s+0}' "$UNSUPPORTED_RUBOCOP_COUNTS")
+echo "rubocop  total offenses:       $RUBOCOP_TOTAL"
+echo "fast-cop total offenses:       $FASTCOP_TOTAL"
+echo "implemented rubocop offenses:  $CORE_RUBOCOP_TOTAL"
+echo "implemented fast-cop offenses: $CORE_FASTCOP_TOTAL"
+echo "implemented diff:              $(( CORE_RUBOCOP_TOTAL - CORE_FASTCOP_TOTAL ))"
+echo "unsupported/custom rubocop:    $UNSUPPORTED_RUBOCOP_TOTAL"
 
 echo ""
 echo "Artifacts in $OUT_DIR/"
 echo "Metadata in $METADATA_OUT"
 
 echo ""
-"$REPO_ROOT/scripts/corpus_diff.sh" "$RUBOCOP_OUT" "$FASTCOP_OUT" "$SUBDIR" "$OUT_DIR"
+"$REPO_ROOT/scripts/corpus_diff.sh" "$RUBOCOP_OUT" "$FASTCOP_OUT" "$SUBDIR" "$OUT_DIR" "$SUPPORTED_COPS"

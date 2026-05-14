@@ -1,6 +1,6 @@
 use ruby_fast_cop::{
     Config, Offense, build_cops_from_config_filtered, check_and_correct_file_with_cops,
-    check_file_with_config_and_cops, find_unsupported_cops,
+    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
 };
 use std::path::PathBuf;
 
@@ -97,6 +97,12 @@ fn main() {
                 show_warnings = false;
                 i += 1;
             }
+            "--list-cops" => {
+                for name in registered_cop_names() {
+                    println!("{}", name);
+                }
+                return;
+            }
             "-h" | "--help" => {
                 print_help();
                 return;
@@ -158,12 +164,12 @@ fn main() {
     let mut stats = RunStats::default();
 
     for path in paths {
-        if path.is_file() && path.extension().is_some_and(|ext| ext == "rb") {
+        if path.is_file() && config.should_inspect_file(&path) {
             process_file(&path, &config, &cops, autocorrect, &mut stats);
         } else if path.is_dir() {
             // Walk directory for .rb files
             for entry in walkdir(&path) {
-                if entry.extension().is_some_and(|ext| ext == "rb") {
+                if config.should_inspect_file(&entry) {
                     process_file(&entry, &config, &cops, autocorrect, &mut stats);
                 }
             }
@@ -338,6 +344,7 @@ OPTIONS:
     -f, --format <FORMAT>      Output format: emacs, json
     --only <COPS>              Run only comma-separated cops/departments
     --except <COPS>            Exclude comma-separated cops/departments
+    --list-cops                Print implemented cop names and exit
     --no-warnings              Don't show warnings about unsupported cops
     -h, --help                 Show this help message
     -v, --version              Show version

@@ -73,6 +73,23 @@ pub fn build_one(name: &str, config: &Config) -> Option<Box<dyn Cop>> {
         .and_then(|r| (r.factory)(config))
 }
 
+/// Return true when a cop is implemented in the Rust registry.
+pub fn is_registered(name: &str) -> bool {
+    inventory::iter::<Registration>
+        .into_iter()
+        .any(|r| r.name == name)
+}
+
+/// Return every implemented cop name in stable order.
+pub fn registered_names() -> Vec<&'static str> {
+    let mut names: Vec<_> = inventory::iter::<Registration>
+        .into_iter()
+        .map(|r| r.name)
+        .collect();
+    names.sort_unstable();
+    names
+}
+
 /// Return true if `selector` addresses a full cop name, department, or short name.
 pub fn name_matches(selector: &str, cop_name: &str) -> bool {
     selector == cop_name
@@ -147,23 +164,11 @@ mod tests {
     #[test]
     fn build_from_config_respects_enabled_flag() {
         use crate::config::{Config, CopConfig};
-        use std::collections::HashMap;
 
         let mut cfg = Config::default();
-        cfg.cops.insert(
-            "Lint/Debugger".to_string(),
-            CopConfig {
-                enabled: Some(false),
-                exclude: vec![],
-                include: vec![],
-                severity: None,
-                enforced_style: None,
-                max: None,
-                allow_safe_assignment: None,
-                count_comments: None,
-                raw: HashMap::new(),
-            },
-        );
+        let mut cop_config = CopConfig::default();
+        cop_config.enabled = Some(false);
+        cfg.cops.insert("Lint/Debugger".to_string(), cop_config);
         let cops = build_from_config(&cfg);
         assert!(
             cops.iter().all(|c| c.name() != "Lint/Debugger"),

@@ -7,7 +7,7 @@
 # slightly differently.
 #
 # Usage:
-#   scripts/corpus_diff.sh [rubocop.emacs.txt] [fastcop.emacs.txt] [subdir] [out_dir]
+#   scripts/corpus_diff.sh [rubocop.emacs.txt] [fastcop.emacs.txt] [subdir] [out_dir] [supported_cops.txt]
 #
 # Defaults:
 #   scripts/parity_results/rubocop.emacs.txt
@@ -22,6 +22,7 @@ OUT_DIR="${4:-$REPO_ROOT/scripts/parity_results}"
 RUBOCOP_OUT="${1:-$OUT_DIR/rubocop.emacs.txt}"
 FASTCOP_OUT="${2:-$OUT_DIR/fastcop.emacs.txt}"
 SUBDIR="${3:-lib}"
+SUPPORTED_COPS="${5:-}"
 
 if [[ ! -f "$RUBOCOP_OUT" ]]; then
   echo "error: RuboCop output not found: $RUBOCOP_OUT" >&2
@@ -107,6 +108,20 @@ comm -23 "$TMP_DIR/rubocop.keys" "$TMP_DIR/fastcop.keys" > "$TMP_DIR/false_negat
 comm -13 "$TMP_DIR/rubocop.keys" "$TMP_DIR/fastcop.keys" > "$TMP_DIR/false_positive.keys"
 comm -12 "$TMP_DIR/rubocop.keys" "$TMP_DIR/fastcop.keys" > "$TMP_DIR/matched.keys"
 
+if [[ -n "$SUPPORTED_COPS" && -f "$SUPPORTED_COPS" ]]; then
+  awk -F'\t' '
+    NR == FNR { supported[$1] = 1; next }
+    $4 in supported
+  ' "$SUPPORTED_COPS" "$TMP_DIR/false_negative.keys" > "$TMP_DIR/core_false_negative.keys"
+  awk -F'\t' '
+    NR == FNR { supported[$1] = 1; next }
+    !($4 in supported)
+  ' "$SUPPORTED_COPS" "$TMP_DIR/false_negative.keys" > "$TMP_DIR/unsupported_or_custom.keys"
+else
+  cp "$TMP_DIR/false_negative.keys" "$TMP_DIR/core_false_negative.keys"
+  : > "$TMP_DIR/unsupported_or_custom.keys"
+fi
+
 emit_records_for_keys() {
   local keys="$1"
   local records="$2"
@@ -126,7 +141,8 @@ emit_records_for_keys() {
   ' "$keys" "$records" > "$output"
 }
 
-emit_records_for_keys "$TMP_DIR/false_negative.keys" "$TMP_DIR/rubocop.records" "$OUT_DIR/false_negatives.tsv"
+emit_records_for_keys "$TMP_DIR/core_false_negative.keys" "$TMP_DIR/rubocop.records" "$OUT_DIR/false_negatives.tsv"
+emit_records_for_keys "$TMP_DIR/unsupported_or_custom.keys" "$TMP_DIR/rubocop.records" "$OUT_DIR/unsupported_or_custom.tsv"
 emit_records_for_keys "$TMP_DIR/false_positive.keys" "$TMP_DIR/fastcop.records" "$OUT_DIR/false_positives.tsv"
 emit_records_for_keys "$TMP_DIR/matched.keys" "$TMP_DIR/rubocop.records" "$OUT_DIR/matched.tsv"
 
@@ -145,14 +161,22 @@ emit_records_for_keys "$TMP_DIR/matched.keys" "$TMP_DIR/rubocop.records" "$OUT_D
     | sort -t $'\t' -k2,2nr -k3,3nr -k1,1
 } > "$OUT_DIR/offense_set_summary.tsv"
 
+{
+  printf "cop\tunsupported_or_custom\n"
+  awk -F'\t' '{ counts[$4]++ } END { for (cop in counts) printf "%s\t%d\n", cop, counts[cop] }' \
+    "$OUT_DIR/unsupported_or_custom.tsv" | sort -t $'\t' -k2,2nr -k1,1
+} > "$OUT_DIR/unsupported_or_custom_summary.tsv"
+
 FN_TOTAL=$(wc -l < "$OUT_DIR/false_negatives.tsv" | tr -d ' ')
 FP_TOTAL=$(wc -l < "$OUT_DIR/false_positives.tsv" | tr -d ' ')
 MATCHED_TOTAL=$(wc -l < "$OUT_DIR/matched.tsv" | tr -d ' ')
+UNSUPPORTED_TOTAL=$(wc -l < "$OUT_DIR/unsupported_or_custom.tsv" | tr -d ' ')
 
 echo "==== Exact offense-set diff ===="
 echo "matched:         $MATCHED_TOTAL"
-echo "false negatives: $FN_TOTAL (rubocop-only)"
+echo "false negatives: $FN_TOTAL (rubocop-only, implemented cops)"
 echo "false positives: $FP_TOTAL (fast-cop-only)"
+echo "unsupported/custom rubocop-only: $UNSUPPORTED_TOTAL"
 echo ""
 echo "Top cops by false negatives:"
 awk -F'\t' 'NR > 1 && $2 > 0 { printf "%-45s %8d\n", $1, $2 }' "$OUT_DIR/offense_set_summary.tsv" | head -10
@@ -161,8 +185,13 @@ echo "Top cops by false positives:"
 awk -F'\t' 'NR > 1 && $3 > 0 { printf "%-45s %8d\n", $1, $3 }' "$OUT_DIR/offense_set_summary.tsv" \
   | sort -k2,2nr | head -10
 echo ""
+echo "Top unsupported/custom RuboCop-only cops:"
+awk -F'\t' 'NR > 1 && $2 > 0 { printf "%-45s %8d\n", $1, $2 }' "$OUT_DIR/unsupported_or_custom_summary.tsv" | head -10
+echo ""
 echo "Artifacts:"
 echo "  $OUT_DIR/false_negatives.tsv"
 echo "  $OUT_DIR/false_positives.tsv"
+echo "  $OUT_DIR/unsupported_or_custom.tsv"
+echo "  $OUT_DIR/unsupported_or_custom_summary.tsv"
 echo "  $OUT_DIR/matched.tsv"
 echo "  $OUT_DIR/offense_set_summary.tsv"
