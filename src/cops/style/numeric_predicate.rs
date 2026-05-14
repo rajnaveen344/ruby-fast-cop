@@ -103,6 +103,12 @@ impl<'a, 'b> Visitor<'a, 'b> {
     }
 
     fn process_call(&mut self, node: &ruby_prism::CallNode) {
+        if let Some(op_loc) = node.call_operator_loc() {
+            if op_loc.as_slice() == b"&." {
+                return;
+            }
+        }
+
         let method = node_name!(node);
         let method_str = method.as_ref();
 

@@ -51,6 +51,18 @@ AutoCorrect = true
 Max = 120
 
 [[tests]]
+name = "gitlab_inherited_rubocop_directive_allowed_pattern_survives_local_allowed_patterns"
+source = '''
+Gitlab::Routing.url_helpers.public_send(label_url_method, parent, label_name: label.name, only_path: context[:only_path]) # rubocop:disable GitlabSecurity/PublicSend
+'''
+offenses = []
+
+[tests.config]
+AllowCopDirectives = true
+AllowedPatterns = ["^RSpec\\.describe\\s.*\\sdo"]
+Max = 120
+
+[[tests]]
 name = "rubocopcoplayoutlinelength_highlights_excessive_characters"
 source = '''
 ################################################################################abc

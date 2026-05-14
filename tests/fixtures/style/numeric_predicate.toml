@@ -33,6 +33,18 @@ EnforcedStyle = "predicate"
 Exclude = ["/private/tmp/rubocop-repo/spec/**/*"]
 
 [[tests]]
+name = "gitlab_comparison_style_ignores_safe_navigation_predicates"
+source = '''
+number&.positive?
+number&.zero?
+number&.negative?
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "comparison"
+
+[[tests]]
 name = "rubocopcopstylenumericpredicate_when_configured_to_enforce_numeric_predicate_methods_when_checking_if_a_number_is_zero_registers_an_offense_with_a_complex_expression"
 source = '''
 foo - 1 == 0

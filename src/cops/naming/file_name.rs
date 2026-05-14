@@ -358,7 +358,7 @@ fn collect_defs_from_node(
         Node::ConstantWriteNode { .. } => {
             let casgn = node.as_constant_write_node().unwrap();
             let name = String::from_utf8_lossy(casgn.name().as_slice()).to_string();
-            if is_struct_new(&casgn.value()) {
+            if is_anonymous_class_module_or_struct_new(&casgn.value()) {
                 defs.push((name, namespace.to_vec()));
             }
         }
@@ -455,33 +455,39 @@ fn split_const_path(name: &str) -> (String, Vec<String>) {
     }
 }
 
-fn is_struct_new(node: &Node) -> bool {
-    // Direct call: Struct.new(...)
+fn is_anonymous_class_module_or_struct_new(node: &Node) -> bool {
+    // Direct call: Class.new(...), Module.new(...), Struct.new(...)
     if let Some(call) = node.as_call_node() {
         let method = String::from_utf8_lossy(call.name().as_slice());
         if method == "new" {
             if let Some(receiver) = call.receiver() {
-                return is_struct_const(&receiver);
+                return is_class_module_or_struct_const(&receiver);
             }
         }
         return false;
     }
-    // Block: Struct.new(...) do ... end
+    // Block: Class.new(...) do ... end / Struct.new(...) do ... end
     // In Prism, block calls may be represented differently
     false
 }
 
-fn is_struct_const(node: &Node) -> bool {
+fn is_class_module_or_struct_const(node: &Node) -> bool {
     match node {
         Node::ConstantReadNode { .. } => {
             let cr = node.as_constant_read_node().unwrap();
-            String::from_utf8_lossy(cr.name().as_slice()) == "Struct"
+            matches!(
+                String::from_utf8_lossy(cr.name().as_slice()).as_ref(),
+                "Class" | "Module" | "Struct"
+            )
         }
         Node::ConstantPathNode { .. } => {
             let cp = node.as_constant_path_node().unwrap();
             if cp.parent().is_none() {
                 if let Some(name) = cp.name() {
-                    return String::from_utf8_lossy(name.as_slice()) == "Struct";
+                    return matches!(
+                        String::from_utf8_lossy(name.as_slice()).as_ref(),
+                        "Class" | "Module" | "Struct"
+                    );
                 }
             }
             false

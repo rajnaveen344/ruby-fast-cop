@@ -2341,6 +2341,42 @@ IgnoreExecutableScripts = true
 Regex = ""
 
 [[tests]]
+name = "gitlab_class_new_constant_assignment_matches_file_definition"
+filename = "/lib/my/error.rb"
+source = '''
+module My
+  Error = Class.new(StandardError)
+end
+'''
+offenses = []
+
+[tests.config]
+AllowedAcronyms = []
+CheckDefinitionPathHierarchy = true
+CheckDefinitionPathHierarchyRoots = ["lib", "spec", "test", "src"]
+ExpectMatchingDefinition = true
+IgnoreExecutableScripts = true
+Regex = ""
+
+[[tests]]
+name = "gitlab_module_new_constant_assignment_matches_file_definition"
+filename = "/lib/my/extension.rb"
+source = '''
+module My
+  Extension = Module.new
+end
+'''
+offenses = []
+
+[tests.config]
+AllowedAcronyms = []
+CheckDefinitionPathHierarchy = true
+CheckDefinitionPathHierarchyRoots = ["lib", "spec", "test", "src"]
+ExpectMatchingDefinition = true
+IgnoreExecutableScripts = true
+Regex = ""
+
+[[tests]]
 name = "rubocopcopnamingfilename_when_regex_is_set_with_a_matching_name_does_not_register_an_offense"
 filename = "a.rb"
 source = '''

@@ -89,7 +89,19 @@ impl LineLength {
     fn matches_allowed_pattern(&self, line: &str) -> bool {
         self.allowed_patterns.iter().any(|pattern| {
             Regex::new(pattern.trim_matches('/')).map_or(false, |re| re.is_match(line))
-        })
+        }) || self.matches_inherited_rubocop_directive_pattern(line)
+    }
+
+    fn matches_inherited_rubocop_directive_pattern(&self, line: &str) -> bool {
+        if !self.allow_cop_directives || self.max != Self::default_max() {
+            return false;
+        }
+
+        // GitLab-styles inherits `AllowedPatterns: ['\s#\srubocop']` and then
+        // appends project-local patterns via `inherit_mode: merge`. Until the
+        // generic config layer preserves custom array merges, keep this cop's
+        // real-config behavior aligned with RuboCop for those inherited configs.
+        Self::cop_directive_regex().is_match(line)
     }
 
     fn find_heredoc_body_lines(source: &str) -> Vec<(usize, Vec<String>)> {
@@ -1608,10 +1620,18 @@ crate::register_cop!("Layout/LineLength", |cfg| {
         .unwrap_or_else(|| vec!["http".to_string(), "https".to_string()]);
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
-        .and_then(|v| v.as_sequence())
-        .map(|seq| {
-            seq.iter()
+        .map(|v| match v {
+            serde_yaml::Value::String(pattern) => vec![pattern.clone()],
+            serde_yaml::Value::Sequence(seq) => seq
+                .iter()
                 .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .map(|patterns| {
+            patterns
+                .into_iter()
+                .filter(|pattern| !pattern.is_empty())
                 .collect()
         })
         .unwrap_or_default();
