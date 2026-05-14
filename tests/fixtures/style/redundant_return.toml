@@ -30,6 +30,36 @@ message = "Redundant `return` detected."
 AllowMultipleReturnValues = false
 
 [[tests]]
+name = "forem_registers_an_offense_for_def_ending_with_unless_return"
+source = '''
+def edit_page
+  unless @page.subforem_id == @subforem.id
+    flash[:error] = I18n.t("not_found")
+    redirect_to manage_subforem_path
+    return
+  end
+end
+'''
+corrected = '''
+def edit_page
+  unless @page.subforem_id == @subforem.id
+    flash[:error] = I18n.t("not_found")
+    redirect_to manage_subforem_path
+    nil
+  end
+end
+'''
+
+[[tests.offenses]]
+line = 5
+column_start = 4
+column_end = 10
+message = "Redundant `return` detected."
+
+[tests.config]
+AllowMultipleReturnValues = false
+
+[[tests]]
 name = "rubocopcopstyleredundantreturn_reports_an_offense_for_defs_with_only_a_return"
 source = '''
 def Test.func

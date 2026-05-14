@@ -66,6 +66,9 @@ impl StringLiteralsInInterpolation {
         let chars: Vec<char> = inner.chars().collect();
         let mut i = 0;
         while i < chars.len() {
+            if chars[i] == '\'' {
+                return false;
+            }
             if chars[i] == '\\' {
                 let Some(next) = chars.get(i + 1) else {
                     return false;

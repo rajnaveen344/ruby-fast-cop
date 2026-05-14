@@ -4803,3 +4803,27 @@ d.instance_eval do
 end
 '''
 offenses = []
+
+[[tests]]
+name = "forem_accepts_statement_after_begin_with_returning_body_and_fallthrough_rescue"
+source = '''
+def self.private_ip?(hostname)
+  begin
+    ip = IPAddr.new(hostname)
+    return ip.private? || ip.loopback? || ip.link_local?
+  rescue IPAddr::InvalidAddressError, IPAddr::AddressFamilyError
+    # Not an IP address, try to resolve hostname.
+  end
+
+  begin
+    Addrinfo.getaddrinfo(hostname, nil, nil, :STREAM).each do |addr|
+      ip = IPAddr.new(addr.ip_address)
+      return true if ip.private? || ip.loopback? || ip.link_local?
+    end
+    false
+  rescue SocketError, IPAddr::InvalidAddressError, IPAddr::AddressFamilyError
+    false
+  end
+end
+'''
+offenses = []

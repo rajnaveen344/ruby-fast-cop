@@ -149,6 +149,7 @@ fn is_safe_assignment(first: &Node) -> bool {
         | Node::ClassVariableWriteNode { .. }
         | Node::GlobalVariableWriteNode { .. }
         | Node::ConstantWriteNode { .. }
+        | Node::MultiWriteNode { .. }
         | Node::IndexAndWriteNode { .. }
         | Node::IndexOrWriteNode { .. }
         | Node::IndexOperatorWriteNode { .. } => true,

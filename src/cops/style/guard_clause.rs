@@ -241,13 +241,13 @@ impl<'a> Visitor<'a> {
         let then_last = info.then_statements.as_ref().and_then(|s| last_stmt(s));
 
         // Borrow (don't move) so `then_last` stays usable for the trivial check below.
-        let (guard_source_node, kw, guard_in_if) =
-            if let Some(guard_clause) = branch_guard_clause(&info.then_statements, self.ctx.source)
-            {
-                (guard_clause, info.keyword.clone(), true)
-            } else if let Some(guard_clause) =
-                branch_guard_clause(&info.else_statements, self.ctx.source)
-            {
+        let (guard_source_node, kw, guard_in_if) = if let Some(guard_clause) =
+            branch_guard_clause(&info.then_statements, self.ctx.source)
+        {
+            (guard_clause, info.keyword.clone(), true)
+        } else if let Some(guard_clause) =
+            branch_guard_clause(&info.else_statements, self.ctx.source)
+        {
             (
                 guard_clause,
                 inverse_keyword(&info.keyword).to_string(),
@@ -1224,6 +1224,7 @@ crate::register_cop!("Style/GuardClause", |cfg| {
         cfg.get_cop_config("Layout/LineLength")
             .and_then(|c| c.max)
             .map(|m| m as usize)
+            .or(Some(120))
     } else {
         None
     };

@@ -253,6 +253,24 @@ impl ScoreVisitor {
     fn add(&mut self, n: usize) {
         self.score += n;
     }
+
+    fn visit_rescue_chain(&mut self, node: &ruby_prism::RescueNode, count: bool) {
+        if count {
+            self.add(1);
+        }
+        for exception in node.exceptions().iter() {
+            self.visit(&exception);
+        }
+        if let Some(reference) = node.reference() {
+            self.visit(&reference);
+        }
+        if let Some(statements) = node.statements() {
+            self.visit_statements_node(&statements);
+        }
+        if let Some(subsequent) = node.subsequent() {
+            self.visit_rescue_chain(&subsequent, false);
+        }
+    }
 }
 
 impl Visit<'_> for ScoreVisitor {
@@ -291,18 +309,21 @@ impl Visit<'_> for ScoreVisitor {
             ComplexityKind::Cyclomatic => self.add(1),
             ComplexityKind::Perceived => {
                 // RuboCop: `node.else? && !node.elsif?` → 2, else 1.
-                // `else?` = has explicit `else` keyword. Ternary's ElseNode uses `:` not `else`, so
-                // `else?` returns false for ternaries. `elsif?` = subsequent is another IfNode.
+                // `else?` is true for normal `else` and for a following `elsif`; ternary's
+                // ElseNode uses `:` and does not count as an else branch here.
                 let sub = node.subsequent();
-                let has_real_else = match &sub {
+                let has_else_branch = match &sub {
                     Some(Node::ElseNode { .. }) => {
                         let en = sub.as_ref().unwrap().as_else_node().unwrap();
                         en.else_keyword_loc().as_slice() == b"else"
                     }
+                    Some(Node::IfNode { .. }) => true,
                     _ => false,
                 };
-                let is_elsif_follow = matches!(&sub, Some(Node::IfNode { .. }));
-                if has_real_else && !is_elsif_follow {
+                let is_elsif = node
+                    .if_keyword_loc()
+                    .is_some_and(|loc| loc.as_slice() == b"elsif");
+                if has_else_branch && !is_elsif {
                     self.add(2);
                 } else {
                     self.add(1);
@@ -334,14 +355,11 @@ impl Visit<'_> for ScoreVisitor {
     }
 
     fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode) {
-        if node.rescue_clause().is_some() {
-            self.add(1);
-        }
         ruby_prism::visit_begin_node(self, node);
     }
 
     fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode) {
-        ruby_prism::visit_rescue_node(self, node);
+        self.visit_rescue_chain(node, true);
     }
 
     fn visit_rescue_modifier_node(&mut self, node: &ruby_prism::RescueModifierNode) {

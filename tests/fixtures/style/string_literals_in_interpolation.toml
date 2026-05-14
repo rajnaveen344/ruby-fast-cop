@@ -22,6 +22,16 @@ message = "Prefer single-quoted strings inside interpolations."
 EnforcedStyle = "single_quotes"
 
 [[tests]]
+name = "forem_accepts_double_quotes_inside_interpolation_when_single_quotes_would_escape_single_quotes"
+source = '''
+terms << "(CASE WHEN articles.language IN ('#{languages.join("','")}') THEN 1 ELSE 0 END)"
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "single_quotes"
+
+[[tests]]
 name = "rubocopcopstylestringliteralsininterpolation_configured_with_single_quotes_preferred_registers_an_offense_for_double_quotes_within_embedded_expression_in_a_symbol"
 source = '''
 :"#{"A"}"

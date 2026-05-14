@@ -1159,3 +1159,21 @@ line = 4
 column_start = 7
 column_end = 12
 message = "Move `value` out of the conditional."
+
+[[tests]]
+name = "forem_accepts_matching_heredoc_assignment_lines_when_heredoc_bodies_differ"
+source = '''
+def weighted(flag)
+  if flag
+    query = <<-SQL
+      SELECT 1
+    SQL
+  else
+    query = <<-SQL
+      SELECT 2
+    SQL
+  end
+  query
+end
+'''
+offenses = []

@@ -21,6 +21,29 @@ IndentationWidth = ""
 Width = 2
 
 [[tests]]
+name = "forem_accepts_indented_operation_inside_block_used_as_if_condition"
+source = '''
+def commenter_organization_membership(comment, commentable)
+  if comment.user.organization_memberships.loaded?
+    if comment.user.organization_memberships.any? do |membership|
+      membership.organization_id == commentable.organization.id &&
+          %w[admin member].include?(membership.type_of_user)
+    end
+      commentable.organization.name
+    end
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "indented"
+IndentationWidth = ""
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
 name = "rubocopcoplayoutmultilineoperationindentation_when_enforcedstyle_is_aligned_registers_an_offense_and_corrects_indented_operands_in_if_condition"
 source = '''
 if a +

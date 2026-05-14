@@ -799,6 +799,17 @@ ConsistentQuotesInMultiline = true
 EnforcedStyle = "double_quotes"
 
 [[tests]]
+name = "forem_accepts_single_quotes_inside_regexp_interpolation_when_double_quotes_preferred"
+source = '''
+return if processed_html.match?(/<(#{media_tags.join('|')})(>|\s)/i)
+'''
+offenses = []
+
+[tests.config]
+ConsistentQuotesInMultiline = true
+EnforcedStyle = "double_quotes"
+
+[[tests]]
 name = "rubocopcopstylestringliterals_when_consistentquotesinmultiline_is_true_and_enforcedstyle_is_double_quotes_registers_an_offense_for_mixed_quote_styles_in_a_continued_string"
 source = '''
 'abc' \

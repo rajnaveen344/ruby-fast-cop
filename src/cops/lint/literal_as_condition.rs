@@ -27,6 +27,7 @@ impl Cop for LiteralAsCondition {
             offenses: Vec::new(),
             reported: HashSet::new(),
             if_level_corrections: std::collections::HashMap::new(),
+            case_has_predicate_stack: Vec::new(),
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -41,6 +42,7 @@ struct LiteralConditionVisitor<'a> {
     /// keyed by the literal's start offset. Used in visit_and_node / visit_or_node to
     /// emit the full if-correction instead of the and/or-level one.
     if_level_corrections: std::collections::HashMap<usize, Correction>,
+    case_has_predicate_stack: Vec<bool>,
 }
 
 impl<'a> LiteralConditionVisitor<'a> {
@@ -199,18 +201,32 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
             if is_literal(&predicate) {
                 self.add_offense(&predicate);
             }
-        } else {
-            for cond in node.conditions().iter() {
-                if let Node::WhenNode { .. } = &cond {
-                    for wc in cond.as_when_node().unwrap().conditions().iter() {
-                        if is_literal(&wc) {
-                            self.add_offense(&wc);
-                        }
-                    }
-                }
+        }
+        self.case_has_predicate_stack
+            .push(node.predicate().is_some());
+        ruby_prism::visit_case_node(self, node);
+        self.case_has_predicate_stack.pop();
+    }
+
+    fn visit_when_node(&mut self, node: &ruby_prism::WhenNode) {
+        let has_case_predicate = self
+            .case_has_predicate_stack
+            .last()
+            .copied()
+            .unwrap_or(false);
+
+        for condition in node.conditions().iter() {
+            if !has_case_predicate && is_literal(&condition) {
+                self.add_offense(&condition);
+            }
+            if !has_case_predicate {
+                self.visit(&condition);
             }
         }
-        ruby_prism::visit_case_node(self, node);
+
+        if let Some(statements) = node.statements() {
+            self.visit_statements_node(&statements);
+        }
     }
 
     fn visit_case_match_node(&mut self, node: &ruby_prism::CaseMatchNode) {

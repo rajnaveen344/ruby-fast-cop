@@ -239,6 +239,64 @@ EnforcedStyle = "normal"
 EnforcedStyle = "tabs"
 
 [[tests]]
+name = "forem_registers_indentation_width_for_misindented_later_class_member"
+source = '''
+module Admin
+  class ScheduledAutomationsController
+    def new
+      build
+    end
+
+  def create
+    run
+  end
+  end
+end
+'''
+corrected = '''
+module Admin
+  class ScheduledAutomationsController
+    def new
+      build
+    end
+
+    def create
+      run
+    end
+  end
+end
+'''
+
+[[tests.offenses]]
+line = 7
+column_start = 2
+column_end = 3
+message = "Use 2 (not 0) spaces for indentation."
+
+[tests.config]
+AllowedPatterns = []
+EnforcedStyleAlignWith = "start_of_line"
+SupportedStylesAlignWith = ["start_of_line", "relative_to_receiver"]
+Width = 2
+
+[tests.config."Layout/AccessModifierIndentation"]
+EnforcedStyle = "indent"
+
+[tests.config."Layout/DefEndAlignment"]
+Enabled = true
+EnforcedStyleAlignWith = "start_of_line"
+
+[tests.config."Layout/EndAlignment"]
+Enabled = true
+EnforcedStyleAlignWith = "variable"
+
+[tests.config."Layout/IndentationConsistency"]
+EnforcedStyle = "normal"
+
+[tests.config."Layout/IndentationStyle"]
+EnforcedStyle = "spaces"
+
+[[tests]]
 name = "rubocopcoplayoutindentationwidth_with_width_set_to_4_with_tabs_indentation_accepts_correctly_indented_if_statement_with_tabs"
 source = '''
   if cond

@@ -132,6 +132,14 @@ impl<'a> RRVisitor<'a> {
                     self.check_branch(&sub);
                 }
             }
+            Node::UnlessNode { .. } => {
+                let unless = node.as_unless_node().unwrap();
+                if let Some(stmts) = unless.statements() {
+                    if let Some(last) = stmts.body().iter().last() {
+                        self.check_branch(&last);
+                    }
+                }
+            }
             Node::ElseNode { .. } => {
                 let else_node = node.as_else_node().unwrap();
                 if let Some(stmts) = else_node.statements() {

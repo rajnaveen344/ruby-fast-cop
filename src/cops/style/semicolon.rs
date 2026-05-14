@@ -76,7 +76,19 @@ impl Semicolon {
             && (base.ends_with(" end") || base.ends_with(";end"));
 
         if !is_def_oneliner && !is_class_oneliner {
-            return vec![];
+            return semi_positions
+                .iter()
+                .filter_map(|&(pos, _)| {
+                    let byte_pos = line.char_indices().nth(pos).map(|(p, _)| p).unwrap_or(0);
+                    let before = line[..byte_pos].trim_end();
+                    let after = line[byte_pos + 1..].trim_start();
+                    if before.ends_with("rescue") && after.starts_with("end") {
+                        Some(pos)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
         }
 
         if is_class_oneliner {

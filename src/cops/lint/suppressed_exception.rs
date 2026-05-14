@@ -150,12 +150,9 @@ impl<'a> Visit<'_> for SuppressedExceptionVisitor<'a> {
     }
 
     fn visit_rescue_modifier_node(&mut self, node: &ruby_prism::RescueModifierNode) {
-        // `expr rescue value` — check if value is nil
         let is_nil = node.rescue_expression().as_nil_node().is_some();
 
-        if self.cop.allow_nil && is_nil {
-            // allowed
-        } else {
+        if is_nil && !self.cop.allow_nil {
             let start = node.keyword_loc().start_offset();
             let end = node.location().end_offset();
             self.offenses.push(self.ctx.offense_with_range(

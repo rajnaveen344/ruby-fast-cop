@@ -54,6 +54,33 @@ EnforcedStyle = "normal"
 References = ["https://edgeguides.rubyonrails.org/contributing_to_ruby_on_rails.html#follow-the-coding-conventions"]
 
 [[tests]]
+name = "registers_one_offense_for_inconsistent_method_body_statement"
+source = '''
+def foo
+  first
+bad
+  third
+end
+'''
+corrected = '''
+def foo
+  first
+  bad
+  third
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 0
+column_end = 3
+message = "Inconsistent indentation detected."
+
+[tests.config]
+EnforcedStyle = "normal"
+References = ["https://edgeguides.rubyonrails.org/contributing_to_ruby_on_rails.html#follow-the-coding-conventions"]
+
+[[tests]]
 name = "rubocopcoplayoutindentationconsistency_with_if_statement_registers_an_offense_and_corrects_bad_indentation_in_an_if_body"
 source = '''
 if cond

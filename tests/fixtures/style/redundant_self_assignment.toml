@@ -172,3 +172,11 @@ line = 1
 column_start = 4
 column_end = 5
 message = "Redundant self assignment detected. Method `delete_if` modifies its receiver in place."
+
+[[tests]]
+name = "forem_does_not_register_for_string_delete"
+source = '''
+term = term&.delete("\\")
+codeblock.children[i].content = codeblock.children[i].content.delete("----")
+'''
+offenses = []

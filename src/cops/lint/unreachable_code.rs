@@ -73,11 +73,7 @@ impl<'a> UnreachableCodeVisitor<'a> {
                 }
                 !self.redefined.contains(method_name.as_ref())
             }
-            Node::BeginNode { .. } => node
-                .as_begin_node()
-                .unwrap()
-                .statements()
-                .map_or(false, |stmts| self.stmts_have_flow(&stmts)),
+            Node::BeginNode { .. } => self.check_begin_flow(&node.as_begin_node().unwrap()),
             Node::IfNode { .. } => self.check_if_flow(&node.as_if_node().unwrap()),
             Node::CaseNode { .. } => self.check_case_flow(&node.as_case_node().unwrap()),
             Node::CaseMatchNode { .. } => {
@@ -159,6 +155,28 @@ impl<'a> UnreachableCodeVisitor<'a> {
                 .and_then(|i| i.statements())
                 .map_or(false, |s| self.stmts_have_flow(&s))
         })
+    }
+
+    fn check_begin_flow(&mut self, node: &ruby_prism::BeginNode) -> bool {
+        let body_flow = node
+            .statements()
+            .map_or(false, |stmts| self.stmts_have_flow(&stmts));
+        if !body_flow {
+            return false;
+        }
+
+        let mut rescue = node.rescue_clause();
+        while let Some(rescue_node) = rescue {
+            let rescue_flow = rescue_node
+                .statements()
+                .map_or(false, |stmts| self.stmts_have_flow(&stmts));
+            if !rescue_flow {
+                return false;
+            }
+            rescue = rescue_node.subsequent();
+        }
+
+        true
     }
 
     fn check_statements(&mut self, node: &ruby_prism::StatementsNode) {

@@ -95,6 +95,19 @@ AllowInMultilineConditions = false
 AllowSafeAssignment = true
 
 [[tests]]
+name = "forem_accepts_parenthesized_multi_assignment_as_safe_assignment"
+source = '''
+if (w, h = FastImage.size(value))
+  set_resized_logo_aspect_ratio("#{w} / #{h}")
+end
+'''
+offenses = []
+
+[tests.config]
+AllowInMultilineConditions = false
+AllowSafeAssignment = true
+
+[[tests]]
 name = "rubocopcopstyleparenthesesaroundcondition_accepts_parentheses_if_there_is_no_space_between_the_keyword_and_"
 source = '''
 if(x > 5) then something end

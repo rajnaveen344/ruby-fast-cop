@@ -110,7 +110,7 @@ impl<'a> OpVisitor<'a> {
         } else {
             let correct_col = if let Some(ref kw) = kw_ancestor {
                 if !kw.is_modifier {
-                    let base_indent = self.ctx.indentation_of(kw.kw_offset);
+                    let base_indent = self.ctx.indentation_of(self.ctx.line_start(lhs_off));
                     base_indent + self.indentation_width + 2
                 } else {
                     self.ctx.indentation_of(self.ctx.line_start(lhs_off)) + self.indentation_width
@@ -233,7 +233,7 @@ impl<'a> OpVisitor<'a> {
                         is_modifier: false,
                     });
                 }
-                Ancestor::BlockBody => return None,
+                Ancestor::BlockBody => {}
                 _ => {}
             }
         }

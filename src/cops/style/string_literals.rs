@@ -486,6 +486,13 @@ impl StringLiteralsVisitor<'_> {
 }
 
 impl Visit<'_> for StringLiteralsVisitor<'_> {
+    fn visit_embedded_statements_node(&mut self, node: &ruby_prism::EmbeddedStatementsNode) {
+        let was = self.inside_interpolation;
+        self.inside_interpolation = true;
+        ruby_prism::visit_embedded_statements_node(self, node);
+        self.inside_interpolation = was;
+    }
+
     fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
         self.check_string_node(node);
         ruby_prism::visit_string_node(self, node);

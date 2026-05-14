@@ -562,14 +562,12 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .iter()
                 .map(|n| (n.location().start_offset(), n.location().end_offset()))
                 .collect();
-            let sources: Vec<String> = items
-                .iter()
-                .map(|n| {
-                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
-                        .to_string()
-                })
-                .collect();
-            BranchBody::Statements { ranges, sources }
+            let (sources, compare_sources) = branch_sources(&items, self.ctx.source);
+            BranchBody::Statements {
+                ranges,
+                sources,
+                compare_sources,
+            }
         } else {
             BranchBody::Empty
         }
@@ -585,14 +583,12 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .iter()
                 .map(|n| (n.location().start_offset(), n.location().end_offset()))
                 .collect();
-            let sources: Vec<String> = items
-                .iter()
-                .map(|n| {
-                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
-                        .to_string()
-                })
-                .collect();
-            BranchBody::Statements { ranges, sources }
+            let (sources, compare_sources) = branch_sources(&items, self.ctx.source);
+            BranchBody::Statements {
+                ranges,
+                sources,
+                compare_sources,
+            }
         } else {
             BranchBody::Empty
         }
@@ -608,14 +604,12 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .iter()
                 .map(|n| (n.location().start_offset(), n.location().end_offset()))
                 .collect();
-            let sources: Vec<String> = items
-                .iter()
-                .map(|n| {
-                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
-                        .to_string()
-                })
-                .collect();
-            BranchBody::Statements { ranges, sources }
+            let (sources, compare_sources) = branch_sources(&items, self.ctx.source);
+            BranchBody::Statements {
+                ranges,
+                sources,
+                compare_sources,
+            }
         } else {
             BranchBody::Empty
         }
@@ -631,14 +625,12 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .iter()
                 .map(|n| (n.location().start_offset(), n.location().end_offset()))
                 .collect();
-            let sources: Vec<String> = items
-                .iter()
-                .map(|n| {
-                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
-                        .to_string()
-                })
-                .collect();
-            BranchBody::Statements { ranges, sources }
+            let (sources, compare_sources) = branch_sources(&items, self.ctx.source);
+            BranchBody::Statements {
+                ranges,
+                sources,
+                compare_sources,
+            }
         } else {
             BranchBody::Empty
         }
@@ -651,6 +643,7 @@ enum BranchBody {
     Statements {
         ranges: Vec<(usize, usize)>,
         sources: Vec<String>,
+        compare_sources: Vec<String>,
     },
 }
 
@@ -675,9 +668,9 @@ impl BranchBody {
     fn tail_source<'a>(&self, _ctx: &'a CheckContext) -> &str {
         match self {
             BranchBody::Empty => "",
-            BranchBody::Statements { sources, .. } => {
-                sources.last().map(|s| s.as_str()).unwrap_or("")
-            }
+            BranchBody::Statements {
+                compare_sources, ..
+            } => compare_sources.last().map(|s| s.as_str()).unwrap_or(""),
         }
     }
 
@@ -691,9 +684,9 @@ impl BranchBody {
     fn head_source<'a>(&self, _ctx: &'a CheckContext) -> &str {
         match self {
             BranchBody::Empty => "",
-            BranchBody::Statements { sources, .. } => {
-                sources.first().map(|s| s.as_str()).unwrap_or("")
-            }
+            BranchBody::Statements {
+                compare_sources, ..
+            } => compare_sources.first().map(|s| s.as_str()).unwrap_or(""),
         }
     }
 
@@ -703,6 +696,75 @@ impl BranchBody {
             BranchBody::Statements { ranges, .. } => *ranges.first().unwrap(),
         }
     }
+}
+
+fn branch_sources(items: &[Node], source: &str) -> (Vec<String>, Vec<String>) {
+    let mut sources = Vec::with_capacity(items.len());
+    let mut compare_sources = Vec::with_capacity(items.len());
+    for item in items {
+        let loc = item.location();
+        let start = loc.start_offset();
+        let end = loc.end_offset();
+        sources.push(source[start..end].to_string());
+        let compare_end = heredoc_end(item, source).unwrap_or(end);
+        compare_sources.push(source[start..compare_end].to_string());
+    }
+    (sources, compare_sources)
+}
+
+fn heredoc_end(node: &Node, source: &str) -> Option<usize> {
+    struct H<'s> {
+        source: &'s str,
+        end: Option<usize>,
+    }
+
+    impl<'v, 's> Visit<'v> for H<'s> {
+        fn visit_string_node(&mut self, node: &ruby_prism::StringNode<'v>) {
+            self.record(node.opening_loc(), node.closing_loc());
+            if self.end.is_none() {
+                ruby_prism::visit_string_node(self, node);
+            }
+        }
+
+        fn visit_interpolated_string_node(
+            &mut self,
+            node: &ruby_prism::InterpolatedStringNode<'v>,
+        ) {
+            self.record(node.opening_loc(), node.closing_loc());
+            if self.end.is_none() {
+                ruby_prism::visit_interpolated_string_node(self, node);
+            }
+        }
+    }
+
+    impl<'s> H<'s> {
+        fn record(
+            &mut self,
+            opening: Option<ruby_prism::Location>,
+            closing: Option<ruby_prism::Location>,
+        ) {
+            let Some(opening) = opening else {
+                return;
+            };
+            let Some(closing) = closing else {
+                return;
+            };
+            if self
+                .source
+                .get(opening.start_offset()..opening.end_offset())
+                .is_some_and(|s| s.starts_with("<<"))
+            {
+                self.end = Some(
+                    self.end
+                        .map_or(closing.end_offset(), |end| end.max(closing.end_offset())),
+                );
+            }
+        }
+    }
+
+    let mut h = H { source, end: None };
+    h.visit(node);
+    h.end
 }
 
 /// Extend (start, end) to full-line boundaries, including the trailing newline.

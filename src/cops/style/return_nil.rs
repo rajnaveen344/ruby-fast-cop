@@ -51,6 +51,8 @@ impl Cop for ReturnNil {
             ctx,
             offenses: Vec::new(),
             style: self.style,
+            call_with_receiver_stack: Vec::new(),
+            skip_in_block_stack: Vec::new(),
         };
         v.visit_program_node(node);
         v.offenses
@@ -61,10 +63,49 @@ struct Visitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
     style: Style,
+    call_with_receiver_stack: Vec<bool>,
+    skip_in_block_stack: Vec<bool>,
 }
 
 impl<'a> Visit<'_> for Visitor<'a> {
+    fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
+        let has_receiver = node.receiver().is_some();
+        self.call_with_receiver_stack.push(has_receiver);
+        ruby_prism::visit_call_node(self, node);
+        self.call_with_receiver_stack.pop();
+    }
+
+    fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
+        let has_args = block_has_parameters(node);
+        let skip = has_args
+            && self
+                .call_with_receiver_stack
+                .last()
+                .copied()
+                .unwrap_or(false);
+        self.skip_in_block_stack.push(skip);
+        ruby_prism::visit_block_node(self, node);
+        self.skip_in_block_stack.pop();
+    }
+
+    fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
+        let outer = std::mem::take(&mut self.skip_in_block_stack);
+        ruby_prism::visit_def_node(self, node);
+        self.skip_in_block_stack = outer;
+    }
+
+    fn visit_lambda_node(&mut self, node: &ruby_prism::LambdaNode) {
+        let outer = std::mem::take(&mut self.skip_in_block_stack);
+        ruby_prism::visit_lambda_node(self, node);
+        self.skip_in_block_stack = outer;
+    }
+
     fn visit_return_node(&mut self, node: &ruby_prism::ReturnNode) {
+        if self.skip_in_block_stack.iter().any(|skip| *skip) {
+            ruby_prism::visit_return_node(self, node);
+            return;
+        }
+
         let args = node.arguments();
         let arg_list: Vec<Node> = match args.as_ref() {
             Some(a) => a.arguments().iter().collect(),
@@ -103,6 +144,28 @@ impl<'a> Visit<'_> for Visitor<'a> {
         self.offenses.push(off);
         ruby_prism::visit_return_node(self, node);
     }
+}
+
+fn block_has_parameters(node: &ruby_prism::BlockNode) -> bool {
+    let Some(params) = node.parameters() else {
+        return false;
+    };
+    let Some(block_params) = params.as_block_parameters_node() else {
+        return false;
+    };
+    if let Some(inner) = block_params.parameters() {
+        if inner.requireds().iter().next().is_some()
+            || inner.optionals().iter().next().is_some()
+            || inner.rest().is_some()
+            || inner.posts().iter().next().is_some()
+            || inner.keywords().iter().next().is_some()
+            || inner.keyword_rest().is_some()
+            || inner.block().is_some()
+        {
+            return true;
+        }
+    }
+    block_params.locals().iter().next().is_some()
 }
 
 crate::register_cop!("Style/ReturnNil", |cfg| {

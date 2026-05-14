@@ -422,3 +422,14 @@ message = "Do not suppress exceptions."
 [tests.config]
 AllowComments = true
 AllowNil = false
+
+[[tests]]
+name = "forem_accepts_rescue_modifier_with_non_nil_fallback"
+source = '''
+@subforem_domain = Settings::General.app_domain rescue ApplicationConfig["APP_DOMAIN"]
+'''
+offenses = []
+
+[tests.config]
+AllowComments = true
+AllowNil = true

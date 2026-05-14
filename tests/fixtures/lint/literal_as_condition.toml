@@ -3571,3 +3571,13 @@ line = 1
 column_start = 3
 column_end = 5
 message = "Literal `42` appeared as a condition."
+
+[[tests]]
+name = "forem_accepts_or_expression_in_case_when_with_predicate"
+source = '''
+case status
+when "Suspended" || "Spammer"
+  user.add_role(:suspended)
+end
+'''
+offenses = []

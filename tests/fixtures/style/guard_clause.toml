@@ -25,6 +25,24 @@ Enabled = true
 Max = 80
 
 [[tests]]
+name = "forem_accepts_trivial_guard_when_default_line_length_would_make_single_line_too_long"
+source = '''
+def manage_fastly_tls_subscription
+  if new_domain.present? && fastly_api_key_present && tls_subscription_id.blank? && tls_status == "not_started"
+    Organizations::ProvisionCustomDomainWorker.perform_async(id)
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowConsecutiveConditionals = false
+MinBodyLength = 1
+
+[tests.config."Layout/LineLength"]
+Enabled = true
+
+[[tests]]
 name = "does_not_check_the_last_statement_before_a_method_rescue_as_the_method_ending_body"
 source = '''
 def expect_correction(correction)

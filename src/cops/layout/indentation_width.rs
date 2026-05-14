@@ -1044,26 +1044,26 @@ impl<'a> IndentationWidthVisitor<'a> {
     }
 
     /// In normal consistency style, check non-modifier members that come AFTER an access modifier
-    /// against the class base. Members before the first access modifier are checked by check_indentation.
+    /// against the class base. RuboCop walks every class/module body child; the first child was
+    /// already checked above, but rechecking is harmless when indentation is correct.
     fn check_normal_access_modifier_sections(
         &mut self,
         stmts: &[ruby_prism::Node],
         class_kw_off: usize,
     ) {
-        // Only check members that come after an access modifier
-        let mut seen_modifier = false;
-        for node in stmts {
+        for (idx, node) in stmts.iter().enumerate() {
             if let ruby_prism::Node::CallNode { .. } = node {
                 let call = node.as_call_node().unwrap();
                 if is_standalone_access_modifier(&call) {
-                    seen_modifier = true;
                     continue;
                 }
             }
-            if seen_modifier {
-                let node_off = node.location().start_offset();
-                self.check_indentation(class_kw_off, node_off, None);
+            if idx == 0 {
+                continue;
             }
+            let node_off = node.location().start_offset();
+            let node_end = node.location().end_offset();
+            self.check_indentation_full(class_kw_off, node_off, Some(node_end), None);
         }
     }
 

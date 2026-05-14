@@ -80,7 +80,8 @@ enum Frame {
     },
     Stmts {
         last_line: u32,
-    }, // Prism StatementsNode (treated like RuboCop's begin)
+        count: usize,
+    }, // Prism StatementsNode; only multi-stmt bodies mirror RuboCop's begin parent.
     Enum, // array/hash/keyword_hash/assoc
     Return,
 }
@@ -197,9 +198,9 @@ impl<'a, 'b> Finder<'a, 'b> {
                 .rev()
                 .find(|f| !matches!(f, Frame::Enum));
             match parent_not_enum {
-                Some(Frame::Stmts { last_line }) => tline == *last_line,
+                Some(Frame::Stmts { last_line, count }) if *count > 1 => tline == *last_line,
                 Some(Frame::Begin { end }) => tline == line_of(*end, self.src()),
-                _ => tlast <= cond_last_line,
+                _ => body_last_line <= cond_last_line,
             }
         } else {
             // No conditional; last stmt of def must be at/after target
@@ -379,7 +380,10 @@ impl<'a, 'b> Visit<'_> for Finder<'a, 'b> {
             .last()
             .map(|n| line_of(n.location().start_offset(), self.src()))
             .unwrap_or(0);
-        self.stack.push(Frame::Stmts { last_line });
+        self.stack.push(Frame::Stmts {
+            last_line,
+            count: body.len(),
+        });
         ruby_prism::visit_statements_node(self, node);
         self.stack.pop();
     }
@@ -436,39 +440,13 @@ fn compute_body_inner(body: &Node, source: &str) -> (u32, u32, bool, u32) {
         Node::StatementsNode { .. } => {
             let s = body.as_statements_node().unwrap();
             let v: Vec<_> = s.body().iter().collect();
-            v.last().map(|n| {
-                let is_enum = matches!(
-                    n,
-                    Node::ArrayNode { .. }
-                        | Node::HashNode { .. }
-                        | Node::KeywordHashNode { .. }
-                        | Node::AssocNode { .. }
-                );
-                (
-                    n.location().start_offset(),
-                    n.location().end_offset(),
-                    is_enum,
-                )
-            })
+            v.last().map(last_child_info)
         }
         Node::BeginNode { .. } => {
             let bn = body.as_begin_node().unwrap();
             bn.statements().and_then(|s| {
                 let v: Vec<_> = s.body().iter().collect();
-                v.last().map(|n| {
-                    let is_enum = matches!(
-                        n,
-                        Node::ArrayNode { .. }
-                            | Node::HashNode { .. }
-                            | Node::KeywordHashNode { .. }
-                            | Node::AssocNode { .. }
-                    );
-                    (
-                        n.location().start_offset(),
-                        n.location().end_offset(),
-                        is_enum,
-                    )
-                })
+                v.last().map(last_child_info)
             })
         }
         _ => None,
@@ -491,6 +469,82 @@ fn compute_body_inner(body: &Node, source: &str) -> (u32, u32, bool, u32) {
     let start_line = line_of(last_start, source);
     let end_line = line_of(last_end, source);
     (start_line, end_line, is_enum, start_line)
+}
+
+fn last_child_info(node: &Node) -> (usize, usize, bool) {
+    if let Some(last) = last_semantic_child(node) {
+        return last_child_info(&last);
+    }
+
+    let is_enum = matches!(
+        node,
+        Node::ArrayNode { .. }
+            | Node::HashNode { .. }
+            | Node::KeywordHashNode { .. }
+            | Node::AssocNode { .. }
+    );
+    (
+        node.location().start_offset(),
+        node.location().end_offset(),
+        is_enum,
+    )
+}
+
+fn last_semantic_child<'a>(node: &Node<'a>) -> Option<Node<'a>> {
+    match node {
+        Node::StatementsNode { .. } => {
+            let stmts = node.as_statements_node().unwrap();
+            let mut body: Vec<_> = stmts.body().iter().collect();
+            body.pop()
+        }
+        Node::IfNode { .. } => {
+            let if_node = node.as_if_node().unwrap();
+            if let Some(subsequent) = if_node.subsequent() {
+                Some(subsequent)
+            } else {
+                if_node.statements().map(|stmts| stmts.as_node())
+            }
+        }
+        Node::UnlessNode { .. } => {
+            let unless_node = node.as_unless_node().unwrap();
+            if let Some(else_clause) = unless_node.else_clause() {
+                Some(else_clause.as_node())
+            } else {
+                unless_node.statements().map(|stmts| stmts.as_node())
+            }
+        }
+        Node::ElseNode { .. } => {
+            let else_node = node.as_else_node().unwrap();
+            else_node.statements().map(|stmts| stmts.as_node())
+        }
+        Node::CaseNode { .. } => {
+            let case_node = node.as_case_node().unwrap();
+            if let Some(else_clause) = case_node.else_clause() {
+                Some(else_clause.as_node())
+            } else {
+                let mut conditions: Vec<_> = case_node.conditions().iter().collect();
+                conditions.pop()
+            }
+        }
+        Node::CaseMatchNode { .. } => {
+            let case_node = node.as_case_match_node().unwrap();
+            if let Some(else_clause) = case_node.else_clause() {
+                Some(else_clause.as_node())
+            } else {
+                let mut conditions: Vec<_> = case_node.conditions().iter().collect();
+                conditions.pop()
+            }
+        }
+        Node::WhenNode { .. } => {
+            let when_node = node.as_when_node().unwrap();
+            when_node.statements().map(|stmts| stmts.as_node())
+        }
+        Node::InNode { .. } => {
+            let in_node = node.as_in_node().unwrap();
+            in_node.statements().map(|stmts| stmts.as_node())
+        }
+        _ => None,
+    }
 }
 
 #[derive(Default, serde::Deserialize)]

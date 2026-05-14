@@ -8,6 +8,7 @@ use crate::helpers::access_modifier::is_bare_access_modifier;
 use crate::helpers::source::col_at_offset;
 use crate::offense::{Correction, Edit, Location, Offense, Severity};
 use ruby_prism::{Node, Visit};
+use std::collections::HashSet;
 
 const MSG: &str = "Inconsistent indentation detected.";
 
@@ -47,6 +48,7 @@ impl Cop for IndentationConsistency {
             ctx,
             style: self.style,
             offenses: Vec::new(),
+            seen: HashSet::new(),
         };
         v.visit_program_node(node);
         v.offenses
@@ -57,6 +59,7 @@ struct Visitor<'a> {
     ctx: &'a CheckContext<'a>,
     style: IndentationConsistencyStyle,
     offenses: Vec<Offense>,
+    seen: HashSet<(usize, usize)>,
 }
 
 /// Build a multi-edit Correction that shifts every line of the node [node_start..node_end)
@@ -171,6 +174,9 @@ impl<'a> Visitor<'a> {
                 Some(base) => {
                     if col != base {
                         let end = child.location().end_offset();
+                        if !self.seen.insert((off, end)) {
+                            continue;
+                        }
                         let loc = Location::from_offsets(self.ctx.source, off, end);
                         let delta = base as i64 - col as i64;
                         let correction = reindent_node(self.ctx.source, off, end, delta);

@@ -1087,6 +1087,46 @@ message = "Avoid the use of double negation (`!!`)."
 EnforcedStyle = "forbidden"
 
 [[tests]]
+name = "forem_registers_offense_for_nested_case_branch_not_at_method_return"
+source = '''
+def convert_type(value, return_type)
+  case return_type
+  when :boolean
+    case value
+    when true, "true", "1", 1 then true
+    when false, "false", "0", 0, nil, "" then false
+    else !!value
+    end
+  else
+    value
+  end
+end
+'''
+corrected = '''
+def convert_type(value, return_type)
+  case return_type
+  when :boolean
+    case value
+    when true, "true", "1", 1 then true
+    when false, "false", "0", 0, nil, "" then false
+    else !value.nil?
+    end
+  else
+    value
+  end
+end
+'''
+
+[[tests.offenses]]
+line = 7
+column_start = 9
+column_end = 10
+message = "Avoid the use of double negation (`!!`)."
+
+[tests.config]
+EnforcedStyle = "allowed_in_returns"
+
+[[tests]]
 name = "rubocopcopstyledoublenegation_when_enforcedstyle_forbidden_registers_an_offense_and_corrects_for__when_using_return_keyword"
 source = '''
 def foo?

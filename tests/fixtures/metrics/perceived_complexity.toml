@@ -231,6 +231,50 @@ AllowedPatterns = []
 Max = 1
 
 [[tests]]
+name = "registers_an_offense_for_a_method_body_rescue"
+source = '''
+def method_name
+  call_foo
+rescue Exception
+  call_bar
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 15
+message = "Perceived complexity for `method_name` is too high. [2/1]"
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+Max = 1
+
+[[tests]]
+name = "registers_an_offense_for_elsif_without_else"
+source = '''
+def method_name
+  if first_condition
+    call_foo
+  elsif second_condition
+    call_bar
+  end
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 15
+message = "Perceived complexity for `method_name` is too high. [4/3]"
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+Max = 3
+
+[[tests]]
 name = "rubocopcopmetricsperceivedcomplexity_when_max_is_1_registers_an_offense_for_a_casewhen_block"
 source = '''
 def method_name

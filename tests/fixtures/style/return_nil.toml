@@ -63,6 +63,20 @@ message = "Use `return nil` instead of `return`."
 EnforcedStyle = "return_nil"
 
 [[tests]]
+name = "forem_accepts_return_nil_inside_chained_iterator_with_block_arguments"
+source = '''
+def parse(html_doc)
+  html_doc.css("iframe").each do |iframe|
+    return nil unless iframe["src"]
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "return"
+
+[[tests]]
 name = "rubocopcopstylereturnnil_when_enforced_style_is_return_nil_does_not_register_an_offense_for_returning_others"
 strip_trailing_newline = true
 source = '''

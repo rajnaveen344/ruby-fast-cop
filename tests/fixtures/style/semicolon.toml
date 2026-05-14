@@ -584,6 +584,18 @@ offenses = []
 AllowAsExpressionSeparator = true
 
 [[tests]]
+name = "forem_accepts_empty_rescue_on_one_line"
+source = '''
+begin
+  work
+rescue; end
+'''
+offenses = []
+
+[tests.config]
+AllowAsExpressionSeparator = false
+
+[[tests]]
 name = "rubocopcopstylesemicolon_when_allowasexpressionseparator_is_true_accepts_one_line_method_with_two_statements"
 strip_trailing_newline = true
 source = '''
