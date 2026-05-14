@@ -4,6 +4,24 @@ severity = "warning"
 implemented = true
 
 [[tests]]
+name = "accepts_named_captures_with_escaped_literal_parentheses"
+source = '''
+%r{(?<delim>\]\()(?!\w+:)(?!/)(?<link>[^\)\(]+\))}
+/FOR VALUES FROM \('?(?<from>.+)'?\) TO \('?(?<to>.+)'?\)/
+'''
+offenses = []
+
+[[tests]]
+name = "accepts_named_capture_with_parentheses_in_extended_comments"
+source = '''
+%r{
+  # literal docs with (parentheses)
+  (?<name>value)
+}x
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintmixedregexpcapturetypes_registers_an_offense_when_both_of_named_and_numbered_captures_are_used"
 source = '''
 /(?<foo>bar)(baz)/

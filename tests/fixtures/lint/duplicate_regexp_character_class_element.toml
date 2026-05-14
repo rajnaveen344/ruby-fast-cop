@@ -4,6 +4,14 @@ severity = "warning"
 implemented = true
 
 [[tests]]
+name = "accepts_unicode_property_escapes_inside_character_classes"
+source = '''
+foo = /[^\p{ASCII}]/
+bar = /[\p{Separator}\u0009-\u000d\u001c-\u001f\u0085]/
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintduplicateregexpcharacterclasselement_with_a_repeated_character_class_element_registers_an_offense_and_corrects"
 source = '''
 foo = /[xyx]/

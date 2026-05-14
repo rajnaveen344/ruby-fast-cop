@@ -341,6 +341,17 @@ fn parse_atom_end(bytes: &[u8], i: usize, end: usize, interp: &[InterpSpan]) -> 
             }
             return j;
         }
+        // Unicode properties: `\p{...}` / `\P{...}`.
+        if (next == b'p' || next == b'P') && i + 2 < end && bytes[i + 2] == b'{' {
+            let mut j = i + 3;
+            while j < end && bytes[j] != b'}' {
+                j += 1;
+            }
+            if j < end {
+                j += 1;
+            }
+            return j;
+        }
         // `\cX` or `\C-X`
         if next == b'c' {
             return (i + 3).min(end);
