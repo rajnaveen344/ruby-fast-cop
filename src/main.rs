@@ -1,6 +1,6 @@
 use ruby_fast_cop::{
-    Config, Offense, build_cops_from_config_filtered, check_and_correct_file_with_cops,
-    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
+    build_cops_from_config_filtered, check_and_correct_file_with_cops,
+    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names, Config, Offense,
 };
 use std::path::PathBuf;
 
@@ -143,9 +143,16 @@ fn main() {
         }
     } else {
         // Try to find .rubocop.yml in current directory or parent directories
-        find_config_file().map_or_else(Config::default, |path| {
-            Config::load_from_file(&path).unwrap_or_default()
-        })
+        match find_config_file() {
+            Some(path) => match Config::load_from_file(&path) {
+                Ok(cfg) => cfg,
+                Err(e) => {
+                    eprintln!("Error loading config: {}", e);
+                    std::process::exit(1);
+                }
+            },
+            None => Config::default(),
+        }
     };
 
     // Check for unsupported cops and warn

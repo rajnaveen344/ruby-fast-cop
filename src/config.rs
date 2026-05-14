@@ -9,7 +9,68 @@
 use globset::Glob;
 use serde::{Deserialize, Deserializer};
 use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+const DEFAULT_ALL_COPS_INCLUDE: &[&str] = &[
+    "**/*.rb",
+    "**/*.arb",
+    "**/*.axlsx",
+    "**/*.builder",
+    "**/*.fcgi",
+    "**/*.gemfile",
+    "**/*.gemspec",
+    "**/*.god",
+    "**/*.jb",
+    "**/*.jbuilder",
+    "**/*.mspec",
+    "**/*.opal",
+    "**/*.pluginspec",
+    "**/*.podspec",
+    "**/*.rabl",
+    "**/*.rake",
+    "**/*.rbuild",
+    "**/*.rbw",
+    "**/*.rbx",
+    "**/*.ru",
+    "**/*.ruby",
+    "**/*.schema",
+    "**/*.spec",
+    "**/*.thor",
+    "**/*.watchr",
+    "**/.irbrc",
+    "**/.pryrc",
+    "**/.simplecov",
+    "**/buildfile",
+    "**/Appraisals",
+    "**/Berksfile",
+    "**/Brewfile",
+    "**/Buildfile",
+    "**/Capfile",
+    "**/Cheffile",
+    "**/Dangerfile",
+    "**/Deliverfile",
+    "**/Fastfile",
+    "**/*Fastfile",
+    "**/Gemfile",
+    "**/Guardfile",
+    "**/Jarfile",
+    "**/Mavenfile",
+    "**/Podfile",
+    "**/Puppetfile",
+    "**/Rakefile",
+    "**/rakefile",
+    "**/Schemafile",
+    "**/Snapfile",
+    "**/Steepfile",
+    "**/Thorfile",
+    "**/Vagabondfile",
+    "**/Vagrantfile",
+];
+
+const DEFAULT_ALL_COPS_EXCLUDE: &[&str] =
+    &["node_modules/**/*", "tmp/**/*", "vendor/**/*", ".git/**/*"];
 
 /// Main configuration structure
 #[derive(Debug, Default)]
@@ -162,6 +223,26 @@ fn yaml_string_or_vec(value: &serde_yaml::Value) -> Vec<String> {
     }
 }
 
+enum EitherIter<L, R> {
+    Left(L),
+    Right(R),
+}
+
+impl<T, L, R> Iterator for EitherIter<L, R>
+where
+    L: Iterator<Item = T>,
+    R: Iterator<Item = T>,
+{
+    type Item = T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Left(iter) => iter.next(),
+            Self::Right(iter) => iter.next(),
+        }
+    }
+}
+
 impl Config {
     /// Load configuration from .rubocop.yml in the given directory
     pub fn load(dir: &Path) -> Self {
@@ -178,11 +259,68 @@ impl Config {
         let base_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let content = std::fs::read_to_string(path)
             .map_err(|e| ConfigError::IoError(path.to_path_buf(), e.to_string()))?;
+        let content = Self::preprocess_erb_if_needed(path, &content)?;
 
         Self::parse_with_inheritance(&content, &base_dir)
     }
 
+    fn load_remote(url: &str) -> Result<Self, ConfigError> {
+        let path = download_remote_config(url)?;
+        let base_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let content = std::fs::read_to_string(&path)
+            .map_err(|e| ConfigError::IoError(path.to_path_buf(), e.to_string()))?;
+        let content = Self::preprocess_erb_if_needed(&path, &content)?;
+
+        Self::parse_with_inheritance_from(&content, &base_dir, Some(url))
+    }
+
+    fn preprocess_erb_if_needed(path: &Path, content: &str) -> Result<String, ConfigError> {
+        if !content.contains("<%") {
+            return Ok(content.to_string());
+        }
+
+        let base_dir = path.parent().unwrap_or(Path::new("."));
+        let mut child = std::process::Command::new("ruby")
+            .arg("-rerb")
+            .arg("-e")
+            .arg("Dir.chdir(ARGV.fetch(0)) { print ERB.new(STDIN.read).result }")
+            .arg(base_dir)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| ConfigError::ErbError(path.to_path_buf(), e.to_string()))?;
+
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| ConfigError::ErbError(path.to_path_buf(), "stdin unavailable".into()))?;
+        stdin
+            .write_all(content.as_bytes())
+            .map_err(|e| ConfigError::ErbError(path.to_path_buf(), e.to_string()))?;
+        drop(stdin);
+
+        let output = child
+            .wait_with_output()
+            .map_err(|e| ConfigError::ErbError(path.to_path_buf(), e.to_string()))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(ConfigError::ErbError(path.to_path_buf(), stderr));
+        }
+
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
     fn parse_with_inheritance(content: &str, base_dir: &Path) -> Result<Self, ConfigError> {
+        Self::parse_with_inheritance_from(content, base_dir, None)
+    }
+
+    fn parse_with_inheritance_from(
+        content: &str,
+        base_dir: &Path,
+        remote_url: Option<&str>,
+    ) -> Result<Self, ConfigError> {
         let raw: RawConfig =
             serde_yaml::from_str(content).map_err(|e| ConfigError::ParseError(e.to_string()))?;
 
@@ -223,7 +361,7 @@ impl Config {
             };
 
             for inherit_path in paths {
-                config.merge_inherited_file(&inherit_path, &inherit_mode)?;
+                config.merge_inherited_file(&inherit_path, &inherit_mode, remote_url)?;
             }
         }
 
@@ -251,7 +389,7 @@ impl Config {
         // Process individual cops
         for (name, value) in raw.cops {
             // Skip non-cop entries
-            if name == "inherit_from" || name == "require" || name == "inherit_mode" {
+            if is_loader_config_key(&name) {
                 continue;
             }
 
@@ -300,21 +438,82 @@ impl Config {
         &mut self,
         inherit_path: &str,
         inherit_mode: &InheritMode,
+        remote_url: Option<&str>,
     ) -> Result<(), ConfigError> {
-        // Resolve the file path
+        if is_remote_path(inherit_path) {
+            let inherited = Self::load_remote(inherit_path)?;
+            self.merge_child(&inherited, inherit_mode);
+            return Ok(());
+        }
+
+        if let Some(remote_url) = remote_url {
+            let url = resolve_remote_inherit_from(remote_url, inherit_path);
+            let inherited = Self::load_remote(&url)?;
+            self.merge_child(&inherited, inherit_mode);
+            return Ok(());
+        }
+
+        for full_path in self.expand_inherit_from(inherit_path) {
+            if !full_path.exists() {
+                continue;
+            }
+
+            let mut inherited = Self::load_from_file(&full_path)?;
+            inherited.rewrite_includes_for_inherited_file(&full_path, &self.base_dir);
+            self.merge_child(&inherited, inherit_mode);
+        }
+
+        Ok(())
+    }
+
+    fn expand_inherit_from(&self, inherit_path: &str) -> Vec<PathBuf> {
         let full_path = if Path::new(inherit_path).is_absolute() {
             PathBuf::from(inherit_path)
         } else {
             self.base_dir.join(inherit_path)
         };
 
-        if full_path.exists() {
-            let inherited = Self::load_from_file(&full_path)?;
-            self.merge_child(&inherited, inherit_mode);
+        if !has_glob_metachar(inherit_path) {
+            return vec![full_path];
         }
-        // If file doesn't exist, skip silently (might be optional)
 
-        Ok(())
+        let Some(pattern) = full_path.to_str() else {
+            return vec![full_path];
+        };
+
+        let mut paths: Vec<PathBuf> = glob::glob(pattern)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .collect();
+        paths.sort();
+        paths
+    }
+
+    fn rewrite_includes_for_inherited_file(
+        &mut self,
+        inherited_config_path: &Path,
+        derived_dir: &Path,
+    ) {
+        let Some(file_name) = inherited_config_path
+            .file_name()
+            .and_then(|name| name.to_str())
+        else {
+            return;
+        };
+
+        if !file_name.starts_with(".rubocop") {
+            return;
+        }
+
+        let inherited_dir = inherited_config_path.parent().unwrap_or(Path::new("."));
+        rewrite_include_list(&mut self.all_cops.include, inherited_dir, derived_dir);
+
+        for cop_config in self.cops.values_mut() {
+            rewrite_include_list(&mut cop_config.include, inherited_dir, derived_dir);
+            set_raw_vec(&mut cop_config.raw, "Include", &cop_config.include);
+        }
     }
 
     /// Resolve a gem's installation path using Ruby's gem system
@@ -477,7 +676,7 @@ impl Config {
     /// Check if a file should be excluded globally
     pub fn is_excluded(&self, file_path: &Path) -> bool {
         let file_str = file_path.to_string_lossy();
-        for pattern in &self.all_cops.exclude {
+        for pattern in self.effective_all_cops_exclude() {
             if self.matches_pattern(&file_str, pattern) {
                 return true;
             }
@@ -491,14 +690,8 @@ impl Config {
             return false;
         }
 
-        if file_path.extension().is_some_and(|ext| ext == "rb") {
-            return true;
-        }
-
         let file_str = file_path.to_string_lossy();
-        self.all_cops
-            .include
-            .iter()
+        self.effective_all_cops_include()
             .any(|pattern| self.matches_pattern(&file_str, pattern))
     }
 
@@ -609,10 +802,30 @@ impl Config {
 
     /// Get AllCops/Include patterns
     pub fn all_cops_include(&self) -> Option<Vec<String>> {
+        Some(
+            self.effective_all_cops_include()
+                .map(ToOwned::to_owned)
+                .collect(),
+        )
+    }
+
+    fn effective_all_cops_include(&self) -> impl Iterator<Item = &str> {
+        let configured = self.all_cops.include.iter().map(String::as_str);
+        let defaults = DEFAULT_ALL_COPS_INCLUDE.iter().copied();
         if self.all_cops.include.is_empty() {
-            None
+            EitherIter::Right(defaults)
         } else {
-            Some(self.all_cops.include.clone())
+            EitherIter::Left(configured)
+        }
+    }
+
+    fn effective_all_cops_exclude(&self) -> impl Iterator<Item = &str> {
+        let configured = self.all_cops.exclude.iter().map(String::as_str);
+        let defaults = DEFAULT_ALL_COPS_EXCLUDE.iter().copied();
+        if self.all_cops.exclude.is_empty() {
+            EitherIter::Right(defaults)
+        } else {
+            EitherIter::Left(configured)
         }
     }
 
@@ -758,6 +971,244 @@ impl Config {
     }
 }
 
+fn is_loader_config_key(name: &str) -> bool {
+    matches!(
+        name,
+        "inherit_from" | "inherit_gem" | "inherit_mode" | "plugins" | "require"
+    )
+}
+
+fn is_remote_path(path: &str) -> bool {
+    path.starts_with("http://") || path.starts_with("https://")
+}
+
+fn resolve_remote_inherit_from(base_url: &str, inherit_path: &str) -> String {
+    if is_remote_path(inherit_path) {
+        return inherit_path.to_string();
+    }
+
+    let inherit_path = inherit_path.strip_prefix("./").unwrap_or(inherit_path);
+    if inherit_path.starts_with('/') {
+        if let Some(scheme_pos) = base_url.find("://") {
+            let host_start = scheme_pos + 3;
+            let host_end = base_url[host_start..]
+                .find('/')
+                .map(|idx| host_start + idx)
+                .unwrap_or(base_url.len());
+            return format!("{}{}", &base_url[..host_end], inherit_path);
+        }
+    }
+
+    let base_without_query = base_url.split(['?', '#']).next().unwrap_or(base_url);
+    match base_without_query.rfind('/') {
+        Some(idx) => format!("{}{}", &base_without_query[..idx + 1], inherit_path),
+        None => inherit_path.to_string(),
+    }
+}
+
+fn download_remote_config(url: &str) -> Result<PathBuf, ConfigError> {
+    let cache_path = remote_cache_path(url);
+    if remote_cache_valid(&cache_path) {
+        return Ok(cache_path);
+    }
+
+    let result = download_remote_config_to(url, &cache_path);
+    match result {
+        Ok(()) => Ok(cache_path),
+        Err(err) if cache_path.exists() => Ok(cache_path),
+        Err(err) => Err(err),
+    }
+}
+
+fn remote_cache_valid(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    let Ok(modified) = metadata.modified() else {
+        return false;
+    };
+    SystemTime::now()
+        .duration_since(modified)
+        .is_ok_and(|age| age <= Duration::from_secs(24 * 60 * 60))
+}
+
+fn download_remote_config_to(url: &str, cache_path: &Path) -> Result<(), ConfigError> {
+    let script = r#"
+require 'fileutils'
+require 'net/http'
+require 'uri'
+
+def fetch_config(uri, limit)
+  raise ArgumentError, 'HTTP redirect too deep' if limit <= 0
+
+  http = Net::HTTP.new(uri.hostname, uri.port)
+  http.use_ssl = uri.is_a?(URI::HTTPS)
+  request = Net::HTTP::Get.new(uri.request_uri)
+  request.basic_auth(uri.user, uri.password) if uri.user
+
+  response = http.request(request)
+  case response
+  when Net::HTTPSuccess
+    response.body
+  when Net::HTTPRedirection
+    fetch_config(URI.join(uri.to_s, response['location']), limit - 1)
+  else
+    response.error!
+  end
+end
+
+uri = URI.parse(ARGV.fetch(0))
+path = ARGV.fetch(1)
+FileUtils.mkdir_p(File.dirname(path))
+File.binwrite(path, fetch_config(uri, 10))
+"#;
+
+    let output = std::process::Command::new("ruby")
+        .arg("-e")
+        .arg(script)
+        .arg(url)
+        .arg(cache_path)
+        .output()
+        .map_err(|e| ConfigError::RemoteError(url.to_string(), e.to_string()))?;
+
+    if output.status.success() {
+        return Ok(());
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    Err(ConfigError::RemoteError(url.to_string(), stderr))
+}
+
+fn remote_cache_path(url: &str) -> PathBuf {
+    let root = remote_cache_root();
+    let hash = stable_hash_hex(url);
+    let stem = remote_cache_stem(url);
+    root.join(format!("{stem}-{hash}.yml"))
+}
+
+fn remote_cache_root() -> PathBuf {
+    if let Ok(path) = std::env::var("RUBY_FAST_COP_REMOTE_CACHE") {
+        return PathBuf::from(path);
+    }
+
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home)
+            .join(".cache")
+            .join("ruby-fast-cop")
+            .join("remote_configs");
+    }
+
+    std::env::temp_dir()
+        .join("ruby-fast-cop")
+        .join("remote_configs")
+}
+
+fn remote_cache_stem(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path
+        .rsplit('/')
+        .next()
+        .filter(|value| !value.is_empty())
+        .unwrap_or("remote");
+    let name = name
+        .strip_suffix(".yaml")
+        .or_else(|| name.strip_suffix(".yml"))
+        .unwrap_or(name);
+    let mut safe = String::new();
+    for ch in name.chars().take(120) {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            safe.push(ch);
+        } else {
+            safe.push('_');
+        }
+    }
+    if safe.is_empty() {
+        "remote".to_string()
+    } else {
+        safe
+    }
+}
+
+fn stable_hash_hex(value: &str) -> String {
+    let mut hash = 0xcbf29ce484222325u64;
+    for byte in value.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn has_glob_metachar(path: &str) -> bool {
+    path.contains('*') || path.contains('{') || path.contains('[') || path.contains('?')
+}
+
+fn rewrite_include_list(includes: &mut [String], inherited_dir: &Path, derived_dir: &Path) {
+    for include in includes {
+        if Path::new(include).is_absolute() || is_remote_path(include) {
+            continue;
+        }
+        let rewritten = relative_path_string(&inherited_dir.join(include.as_str()), derived_dir);
+        *include = rewritten;
+    }
+}
+
+fn relative_path_string(path: &Path, base: &Path) -> String {
+    relative_path(path, base)
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/")
+}
+
+fn relative_path(path: &Path, base: &Path) -> PathBuf {
+    let path_components = normalized_components(path);
+    let base_components = normalized_components(base);
+    let mut common = 0;
+
+    while common < path_components.len()
+        && common < base_components.len()
+        && path_components[common] == base_components[common]
+    {
+        common += 1;
+    }
+
+    let mut result = PathBuf::new();
+    for _ in common..base_components.len() {
+        result.push("..");
+    }
+    for component in &path_components[common..] {
+        result.push(component);
+    }
+
+    if result.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        result
+    }
+}
+
+fn normalized_components(path: &Path) -> Vec<String> {
+    use std::path::Component;
+
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(path)
+    };
+
+    let mut components = Vec::new();
+    for component in absolute.components() {
+        match component {
+            Component::CurDir | Component::RootDir | Component::Prefix(_) => {}
+            Component::ParentDir => {
+                components.pop();
+            }
+            Component::Normal(value) => components.push(value.to_string_lossy().into_owned()),
+        }
+    }
+    components
+}
+
 /// Check if a string looks like a PascalCase cop short name
 /// (starts with uppercase, contains at least one lowercase, no slashes)
 fn is_pascal_case(s: &str) -> bool {
@@ -855,6 +1306,8 @@ fn set_raw_vec(raw: &mut HashMap<String, serde_yaml::Value>, key: &str, values: 
 pub enum ConfigError {
     IoError(PathBuf, String),
     ParseError(String),
+    ErbError(PathBuf, String),
+    RemoteError(String, String),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -865,6 +1318,16 @@ impl std::fmt::Display for ConfigError {
             }
             ConfigError::ParseError(err) => {
                 write!(f, "Failed to parse config: {}", err)
+            }
+            ConfigError::ErbError(path, err) => {
+                write!(
+                    f,
+                    "Failed to evaluate ERB in config file {:?}: {}",
+                    path, err
+                )
+            }
+            ConfigError::RemoteError(url, err) => {
+                write!(f, "Failed to download remote config {}: {}", url, err)
             }
         }
     }
@@ -966,6 +1429,59 @@ Metrics/BlockLength:
         let block_length = config.cops.get("Metrics/BlockLength").unwrap();
         assert_eq!(block_length.include, vec!["app/**/*.rb"]);
         assert_eq!(block_length.exclude, vec!["spec/**/*"]);
+    }
+
+    #[test]
+    fn test_default_all_cops_include_matches_common_ruby_files() {
+        let config = Config::default();
+
+        assert!(config.should_inspect_file(Path::new("app/models/user.rb")));
+        assert!(config.should_inspect_file(Path::new("Gemfile")));
+        assert!(config.should_inspect_file(Path::new("ruby_fast_cop.gemspec")));
+        assert!(config.should_inspect_file(Path::new("config.ru")));
+        assert!(!config.should_inspect_file(Path::new("README.md")));
+    }
+
+    #[test]
+    fn test_default_all_cops_exclude_matches_rubocop_defaults() {
+        let config = Config::default();
+
+        assert!(config.is_excluded(Path::new("vendor/bundle/foo.rb")));
+        assert!(config.is_excluded(Path::new("tmp/cache/foo.rb")));
+        assert!(config.is_excluded(Path::new("node_modules/pkg/foo.rb")));
+        assert!(config.is_excluded(Path::new(".git/hooks/pre-commit.rb")));
+        assert!(!config.is_excluded(Path::new("app/models/user.rb")));
+    }
+
+    #[test]
+    fn test_configured_all_cops_include_overrides_default_include() {
+        let yaml = r#"
+AllCops:
+  Include:
+    - '**/*.rake'
+"#;
+        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+
+        assert!(config.should_inspect_file(Path::new("tasks/build.rake")));
+        assert!(!config.should_inspect_file(Path::new("app/models/user.rb")));
+    }
+
+    #[test]
+    fn test_plugins_and_require_are_loader_keys_not_cops() {
+        let yaml = r#"
+plugins:
+  - rubocop-rspec
+require:
+  - rubocop-performance
+
+Style/StringLiterals:
+  Enabled: false
+"#;
+        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+
+        assert!(!config.cops.contains_key("plugins"));
+        assert!(!config.cops.contains_key("require"));
+        assert!(config.cops.contains_key("Style/StringLiterals"));
     }
 
     #[test]
@@ -1090,18 +1606,14 @@ Metrics/BlockLength:
         assert!(!config.is_excluded(Path::new("app/models/user.rb")));
 
         // Cop-specific excludes
-        assert!(
-            config
-                .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength")
-        );
+        assert!(config
+            .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength"));
         assert!(config.is_excluded_for_cop(
             Path::new("db/migrate/001_create_users.rb"),
             "Metrics/BlockLength"
         ));
         assert!(config.is_excluded_for_cop(Path::new("config/routes.rb"), "Metrics/BlockLength"));
-        assert!(
-            !config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength")
-        );
+        assert!(!config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength"));
 
         // Global exclude applies to all cops
         assert!(
@@ -1332,6 +1844,221 @@ Metrics/BlockLength:
         let _ = fs::remove_dir_all(&temp_dir);
     }
 
+    #[test]
+    fn test_inherit_from_glob_loads_matching_configs_in_order() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_inherit_glob");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("config")).unwrap();
+
+        fs::write(
+            temp_dir.join("config/a.yml"),
+            r#"
+Layout/LineLength:
+  Max: 90
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("config/b.yml"),
+            r#"
+Layout/LineLength:
+  Max: 100
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from: config/*.yml
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir);
+        let line_length = config.cops.get("Layout/LineLength").unwrap();
+        assert_eq!(line_length.max, Some(100));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_inherited_dot_rubocop_include_paths_are_relative_to_derived_config() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_inherit_include_paths");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("sub")).unwrap();
+
+        fs::write(
+            temp_dir.join("sub/.rubocop_base.yml"),
+            r#"
+AllCops:
+  Include:
+    - custom/**/*.rb
+
+Metrics/BlockLength:
+  Include:
+    - specs/**/*.rb
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from: sub/.rubocop_base.yml
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir);
+        assert_eq!(config.all_cops.include, vec!["sub/custom/**/*.rb"]);
+        assert!(config.should_inspect_file(&temp_dir.join("sub/custom/file.rb")));
+        assert!(!config.should_inspect_file(&temp_dir.join("custom/file.rb")));
+
+        let block_length = config.cops.get("Metrics/BlockLength").unwrap();
+        assert_eq!(block_length.include, vec!["sub/specs/**/*.rb"]);
+        assert!(config.is_included_for_cop(
+            &temp_dir.join("sub/specs/block_length.rb"),
+            "Metrics/BlockLength"
+        ));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_remote_inherit_from_resolves_relative_paths_like_rubocop() {
+        assert_eq!(
+            resolve_remote_inherit_from("https://example.com/config/base.yml", "shared.yml"),
+            "https://example.com/config/shared.yml"
+        );
+        assert_eq!(
+            resolve_remote_inherit_from("https://example.com/config/base.yml", "./shared.yml"),
+            "https://example.com/config/shared.yml"
+        );
+        assert_eq!(
+            resolve_remote_inherit_from("https://example.com/config/base.yml", "/shared.yml"),
+            "https://example.com/shared.yml"
+        );
+        assert_eq!(
+            resolve_remote_inherit_from(
+                "https://example.com/config/base.yml",
+                "https://other.example/style.yml"
+            ),
+            "https://other.example/style.yml"
+        );
+    }
+
+    #[test]
+    fn test_remote_inherit_from_loads_http_config() {
+        let Ok(output) = std::process::Command::new("ruby")
+            .arg("-rwebrick")
+            .arg("-e")
+            .arg("exit")
+            .output()
+        else {
+            return;
+        };
+        if !output.status.success() {
+            return;
+        }
+
+        use std::fs;
+        use std::process::{Command, Stdio};
+        use std::thread;
+        use std::time::Duration;
+
+        let temp_dir = std::env::temp_dir().join("rubocop_test_remote_inherit");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("remote")).unwrap();
+
+        fs::write(
+            temp_dir.join("remote/base.yml"),
+            r#"
+inherit_from: shared.yml
+
+Layout/LineLength:
+  Max: 90
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("remote/shared.yml"),
+            r#"
+Style/StringLiterals:
+  Enabled: false
+
+Layout/LineLength:
+  Max: 100
+"#,
+        )
+        .unwrap();
+
+        let port_file = temp_dir.join("port");
+        let mut server = match Command::new("ruby")
+            .arg("-rwebrick")
+            .arg("-e")
+            .arg(
+                r#"
+root = ARGV.fetch(0)
+port_file = ARGV.fetch(1)
+server = WEBrick::HTTPServer.new(
+  Port: 0,
+  BindAddress: '127.0.0.1',
+  DocumentRoot: root,
+  Logger: WEBrick::Log.new(File::NULL),
+  AccessLog: []
+)
+File.write(port_file, server.config[:Port])
+trap('TERM') { server.shutdown }
+server.start
+"#,
+            )
+            .arg(temp_dir.join("remote"))
+            .arg(&port_file)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(_) => {
+                let _ = fs::remove_dir_all(&temp_dir);
+                return;
+            }
+        };
+
+        let port = (0..50)
+            .find_map(|_| {
+                let value = fs::read_to_string(&port_file).ok();
+                if value.is_none() {
+                    thread::sleep(Duration::from_millis(50));
+                }
+                value
+            })
+            .and_then(|value| value.trim().parse::<u16>().ok());
+
+        let Some(port) = port else {
+            let _ = server.kill();
+            let _ = server.wait();
+            let _ = fs::remove_dir_all(&temp_dir);
+            return;
+        };
+
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            format!("inherit_from: http://127.0.0.1:{port}/base.yml\n"),
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir);
+        assert!(!config.is_cop_enabled("Style/StringLiterals"));
+        let line_length = config.cops.get("Layout/LineLength").unwrap();
+        assert_eq!(line_length.max, Some(90));
+
+        let _ = server.kill();
+        let _ = server.wait();
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
     #[derive(Default, serde::Deserialize, Debug, PartialEq)]
     #[serde(default, rename_all = "PascalCase")]
     struct TypedCfg {
@@ -1436,6 +2163,37 @@ Metrics/BlockLength:
         // Should have local config
         let block_length = config.cops.get("Metrics/BlockLength").unwrap();
         assert_eq!(block_length.max, Some(30));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_load_from_file_evaluates_erb_like_rubocop() {
+        if std::process::Command::new("ruby")
+            .arg("-v")
+            .output()
+            .is_err()
+        {
+            return;
+        }
+
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_config_erb");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+Layout/LineLength:
+  Max: <%= 40 + 2 %>
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir);
+        let line_length = config.cops.get("Layout/LineLength").unwrap();
+        assert_eq!(line_length.max, Some(42));
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
