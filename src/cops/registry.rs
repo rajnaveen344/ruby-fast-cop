@@ -43,12 +43,41 @@ pub fn build_from_config(config: &Config) -> Vec<Box<dyn Cop>> {
         .collect()
 }
 
+/// Build cops using CLI-style `--only` / `--except` selectors.
+///
+/// `--only` is explicit selection, so it bypasses default enabled/pending
+/// gating while still passing the full config to each cop factory.
+pub fn build_from_config_filtered(
+    config: &Config,
+    only: Option<&[String]>,
+    except: &[String],
+) -> Vec<Box<dyn Cop>> {
+    inventory::iter::<Registration>
+        .into_iter()
+        .filter(|r| match only {
+            Some(selectors) => selectors
+                .iter()
+                .any(|selector| name_matches(selector, r.name)),
+            None => config.is_cop_enabled(r.name),
+        })
+        .filter(|r| !except.iter().any(|selector| name_matches(selector, r.name)))
+        .filter_map(|r| (r.factory)(config))
+        .collect()
+}
+
 /// Build a single cop by name. Replaces `build_single_cop`.
 pub fn build_one(name: &str, config: &Config) -> Option<Box<dyn Cop>> {
     inventory::iter::<Registration>
         .into_iter()
         .find(|r| r.name == name)
         .and_then(|r| (r.factory)(config))
+}
+
+/// Return true if `selector` addresses a full cop name, department, or short name.
+pub fn name_matches(selector: &str, cop_name: &str) -> bool {
+    selector == cop_name
+        || (!selector.contains('/') && cop_name.starts_with(&format!("{selector}/")))
+        || cop_name.rsplit('/').next() == Some(selector)
 }
 
 /// Build every registered cop with default config (no enable/disable filter).

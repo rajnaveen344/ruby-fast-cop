@@ -130,6 +130,17 @@ where
     }
 }
 
+fn yaml_string_or_vec(value: &serde_yaml::Value) -> Vec<String> {
+    match value {
+        serde_yaml::Value::String(s) => vec![s.clone()],
+        serde_yaml::Value::Sequence(seq) => seq
+            .iter()
+            .filter_map(|value| value.as_str().map(ToOwned::to_owned))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 impl Config {
     /// Load configuration from .rubocop.yml in the given directory
     pub fn load(dir: &Path) -> Self {
@@ -368,20 +379,10 @@ impl Config {
                             config.enabled = val.as_bool();
                         }
                         "Exclude" => {
-                            if let Some(seq) = val.as_sequence() {
-                                config.exclude = seq
-                                    .iter()
-                                    .filter_map(|v| v.as_str().map(String::from))
-                                    .collect();
-                            }
+                            config.exclude = yaml_string_or_vec(val);
                         }
                         "Include" => {
-                            if let Some(seq) = val.as_sequence() {
-                                config.include = seq
-                                    .iter()
-                                    .filter_map(|v| v.as_str().map(String::from))
-                                    .collect();
-                            }
+                            config.include = yaml_string_or_vec(val);
                         }
                         "Severity" => {
                             config.severity = val.as_str().map(String::from);
@@ -803,6 +804,27 @@ Metrics/BlockLength:
     }
 
     #[test]
+    fn test_parse_scalar_include_exclude() {
+        let yaml = r#"
+AllCops:
+  Include: '**/*.rb'
+  Exclude: 'vendor/**/*'
+
+Metrics/BlockLength:
+  Include: 'app/**/*.rb'
+  Exclude: 'spec/**/*'
+"#;
+        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+
+        assert_eq!(config.all_cops.include, vec!["**/*.rb"]);
+        assert_eq!(config.all_cops.exclude, vec!["vendor/**/*"]);
+
+        let block_length = config.cops.get("Metrics/BlockLength").unwrap();
+        assert_eq!(block_length.include, vec!["app/**/*.rb"]);
+        assert_eq!(block_length.exclude, vec!["spec/**/*"]);
+    }
+
+    #[test]
     fn test_cop_enabled() {
         let yaml = r#"
 Style/HashSyntax:
@@ -893,14 +915,18 @@ Metrics/BlockLength:
         assert!(!config.is_excluded(Path::new("app/models/user.rb")));
 
         // Cop-specific excludes
-        assert!(config
-            .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength"));
+        assert!(
+            config
+                .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength")
+        );
         assert!(config.is_excluded_for_cop(
             Path::new("db/migrate/001_create_users.rb"),
             "Metrics/BlockLength"
         ));
         assert!(config.is_excluded_for_cop(Path::new("config/routes.rb"), "Metrics/BlockLength"));
-        assert!(!config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength"));
+        assert!(
+            !config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength")
+        );
 
         // Global exclude applies to all cops
         assert!(

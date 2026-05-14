@@ -21,7 +21,7 @@ pub mod helpers;
 pub mod offense;
 
 pub use config::Config;
-pub use correction::{apply_corrections, apply_corrections_detailed, CorrectionResult};
+pub use correction::{CorrectionResult, apply_corrections, apply_corrections_detailed};
 pub use offense::{Correction, Edit, Location, Offense, Severity};
 
 use ruby_prism::parse;
@@ -63,6 +63,16 @@ pub fn check_file(path: &Path) -> Result<Vec<Offense>> {
 
 /// Check a file for offenses using configuration
 pub fn check_file_with_config(path: &Path, config: &Config) -> Result<Vec<Offense>> {
+    let cops = build_cops_from_config(config);
+    check_file_with_config_and_cops(path, config, &cops)
+}
+
+/// Check a file for offenses using configuration and an already-selected cop set.
+pub fn check_file_with_config_and_cops(
+    path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+) -> Result<Vec<Offense>> {
     // Check if file is globally excluded
     if config.is_excluded(path) {
         return Ok(vec![]);
@@ -70,13 +80,12 @@ pub fn check_file_with_config(path: &Path, config: &Config) -> Result<Vec<Offens
 
     let source = std::fs::read_to_string(path)?;
     let filename = path.to_string_lossy();
-    let cops = build_cops_from_config(config);
 
     let result = parse(source.as_bytes());
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.5);
     let offenses = run_cops_for_file(
         config,
-        &cops,
+        cops,
         &result,
         &source,
         &filename,
@@ -108,32 +117,44 @@ pub fn check_and_correct_file(
     config: &Config,
     autocorrect: bool,
 ) -> Result<(Vec<Offense>, usize)> {
+    let cops = build_cops_from_config(config);
+    check_and_correct_file_with_cops(path, config, &cops, autocorrect)
+}
+
+/// Check a file and optionally autocorrect using an already-selected cop set.
+pub fn check_and_correct_file_with_cops(
+    path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    autocorrect: bool,
+) -> Result<(Vec<Offense>, usize)> {
     if config.is_excluded(path) {
         return Ok((vec![], 0));
     }
 
     let source = std::fs::read_to_string(path)?;
     let filename = path.to_string_lossy();
-    let cops = build_cops_from_config(config);
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.5);
 
     if !autocorrect {
         // Non-autocorrect path: single parse + lint (unchanged)
         let result = parse(source.as_bytes());
-        let mut offenses =
-            cops::run_cops_with_version(&cops, &result, &source, &filename, target_ruby_version);
-        offenses.retain(|offense| !config.is_excluded_for_cop(path, &offense.cop_name));
+        let offenses = run_cops_for_file(
+            config,
+            cops,
+            &result,
+            &source,
+            &filename,
+            target_ruby_version,
+            Some(path),
+        );
         return Ok((offenses, 0));
     }
 
     let (corrected, offenses, total_applied) =
-        check_and_correct_source_full(&source, &filename, &cops, target_ruby_version, Some(path));
+        check_and_correct_source_full(&source, &filename, cops, target_ruby_version, Some(path));
 
-    // Filter excluded cops from final offenses
-    let offenses: Vec<Offense> = offenses
-        .into_iter()
-        .filter(|o| !config.is_excluded_for_cop(path, &o.cop_name))
-        .collect();
+    let offenses = filter_file_scope(config, Some(path), offenses);
 
     if corrected != source {
         std::fs::write(path, &corrected)?;
@@ -286,6 +307,15 @@ pub fn build_cops_from_config(config: &Config) -> Vec<Box<dyn cops::Cop>> {
     cops::registry::build_from_config(config)
 }
 
+/// Build cops based on configuration plus CLI `--only` / `--except` selectors.
+pub fn build_cops_from_config_filtered(
+    config: &Config,
+    only: Option<&[String]>,
+    except: &[String],
+) -> Vec<Box<dyn cops::Cop>> {
+    cops::registry::build_from_config_filtered(config, only, except)
+}
+
 fn run_cops_for_file<'a>(
     config: &Config,
     cops: &[Box<dyn cops::Cop>],
@@ -311,9 +341,10 @@ fn run_cops_for_file<'a>(
         return filter_disabled_offenses(source, filter_file_scope(config, file_path, raw));
     }
 
-    let peer_cops: Vec<Box<dyn cops::Cop>> = cops::registry::build_from_config(config)
-        .into_iter()
+    let peer_cops: Vec<Box<dyn cops::Cop>> = cops
+        .iter()
         .filter(|cop| cop.name() != "Lint/RedundantCopDisableDirective")
+        .filter_map(|cop| cops::registry::build_one(cop.name(), config))
         .collect();
     let mut raw_peers = cops::run_cops_full(
         &peer_cops,

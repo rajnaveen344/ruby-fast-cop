@@ -17,6 +17,7 @@ RUBY_BIN="${RUBY_BIN:-/opt/homebrew/opt/ruby/bin}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$REPO_ROOT/scripts/parity_results"
 mkdir -p "$OUT_DIR"
+METADATA_OUT="$OUT_DIR/metadata.txt"
 
 if [[ ! -d "$CORPUS/$SUBDIR" ]]; then
   echo "error: $CORPUS/$SUBDIR not found" >&2
@@ -31,6 +32,29 @@ fi
 echo ">> Building ruby-fast-cop (release)"
 (cd "$REPO_ROOT" && cargo build --release --bin ruby-fast-cop --quiet)
 FASTCOP="$REPO_ROOT/target/release/ruby-fast-cop"
+
+if [[ -d "$BUNDLE_GEMFILE" ]]; then
+  RUBOCOP_REPO="$(cd "$BUNDLE_GEMFILE" && pwd)"
+else
+  RUBOCOP_REPO="$(cd "$(dirname "$BUNDLE_GEMFILE")" && pwd)"
+fi
+FASTCOP_VERSION="$("$FASTCOP" --version 2>/dev/null || true)"
+RUBOCOP_VERSION="$(
+  cd "$CORPUS"
+  BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
+    bundle exec rubocop -V 2>/dev/null || true
+)"
+{
+  echo "generated_at_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "corpus: $CORPUS"
+  echo "subdir: $SUBDIR"
+  echo "target_ruby: $TARGET_RUBY"
+  echo "ruby_fast_cop_version: $FASTCOP_VERSION"
+  echo "ruby_fast_cop_git_sha: $(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
+  echo "rubocop_version: $RUBOCOP_VERSION"
+  echo "rubocop_gemfile: $BUNDLE_GEMFILE"
+  echo "rubocop_repo_git_sha: $(git -C "$RUBOCOP_REPO" rev-parse HEAD 2>/dev/null || true)"
+} > "$METADATA_OUT"
 
 # Strip any existing rubocop config in the corpus so both tools see only their
 # compiled-in defaults. Backup then restore on EXIT.
@@ -81,7 +105,7 @@ echo ">> Running rubocop on $CORPUS/$SUBDIR"
 echo ">> Running ruby-fast-cop on $CORPUS/$SUBDIR"
 (
   cd "$CORPUS"
-  "$FASTCOP" --no-warnings "$SUBDIR" > "$FASTCOP_OUT" 2>/dev/null || true
+  "$FASTCOP" --no-warnings -f emacs "$SUBDIR" > "$FASTCOP_OUT" 2>/dev/null || true
 )
 
 # Both formats: path:line:col: SEV: [Correctable] Cop/Name: message
@@ -142,6 +166,7 @@ echo "diff:                    $(( RUBOCOP_TOTAL - FASTCOP_TOTAL ))"
 
 echo ""
 echo "Artifacts in $OUT_DIR/"
+echo "Metadata in $METADATA_OUT"
 
 echo ""
 "$REPO_ROOT/scripts/corpus_diff.sh" "$RUBOCOP_OUT" "$FASTCOP_OUT" "$SUBDIR" "$OUT_DIR"
