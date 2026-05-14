@@ -18,6 +18,8 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$REPO_ROOT/scripts/parity_results"
 mkdir -p "$OUT_DIR"
 METADATA_OUT="$OUT_DIR/metadata.txt"
+RUBOCOP_CACHE_ROOT="${RUBOCOP_CACHE_ROOT:-$OUT_DIR/rubocop_cache}"
+mkdir -p "$RUBOCOP_CACHE_ROOT"
 
 if [[ ! -d "$CORPUS/$SUBDIR" ]]; then
   echo "error: $CORPUS/$SUBDIR not found" >&2
@@ -38,12 +40,21 @@ if [[ -d "$BUNDLE_GEMFILE" ]]; then
 else
   RUBOCOP_REPO="$(cd "$(dirname "$BUNDLE_GEMFILE")" && pwd)"
 fi
+git_sha_or_unavailable() {
+  local repo="$1"
+  git -C "$repo" rev-parse HEAD 2>/dev/null || echo "unavailable (not a git checkout)"
+}
 FASTCOP_VERSION="$("$FASTCOP" --version 2>/dev/null || true)"
-RUBOCOP_VERSION="$(
+RUBOCOP_VERSION_ERR="$OUT_DIR/rubocop_version.stderr.txt"
+if ! RUBOCOP_VERSION="$(
   cd "$CORPUS"
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-    bundle exec rubocop -V 2>/dev/null || true
-)"
+    bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" -V 2>"$RUBOCOP_VERSION_ERR"
+)"; then
+  echo "error: rubocop -V failed (stderr in $RUBOCOP_VERSION_ERR)" >&2
+  cat "$RUBOCOP_VERSION_ERR" >&2
+  exit 1
+fi
 {
   echo "generated_at_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "corpus: $CORPUS"
@@ -51,32 +62,51 @@ RUBOCOP_VERSION="$(
   echo "config_mode: real"
   echo "target_ruby: $TARGET_RUBY"
   echo "ruby_fast_cop_version: $FASTCOP_VERSION"
-  echo "ruby_fast_cop_git_sha: $(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
+  echo "ruby_fast_cop_git_sha: $(git_sha_or_unavailable "$REPO_ROOT")"
   echo "rubocop_version: $RUBOCOP_VERSION"
   echo "rubocop_gemfile: $BUNDLE_GEMFILE"
-  echo "rubocop_repo_git_sha: $(git -C "$RUBOCOP_REPO" rev-parse HEAD 2>/dev/null || true)"
+  echo "rubocop_repo_git_sha: $(git_sha_or_unavailable "$RUBOCOP_REPO")"
+  echo "rubocop_cache_root: $RUBOCOP_CACHE_ROOT"
 } > "$METADATA_OUT"
 
 echo ">> Using corpus RuboCop config as-is"
 
 RUBOCOP_OUT="$OUT_DIR/rubocop.emacs.txt"
 FASTCOP_OUT="$OUT_DIR/fastcop.emacs.txt"
+RUBOCOP_ERR="$OUT_DIR/rubocop.stderr.txt"
+FASTCOP_ERR="$OUT_DIR/fastcop.stderr.txt"
 SUPPORTED_COPS="$OUT_DIR/fastcop_supported_cops.txt"
 "$FASTCOP" --list-cops > "$SUPPORTED_COPS"
 
 echo ">> Running rubocop on $CORPUS/$SUBDIR"
+set +e
 (
   cd "$CORPUS"
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-    bundle exec rubocop --cache false --no-color -f emacs "$SUBDIR" \
-    > "$RUBOCOP_OUT" 2>/dev/null || true
+    bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f emacs "$SUBDIR" \
+    > "$RUBOCOP_OUT" 2>"$RUBOCOP_ERR"
 )
+RUBOCOP_STATUS=$?
+set -e
+if (( RUBOCOP_STATUS > 1 )); then
+  echo "error: rubocop failed with status $RUBOCOP_STATUS (stderr in $RUBOCOP_ERR)" >&2
+  cat "$RUBOCOP_ERR" >&2
+  exit "$RUBOCOP_STATUS"
+fi
 
 echo ">> Running ruby-fast-cop on $CORPUS/$SUBDIR"
+set +e
 (
   cd "$CORPUS"
-  "$FASTCOP" --no-warnings -f emacs "$SUBDIR" > "$FASTCOP_OUT" 2>/dev/null || true
+  "$FASTCOP" --no-warnings -f emacs "$SUBDIR" > "$FASTCOP_OUT" 2>"$FASTCOP_ERR"
 )
+FASTCOP_STATUS=$?
+set -e
+if (( FASTCOP_STATUS > 1 )); then
+  echo "error: ruby-fast-cop failed with status $FASTCOP_STATUS (stderr in $FASTCOP_ERR)" >&2
+  cat "$FASTCOP_ERR" >&2
+  exit "$FASTCOP_STATUS"
+fi
 
 # Both formats: path:line:col: SEV: [Correctable] Cop/Name: message
 # Splitting on ': ' yields: $1=path:line:col, $2=SEV, $3=Cop/Name (or

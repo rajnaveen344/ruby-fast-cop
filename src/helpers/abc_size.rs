@@ -196,6 +196,24 @@ impl Calc {
             }
         }
     }
+
+    fn visit_rescue_chain(&mut self, node: &ruby_prism::RescueNode, count_condition: bool) {
+        for exception in node.exceptions().iter() {
+            self.visit(&exception);
+        }
+        if node.reference().is_some() {
+            self.a += 1;
+        }
+        if count_condition {
+            self.c += 1;
+        }
+        if let Some(statements) = node.statements() {
+            self.visit_statements_node(&statements);
+        }
+        if let Some(subsequent) = node.subsequent() {
+            self.visit_rescue_chain(&subsequent, false);
+        }
+    }
 }
 
 impl<'a> Visit<'a> for Calc {
@@ -465,11 +483,7 @@ impl<'a> Visit<'a> for Calc {
         self.c += 1;
     }
     fn visit_rescue_node(&mut self, n: &ruby_prism::RescueNode) {
-        ruby_prism::visit_rescue_node(self, n);
-        if n.reference().is_some() {
-            self.a += 1;
-        }
-        self.c += 1;
+        self.visit_rescue_chain(n, true);
     }
 
     // ── Branches & block-as-condition ──────────────────────────────────────
