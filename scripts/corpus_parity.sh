@@ -3,16 +3,16 @@
 # Ruby corpus, then prints per-cop offense-count divergence sorted by absolute
 # difference. Preserves corpus RuboCop config as-is.
 #
-# Usage: scripts/corpus_parity.sh [/path/to/corpus] [target_ruby_for_metadata] [subdir]
+# Usage: scripts/corpus_parity.sh [/path/to/corpus] [target_ruby_for_metadata] [subdir] [rubocop_bundle_gemfile]
 #
-# Defaults: /tmp/sidekiq, 3.2, lib
+# Defaults: /tmp/sidekiq, 3.2, lib, $BUNDLE_GEMFILE or /tmp/rubocop-repo/Gemfile
 
 set -euo pipefail
 
 CORPUS="${1:-/tmp/sidekiq}"
 TARGET_RUBY="${2:-3.2}"
 SUBDIR="${3:-lib}"
-BUNDLE_GEMFILE="${BUNDLE_GEMFILE:-/tmp/rubocop-repo/Gemfile}"
+BUNDLE_GEMFILE="${4:-${BUNDLE_GEMFILE:-/tmp/rubocop-repo/Gemfile}}"
 RUBY_BIN="${RUBY_BIN:-/opt/homebrew/opt/ruby/bin}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$REPO_ROOT/scripts/parity_results"
