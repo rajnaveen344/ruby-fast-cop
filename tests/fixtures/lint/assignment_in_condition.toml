@@ -175,6 +175,17 @@ offenses = []
 AllowSafeAssignment = true
 
 [[tests]]
+name = "rubocopcoplintassignmentincondition_accepts_comparison_operators_ending_with_equals"
+source = '''
+if @limit && @limit >= 1 && @limit <= MAX_LIMIT
+end
+'''
+offenses = []
+
+[tests.config]
+AllowSafeAssignment = true
+
+[[tests]]
 name = "rubocopcoplintassignmentincondition_registers_an_offense_for_assignment_after__in_condition"
 source = '''
 if test == 10 || foobar = 1

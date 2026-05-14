@@ -28,7 +28,7 @@ impl ConditionalAssignment {
             enforced_style: style,
             include_ternary_expressions: true,
             single_line_conditions_only: true,
-            max_line_length: 80,
+            max_line_length: 120,
             end_alignment_keyword: false,
         }
     }
@@ -42,7 +42,7 @@ impl ConditionalAssignment {
             enforced_style: style,
             include_ternary_expressions: include_ternary,
             single_line_conditions_only: single_line_only,
-            max_line_length: 80,
+            max_line_length: 120,
             end_alignment_keyword: false,
         }
     }
@@ -2516,5 +2516,9 @@ crate::register_cop!("Style/ConditionalAssignment", |cfg| {
         c.single_line_conditions_only,
     );
     cop.end_alignment_keyword = end_alignment_keyword;
+    cop.max_line_length = cfg
+        .get_cop_config("Layout/LineLength")
+        .and_then(|line_length| line_length.max)
+        .unwrap_or(120);
     Some(Box::new(cop))
 });

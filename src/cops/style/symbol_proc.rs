@@ -755,6 +755,7 @@ crate::register_cop!("Style/SymbolProc", |cfg| {
                 .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
                 .and_then(|v| v.as_bool())
         })
+        .or(cfg.all_cops.active_support_extensions_enabled)
         .unwrap_or(false);
     Some(Box::new(SymbolProc::with_config(
         allowed_methods,

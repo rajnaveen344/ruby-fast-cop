@@ -146,7 +146,9 @@ impl AssignmentInCondition {
             ruby_prism::Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
                 let method_name = node_name!(call);
-                if method_name.ends_with('=') && method_name != "==" && method_name != "!=" {
+                if method_name.ends_with('=')
+                    && !matches!(method_name.as_ref(), "==" | "!=" | "<=" | ">=" | "===")
+                {
                     if !self.is_safe_assignment_node(node, ctx) {
                         if let Some(eq_pos) = self.find_assignment_operator_position(&call, ctx) {
                             let mut offense = ctx.offense_with_range(

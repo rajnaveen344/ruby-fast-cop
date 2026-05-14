@@ -94,9 +94,7 @@ impl Cop for EmptyLines {
             // i.e., the second and subsequent blank lines in each run.
             for blank_line_idx in (prev_token_line + 2)..curr_token_line {
                 // Both blank_line_idx and blank_line_idx-1 must be blank
-                let line_a = lines[blank_line_idx - 1].trim();
-                let line_b = lines[blank_line_idx].trim();
-                if line_a.is_empty() && line_b.is_empty() {
+                if lines[blank_line_idx - 1].is_empty() && lines[blank_line_idx].is_empty() {
                     // Compute byte offset for this line
                     let line_num = (blank_line_idx + 1) as u32;
                     // byte offset of this line start

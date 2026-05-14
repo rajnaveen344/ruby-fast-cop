@@ -525,6 +525,23 @@ offenses = []
 AllCopsActiveSupportExtensionsEnabled = true
 
 [[tests]]
+name = "forem_accepts_lambda_and_proc_when_allcops_activesupportextensionsenabled_true"
+source = '''
+case params[:status]
+when "Open", ->(s) { s.blank? }
+  ["valid", nil]
+end
+
+after_update_commit :update_notification_subscriptions, if: proc { |article|
+  article.saved_change_to_user_id?
+}
+'''
+offenses = []
+
+[tests.config.AllCops]
+ActiveSupportExtensionsEnabled = true
+
+[[tests]]
 name = "rubocopcopstylesymbolproc_when_allcopsactivesupportextensionsenabled_false_registers_lambda__with_1_argument"
 source = '''
 ->(x) { x.method }
