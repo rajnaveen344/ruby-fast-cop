@@ -10,7 +10,7 @@ use globset::Glob;
 use serde::{Deserialize, Deserializer};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 const DEFAULT_ALL_COPS_INCLUDE: &[&str] = &[
@@ -83,6 +83,8 @@ pub struct Config {
     pub cops: HashMap<String, CopConfig>,
     /// Cops that were requested but are not implemented
     pub unsupported_cops: HashSet<String>,
+    /// RuboCop gem version from the active bundle, when available.
+    pub rubocop_version: Option<(u32, u32, u32)>,
     /// Base directory for resolving relative paths
     base_dir: PathBuf,
 }
@@ -113,6 +115,8 @@ pub struct AllCopsConfig {
 pub struct CopConfig {
     /// Whether the cop is enabled
     pub enabled: Option<bool>,
+    /// Whether the cop was configured as `Enabled: pending`.
+    pub enabled_pending: bool,
     /// Files/patterns to exclude for this cop
     pub exclude: Vec<String>,
     /// Files/patterns to include for this cop
@@ -263,6 +267,10 @@ fn yaml_string_or_vec(value: &serde_yaml::Value) -> Vec<String> {
     }
 }
 
+fn normalize_ruby_yaml_tags(content: &str) -> String {
+    content.replace("!ruby/regexp ", "")
+}
+
 fn bundle_show(gem_name: &str, current_dir: &Path) -> Option<PathBuf> {
     let output = std::process::Command::new("bundle")
         .arg("show")
@@ -278,6 +286,54 @@ fn bundle_show(gem_name: &str, current_dir: &Path) -> Option<PathBuf> {
     let path_str = String::from_utf8_lossy(&output.stdout);
     let path = PathBuf::from(path_str.trim());
     path.exists().then_some(path)
+}
+
+fn cop_name_from_rubocop_path(root: &Path, path: &Path) -> Option<String> {
+    let relative = path.strip_prefix(root).ok()?;
+    let mut parts: Vec<String> = relative
+        .components()
+        .filter_map(|component| match component {
+            Component::Normal(value) => value.to_str().map(ToOwned::to_owned),
+            _ => None,
+        })
+        .collect();
+    let file = parts.pop()?;
+    let stem = file.strip_suffix(".rb")?;
+    let class_name = snake_to_pascal(stem);
+    let department = if parts.is_empty() {
+        "Cop".to_string()
+    } else {
+        parts
+            .iter()
+            .map(|part| snake_to_pascal(part))
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    Some(format!("{department}/{class_name}"))
+}
+
+fn rubocop_version_from_gem_dir(path: &Path) -> Option<(u32, u32, u32)> {
+    let name = path.file_name()?.to_str()?;
+    let version = name.strip_prefix("rubocop-")?;
+    let mut parts = version.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next().unwrap_or("0").parse().ok()?;
+    Some((major, minor, patch))
+}
+
+fn snake_to_pascal(value: &str) -> String {
+    value
+        .split('_')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect()
 }
 
 enum EitherIter<L, R> {
@@ -316,6 +372,14 @@ impl Config {
 
     /// Load configuration from a specific file
     pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
+        let local = Self::load_from_file_without_bundled_default(path)?;
+        let mut config = Self::load_bundled_default_config(&local.base_dir).unwrap_or_default();
+        config.base_dir = local.base_dir.clone();
+        config.merge_child(&local, &InheritMode::default());
+        Ok(config)
+    }
+
+    fn load_from_file_without_bundled_default(path: &Path) -> Result<Self, ConfigError> {
         let base_dir = path
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
@@ -331,6 +395,21 @@ impl Config {
                 detect_target_ruby_version(&base_dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
         }
         Ok(config)
+    }
+
+    fn load_bundled_default_config(base_dir: &Path) -> Option<Self> {
+        let lookup = Config {
+            base_dir: base_dir.to_path_buf(),
+            ..Default::default()
+        };
+        let rubocop_dir = lookup.resolve_gem_path("rubocop")?;
+        let default_config = rubocop_dir.join("config/default.yml");
+        if !default_config.exists() {
+            return None;
+        }
+        let mut config = Self::load_from_file_without_bundled_default(&default_config).ok()?;
+        config.rubocop_version = rubocop_version_from_gem_dir(&rubocop_dir);
+        Some(config)
     }
 
     fn load_remote(url: &str) -> Result<Self, ConfigError> {
@@ -390,8 +469,10 @@ impl Config {
         base_dir: &Path,
         remote_url: Option<&str>,
     ) -> Result<Self, ConfigError> {
+        let normalized_content = normalize_ruby_yaml_tags(content);
         let raw: RawConfig =
-            serde_yaml::from_str(content).map_err(|e| ConfigError::ParseError(e.to_string()))?;
+            serde_yaml::from_str(&normalized_content)
+                .map_err(|e| ConfigError::ParseError(e.to_string()))?;
 
         let mut config = Config {
             base_dir: base_dir.to_path_buf(),
@@ -401,6 +482,7 @@ impl Config {
         if loader_extensions_enable_active_support(&raw.require, &raw.plugins) {
             config.all_cops.active_support_extensions_enabled = Some(true);
         }
+        config.collect_external_cops_from_local_requires(&raw.require);
 
         let inherit_mode = raw.inherit_mode.clone().unwrap_or_default();
 
@@ -413,10 +495,13 @@ impl Config {
                 };
 
                 if let Some(gem_dir) = config.resolve_gem_path(&gem_name) {
+                    config.collect_external_cops_from_gem_dir(&gem_dir);
                     for config_path in paths {
                         let full_path = gem_dir.join(&config_path);
                         if full_path.exists() {
-                            if let Ok(inherited) = Self::load_from_file(&full_path) {
+                            if let Ok(inherited) =
+                                Self::load_from_file_without_bundled_default(&full_path)
+                            {
                                 config.merge_child(&inherited, &inherit_mode);
                             }
                         }
@@ -536,7 +621,7 @@ impl Config {
                 continue;
             }
 
-            let mut inherited = Self::load_from_file(&full_path)?;
+            let mut inherited = Self::load_from_file_without_bundled_default(&full_path)?;
             inherited.rewrite_includes_for_inherited_file(&full_path, &self.base_dir);
             self.merge_child(&inherited, inherit_mode);
         }
@@ -663,6 +748,44 @@ impl Config {
         None
     }
 
+    fn collect_external_cops_from_gem_dir(&mut self, gem_dir: &Path) {
+        self.collect_external_cops_from_dir(&gem_dir.join("lib/rubocop/cop"));
+    }
+
+    fn collect_external_cops_from_local_requires(&mut self, require: &[String]) {
+        if require
+            .iter()
+            .any(|path| path.starts_with("./") || path.starts_with("../") || path.starts_with('/'))
+        {
+            self.collect_external_cops_from_dir(&self.base_dir.join("rubocop/cop"));
+        }
+    }
+
+    fn collect_external_cops_from_dir(&mut self, cop_dir: &Path) {
+        self.collect_external_cops_from_dir_with_root(cop_dir, cop_dir);
+    }
+
+    fn collect_external_cops_from_dir_with_root(&mut self, root: &Path, dir: &Path) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                self.collect_external_cops_from_dir_with_root(root, &path);
+                continue;
+            }
+            if path.extension().and_then(|ext| ext.to_str()) != Some("rb") {
+                continue;
+            }
+            if let Some(cop_name) = cop_name_from_rubocop_path(root, &path) {
+                if !crate::cops::registry::is_registered(&cop_name) {
+                    self.unsupported_cops.insert(cop_name);
+                }
+            }
+        }
+    }
+
     fn merge_child(&mut self, other: &Config, inherit_mode: &InheritMode) {
         // Merge AllCops includes and excludes
         merge_vec_setting(
@@ -697,6 +820,11 @@ impl Config {
             self.all_cops.active_support_extensions_enabled =
                 other.all_cops.active_support_extensions_enabled;
         }
+        if other.rubocop_version.is_some() {
+            self.rubocop_version = other.rubocop_version;
+        }
+        self.unsupported_cops
+            .extend(other.unsupported_cops.iter().cloned());
 
         // Merge cops (other takes precedence)
         for (name, cop_config) in &other.cops {
@@ -718,7 +846,11 @@ impl Config {
                 if let serde_yaml::Value::String(key_str) = key {
                     match key_str.as_str() {
                         "Enabled" => {
-                            config.enabled = val.as_bool();
+                            if val.as_str() == Some("pending") {
+                                config.enabled_pending = true;
+                            } else {
+                                config.enabled = val.as_bool();
+                            }
                         }
                         "Exclude" => {
                             config.exclude = yaml_string_or_vec(val);
@@ -828,8 +960,13 @@ impl Config {
     ///    unless `AllCops.NewCops: enable` is set.
     /// 4. Otherwise → enabled.
     pub fn is_cop_enabled(&self, cop_name: &str) -> bool {
-        if let Some(explicit) = self.cops.get(cop_name).and_then(|c| c.enabled) {
-            return explicit;
+        if let Some(cop_config) = self.cops.get(cop_name) {
+            if let Some(explicit) = cop_config.enabled {
+                return explicit;
+            }
+            if cop_config.enabled_pending {
+                return matches!(self.all_cops.new_cops.as_deref(), Some("enable"));
+            }
         }
         if let Some(department) = cop_name.split('/').next() {
             if let Some(explicit) = self.cops.get(department).and_then(|c| c.enabled) {
@@ -1004,6 +1141,13 @@ impl Config {
     /// Get list of configured but unsupported cops
     pub fn get_unsupported_cops(&self) -> Vec<&String> {
         self.unsupported_cops.iter().collect()
+    }
+
+    pub fn rubocop_version_at_most(&self, major: u32, minor: u32) -> bool {
+        self.rubocop_version
+            .is_some_and(|(actual_major, actual_minor, _)| {
+                (actual_major, actual_minor) <= (major, minor)
+            })
     }
 
     /// Create a Config with a single cop's configuration from YAML value
@@ -1356,6 +1500,9 @@ impl CopConfig {
     fn merge(&mut self, other: &CopConfig, inherit_mode: &InheritMode) {
         if other.enabled.is_some() {
             self.enabled = other.enabled;
+        }
+        if other.enabled_pending {
+            self.enabled_pending = true;
         }
         merge_vec_setting(&mut self.exclude, &other.exclude, inherit_mode, "Exclude");
         merge_vec_setting(&mut self.include, &other.include, inherit_mode, "Include");

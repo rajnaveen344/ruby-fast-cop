@@ -86,12 +86,7 @@ fn scan_directives(src: &str) -> Vec<Directive> {
             let after_keyword = &rest[keyword_len..].trim_start();
 
             // Parse comma-separated cop/dept names
-            let names_str = *after_keyword;
-            let names: Vec<&str> = names_str
-                .split(',')
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty() && *s != "all")
-                .collect();
+            let names = parse_directive_names(after_keyword);
 
             // Find comment_start (position of '#')
             let hash_pos = line_str.find('#').unwrap_or(0);
@@ -108,7 +103,7 @@ fn scan_directives(src: &str) -> Vec<Directive> {
                     comment_start,
                     comment_end,
                     is_enable,
-                    name: name.to_string(),
+                    name,
                     is_department,
                     inline,
                 });
@@ -126,6 +121,41 @@ fn scan_directives(src: &str) -> Vec<Directive> {
     }
 
     result
+}
+
+fn parse_directive_names(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut names = Vec::new();
+    let mut p = 0;
+    loop {
+        while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
+            p += 1;
+        }
+        let start = p;
+        while p < bytes.len() && is_name_char(bytes[p]) {
+            p += 1;
+        }
+        if start == p {
+            break;
+        }
+        let name = &text[start..p];
+        if name != "all" {
+            names.push(name.to_string());
+        }
+        while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
+            p += 1;
+        }
+        if p < bytes.len() && bytes[p] == b',' {
+            p += 1;
+            continue;
+        }
+        break;
+    }
+    names
+}
+
+fn is_name_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'/' || b == b'_'
 }
 
 impl Cop for MissingCopEnableDirective {

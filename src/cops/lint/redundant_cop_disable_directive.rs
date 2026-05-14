@@ -939,11 +939,15 @@ fn collect_known_cops() -> HashSet<String> {
 
 fn collect_external_cops(cfg: &crate::config::Config) -> HashSet<String> {
     let mut s: HashSet<String> = cfg
+        .get_unsupported_cops()
+        .into_iter()
+        .cloned()
+        .collect();
+    s.extend(cfg
         .cops
         .keys()
         .filter(|name| name.contains('/') && !crate::cops::registry::is_registered(name))
-        .cloned()
-        .collect();
+        .cloned());
     for extra in &[
         "Rails/HelperInstanceVariable",
         "Rails/HasAndBelongsToMany",

@@ -243,7 +243,8 @@ impl WordArray {
         ctx: &CheckContext,
     ) -> Vec<Offense> {
         if self.style != EnforcedStyle::Brackets {
-            // In `percent` mode, percent arrays containing invalid content (spaces or bad encoding) are flagged.
+            // In `percent` mode, percent arrays containing invalid content
+            // (for example escaped spaces) are still converted to brackets.
             if !invalid_percent_array_contents(elements, ctx.source) {
                 return vec![];
             }
@@ -763,9 +764,12 @@ fn invalid_percent_array_context(node: &ruby_prism::ArrayNode, source: &str) -> 
 
 fn invalid_percent_array_contents(elements: &[Node], source: &str) -> bool {
     elements.iter().any(|e| {
+        if matches!(e, Node::InterpolatedStringNode { .. }) {
+            return false;
+        }
         let c = match string_content(e, source) {
             Some(c) => c,
-            None => return true,
+            None => return false,
         };
         c.contains(' ') || !std::str::from_utf8(c.as_bytes()).is_ok()
     })

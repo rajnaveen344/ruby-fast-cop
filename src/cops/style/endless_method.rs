@@ -426,6 +426,11 @@ crate::register_cop!("Style/EndlessMethod", |cfg| {
             _ => EndlessMethodStyle::AllowSingleLine,
         })
         .unwrap_or(EndlessMethodStyle::AllowSingleLine);
+    let style = if cfg.rubocop_version_at_most(1, 81) && style == EndlessMethodStyle::Disallow {
+        EndlessMethodStyle::AllowSingleLine
+    } else {
+        style
+    };
     let max_line_length = if cfg.is_cop_enabled("Layout/LineLength") {
         cfg.get_cop_config("Layout/LineLength")
             .and_then(|c| c.max)
