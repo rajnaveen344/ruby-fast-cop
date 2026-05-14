@@ -150,12 +150,22 @@ impl<'a, 'b> Visitor<'a, 'b> {
 
         let is_useless = match stmt {
             Node::ForwardingSuperNode { .. } => {
+                let super_node = stmt.as_forwarding_super_node().unwrap();
+                // RuboCop sees `super do ... end` as a block node, not as `zsuper`.
+                if super_node.block().is_some() {
+                    return;
+                }
+
                 // Bare `super` — useless unless method has rest/optional args
                 !has_complex_params
             }
             Node::SuperNode { .. } => {
                 let super_node = stmt.as_super_node().unwrap();
                 let super_args = get_super_args(&super_node);
+
+                if super_node.block().is_some() {
+                    return;
+                }
 
                 if has_complex_params {
                     return; // complex params → not useless

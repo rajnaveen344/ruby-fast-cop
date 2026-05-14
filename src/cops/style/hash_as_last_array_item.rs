@@ -15,19 +15,31 @@ enum Style {
 
 pub struct HashAsLastArrayItem {
     style: Style,
+    legacy_all_hash_array_skip: bool,
 }
 
 impl Default for HashAsLastArrayItem {
     fn default() -> Self {
         Self {
             style: Style::Braces,
+            legacy_all_hash_array_skip: false,
         }
     }
 }
 
 impl HashAsLastArrayItem {
     pub fn new(style: Style) -> Self {
-        Self { style }
+        Self {
+            style,
+            legacy_all_hash_array_skip: false,
+        }
+    }
+
+    pub fn with_config(style: Style, legacy_all_hash_array_skip: bool) -> Self {
+        Self {
+            style,
+            legacy_all_hash_array_skip,
+        }
     }
 
     /// True if array uses explicit square brackets (not implicit)
@@ -44,6 +56,12 @@ impl HashAsLastArrayItem {
         })
     }
 
+    fn all_hashes_any_style(elements: &[Node]) -> bool {
+        elements
+            .iter()
+            .all(|n| matches!(n, Node::HashNode { .. } | Node::KeywordHashNode { .. }))
+    }
+
     fn check_array(&self, node: &ArrayNode, ctx: &CheckContext) -> Vec<Offense> {
         if !Self::is_explicit_array(node) {
             return vec![];
@@ -56,8 +74,14 @@ impl HashAsLastArrayItem {
 
         let last = elements.last().unwrap();
 
-        // Skip if second-to-last is also a hash (multiple consecutive hashes)
-        if elements.len() >= 2 {
+        // RuboCop <= 1.81 ignored arrays where every item was a hash,
+        // regardless of the configured style.
+        if self.legacy_all_hash_array_skip && Self::all_hashes_any_style(&elements) {
+            return vec![];
+        }
+
+        // RuboCop 1.85 skips if second-to-last is also a hash (multiple consecutive hashes).
+        if !self.legacy_all_hash_array_skip && elements.len() >= 2 {
             let second_last = &elements[elements.len() - 2];
             if matches!(
                 second_last,
@@ -131,15 +155,16 @@ impl HashAsLastArrayItem {
                             }
                         };
 
-                        vec![ctx
-                            .offense_with_range(
+                        vec![
+                            ctx.offense_with_range(
                                 self.name(),
                                 "Wrap hash in `{` and `}`.",
                                 self.severity(),
                                 start,
                                 end,
                             )
-                            .with_correction(correction)]
+                            .with_correction(correction),
+                        ]
                     }
                     Node::HashNode { .. } => {
                         // Already has braces — ok
@@ -208,15 +233,16 @@ impl HashAsLastArrayItem {
                             Correction { edits }
                         };
 
-                        vec![ctx
-                            .offense_with_range(
+                        vec![
+                            ctx.offense_with_range(
                                 self.name(),
                                 "Omit the braces around the hash.",
                                 self.severity(),
                                 start,
                                 end,
                             )
-                            .with_correction(correction)]
+                            .with_correction(correction),
+                        ]
                     }
                     _ => vec![],
                 }
@@ -251,5 +277,8 @@ crate::register_cop!("Style/HashAsLastArrayItem", |cfg| {
         Some("no_braces") => Style::NoBraces,
         _ => Style::Braces,
     };
-    Some(Box::new(HashAsLastArrayItem::new(style)))
+    Some(Box::new(HashAsLastArrayItem::with_config(
+        style,
+        cfg.rubocop_version_at_most(1, 81),
+    )))
 });

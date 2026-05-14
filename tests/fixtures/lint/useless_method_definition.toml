@@ -257,6 +257,23 @@ end
 offenses = []
 
 [[tests]]
+name = "rubocopcoplintuselessmethoddefinition_does_not_register_an_offense_when_super_has_a_block"
+source = '''
+def method1
+  super do
+    do_something
+  end
+end
+
+def method2(foo)
+  super(foo) do |bar|
+    bar
+  end
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintuselessmethoddefinition_does_not_register_an_offense_when_method_definition_contains_rest_arguments"
 source = '''
 def method(*args)
