@@ -198,6 +198,29 @@ message = "Argument '' is redundant because it is implied by default."
 Methods = { join = "", sum = 0, exit = true, "exit!" = false, to_i = 10, split = " ", chomp = "\n", "chomp!" = "\n" }
 
 [[tests]]
+name = "rubocopcopstyleredundantargument_uses_default_methods_when_config_omits_methods"
+source = '''
+auth_header.split(" ").last
+options.split(" ").first || options
+'''
+corrected = '''
+auth_header.split.last
+options.split.first || options
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 17
+column_end = 22
+message = "Argument \" \" is redundant because it is implied by default."
+
+[[tests.offenses]]
+line = 2
+column_start = 13
+column_end = 18
+message = "Argument \" \" is redundant because it is implied by default."
+
+[[tests]]
 name = "rubocopcopstyleredundantargument_works_with_doublequoted_strings_when_configuration_is_singlequotes"
 source = '''
 foo.join("")

@@ -91,14 +91,13 @@ fn is_plus_call(node: &ruby_prism::CallNode, src: &str) -> bool {
     false
 }
 
-fn is_string_literal(node: &Node) -> bool {
-    matches!(
-        node,
-        Node::StringNode { .. } | Node::InterpolatedStringNode { .. }
-    )
+fn is_plain_string_literal(node: &Node) -> bool {
+    matches!(node, Node::StringNode { .. })
 }
 
-/// Check if this `+` call is a string concatenation (one side is a string literal).
+/// Check if this `+` call is a string concatenation.
+/// RuboCop's matcher is `(send str_type? :+ _)` / `(send _ :+ str_type?)`;
+/// interpolated strings are handled as replacement parts, but do not trigger.
 fn is_string_concat<'pr>(node: &ruby_prism::CallNode<'pr>, src: &str) -> bool {
     if !is_plus_call(node, src) {
         return false;
@@ -108,7 +107,7 @@ fn is_string_concat<'pr>(node: &ruby_prism::CallNode<'pr>, src: &str) -> bool {
         None => return false,
     };
     let arg = node.arguments().unwrap().arguments().iter().next().unwrap();
-    is_string_literal(&recv) || is_string_literal(&arg)
+    is_plain_string_literal(&recv) || is_plain_string_literal(&arg)
 }
 
 /// Returns true if any `+` call within the plus chain rooted at `node`
@@ -177,7 +176,7 @@ impl<'a> Visitor<'a> {
                 }
             }
         }
-        is_string_literal(node)
+        is_plain_string_literal(node)
     }
 }
 

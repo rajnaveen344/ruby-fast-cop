@@ -12,6 +12,16 @@ use ruby_prism::Node;
 use std::collections::HashMap;
 
 const NO_RECEIVER_METHODS: &[&str] = &["exit", "exit!"];
+const DEFAULT_METHODS: &[(&str, &str)] = &[
+    ("join", "\"\""),
+    ("sum", "0"),
+    ("exit", "true"),
+    ("exit!", "false"),
+    ("to_i", "10"),
+    ("split", "\" \""),
+    ("chomp", "\"\\n\""),
+    ("chomp!", "\"\\n\""),
+];
 
 #[derive(Default)]
 pub struct RedundantArgument {
@@ -197,6 +207,10 @@ crate::register_cop!("Style/RedundantArgument", |cfg| {
                     }
                 }
             }
+        }
+    } else {
+        for (method, value) in DEFAULT_METHODS {
+            methods.insert(method.to_string(), value.to_string());
         }
     }
     Some(Box::new(RedundantArgument::with_methods(methods)))

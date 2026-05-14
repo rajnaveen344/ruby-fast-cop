@@ -535,3 +535,62 @@ rescue
 end
 '''
 offenses = []
+
+[[tests]]
+name = "forem_accepts_namespaced_exception_constant_that_is_not_top_level_exception"
+source = '''
+begin
+  parse
+rescue Psych::Exception, ContentParsingError => e
+  handle(e)
+end
+'''
+offenses = []
+
+[[tests]]
+name = "forem_registers_timeout_error_shadowing_net_timeouts_in_same_rescue"
+source = '''
+begin
+  fetch
+rescue Timeout::Error, Net::OpenTimeout, Net::ReadTimeout => e
+  handle(e)
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 0
+column_end = 62
+message = "Do not shadow rescued Exceptions."
+
+[[tests]]
+name = "forem_registers_standard_error_shadowing_timeout_error_in_same_rescue"
+source = '''
+begin
+  process
+rescue Timeout::Error, StandardError => e
+  handle(e)
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 0
+column_end = 41
+message = "Do not shadow rescued Exceptions."
+
+[[tests]]
+name = "forem_registers_standard_error_shadowing_socket_and_net_errors_in_same_rescue"
+source = '''
+begin
+  request
+rescue HTTParty::Error, SocketError, Net::OpenTimeout, Net::ReadTimeout, StandardError => e
+  handle(e)
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 0
+column_end = 91
+message = "Do not shadow rescued Exceptions."

@@ -286,6 +286,45 @@ message = "Prefer string interpolation to string concatenation."
 Mode = "aggressive"
 
 [[tests]]
+name = "rubocopcopstylestringconcatenation_interpolated_string_operand_does_not_trigger_an_offense"
+source = '''
+title_to_slug + "-temp-slug-#{rand(10_000_000)}"
+query_with_limit.chomp(";") + " LIMIT #{[limit, MAX_USER_LIMIT].min};"
+'''
+offenses = []
+
+[tests.config]
+Mode = "aggressive"
+
+[[tests]]
+name = "rubocopcopstylestringconcatenation_interpolated_string_part_with_plain_string_trigger_registers_an_offense"
+source = '''
+"#{prefix}" + "suffix"
+'''
+corrected = '''
+"#{prefix}suffix"
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 22
+message = "Prefer string interpolation to string concatenation."
+
+[tests.config]
+Mode = "aggressive"
+
+[[tests]]
+name = "rubocopcopstylestringconcatenation_mode__conservative_when_first_operand_is_interpolated_string_does_not_register_offense"
+source = '''
+"#{prefix}" + "suffix"
+'''
+offenses = []
+
+[tests.config]
+Mode = "conservative"
+
+[[tests]]
 name = "rubocopcopstylestringconcatenation_inline_block_registers_an_offense_but_does_not_correct"
 source = '''
 '(' + values.map { |v| v.titleize }.join(', ') + ')'

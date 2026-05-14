@@ -65,6 +65,19 @@ r =~ /\?/
 offenses = []
 
 [[tests]]
+name = "accepts_question_marks_inside_strings_and_heredocs"
+source = '''
+sql = <<~SQL.squish
+  WHERE id = ? AND kind = 'r';
+SQL
+js = <<~JS
+  value = condition ? 'yes' : 'no';
+JS
+string = "condition ? value"
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstylecharacterliteral_autocorrects__to_"
 source = '''
 x = ?'

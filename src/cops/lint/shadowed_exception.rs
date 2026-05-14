@@ -83,21 +83,22 @@ impl<'a> Visitor<'a> {
             Node::ConstantPathNode { .. } => {
                 let path = node.as_constant_path_node().unwrap();
                 let parent = path.parent();
-                let name = path
-                    .name()
-                    .map(|id| String::from_utf8_lossy(id.as_slice()).to_string())
-                    .unwrap_or_default();
                 // Errno::* detection
                 if let Some(p) = parent {
                     if let Node::ConstantReadNode { .. } = &p {
                         let parent_name =
                             node_name!(p.as_constant_read_node().unwrap()).to_string();
                         if parent_name == "Errno" {
-                            return ExClass::Errno(name);
+                            let loc = node.location();
+                            let source = &self.ctx.source[loc.start_offset()..loc.end_offset()];
+                            return ExClass::Errno(normalize_constant_source(source));
                         }
                     }
                 }
-                Self::lookup(&name)
+
+                let loc = node.location();
+                let source = &self.ctx.source[loc.start_offset()..loc.end_offset()];
+                Self::lookup(&normalize_constant_source(source))
             }
             _ => ExClass::Unknown,
         }
@@ -142,9 +143,9 @@ impl<'a> Visitor<'a> {
                 let dx = exception_depth(x)?;
                 let dy = exception_depth(y)?;
                 if is_ancestor_of(x, y) {
-                    Some(Ordering::Less)
-                } else if is_ancestor_of(y, x) {
                     Some(Ordering::Greater)
+                } else if is_ancestor_of(y, x) {
+                    Some(Ordering::Less)
                 } else if dx == dy {
                     None
                 } else {
@@ -302,12 +303,16 @@ const KNOWN_NAME_LOOKUP: &[&str] = &[
     "FrozenError",
     "SystemCallError",
     "ThreadError",
+    "SocketError",
     "TypeError",
     "ZeroDivisionError",
     "LoadError",
     "NotImplementedError",
     "SyntaxError",
     "Interrupt",
+    "Timeout::Error",
+    "Net::OpenTimeout",
+    "Net::ReadTimeout",
 ];
 
 /// Depth from Exception (Exception=0, StandardError/ScriptError/etc=1, deeper subclasses=2+).
@@ -327,15 +332,17 @@ fn exception_depth(name: &str) -> Option<usize> {
         | "RegexpError"
         | "RuntimeError"
         | "SystemCallError"
+        | "SocketError"
         | "ThreadError"
         | "TypeError"
         | "ZeroDivisionError"
         | "LoadError"
         | "NotImplementedError"
         | "SyntaxError"
-        | "Interrupt" => 2,
+        | "Interrupt"
+        | "Timeout::Error" => 2,
         "EOFError" | "KeyError" | "StopIteration" | "NoMethodError" | "FloatDomainError"
-        | "FrozenError" => 3,
+        | "FrozenError" | "Net::OpenTimeout" | "Net::ReadTimeout" => 3,
         _ => return None,
     })
 }
@@ -371,7 +378,9 @@ fn parent_of(name: &str) -> Option<&'static str> {
         "KeyError" | "StopIteration" => "IndexError",
         "NoMethodError" => "NameError",
         "FloatDomainError" => "RangeError",
-        "FrozenError" => "RuntimeError",
+        "FrozenError" | "Timeout::Error" => "RuntimeError",
+        "Net::OpenTimeout" | "Net::ReadTimeout" => "Timeout::Error",
+        "SocketError" => "StandardError",
 
         "LoadError" | "NotImplementedError" | "SyntaxError" => "ScriptError",
 
@@ -379,6 +388,15 @@ fn parent_of(name: &str) -> Option<&'static str> {
 
         _ => return None,
     })
+}
+
+fn normalize_constant_source(source: &str) -> String {
+    source
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .trim_start_matches("::")
+        .to_string()
 }
 
 crate::register_cop!("Lint/ShadowedException", |_cfg| {

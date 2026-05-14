@@ -28,7 +28,7 @@ impl Cop for CharacterLiteral {
         let bytes = source.as_bytes();
         let len = bytes.len();
         let mut i = 0;
-        let mut ignored_ranges = IgnoredRangeVisitor::collect(node);
+        let mut ignored_ranges = IgnoredRangeVisitor::collect(node, source);
         ignored_ranges.sort_unstable_by_key(|range| range.0);
         let mut ignored_idx = 0;
 
@@ -159,7 +159,7 @@ impl Cop for CharacterLiteral {
                             }
                             _ => {
                                 i += 1; // skip the escaped char
-                                        // ?\n = 3 chars, qualifies
+                                // ?\n = 3 chars, qualifies
                                 let literal_len = i - start;
                                 if literal_len >= 2 && literal_len <= 3 {
                                     let loc = Location::from_offsets(source, start, i);
@@ -212,30 +212,79 @@ impl Cop for CharacterLiteral {
 }
 
 #[derive(Default)]
-struct IgnoredRangeVisitor {
+struct IgnoredRangeVisitor<'a> {
+    source: &'a str,
     ranges: Vec<(usize, usize)>,
 }
 
-impl IgnoredRangeVisitor {
-    fn collect(node: &ruby_prism::ProgramNode) -> Vec<(usize, usize)> {
-        let mut visitor = Self::default();
+impl<'a> IgnoredRangeVisitor<'a> {
+    fn collect(node: &ruby_prism::ProgramNode, source: &'a str) -> Vec<(usize, usize)> {
+        let mut visitor = Self {
+            source,
+            ranges: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.ranges
     }
+
+    fn push_range(&mut self, start: usize, end: usize) {
+        if start >= end || end > self.source.len() {
+            return;
+        }
+        let text = &self.source[start..end];
+        if text.starts_with('?') && text.len() <= 3 {
+            return;
+        }
+        self.ranges.push((start, end));
+    }
+
+    fn push_location(&mut self, loc: ruby_prism::Location) {
+        self.push_range(loc.start_offset(), loc.end_offset());
+    }
+
+    fn push_delimited_string(
+        &mut self,
+        loc: ruby_prism::Location,
+        opening: Option<ruby_prism::Location>,
+        closing: Option<ruby_prism::Location>,
+    ) {
+        match (opening, closing) {
+            (Some(open), Some(close)) => self.push_range(open.start_offset(), close.end_offset()),
+            _ => self.push_location(loc),
+        }
+    }
 }
 
-impl Visit<'_> for IgnoredRangeVisitor {
+impl Visit<'_> for IgnoredRangeVisitor<'_> {
+    fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
+        self.push_delimited_string(node.location(), node.opening_loc(), node.closing_loc());
+    }
+
+    fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode) {
+        ruby_prism::visit_interpolated_string_node(self, node);
+    }
+
+    fn visit_x_string_node(&mut self, node: &ruby_prism::XStringNode) {
+        self.push_delimited_string(
+            node.location(),
+            Some(node.opening_loc()),
+            Some(node.closing_loc()),
+        );
+    }
+
+    fn visit_interpolated_x_string_node(&mut self, node: &ruby_prism::InterpolatedXStringNode) {
+        ruby_prism::visit_interpolated_x_string_node(self, node);
+    }
+
     fn visit_regular_expression_node(&mut self, node: &ruby_prism::RegularExpressionNode) {
-        let loc = node.location();
-        self.ranges.push((loc.start_offset(), loc.end_offset()));
+        self.push_location(node.location());
     }
 
     fn visit_interpolated_regular_expression_node(
         &mut self,
         node: &ruby_prism::InterpolatedRegularExpressionNode,
     ) {
-        let loc = node.location();
-        self.ranges.push((loc.start_offset(), loc.end_offset()));
+        self.push_location(node.location());
     }
 }
 
