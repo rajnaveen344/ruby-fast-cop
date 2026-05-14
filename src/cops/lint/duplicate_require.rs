@@ -5,6 +5,7 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::Correction;
 use crate::offense::{Offense, Severity};
 use ruby_prism::{Node, Visit};
+use std::collections::HashSet;
 
 #[derive(Default)]
 pub struct DuplicateRequire;
@@ -27,7 +28,7 @@ impl Cop for DuplicateRequire {
         let mut visitor = RequireVisitor {
             ctx,
             offenses: Vec::new(),
-            seen: Vec::new(),
+            seen_stack: Vec::new(),
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -37,8 +38,8 @@ impl Cop for DuplicateRequire {
 struct RequireVisitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
-    /// (method_key, feature_arg) pairs seen so far
-    seen: Vec<(String, String)>,
+    /// (method_key, feature_arg) pairs seen in each immediate statement parent.
+    seen_stack: Vec<HashSet<(String, String)>>,
 }
 
 impl<'a> RequireVisitor<'a> {
@@ -86,7 +87,14 @@ impl<'a> RequireVisitor<'a> {
 
         let key = (method.to_string(), feature);
 
-        if self.seen.contains(&key) {
+        let seen = if let Some(seen) = self.seen_stack.last_mut() {
+            seen
+        } else {
+            self.seen_stack.push(HashSet::new());
+            self.seen_stack.last_mut().unwrap()
+        };
+
+        if !seen.insert(key.clone()) {
             let loc = node.location();
             let msg = format!("Duplicate `{}` detected.", key.0);
             // Correction: remove entire line including leading whitespace + trailing newline
@@ -113,13 +121,17 @@ impl<'a> RequireVisitor<'a> {
                     )
                     .with_correction(correction),
             );
-        } else {
-            self.seen.push(key);
         }
     }
 }
 
 impl<'a> Visit<'_> for RequireVisitor<'a> {
+    fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode) {
+        self.seen_stack.push(HashSet::new());
+        ruby_prism::visit_statements_node(self, node);
+        self.seen_stack.pop();
+    }
+
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         self.check_call(node);
         ruby_prism::visit_call_node(self, node);

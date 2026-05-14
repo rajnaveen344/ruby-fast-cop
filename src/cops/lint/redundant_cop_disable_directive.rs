@@ -357,6 +357,11 @@ impl Cop for RedundantCopDisableDirective {
                 }
             } else {
                 if dir.is_all {
+                    if dir.inline {
+                        let new_idx = all_ranges.len();
+                        all_ranges.push((idx, effective, dir.line));
+                        continue;
+                    }
                     // `disable all` splits every open per-cop range at this line.
                     // Close each at dir.line, reopen at dir.line.
                     let open: Vec<(String, usize)> =
@@ -375,8 +380,11 @@ impl Cop for RedundantCopDisableDirective {
                     for n in &dir.names {
                         let v = per_cop_ranges.entry(n.name.clone()).or_default();
                         let new_idx = v.len();
-                        v.push((idx, effective, u32::MAX));
-                        active_cop.entry(n.name.clone()).or_insert(new_idx);
+                        let end = if dir.inline { dir.line } else { u32::MAX };
+                        v.push((idx, effective, end));
+                        if !dir.inline {
+                            active_cop.entry(n.name.clone()).or_insert(new_idx);
+                        }
                     }
                 }
             }

@@ -488,7 +488,7 @@ impl<'a> Visit<'_> for Collector<'a> {
     fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
     fn visit_local_variable_and_write_node(
@@ -497,7 +497,7 @@ impl<'a> Visit<'_> for Collector<'a> {
     ) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
     fn visit_instance_variable_or_write_node(
@@ -506,7 +506,7 @@ impl<'a> Visit<'_> for Collector<'a> {
     ) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_instance_variable_or_write_node(self, node);
     }
     fn visit_instance_variable_and_write_node(
@@ -515,13 +515,13 @@ impl<'a> Visit<'_> for Collector<'a> {
     ) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_instance_variable_and_write_node(self, node);
     }
     fn visit_class_variable_or_write_node(&mut self, node: &ruby_prism::ClassVariableOrWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_class_variable_or_write_node(self, node);
     }
     fn visit_class_variable_and_write_node(
@@ -530,7 +530,7 @@ impl<'a> Visit<'_> for Collector<'a> {
     ) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_class_variable_and_write_node(self, node);
     }
     fn visit_global_variable_or_write_node(
@@ -539,7 +539,7 @@ impl<'a> Visit<'_> for Collector<'a> {
     ) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_global_variable_or_write_node(self, node);
     }
     fn visit_global_variable_and_write_node(
@@ -548,19 +548,19 @@ impl<'a> Visit<'_> for Collector<'a> {
     ) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_global_variable_and_write_node(self, node);
     }
     fn visit_constant_or_write_node(&mut self, node: &ruby_prism::ConstantOrWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_constant_or_write_node(self, node);
     }
     fn visit_constant_and_write_node(&mut self, node: &ruby_prism::ConstantAndWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_constant_and_write_node(self, node);
     }
     fn visit_index_operator_write_node(&mut self, node: &ruby_prism::IndexOperatorWriteNode) {
@@ -572,13 +572,13 @@ impl<'a> Visit<'_> for Collector<'a> {
     fn visit_index_or_write_node(&mut self, node: &ruby_prism::IndexOrWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_index_or_write_node(self, node);
     }
     fn visit_index_and_write_node(&mut self, node: &ruby_prism::IndexAndWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_index_and_write_node(self, node);
     }
     fn visit_call_operator_write_node(&mut self, node: &ruby_prism::CallOperatorWriteNode) {
@@ -590,13 +590,13 @@ impl<'a> Visit<'_> for Collector<'a> {
     fn visit_call_or_write_node(&mut self, node: &ruby_prism::CallOrWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_call_or_write_node(self, node);
     }
     fn visit_call_and_write_node(&mut self, node: &ruby_prism::CallAndWriteNode) {
         let op = node.operator_loc();
         let v = node.value().location();
-        self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
+        self.record_loc(op, OpKind::Assignment, v.start_offset(), v.end_offset());
         ruby_prism::visit_call_and_write_node(self, node);
     }
 

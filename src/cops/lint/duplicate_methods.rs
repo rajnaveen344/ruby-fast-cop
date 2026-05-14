@@ -111,6 +111,26 @@ impl<'a> DuplicateMethodsVisitor<'a> {
         };
 
         if let Some(existing) = self.definitions.get(&key) {
+            if self.lines_between_contain_exception_boundary(existing.line, line) {
+                if let Some(scope_id) = rescue_ensure_scope {
+                    let seen = self
+                        .rescue_ensure_seen_keys
+                        .entry(scope_id.to_string())
+                        .or_default();
+                    if !seen.contains(&key) {
+                        seen.push(key.clone());
+                    }
+                }
+                self.definitions.insert(
+                    key,
+                    MethodDef {
+                        line,
+                        filename: self.ctx.filename.to_string(),
+                    },
+                );
+                return;
+            }
+
             if let Some(scope_id) = rescue_ensure_scope {
                 let seen = self
                     .rescue_ensure_seen_keys
@@ -149,6 +169,22 @@ impl<'a> DuplicateMethodsVisitor<'a> {
                 },
             );
         }
+    }
+
+    fn lines_between_contain_exception_boundary(&self, earlier: u32, later: u32) -> bool {
+        if later <= earlier + 1 {
+            return false;
+        }
+        self.ctx
+            .source
+            .lines()
+            .enumerate()
+            .skip(earlier as usize)
+            .take((later - earlier - 1) as usize)
+            .any(|(_, line)| matches!(line.trim_start(), "rescue" | "ensure") || {
+                let trimmed = line.trim_start();
+                trimmed.starts_with("rescue ") || trimmed.starts_with("ensure ")
+            })
     }
 
     fn found_instance_method(

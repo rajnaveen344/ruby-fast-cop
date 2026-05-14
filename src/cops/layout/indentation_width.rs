@@ -1669,14 +1669,74 @@ impl Visit<'_> for IndentationWidthVisitor<'_> {
         ruby_prism::visit_local_variable_and_write_node
     );
     impl_assignment_visit!(
+        visit_instance_variable_or_write_node,
+        InstanceVariableOrWriteNode,
+        ruby_prism::visit_instance_variable_or_write_node
+    );
+    impl_assignment_visit!(
+        visit_instance_variable_and_write_node,
+        InstanceVariableAndWriteNode,
+        ruby_prism::visit_instance_variable_and_write_node
+    );
+    impl_assignment_visit!(
+        visit_class_variable_or_write_node,
+        ClassVariableOrWriteNode,
+        ruby_prism::visit_class_variable_or_write_node
+    );
+    impl_assignment_visit!(
+        visit_class_variable_and_write_node,
+        ClassVariableAndWriteNode,
+        ruby_prism::visit_class_variable_and_write_node
+    );
+    impl_assignment_visit!(
+        visit_global_variable_or_write_node,
+        GlobalVariableOrWriteNode,
+        ruby_prism::visit_global_variable_or_write_node
+    );
+    impl_assignment_visit!(
+        visit_global_variable_and_write_node,
+        GlobalVariableAndWriteNode,
+        ruby_prism::visit_global_variable_and_write_node
+    );
+    impl_assignment_visit!(
+        visit_constant_or_write_node,
+        ConstantOrWriteNode,
+        ruby_prism::visit_constant_or_write_node
+    );
+    impl_assignment_visit!(
+        visit_constant_and_write_node,
+        ConstantAndWriteNode,
+        ruby_prism::visit_constant_and_write_node
+    );
+    impl_assignment_visit!(
         visit_index_operator_write_node,
         IndexOperatorWriteNode,
         ruby_prism::visit_index_operator_write_node
     );
     impl_assignment_visit!(
+        visit_index_or_write_node,
+        IndexOrWriteNode,
+        ruby_prism::visit_index_or_write_node
+    );
+    impl_assignment_visit!(
+        visit_index_and_write_node,
+        IndexAndWriteNode,
+        ruby_prism::visit_index_and_write_node
+    );
+    impl_assignment_visit!(
         visit_call_operator_write_node,
         CallOperatorWriteNode,
         ruby_prism::visit_call_operator_write_node
+    );
+    impl_assignment_visit!(
+        visit_call_or_write_node,
+        CallOrWriteNode,
+        ruby_prism::visit_call_or_write_node
+    );
+    impl_assignment_visit!(
+        visit_call_and_write_node,
+        CallAndWriteNode,
+        ruby_prism::visit_call_and_write_node
     );
 }
 

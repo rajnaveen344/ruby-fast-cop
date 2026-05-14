@@ -68,14 +68,22 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
             return;
         }
 
+        let args = call.arguments().unwrap();
+        if args
+            .arguments()
+            .iter()
+            .any(|arg| matches!(arg, ruby_prism::Node::YieldNode { .. }))
+        {
+            ruby_prism::visit_assoc_splat_node(self, node);
+            return;
+        }
+
         // Walk the merge chain outermost-first, collecting each merge's args text
         // (innermost args land at the end of the vec).
         let src = self.ctx.source;
         let mut chain_args: Vec<Vec<String>> = Vec::new();
         chain_args.push(
-            call.arguments()
-                .unwrap()
-                .arguments()
+            args.arguments()
                 .iter()
                 .map(|a| format_arg(&a, src))
                 .collect(),

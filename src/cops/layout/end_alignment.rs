@@ -142,6 +142,14 @@ fn is_in_call_or_operator_context(source: &str, keyword_offset: usize) -> bool {
         }
     }
 
+    if trimmed.ends_with("||")
+        || trimmed.ends_with("&&")
+        || trimmed.ends_with(" and")
+        || trimmed.ends_with(" or")
+    {
+        return false;
+    }
+
     !has_assignment_before_keyword(source, keyword_offset)
 }
 
@@ -224,6 +232,11 @@ impl<'a> EndAlignmentVisitor<'a> {
                     if before[semi_pos + 1..].trim().is_empty() {
                         return keyword.to_string();
                     }
+                }
+                if !has_assignment_before_keyword(source, kw_off)
+                    && !is_in_call_or_operator_context(source, kw_off)
+                {
+                    return keyword.to_string();
                 }
                 let first_nw = source[ls..]
                     .chars()
