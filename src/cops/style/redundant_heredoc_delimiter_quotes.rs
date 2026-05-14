@@ -77,7 +77,11 @@ fn find_heredoc_body_and_end<'a>(
             .map(|p| line_start + p)
             .unwrap_or(source.len());
         let line = &source[line_start..line_end];
-        let trimmed = if allow_indent { line.trim_start() } else { line };
+        let trimmed = if allow_indent {
+            line.trim_start()
+        } else {
+            line
+        };
         if trimmed == delim {
             return Some((body_start, line_start, line));
         }
@@ -121,10 +125,11 @@ impl<'a> Visitor<'a> {
         }
 
         // Find body + end line
-        let (body_start, body_end, end_line) = match find_heredoc_body_and_end(src, opening_end, &delim, &hd_type) {
-            Some(v) => v,
-            None => return,
-        };
+        let (body_start, body_end, end_line) =
+            match find_heredoc_body_and_end(src, opening_end, &delim, &hd_type) {
+                Some(v) => v,
+                None => return,
+            };
 
         // Need heredoc delimiter quotes? Conditions from RuboCop:
         // 1. Any non-word char in the trimmed end line (the delim itself checked): but the check is on `loc.heredoc_end.source.strip`. Since we derived delim from opening and loc end == delim, this check on delim matches \W in delim chars (EDGE'CASE has quote, EDGE"CASE etc.). If delim matches /\W/ -> need quotes.
@@ -211,4 +216,6 @@ impl Cop for RedundantHeredocDelimiterQuotes {
     }
 }
 
-crate::register_cop!("Style/RedundantHeredocDelimiterQuotes", |_cfg| Some(Box::new(RedundantHeredocDelimiterQuotes::new())));
+crate::register_cop!("Style/RedundantHeredocDelimiterQuotes", |_cfg| Some(
+    Box::new(RedundantHeredocDelimiterQuotes::new())
+));

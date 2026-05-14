@@ -18,20 +18,34 @@ pub struct MethodCallWithoutArgsParentheses {
 }
 
 impl Default for MethodCallWithoutArgsParentheses {
-    fn default() -> Self { Self { allowed_methods: Vec::new(), allowed_patterns: Vec::new() } }
+    fn default() -> Self {
+        Self {
+            allowed_methods: Vec::new(),
+            allowed_patterns: Vec::new(),
+        }
+    }
 }
 
 impl MethodCallWithoutArgsParentheses {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn with_config(allowed_methods: Vec<String>, allowed_patterns: Vec<String>) -> Self {
-        Self { allowed_methods, allowed_patterns }
+        Self {
+            allowed_methods,
+            allowed_patterns,
+        }
     }
 }
 
 impl Cop for MethodCallWithoutArgsParentheses {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
@@ -76,7 +90,9 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
     fn check_call(&mut self, node: &ruby_prism::CallNode<'pr>) {
         // no args AND parens present
         let has_args = node.arguments().is_some()
-            || node.block().map_or(false, |block| matches!(block, Node::BlockArgumentNode { .. }));
+            || node.block().map_or(false, |block| {
+                matches!(block, Node::BlockArgumentNode { .. })
+            });
         let open = node.opening_loc();
         let close = node.closing_loc();
         let (open_loc, close_loc) = match (open, close) {
@@ -85,28 +101,44 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         };
         // opening must be `(` not `[` or other
         let open_src = &self.ctx.source[open_loc.start_offset()..open_loc.end_offset()];
-        if open_src != "(" { return; }
-        if has_args { return; }
+        if open_src != "(" {
+            return;
+        }
+        if has_args {
+            return;
+        }
 
         let name = node_name!(node);
         let name_str = name.as_ref();
 
         // ineligible: camel_case_method (name starts with uppercase)
-        if name_str.chars().next().map_or(false, |c| c.is_ascii_uppercase()) { return; }
+        if name_str
+            .chars()
+            .next()
+            .map_or(false, |c| c.is_ascii_uppercase())
+        {
+            return;
+        }
 
         // implicit_call (`foo.()` — name is "call" but no message_loc)
-        if name_str == "call" && node.message_loc().is_none() { return; }
+        if name_str == "call" && node.message_loc().is_none() {
+            return;
+        }
 
         // prefix_not: `not(x)` — name is `!` and message_loc text is `not`
         if name_str == "!" {
             if let Some(msg_loc) = node.message_loc() {
                 let msg_src = &self.ctx.source[msg_loc.start_offset()..msg_loc.end_offset()];
-                if msg_src == "not" || msg_src == "!" { return; }
+                if msg_src == "not" || msg_src == "!" {
+                    return;
+                }
             }
         }
 
         // default_argument: parent is OptionalParameter
-        if matches!(self.ancestors.last(), Some(AncestorKind::OptionalParameter)) { return; }
+        if matches!(self.ancestors.last(), Some(AncestorKind::OptionalParameter)) {
+            return;
+        }
 
         // Allowed methods
         if is_method_allowed(self.allowed_methods, self.allowed_patterns, name_str, None) {
@@ -114,28 +146,43 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         }
 
         // same_name_assignment
-        if self.same_name_assignment(node, name_str) { return; }
+        if self.same_name_assignment(node, name_str) {
+            return;
+        }
 
         // parenthesized `it` method in block with empty_and_without_delimiters params
-        if self.parenthesized_it_in_bare_block(node, name_str) { return; }
+        if self.parenthesized_it_in_bare_block(node, name_str) {
+            return;
+        }
 
         // register offense at `(` to `)` + correction: delete `()`
         let correction = Correction::delete(open_loc.start_offset(), close_loc.end_offset());
-        self.offenses.push(self.ctx.offense_with_range(
-            COP_NAME, MSG, Severity::Convention,
-            open_loc.start_offset(), close_loc.end_offset(),
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    COP_NAME,
+                    MSG,
+                    Severity::Convention,
+                    open_loc.start_offset(),
+                    close_loc.end_offset(),
+                )
+                .with_correction(correction),
+        );
     }
 
     fn same_name_assignment(&self, node: &ruby_prism::CallNode<'pr>, name: &str) -> bool {
         // RuboCop: skip if receiver present
-        if node.receiver().is_some() { return false; }
+        if node.receiver().is_some() {
+            return false;
+        }
         // Walk outwards through ancestors, find any ASSIGNMENT-kind
         for a in self.ancestors.iter().rev() {
             match a {
                 AncestorKind::LocalAsgn(var) => {
                     let var_str = std::str::from_utf8(var).unwrap_or("");
-                    if var_str == name { return true; }
+                    if var_str == name {
+                        return true;
+                    }
                 }
                 AncestorKind::MultiWrite => {
                     // conservative: we handled via targets below; if we can't tell, assume no
@@ -147,7 +194,9 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
                 }
                 AncestorKind::ShorthandOnVar(var) => {
                     let var_str = std::str::from_utf8(var).unwrap_or("");
-                    if var_str == name { return true; }
+                    if var_str == name {
+                        return true;
+                    }
                 }
                 _ => {}
             }
@@ -156,9 +205,15 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
     }
 
     fn parenthesized_it_in_bare_block(&self, node: &ruby_prism::CallNode<'pr>, name: &str) -> bool {
-        if name != "it" { return false; }
-        if node.receiver().is_some() { return false; }
-        if node.block().is_some() { return false; }
+        if name != "it" {
+            return false;
+        }
+        if node.receiver().is_some() {
+            return false;
+        }
+        if node.block().is_some() {
+            return false;
+        }
         // Must be in block with empty_and_without_delimiters (no pipes/params)
         self.block_no_delim_depth > 0
     }
@@ -192,21 +247,30 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
         self.ancestors.pop();
     }
 
-    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode<'pr>) {
+    fn visit_local_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOrWriteNode<'pr>,
+    ) {
         let name = node.name().as_slice();
         self.ancestors.push(AncestorKind::ShorthandOnVar(name));
         ruby_prism::visit_local_variable_or_write_node(self, node);
         self.ancestors.pop();
     }
 
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode<'pr>) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode<'pr>,
+    ) {
         let name = node.name().as_slice();
         self.ancestors.push(AncestorKind::ShorthandOnVar(name));
         ruby_prism::visit_local_variable_and_write_node(self, node);
         self.ancestors.pop();
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode<'pr>) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode<'pr>,
+    ) {
         let name = node.name().as_slice();
         self.ancestors.push(AncestorKind::ShorthandOnVar(name));
         ruby_prism::visit_local_variable_operator_write_node(self, node);
@@ -257,9 +321,13 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
 
     fn visit_block_node(&mut self, node: &ruby_prism::BlockNode<'pr>) {
         let is_bare = is_block_empty_without_delimiters(node, self.ctx.source);
-        if is_bare { self.block_no_delim_depth += 1; }
+        if is_bare {
+            self.block_no_delim_depth += 1;
+        }
         ruby_prism::visit_block_node(self, node);
-        if is_bare { self.block_no_delim_depth -= 1; }
+        if is_bare {
+            self.block_no_delim_depth -= 1;
+        }
     }
 }
 
@@ -281,17 +349,23 @@ fn is_block_empty_without_delimiters(node: &ruby_prism::BlockNode, source: &str)
     while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\n' | b'\r') {
         i += 1;
     }
-    if i < bytes.len() && bytes[i] == b'|' { return false; }
+    if i < bytes.len() && bytes[i] == b'|' {
+        return false;
+    }
     true
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allowed_methods: Vec<String>, allowed_patterns: Vec<String> }
+struct Cfg {
+    allowed_methods: Vec<String>,
+    allowed_patterns: Vec<String>,
+}
 
 crate::register_cop!("Style/MethodCallWithoutArgsParentheses", |cfg| {
     let c: Cfg = cfg.typed("Style/MethodCallWithoutArgsParentheses");
     Some(Box::new(MethodCallWithoutArgsParentheses::with_config(
-        c.allowed_methods, c.allowed_patterns,
+        c.allowed_methods,
+        c.allowed_patterns,
     )))
 });

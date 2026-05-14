@@ -29,7 +29,10 @@ impl Cop for DataInheritance {
         if !ctx.ruby_version_at_least(3, 2) {
             return vec![];
         }
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }
@@ -47,7 +50,9 @@ impl<'a> Visit<'_> for Visitor<'a> {
                 let start = parent.location().start_offset();
                 let end = parent.location().end_offset();
                 let correction = build_correction(node, &parent, self.ctx.source);
-                let offense = self.ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, start, end);
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, MSG, Severity::Convention, start, end);
                 self.offenses.push(if let Some(c) = correction {
                     offense.with_correction(c)
                 } else {
@@ -60,7 +65,11 @@ impl<'a> Visit<'_> for Visitor<'a> {
 }
 
 /// Build correction: same shape as StructInheritance.
-fn build_correction(class_node: &ruby_prism::ClassNode, superclass: &Node, source: &str) -> Option<Correction> {
+fn build_correction(
+    class_node: &ruby_prism::ClassNode,
+    superclass: &Node,
+    source: &str,
+) -> Option<Correction> {
     let class_kw = class_node.class_keyword_loc();
     let op_loc = class_node.inheritance_operator_loc()?;
     let end_kw = class_node.end_keyword_loc();
@@ -75,7 +84,11 @@ fn build_correction(class_node: &ruby_prism::ClassNode, superclass: &Node, sourc
     while kw_end < src_bytes.len() && src_bytes[kw_end] == b' ' {
         kw_end += 1;
     }
-    edits.push(Edit { start_offset: kw_start, end_offset: kw_end, replacement: String::new() });
+    edits.push(Edit {
+        start_offset: kw_start,
+        end_offset: kw_end,
+        replacement: String::new(),
+    });
 
     // Replace `<` with `=`
     edits.push(Edit {
@@ -107,15 +120,25 @@ fn build_correction(class_node: &ruby_prism::ClassNode, superclass: &Node, sourc
                 let class_end = class_node.location().end_offset();
                 let single_line = !source[struct_end..class_end].contains('\n');
                 if single_line {
-                    edits.push(Edit { start_offset: struct_end, end_offset: class_end, replacement: String::new() });
+                    edits.push(Edit {
+                        start_offset: struct_end,
+                        end_offset: class_end,
+                        replacement: String::new(),
+                    });
                 } else {
                     let end_line_start = line_start_offset(source, end_kw.start_offset());
-                    let end_line_end = if end_kw.end_offset() < source.len() && src_bytes[end_kw.end_offset()] == b'\n' {
+                    let end_line_end = if end_kw.end_offset() < source.len()
+                        && src_bytes[end_kw.end_offset()] == b'\n'
+                    {
                         end_kw.end_offset() + 1
                     } else {
                         end_kw.end_offset()
                     };
-                    edits.push(Edit { start_offset: end_line_start, end_offset: end_line_end, replacement: String::new() });
+                    edits.push(Edit {
+                        start_offset: end_line_start,
+                        end_offset: end_line_end,
+                        replacement: String::new(),
+                    });
                 }
             } else {
                 // Insert ` do` after superclass; class `end` stays
@@ -166,9 +189,8 @@ fn is_data_const(node: &Node) -> bool {
             if path.parent().is_some() {
                 return false;
             }
-            path.name().is_some_and(|id| {
-                String::from_utf8_lossy(id.as_slice()) == "Data"
-            })
+            path.name()
+                .is_some_and(|id| String::from_utf8_lossy(id.as_slice()) == "Data")
         }
         _ => false,
     }

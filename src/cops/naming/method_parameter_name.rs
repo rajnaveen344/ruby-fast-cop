@@ -4,9 +4,7 @@
 //! and a forbidden/allowed list). Mirrors RuboCop's UncommunicativeName mixin.
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::uncommunicative_name::{
-    check_params, extract_params, UncommunicativeConfig,
-};
+use crate::helpers::uncommunicative_name::{check_params, extract_params, UncommunicativeConfig};
 use crate::offense::{Offense, Severity};
 
 pub struct MethodParameterName {
@@ -16,12 +14,7 @@ pub struct MethodParameterName {
 impl MethodParameterName {
     pub fn new() -> Self {
         Self {
-            config: UncommunicativeConfig::new(
-                3,
-                true,
-                default_allowed(),
-                vec![],
-            ),
+            config: UncommunicativeConfig::new(3, true, default_allowed(), vec![]),
         }
     }
 
@@ -49,10 +42,12 @@ impl Default for MethodParameterName {
 }
 
 fn default_allowed() -> Vec<String> {
-    ["as", "at", "by", "cc", "db", "id", "if", "in", "io", "ip", "of", "on", "os", "pp", "to"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+    [
+        "as", "at", "by", "cc", "db", "id", "if", "in", "io", "ip", "of", "on", "os", "pp", "to",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
 }
 
 impl Cop for MethodParameterName {
@@ -93,15 +88,33 @@ crate::register_cop!("Naming/MethodParameterName", |cfg| {
     let allowed = cop_config
         .and_then(|c| c.raw.get("AllowedNames"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(|| {
-            ["as", "at", "by", "cc", "db", "id", "if", "in", "io", "ip", "of", "on", "os", "pp", "to"]
-                .iter().map(|s| s.to_string()).collect()
+            [
+                "as", "at", "by", "cc", "db", "id", "if", "in", "io", "ip", "of", "on", "os", "pp",
+                "to",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
         });
     let forbidden = cop_config
         .and_then(|c| c.raw.get("ForbiddenNames"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
-    Some(Box::new(MethodParameterName::with_config(min_name_length, allow_nums, allowed, forbidden)))
+    Some(Box::new(MethodParameterName::with_config(
+        min_name_length,
+        allow_nums,
+        allowed,
+        forbidden,
+    )))
 });

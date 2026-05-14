@@ -138,4 +138,6 @@ impl Cop for RedundantInterpolationUnfreeze {
     }
 }
 
-crate::register_cop!("Style/RedundantInterpolationUnfreeze", |_cfg| Some(Box::new(RedundantInterpolationUnfreeze::new())));
+crate::register_cop!("Style/RedundantInterpolationUnfreeze", |_cfg| Some(
+    Box::new(RedundantInterpolationUnfreeze::new())
+));

@@ -14,7 +14,9 @@ pub struct InvertibleUnlessCondition {
 
 impl Default for InvertibleUnlessCondition {
     fn default() -> Self {
-        Self { inverse_methods: HashMap::new() }
+        Self {
+            inverse_methods: HashMap::new(),
+        }
     }
 }
 
@@ -92,7 +94,8 @@ impl InvertibleUnlessCondition {
             }
             Node::ConstantPathNode { .. } => {
                 let c = arg.as_constant_path_node().unwrap();
-                c.name().map(|n| String::from_utf8_lossy(n.as_slice()).into_owned())
+                c.name()
+                    .map(|n| String::from_utf8_lossy(n.as_slice()).into_owned())
             }
             _ => None,
         };
@@ -136,9 +139,7 @@ impl InvertibleUnlessCondition {
 
     fn preferred_send(&self, call: &ruby_prism::CallNode, source: &str) -> String {
         let method = node_name!(call).to_string();
-        let receiver_src = call
-            .receiver()
-            .map(|r| node_source(&r, source).to_string());
+        let receiver_src = call.receiver().map(|r| node_source(&r, source).to_string());
 
         if method == "!" {
             // `!x` → `x` (just the receiver source)
@@ -166,7 +167,10 @@ impl InvertibleUnlessCondition {
         if arg_list.is_empty() {
             return format!("{}{}", dotted_receiver, inverse);
         }
-        let arg_src: Vec<String> = arg_list.iter().map(|a| node_source(a, source).to_string()).collect();
+        let arg_src: Vec<String> = arg_list
+            .iter()
+            .map(|a| node_source(a, source).to_string())
+            .collect();
         let argument_list = arg_src.join(", ");
 
         // Operator method (binary op like `!=`, `<`, `>=`)
@@ -186,8 +190,25 @@ impl InvertibleUnlessCondition {
     fn is_operator_method(name: &str) -> bool {
         matches!(
             name,
-            "+" | "-" | "*" | "/" | "%" | "**" | "==" | "!=" | "<" | "<=" | ">" | ">="
-                | "<<" | ">>" | "&" | "|" | "^" | "<=>" | "===" | "=~"
+            "+" | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "**"
+                | "=="
+                | "!="
+                | "<"
+                | "<="
+                | ">"
+                | ">="
+                | "<<"
+                | ">>"
+                | "&"
+                | "|"
+                | "^"
+                | "<=>"
+                | "==="
+                | "=~"
         )
     }
 
@@ -289,19 +310,18 @@ impl Cop for InvertibleUnlessCondition {
         }
         let preferred = self.preferred_condition(&cond, ctx.source);
         let cond_src = node_source(&cond, ctx.source);
-        let message = format!(
-            "Prefer `if {}` over `unless {}`.",
-            preferred, cond_src
-        );
+        let message = format!("Prefer `if {}` over `unless {}`.", preferred, cond_src);
         let loc = node.location();
         let correction = self.build_correction(node, ctx.source);
-        vec![ctx.offense_with_range(
-            self.name(),
-            &message,
-            Severity::Convention,
-            loc.start_offset(),
-            loc.end_offset(),
-        ).with_correction(correction)]
+        vec![ctx
+            .offense_with_range(
+                self.name(),
+                &message,
+                Severity::Convention,
+                loc.start_offset(),
+                loc.end_offset(),
+            )
+            .with_correction(correction)]
     }
 }
 

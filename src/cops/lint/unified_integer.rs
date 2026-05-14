@@ -10,15 +10,24 @@ const MSG: &str = "Use `Integer` instead of `%s`.";
 pub struct UnifiedInteger;
 
 impl UnifiedInteger {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UnifiedInteger {
-    fn name(&self) -> &'static str { "Lint/UnifiedInteger" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UnifiedInteger"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -90,4 +99,6 @@ impl Visit<'_> for Visitor<'_> {
     }
 }
 
-crate::register_cop!("Lint/UnifiedInteger", |_cfg| Some(Box::new(UnifiedInteger::new())));
+crate::register_cop!("Lint/UnifiedInteger", |_cfg| Some(Box::new(
+    UnifiedInteger::new()
+)));

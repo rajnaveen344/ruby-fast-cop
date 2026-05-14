@@ -31,12 +31,15 @@ impl PercentLiteralDelimiters {
     }
 
     pub fn with_config(preferred_delimiters: HashMap<String, String>) -> Self {
-        Self { preferred_delimiters }
+        Self {
+            preferred_delimiters,
+        }
     }
 
     /// Get the preferred delimiters for a given percent literal type (e.g., "%w", "%Q")
     fn preferred_delimiters_for(&self, literal_type: &str) -> Option<(char, char)> {
-        let delim_str = self.preferred_delimiters
+        let delim_str = self
+            .preferred_delimiters
             .get(literal_type)
             .or_else(|| self.preferred_delimiters.get("default"))?;
         let chars: Vec<char> = delim_str.chars().collect();
@@ -102,7 +105,13 @@ impl PercentLiteralDelimiters {
 
     /// Check if the node's content contains any of the given delimiter characters.
     /// Only checks literal string/symbol children, not interpolation.
-    fn content_contains_delimiter(&self, source: &str, node_start: usize, node_end: usize, delimiters: &[char]) -> bool {
+    fn content_contains_delimiter(
+        &self,
+        source: &str,
+        node_start: usize,
+        node_end: usize,
+        delimiters: &[char],
+    ) -> bool {
         let text = &source[node_start..node_end];
         // Skip the opening (e.g., "%w[") and closing delimiter
         let bytes = text.as_bytes();
@@ -126,7 +135,11 @@ impl PercentLiteralDelimiters {
         let content_bytes = content.as_bytes();
         let mut i = 0;
         while i < content_bytes.len() {
-            if !in_interpolation && i + 1 < content_bytes.len() && content_bytes[i] == b'#' && content_bytes[i + 1] == b'{' {
+            if !in_interpolation
+                && i + 1 < content_bytes.len()
+                && content_bytes[i] == b'#'
+                && content_bytes[i + 1] == b'{'
+            {
                 in_interpolation = true;
                 brace_depth = 1;
                 i += 2;
@@ -154,7 +167,14 @@ impl PercentLiteralDelimiters {
     }
 
     /// For %w and %i, check if content contains the same character as the used delimiter
-    fn content_contains_used_delimiter(&self, source: &str, node_start: usize, node_end: usize, literal_type: &str, used_open: char) -> bool {
+    fn content_contains_used_delimiter(
+        &self,
+        source: &str,
+        node_start: usize,
+        node_end: usize,
+        literal_type: &str,
+        used_open: char,
+    ) -> bool {
         if literal_type != "%w" && literal_type != "%i" {
             return false;
         }
@@ -198,7 +218,13 @@ impl PercentLiteralDelimiters {
         }
 
         // For %w and %i, check if content contains the same character as the used delimiter
-        if self.content_contains_used_delimiter(source, node_start, node_end, &literal_type, used_open) {
+        if self.content_contains_used_delimiter(
+            source,
+            node_start,
+            node_end,
+            &literal_type,
+            used_open,
+        ) {
             return;
         }
 
@@ -288,15 +314,22 @@ impl PercentLiteralDelimiters {
                 let mut brace_depth = 1;
                 j += 2;
                 while j < bytes.len() && brace_depth > 0 {
-                    if bytes[j] == b'{' { brace_depth += 1; }
-                    else if bytes[j] == b'}' { brace_depth -= 1; }
+                    if bytes[j] == b'{' {
+                        brace_depth += 1;
+                    } else if bytes[j] == b'}' {
+                        brace_depth -= 1;
+                    }
                     j += 1;
                 }
                 continue;
             }
             if is_paired {
-                if ch == open_delim { depth += 1; }
-                if ch == close_delim { depth -= 1; }
+                if ch == open_delim {
+                    depth += 1;
+                }
+                if ch == close_delim {
+                    depth -= 1;
+                }
                 if depth == 0 {
                     return base_offset + j;
                 }
@@ -333,9 +366,12 @@ impl<'a> PercentLiteralVisitor<'a> {
         if !self.is_percent_literal(node_start, node_end) {
             return;
         }
-        if let Some(literal_type) = PercentLiteralDelimiters::percent_type(self.ctx.source, node_start, node_end) {
+        if let Some(literal_type) =
+            PercentLiteralDelimiters::percent_type(self.ctx.source, node_start, node_end)
+        {
             if valid_types.contains(&literal_type.as_str()) {
-                self.cop.check_percent_literal(self.ctx, node_start, node_end, &mut self.offenses);
+                self.cop
+                    .check_percent_literal(self.ctx, node_start, node_end, &mut self.offenses);
             }
         }
     }
@@ -356,7 +392,10 @@ impl Visit<'_> for PercentLiteralVisitor<'_> {
         // Don't recurse further
     }
 
-    fn visit_interpolated_regular_expression_node(&mut self, node: &ruby_prism::InterpolatedRegularExpressionNode) {
+    fn visit_interpolated_regular_expression_node(
+        &mut self,
+        node: &ruby_prism::InterpolatedRegularExpressionNode,
+    ) {
         let start = node.location().start_offset();
         let end = node.location().end_offset();
         self.check_node(start, end, &["%r"]);

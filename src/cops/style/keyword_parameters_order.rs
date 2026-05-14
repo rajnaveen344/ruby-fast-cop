@@ -24,9 +24,9 @@ impl KeywordParametersOrder {
             if kw.as_optional_keyword_parameter_node().is_none() {
                 continue;
             }
-            let has_required_after = keywords[i + 1..].iter().any(|k| {
-                k.as_required_keyword_parameter_node().is_some()
-            });
+            let has_required_after = keywords[i + 1..]
+                .iter()
+                .any(|k| k.as_required_keyword_parameter_node().is_some());
             if !has_required_after {
                 continue;
             }
@@ -39,7 +39,8 @@ impl KeywordParametersOrder {
         }
 
         // Attach correction to first offense only (sort-block strategy)
-        if let (Some(first_idx), Some(first_offense)) = (first_offending_idx, offenses.first_mut()) {
+        if let (Some(first_idx), Some(first_offense)) = (first_offending_idx, offenses.first_mut())
+        {
             // Check for comments in the keyword range
             let kw_start = keywords[0].location().start_offset();
             let kw_end = keywords.last().unwrap().location().end_offset();
@@ -58,12 +59,22 @@ impl KeywordParametersOrder {
                 let sorted: Vec<&Node> = required.into_iter().chain(optional).collect();
 
                 // Replace each keyword node's range with sorted keyword's source
-                let edits: Vec<Edit> = keywords.iter().zip(sorted.iter()).map(|(orig, sorted_kw)| {
-                    let s = orig.location().start_offset();
-                    let e = orig.location().end_offset();
-                    let replacement = ctx.source[sorted_kw.location().start_offset()..sorted_kw.location().end_offset()].to_string();
-                    Edit { start_offset: s, end_offset: e, replacement }
-                }).collect();
+                let edits: Vec<Edit> = keywords
+                    .iter()
+                    .zip(sorted.iter())
+                    .map(|(orig, sorted_kw)| {
+                        let s = orig.location().start_offset();
+                        let e = orig.location().end_offset();
+                        let replacement = ctx.source[sorted_kw.location().start_offset()
+                            ..sorted_kw.location().end_offset()]
+                            .to_string();
+                        Edit {
+                            start_offset: s,
+                            end_offset: e,
+                            replacement,
+                        }
+                    })
+                    .collect();
 
                 *first_offense = first_offense.clone().with_correction(Correction { edits });
             }
@@ -102,4 +113,6 @@ impl Cop for KeywordParametersOrder {
     }
 }
 
-crate::register_cop!("Style/KeywordParametersOrder", |_cfg| Some(Box::new(KeywordParametersOrder::new())));
+crate::register_cop!("Style/KeywordParametersOrder", |_cfg| Some(Box::new(
+    KeywordParametersOrder::new()
+)));

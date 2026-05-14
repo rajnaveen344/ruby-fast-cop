@@ -75,8 +75,10 @@ impl<'a> OptBoolVisitor<'a> {
 
             // Build message
             let param_name = String::from_utf8_lossy(opt_node.name().as_slice()).to_string();
-            let value_src = &self.ctx.source[value.location().start_offset()..value.location().end_offset()];
-            let original = &self.ctx.source[opt_node.location().start_offset()..opt_node.location().end_offset()];
+            let value_src =
+                &self.ctx.source[value.location().start_offset()..value.location().end_offset()];
+            let original = &self.ctx.source
+                [opt_node.location().start_offset()..opt_node.location().end_offset()];
             let replacement = format!("{}: {}", param_name, value_src);
             let msg = format!(
                 "Prefer keyword arguments for arguments with a boolean default value; use `{}` instead of `{}`.",
@@ -101,10 +103,18 @@ impl Visit<'_> for OptBoolVisitor<'_> {
     }
 }
 
-#[derive(Default, serde::Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct Cfg {
     allowed_methods: Vec<String>,
+}
+
+impl Default for Cfg {
+    fn default() -> Self {
+        Self {
+            allowed_methods: vec!["respond_to_missing?".to_string()],
+        }
+    }
 }
 
 crate::register_cop!("Style/OptionalBooleanParameter", |cfg| {

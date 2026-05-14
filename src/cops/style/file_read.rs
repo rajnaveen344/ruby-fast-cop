@@ -135,12 +135,25 @@ impl Cop for FileRead {
             let outer_loc = node.location();
             let offense_start = outer_loc.start_offset();
             let offense_end = outer_loc.end_offset();
-            let selector_start = inner.message_loc().map(|l| l.start_offset()).unwrap_or(offense_start);
+            let selector_start = inner
+                .message_loc()
+                .map(|l| l.start_offset())
+                .unwrap_or(offense_start);
             let replacement = format!("{}({})", read_method_for(mode_ref), filename);
             let msg = format!("Use `File.{}`.", read_method_for(mode_ref));
             return vec![ctx
-                .offense_with_range(self.name(), &msg, self.severity(), offense_start, offense_end)
-                .with_correction(Correction::replace(selector_start, offense_end, replacement))];
+                .offense_with_range(
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    offense_start,
+                    offense_end,
+                )
+                .with_correction(Correction::replace(
+                    selector_start,
+                    offense_end,
+                    replacement,
+                ))];
         }
 
         // Cases 2 & 3: outer is File.open with either block_pass(&:read) or
@@ -191,7 +204,11 @@ impl Cop for FileRead {
                             Some(b) => {
                                 if let Some(stmts) = b.as_statements_node() {
                                     let v: Vec<_> = stmts.body().iter().collect();
-                                    if v.len() == 1 { Some(v.into_iter().next().unwrap()) } else { None }
+                                    if v.len() == 1 {
+                                        Some(v.into_iter().next().unwrap())
+                                    } else {
+                                        None
+                                    }
                                 } else {
                                     Some(b)
                                 }
@@ -238,7 +255,9 @@ impl Cop for FileRead {
                 if list.len() == 1 {
                     "".to_string()
                 } else if list.len() == 2 {
-                    let Some(s) = list[1].as_string_node() else { return vec![] };
+                    let Some(s) = list[1].as_string_node() else {
+                        return vec![];
+                    };
                     let mode = String::from_utf8_lossy(s.unescaped()).to_string();
                     if !match_mode(&mode) {
                         return vec![];
@@ -269,12 +288,25 @@ impl Cop for FileRead {
                 None => outer_loc.end_offset(),
             };
 
-            let selector_start = node.message_loc().map(|l| l.start_offset()).unwrap_or(offense_start);
+            let selector_start = node
+                .message_loc()
+                .map(|l| l.start_offset())
+                .unwrap_or(offense_start);
             let replacement = format!("{}({})", read_method_for(mode_ref), filename);
             let msg = format!("Use `File.{}`.", read_method_for(mode_ref));
             return vec![ctx
-                .offense_with_range(self.name(), &msg, self.severity(), offense_start, offense_end)
-                .with_correction(Correction::replace(selector_start, offense_end, replacement))];
+                .offense_with_range(
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    offense_start,
+                    offense_end,
+                )
+                .with_correction(Correction::replace(
+                    selector_start,
+                    offense_end,
+                    replacement,
+                ))];
         }
 
         vec![]

@@ -16,7 +16,10 @@ pub struct OrderedGems {
 
 impl OrderedGems {
     pub fn new(consider_punctuation: bool, treat_comments_as_separators: bool) -> Self {
-        Self { consider_punctuation, treat_comments_as_separators }
+        Self {
+            consider_punctuation,
+            treat_comments_as_separators,
+        }
     }
 
     fn canonical(&self, name: &str) -> String {
@@ -30,7 +33,9 @@ impl OrderedGems {
 }
 
 impl Default for OrderedGems {
-    fn default() -> Self { Self::new(false, false) }
+    fn default() -> Self {
+        Self::new(false, false)
+    }
 }
 
 struct GemDecl {
@@ -42,9 +47,13 @@ struct GemDecl {
 }
 
 fn gem_name_from_call(call: &ruby_prism::CallNode) -> Option<String> {
-    if call.receiver().is_some() { return None; }
+    if call.receiver().is_some() {
+        return None;
+    }
     let name = node_name!(call);
-    if name != "gem" { return None; }
+    if name != "gem" {
+        return None;
+    }
     let args = call.arguments()?;
     let first = args.arguments().iter().next()?;
     let s = first.as_string_node()?;
@@ -55,10 +64,7 @@ fn line_of(source: &str, offset: usize) -> usize {
     1 + source[..offset].bytes().filter(|&b| b == b'\n').count()
 }
 
-fn collect_section_gems<'a>(
-    stmts: &StatementsNode<'a>,
-    source: &str,
-) -> Vec<Option<GemDecl>> {
+fn collect_section_gems<'a>(stmts: &StatementsNode<'a>, source: &str) -> Vec<Option<GemDecl>> {
     let mut out: Vec<Option<GemDecl>> = Vec::new();
     for child in stmts.body().iter() {
         if let Some(call) = child.as_call_node() {
@@ -85,14 +91,18 @@ fn collect_section_gems<'a>(
 }
 
 /// Line of a standalone leading-comment block immediately above `line` (or None).
-fn leading_comment_line(line: usize, comments: &[(usize, usize, usize)], source: &str) -> Option<usize> {
+fn leading_comment_line(
+    line: usize,
+    comments: &[(usize, usize, usize)],
+    source: &str,
+) -> Option<usize> {
     let mut target = line;
     let mut first: Option<usize> = None;
     loop {
         let prev = target.checked_sub(1)?;
-        let standalone = comments.iter().any(|(l, start, _)| {
-            *l == prev && is_standalone_comment(source, *start)
-        });
+        let standalone = comments
+            .iter()
+            .any(|(l, start, _)| *l == prev && is_standalone_comment(source, *start));
         if standalone {
             first = Some(prev);
             target = prev;
@@ -105,16 +115,22 @@ fn leading_comment_line(line: usize, comments: &[(usize, usize, usize)], source:
 
 fn is_standalone_comment(source: &str, start: usize) -> bool {
     let line_begin = source[..start].rfind('\n').map_or(0, |p| p + 1);
-    source[line_begin..start].bytes().all(|b| b == b' ' || b == b'\t')
+    source[line_begin..start]
+        .bytes()
+        .all(|b| b == b' ' || b == b'\t')
 }
 
 fn line_start_offset(source: &str, line: usize) -> usize {
-    if line == 1 { return 0; }
+    if line == 1 {
+        return 0;
+    }
     let mut count = 1;
     for (i, b) in source.bytes().enumerate() {
         if b == b'\n' {
             count += 1;
-            if count == line { return i + 1; }
+            if count == line {
+                return i + 1;
+            }
         }
     }
     source.len()
@@ -124,7 +140,9 @@ fn line_end_offset_with_newline(source: &str, line: usize) -> usize {
     let mut count = 1;
     for (i, b) in source.bytes().enumerate() {
         if b == b'\n' {
-            if count == line { return i + 1; }
+            if count == line {
+                return i + 1;
+            }
             count += 1;
         }
     }
@@ -145,7 +163,10 @@ fn declaration_range(
     } else {
         decl.line_start
     };
-    (line_start_offset(source, begin_line), line_end_offset_with_newline(source, decl.line_end))
+    (
+        line_start_offset(source, begin_line),
+        line_end_offset_with_newline(source, decl.line_end),
+    )
 }
 
 impl OrderedGems {
@@ -171,7 +192,8 @@ impl OrderedGems {
                 Some(cur) => {
                     let break_here = if let Some(prev) = run.last() {
                         let cur_first_line = if !self.treat_comments_as_separators {
-                            leading_comment_line(cur.line_start, comments, source).unwrap_or(cur.line_start)
+                            leading_comment_line(cur.line_start, comments, source)
+                                .unwrap_or(cur.line_start)
                         } else {
                             cur.line_start
                         };
@@ -198,14 +220,18 @@ impl OrderedGems {
         ctx: &CheckContext,
         offenses: &mut Vec<Offense>,
     ) {
-        if run.len() < 2 { return; }
+        if run.len() < 2 {
+            return;
+        }
         let mut offense_pairs: Vec<usize> = Vec::new(); // index of `cur` in run
         for i in 1..run.len() {
             if self.canonical(&run[i].name) < self.canonical(&run[i - 1].name) {
                 offense_pairs.push(i);
             }
         }
-        if offense_pairs.is_empty() { return; }
+        if offense_pairs.is_empty() {
+            return;
+        }
 
         let correction = build_full_sort_correction(self, run, source, comments);
 
@@ -226,7 +252,9 @@ impl OrderedGems {
             // Only the first offense carries the full-run sort correction so
             // the single-pass `apply_corrections` reaches the final sorted state.
             if rank == 0 {
-                if let Some(ref c) = correction { off = off.with_correction(c.clone()); }
+                if let Some(ref c) = correction {
+                    off = off.with_correction(c.clone());
+                }
             }
             offenses.push(off);
         }
@@ -245,11 +273,19 @@ fn build_full_sort_correction(
         .collect();
 
     let mut order: Vec<usize> = (0..run.len()).collect();
-    order.sort_by(|a, b| cop.canonical(&run[*a].name).cmp(&cop.canonical(&run[*b].name)));
+    order.sort_by(|a, b| {
+        cop.canonical(&run[*a].name)
+            .cmp(&cop.canonical(&run[*b].name))
+    });
 
-    if order.iter().enumerate().all(|(i, v)| i == *v) { return None; }
+    if order.iter().enumerate().all(|(i, v)| i == *v) {
+        return None;
+    }
 
-    let texts: Vec<String> = ranges.iter().map(|(s, e)| source[*s..*e].to_string()).collect();
+    let texts: Vec<String> = ranges
+        .iter()
+        .map(|(s, e)| source[*s..*e].to_string())
+        .collect();
 
     let mut edits = Vec::new();
     for (i, (s, e)) in ranges.iter().enumerate() {
@@ -262,13 +298,19 @@ fn build_full_sort_correction(
             });
         }
     }
-    if edits.is_empty() { return None; }
+    if edits.is_empty() {
+        return None;
+    }
     Some(Correction { edits })
 }
 
 impl Cop for OrderedGems {
-    fn name(&self) -> &'static str { "Bundler/OrderedGems" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Bundler/OrderedGems"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
@@ -276,7 +318,11 @@ impl Cop for OrderedGems {
         let mut comments: Vec<(usize, usize, usize)> = Vec::new();
         for c in parsed.comments() {
             let loc = c.location();
-            comments.push((line_of(ctx.source, loc.start_offset()), loc.start_offset(), loc.end_offset()));
+            comments.push((
+                line_of(ctx.source, loc.start_offset()),
+                loc.start_offset(),
+                loc.end_offset(),
+            ));
         }
 
         let stmts = node.statements();
@@ -310,7 +356,8 @@ impl<'a, 'b> Visit<'_> for SectionVisitor<'a, 'b> {
         if let Some(body) = node.body() {
             if let Some(stmts) = body.as_statements_node() {
                 let decls = collect_section_gems(&stmts, self.source);
-                self.cop.check_section(&decls, self.source, self.comments, self.ctx, self.offenses);
+                self.cop
+                    .check_section(&decls, self.source, self.comments, self.ctx, self.offenses);
             }
         }
         ruby_prism::visit_block_node(self, node);
@@ -327,5 +374,8 @@ crate::register_cop!("Bundler/OrderedGems", |cfg| {
         .and_then(|c| c.raw.get("TreatCommentsAsGroupSeparators"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-    Some(Box::new(OrderedGems::new(consider_punctuation, treat_comments)))
+    Some(Box::new(OrderedGems::new(
+        consider_punctuation,
+        treat_comments,
+    )))
 });

@@ -12,16 +12,23 @@ use ruby_prism::{Node, Visit};
 pub struct ArrayLiteralInRegexp;
 
 impl ArrayLiteralInRegexp {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const MSG_CHAR: &str = "Use a character class instead of interpolating an array in a regexp.";
 const MSG_ALT: &str = "Use alternation instead of interpolating an array in a regexp.";
-const MSG_UNK: &str = "Use alternation or a character class instead of interpolating an array in a regexp.";
+const MSG_UNK: &str =
+    "Use alternation or a character class instead of interpolating an array in a regexp.";
 
 impl Cop for ArrayLiteralInRegexp {
-    fn name(&self) -> &'static str { "Lint/ArrayLiteralInRegexp" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/ArrayLiteralInRegexp"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -31,8 +38,10 @@ impl Cop for ArrayLiteralInRegexp {
     }
 }
 
-struct V<'a, 'b> { ctx: &'a CheckContext<'b>, out: Vec<Offense> }
-
+struct V<'a, 'b> {
+    ctx: &'a CheckContext<'b>,
+    out: Vec<Offense>,
+}
 
 fn chars_count(s: &str) -> usize {
     s.chars().count()
@@ -43,11 +52,15 @@ fn regexp_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
         match ch {
-            '.' | '\\' | '+' | '*' | '?' | '(' | ')' | '|' | '[' | ']' | '{' | '}' | '^' | '$' | '#' | '-' => {
+            '.' | '\\' | '+' | '*' | '?' | '(' | ')' | '|' | '[' | ']' | '{' | '}' | '^' | '$'
+            | '#' | '-' => {
                 out.push('\\');
                 out.push(ch);
             }
-            ' ' => { out.push('\\'); out.push(' '); }
+            ' ' => {
+                out.push('\\');
+                out.push(' ');
+            }
             '\t' => out.push_str("\\t"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
@@ -77,9 +90,13 @@ impl<'a, 'b> V<'a, 'b> {
     fn handle_interpolation_with_source(&mut self, es: &ruby_prism::EmbeddedStatementsNode) {
         let Some(stmts) = es.statements() else { return };
         let body: Vec<_> = stmts.body().iter().collect();
-        if body.len() != 1 { return; }
+        if body.len() != 1 {
+            return;
+        }
         let last = &body[0];
-        let Some(arr) = last.as_array_node() else { return };
+        let Some(arr) = last.as_array_node() else {
+            return;
+        };
 
         let elements: Vec<Node> = arr.elements().iter().collect();
         let es_loc = es.location();
@@ -89,7 +106,10 @@ impl<'a, 'b> V<'a, 'b> {
         for el in &elements {
             match self.literal_value_src(el) {
                 Some(v) => values.push(v),
-                None => { all_literal = false; break; }
+                None => {
+                    all_literal = false;
+                    break;
+                }
             }
         }
 
@@ -98,7 +118,8 @@ impl<'a, 'b> V<'a, 'b> {
                 "Lint/ArrayLiteralInRegexp",
                 MSG_UNK,
                 Severity::Warning,
-                es_loc.start_offset(), es_loc.end_offset(),
+                es_loc.start_offset(),
+                es_loc.end_offset(),
             ));
             return;
         }
@@ -112,12 +133,19 @@ impl<'a, 'b> V<'a, 'b> {
         };
 
         self.out.push(
-            self.ctx.offense_with_range(
-                "Lint/ArrayLiteralInRegexp",
-                msg,
-                Severity::Warning,
-                es_loc.start_offset(), es_loc.end_offset(),
-            ).with_correction(Correction::replace(es_loc.start_offset(), es_loc.end_offset(), replacement)),
+            self.ctx
+                .offense_with_range(
+                    "Lint/ArrayLiteralInRegexp",
+                    msg,
+                    Severity::Warning,
+                    es_loc.start_offset(),
+                    es_loc.end_offset(),
+                )
+                .with_correction(Correction::replace(
+                    es_loc.start_offset(),
+                    es_loc.end_offset(),
+                    replacement,
+                )),
         );
     }
 
@@ -145,4 +173,6 @@ impl<'a, 'b> V<'a, 'b> {
     }
 }
 
-crate::register_cop!("Lint/ArrayLiteralInRegexp", |_cfg| Some(Box::new(ArrayLiteralInRegexp::new())));
+crate::register_cop!("Lint/ArrayLiteralInRegexp", |_cfg| Some(Box::new(
+    ArrayLiteralInRegexp::new()
+)));

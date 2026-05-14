@@ -3,7 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/style/empty_case_condition.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::source::{line_start_offset, line_at_offset};
+use crate::helpers::source::{line_at_offset, line_start_offset};
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
@@ -28,11 +28,7 @@ impl Cop for EmptyCaseCondition {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             offenses: Vec::new(),
@@ -78,7 +74,9 @@ fn contains_return(node: &Node) -> bool {
 
 /// Build the correction: case/when → if/elsif, multi-conditions joined with ||.
 fn build_correction(node: &ruby_prism::CaseNode<'_>, source: &str) -> Option<Correction> {
-    let when_nodes: Vec<ruby_prism::WhenNode<'_>> = node.conditions().iter()
+    let when_nodes: Vec<ruby_prism::WhenNode<'_>> = node
+        .conditions()
+        .iter()
         .filter_map(|c| c.as_when_node())
         .collect();
 
@@ -124,7 +122,9 @@ fn build_correction(node: &ruby_prism::CaseNode<'_>, source: &str) -> Option<Cor
             }
             pos
         };
-        let line_end = source_bytes[line_start..].iter().position(|&b| b == b'\n')
+        let line_end = source_bytes[line_start..]
+            .iter()
+            .position(|&b| b == b'\n')
             .map_or(source.len(), |p| line_start + p);
         let line_text = &source[line_start..line_end];
         // Find comment on this line
@@ -168,7 +168,8 @@ fn build_correction(node: &ruby_prism::CaseNode<'_>, source: &str) -> Option<Cor
         if conditions.len() > 1 {
             let first_start = conditions[0].location().start_offset();
             let last_end = conditions[conditions.len() - 1].location().end_offset();
-            let joined = conditions.iter()
+            let joined = conditions
+                .iter()
                 .map(|c| &source[c.location().start_offset()..c.location().end_offset()])
                 .collect::<Vec<_>>()
                 .join(" || ");
@@ -237,13 +238,9 @@ impl<'pr> Visit<'pr> for Visitor<'_> {
                 let start = loc.start_offset();
                 let end = loc.end_offset();
                 let correction = build_correction(node, self.ctx.source);
-                let offense = self.ctx.offense_with_range(
-                    COP_NAME,
-                    MSG,
-                    Severity::Convention,
-                    start,
-                    end,
-                );
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, MSG, Severity::Convention, start, end);
                 self.offenses.push(if let Some(c) = correction {
                     offense.with_correction(c)
                 } else {

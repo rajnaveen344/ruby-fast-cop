@@ -46,7 +46,9 @@ impl RedundantRegexpArgument {
     }
 
     pub fn with_config(enforce_double_quotes: bool) -> Self {
-        Self { enforce_double_quotes }
+        Self {
+            enforce_double_quotes,
+        }
     }
 }
 
@@ -57,7 +59,21 @@ fn is_literal_char(c: char) -> bool {
         || c.is_whitespace()
         || matches!(
             c,
-            '-' | ',' | '"' | '\'' | '!' | '#' | '%' | '&' | '<' | '>' | '=' | ';' | ':' | '`' | '~' | '/'
+            '-' | ','
+                | '"'
+                | '\''
+                | '!'
+                | '#'
+                | '%'
+                | '&'
+                | '<'
+                | '>'
+                | '='
+                | ';'
+                | ':'
+                | '`'
+                | '~'
+                | '/'
         )
 }
 
@@ -65,7 +81,25 @@ fn is_literal_char(c: char) -> bool {
 fn is_non_literal_escape(c: char) -> bool {
     matches!(
         c,
-        'A' | 'b' | 'B' | 'd' | 'D' | 'g' | 'G' | 'h' | 'H' | 'k' | 'p' | 'P' | 'R' | 'w' | 'W' | 'X' | 's' | 'S' | 'z' | 'Z'
+        'A' | 'b'
+            | 'B'
+            | 'd'
+            | 'D'
+            | 'g'
+            | 'G'
+            | 'h'
+            | 'H'
+            | 'k'
+            | 'p'
+            | 'P'
+            | 'R'
+            | 'w'
+            | 'W'
+            | 'X'
+            | 's'
+            | 'S'
+            | 'z'
+            | 'Z'
     ) || c.is_ascii_digit()
 }
 
@@ -264,5 +298,7 @@ crate::register_cop!("Style/RedundantRegexpArgument", |cfg| {
         .and_then(|c| c.enforced_style.as_ref())
         .map(|s| s == "double_quotes")
         .unwrap_or(false);
-    Some(Box::new(RedundantRegexpArgument::with_config(enforce_double_quotes)))
+    Some(Box::new(RedundantRegexpArgument::with_config(
+        enforce_double_quotes,
+    )))
 });

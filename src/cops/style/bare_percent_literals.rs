@@ -25,7 +25,9 @@ pub struct BarePercentLiterals {
 
 impl Default for BarePercentLiterals {
     fn default() -> Self {
-        Self { style: EnforcedStyle::BarePercent }
+        Self {
+            style: EnforcedStyle::BarePercent,
+        }
     }
 }
 
@@ -63,7 +65,9 @@ struct BarePercentVisitor<'a> {
 
 impl<'a> BarePercentVisitor<'a> {
     fn check_open(&mut self, open_src: &str, open_start: usize, open_end: usize) {
-        let Some(ty) = percent_literal::percent_type(open_src) else { return };
+        let Some(ty) = percent_literal::percent_type(open_src) else {
+            return;
+        };
         match self.style {
             EnforcedStyle::PercentQ => {
                 if ty == "%" {
@@ -125,7 +129,9 @@ impl<'a> Visit<'_> for BarePercentVisitor<'a> {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/BarePercentLiterals", |cfg| {
     let c: Cfg = cfg.typed("Style/BarePercentLiterals");

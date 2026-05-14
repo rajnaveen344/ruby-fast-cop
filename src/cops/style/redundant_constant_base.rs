@@ -21,7 +21,9 @@ impl RedundantConstantBase {
     }
 
     pub fn with_config(lint_constant_resolution_enabled: bool) -> Self {
-        Self { lint_constant_resolution_enabled }
+        Self {
+            lint_constant_resolution_enabled,
+        }
     }
 }
 
@@ -64,7 +66,9 @@ impl<'a, 'b> Finder<'a, 'b> {
     fn is_whitelisted(&self, node: &ConstantPathNode) -> bool {
         let s = node.location().start_offset();
         let e = node.location().end_offset();
-        self.super_whitelist.iter().any(|(ws, we)| *ws == s && *we == e)
+        self.super_whitelist
+            .iter()
+            .any(|(ws, we)| *ws == s && *we == e)
     }
 
     fn collect_cbase_paths(&mut self, node: &Node) {

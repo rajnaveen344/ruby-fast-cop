@@ -45,7 +45,10 @@ struct BlockEndVisitor<'a> {
 
 impl<'a> BlockEndVisitor<'a> {
     fn line_of(&self, offset: usize) -> usize {
-        1 + self.source[..offset].bytes().filter(|&b| b == b'\n').count()
+        1 + self.source[..offset]
+            .bytes()
+            .filter(|&b| b == b'\n')
+            .count()
     }
 
     fn line_start(&self, offset: usize) -> usize {
@@ -99,28 +102,29 @@ impl<'a> BlockEndVisitor<'a> {
         // Correction: depends on heredoc presence
         // Check if the offense range contains a heredoc call:
         // If the line with end_loc has `<<` before end_loc, the heredoc body follows
-        let correction = if let Some(heredoc_end) = self.find_last_heredoc_end(end_loc_start, range_start) {
-            // Heredoc correction: remove the ` }` portion and insert `\n}` after heredoc body
-            let end_token = &self.source[end_loc_start..end_loc_end];
-            Correction {
-                edits: vec![
-                    crate::offense::Edit {
-                        start_offset: range_start,
-                        end_offset: end_loc_end,
-                        replacement: String::new(),
-                    },
-                    crate::offense::Edit {
-                        start_offset: heredoc_end,
-                        end_offset: heredoc_end,
-                        replacement: format!("{end_token}\n"),
-                    },
-                ],
-            }
-        } else {
-            // Normal correction: replace offense range with "\n<lstripped>"
-            let replacement = format!("\n{trimmed}");
-            Correction::replace(range_start, range_end, replacement)
-        };
+        let correction =
+            if let Some(heredoc_end) = self.find_last_heredoc_end(end_loc_start, range_start) {
+                // Heredoc correction: remove the ` }` portion and insert `\n}` after heredoc body
+                let end_token = &self.source[end_loc_start..end_loc_end];
+                Correction {
+                    edits: vec![
+                        crate::offense::Edit {
+                            start_offset: range_start,
+                            end_offset: end_loc_end,
+                            replacement: String::new(),
+                        },
+                        crate::offense::Edit {
+                            start_offset: heredoc_end,
+                            end_offset: heredoc_end,
+                            replacement: format!("{end_token}\n"),
+                        },
+                    ],
+                }
+            } else {
+                // Normal correction: replace offense range with "\n<lstripped>"
+                let replacement = format!("\n{trimmed}");
+                Correction::replace(range_start, range_end, replacement)
+            };
 
         self.offenses.push(
             Offense::new(COP_NAME, &message, Severity::Convention, loc, self.filename)
@@ -156,24 +160,33 @@ impl<'a> BlockEndVisitor<'a> {
         while let Some(pos) = scan.find("<<") {
             let rest = &scan[pos + 2..];
             let rest = rest.trim_start_matches(['-', '~']);
-            let (inner, is_quoted) = if rest.starts_with('"') || rest.starts_with('\'') || rest.starts_with('`') {
-                let q = &rest[..1];
-                let inner = rest[1..].split(q).next().unwrap_or("");
-                (inner, true)
-            } else {
-                let inner: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                let s = Box::leak(inner.into_boxed_str());
-                (s as &str, false)
-            };
+            let (inner, is_quoted) =
+                if rest.starts_with('"') || rest.starts_with('\'') || rest.starts_with('`') {
+                    let q = &rest[..1];
+                    let inner = rest[1..].split(q).next().unwrap_or("");
+                    (inner, true)
+                } else {
+                    let inner: String = rest
+                        .chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect();
+                    let s = Box::leak(inner.into_boxed_str());
+                    (s as &str, false)
+                };
             if !inner.is_empty() {
-                let delim: String = inner.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                let delim: String = inner
+                    .chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect();
                 if !delim.is_empty() {
                     heredoc_delimiters.push(delim);
                 }
             }
             // advance past this <<
             let advance = pos + 2;
-            if advance >= scan.len() { break; }
+            if advance >= scan.len() {
+                break;
+            }
             scan = &scan[advance..];
         }
 
@@ -210,22 +223,39 @@ impl<'a> Visit<'a> for BlockEndVisitor<'a> {
         let block_start = node.location().start_offset();
         let end_loc = node.closing_loc();
         // body_end: prefer body end, fallback to params end, fallback to opening keyword end
-        let body_end = node.body()
+        let body_end = node
+            .body()
             .map(|b| b.location().end_offset())
             .or_else(|| node.parameters().map(|p| p.location().end_offset()))
             .or_else(|| Some(node.opening_loc().end_offset()));
-        self.check_end(block_start, body_end, end_loc.start_offset(), end_loc.end_offset());
+        self.check_end(
+            block_start,
+            body_end,
+            end_loc.start_offset(),
+            end_loc.end_offset(),
+        );
         ruby_prism::visit_block_node(self, node);
     }
 
     fn visit_lambda_node(&mut self, node: &ruby_prism::LambdaNode<'a>) {
         let block_start = node.location().start_offset();
         let end_loc = node.closing_loc();
-        let body_end = node.body()
+        let body_end = node
+            .body()
             .map(|b| b.location().end_offset())
-            .or_else(|| node.parameters().and_then(|p| p.as_block_parameters_node().map(|bp| bp.location().end_offset())))
+            .or_else(|| {
+                node.parameters().and_then(|p| {
+                    p.as_block_parameters_node()
+                        .map(|bp| bp.location().end_offset())
+                })
+            })
             .or_else(|| Some(node.opening_loc().end_offset()));
-        self.check_end(block_start, body_end, end_loc.start_offset(), end_loc.end_offset());
+        self.check_end(
+            block_start,
+            body_end,
+            end_loc.start_offset(),
+            end_loc.end_offset(),
+        );
         ruby_prism::visit_lambda_node(self, node);
     }
 }

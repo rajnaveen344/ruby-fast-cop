@@ -42,8 +42,12 @@ impl EmptyLineAfterMagicComment {
                 let key = key.trim().to_lowercase();
                 let key = key.replace(['-', '_', ' '], "");
                 match key.as_str() {
-                    "frozenstringliteral" | "encoding" | "coding" | "warningindent"
-                    | "warningindentedafter" | "shareableconstantvalue" => return true,
+                    "frozenstringliteral"
+                    | "encoding"
+                    | "coding"
+                    | "warningindent"
+                    | "warningindentedafter"
+                    | "shareableconstantvalue" => return true,
                     _ => {}
                 }
             }
@@ -124,8 +128,10 @@ impl Cop for EmptyLineAfterMagicComment {
         // Correction: insert "\n" before the next line
         let correction = Correction::insert(next_line_offset, "\n");
 
-        vec![Offense::new(COP_NAME, MSG, Severity::Convention, loc, ctx.filename)
-            .with_correction(correction)]
+        vec![
+            Offense::new(COP_NAME, MSG, Severity::Convention, loc, ctx.filename)
+                .with_correction(correction),
+        ]
     }
 }
 

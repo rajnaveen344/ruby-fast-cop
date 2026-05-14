@@ -10,17 +10,25 @@ use ruby_prism::LocalVariableWriteNode;
 pub struct NumberedParameterAssignment;
 
 impl NumberedParameterAssignment {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Default for NumberedParameterAssignment {
-    fn default() -> Self { Self }
+    fn default() -> Self {
+        Self
+    }
 }
 
 impl Cop for NumberedParameterAssignment {
-    fn name(&self) -> &'static str { "Lint/NumberedParameterAssignment" }
+    fn name(&self) -> &'static str {
+        "Lint/NumberedParameterAssignment"
+    }
 
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_local_variable_write(
         &self,
@@ -28,16 +36,26 @@ impl Cop for NumberedParameterAssignment {
         ctx: &CheckContext,
     ) -> Vec<Offense> {
         let name = String::from_utf8_lossy(node.name().as_slice()).into_owned();
-        let Some(num_str) = name.strip_prefix('_') else { return vec![] };
+        let Some(num_str) = name.strip_prefix('_') else {
+            return vec![];
+        };
         if num_str.is_empty() || !num_str.chars().all(|c| c.is_ascii_digit()) {
             return vec![];
         }
-        let Ok(n) = num_str.parse::<u32>() else { return vec![] };
+        let Ok(n) = num_str.parse::<u32>() else {
+            return vec![];
+        };
 
         let msg = if (1..=9).contains(&n) {
-            format!("`_{}` is reserved for numbered parameter; consider another name.", n)
+            format!(
+                "`_{}` is reserved for numbered parameter; consider another name.",
+                n
+            )
         } else {
-            format!("`_{}` is similar to numbered parameter; consider another name.", n)
+            format!(
+                "`_{}` is similar to numbered parameter; consider another name.",
+                n
+            )
         };
 
         let loc = node.location();

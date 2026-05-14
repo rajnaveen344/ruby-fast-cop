@@ -444,6 +444,32 @@ NamePrefix = ["is_", "has_"]
 UseSorbetSigs = "true"
 
 [[tests]]
+name = "default_name_prefix_includes_is_has_have_and_does"
+source = '''
+def is_cancelled?; end
+def have_access; end
+def does_work; end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 4
+column_end = 17
+message = "Rename `is_cancelled?` to `cancelled?`."
+
+[[tests.offenses]]
+line = 2
+column_start = 4
+column_end = 15
+message = "Rename `have_access` to `access?`."
+
+[[tests.offenses]]
+line = 3
+column_start = 4
+column_end = 13
+message = "Rename `does_work` to `work?`."
+
+[[tests]]
 name = "rubocopcopnamingpredicateprefix_using_sorbet_sigs_does_not_register_an_offense_if_no__when_no_sigs_but_the_config_is_enabled"
 source = '''
 def is_attr; end

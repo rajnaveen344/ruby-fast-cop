@@ -43,7 +43,8 @@ impl SingleArgumentDig {
             return None;
         }
 
-        let recv_src = &ctx.source[receiver.location().start_offset()..receiver.location().end_offset()];
+        let recv_src =
+            &ctx.source[receiver.location().start_offset()..receiver.location().end_offset()];
         let arg_src = &ctx.source[arg.location().start_offset()..arg.location().end_offset()];
         Some(format!("{}[{}]", recv_src, arg_src))
     }
@@ -58,7 +59,10 @@ impl SingleArgumentDig {
             return vec![];
         }
         // Safe nav (&.) → skip
-        if node.call_operator_loc().map_or(false, |op| op.as_slice() == b"&.") {
+        if node
+            .call_operator_loc()
+            .map_or(false, |op| op.as_slice() == b"&.")
+        {
             return vec![];
         }
 
@@ -85,9 +89,10 @@ impl SingleArgumentDig {
         // If DigChain enabled, skip digs that are part of a dig chain
         if self.dig_chain_enabled {
             // Skip if receiver is also a dig (inner dig in chain)
-            let recv_is_dig = node.receiver().and_then(|r| r.as_call_node()).map_or(false, |c| {
-                node_name!(c) == "dig"
-            });
+            let recv_is_dig = node
+                .receiver()
+                .and_then(|r| r.as_call_node())
+                .map_or(false, |c| node_name!(c) == "dig");
             if recv_is_dig {
                 return vec![];
             }
@@ -95,7 +100,8 @@ impl SingleArgumentDig {
             // Check: does the source immediately after this call contain `.dig(`?
             let call_end = node.location().end_offset();
             let after = &ctx.source[call_end..];
-            let after_trimmed = after.trim_start_matches(|c: char| c == '[' || c == ']' || c.is_ascii_digit());
+            let after_trimmed =
+                after.trim_start_matches(|c: char| c == '[' || c == ']' || c.is_ascii_digit());
             // Check for `.dig(` or `[N].dig(` patterns
             if after.starts_with(".dig(") {
                 return vec![];
@@ -123,7 +129,9 @@ impl SingleArgumentDig {
         let recv_start = recv.location().start_offset();
         let call_end = node.location().end_offset();
         let call_src = &ctx.source[recv_start..call_end];
-        let msg = MSG.replacen("%s", &replacement, 1).replacen("%s", call_src, 1);
+        let msg = MSG
+            .replacen("%s", &replacement, 1)
+            .replacen("%s", call_src, 1);
 
         // Skip correction if this dig is a receiver of another dig (avoid overlap with outer correction)
         let is_outer_receiver = {
@@ -133,13 +141,20 @@ impl SingleArgumentDig {
 
         if is_outer_receiver {
             // No correction — let the outer dig's correction handle it
-            return vec![ctx.offense_with_range(self.name(), &msg, self.severity(), recv_start, call_end)];
+            return vec![ctx.offense_with_range(
+                self.name(),
+                &msg,
+                self.severity(),
+                recv_start,
+                call_end,
+            )];
         }
 
         // Correction: replace from receiver start to call end
         let correction = Correction::replace(recv_start, call_end, replacement);
 
-        vec![ctx.offense_with_range(self.name(), &msg, self.severity(), recv_start, call_end)
+        vec![ctx
+            .offense_with_range(self.name(), &msg, self.severity(), recv_start, call_end)
             .with_correction(correction)]
     }
 }
@@ -160,7 +175,8 @@ impl Cop for SingleArgumentDig {
 
 crate::register_cop!("Style/SingleArgumentDig", |cfg| {
     // DigChain is pending/disabled by default. Only skip chained digs if explicitly enabled.
-    let dig_chain_enabled = cfg.get_cop_config("Style/DigChain")
+    let dig_chain_enabled = cfg
+        .get_cop_config("Style/DigChain")
         .and_then(|c| c.enabled)
         .unwrap_or(false); // false = not enabled unless config says so
     Some(Box::new(SingleArgumentDig::with_config(dig_chain_enabled)))

@@ -58,7 +58,7 @@ impl<'a> ArgVisitor<'a> {
         if bytes[i - 1] == b'\n' {
             // Check if the line before that newline is blank
             let prev_line_end = i - 1; // position of the \n
-            // Find start of that previous line
+                                       // Find start of that previous line
             let prev_line_start = if prev_line_end == 0 {
                 0
             } else {

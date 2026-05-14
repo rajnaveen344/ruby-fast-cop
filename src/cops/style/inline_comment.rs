@@ -52,4 +52,6 @@ impl Cop for InlineComment {
     }
 }
 
-crate::register_cop!("Style/InlineComment", |_cfg| Some(Box::new(InlineComment::new())));
+crate::register_cop!("Style/InlineComment", |_cfg| Some(Box::new(
+    InlineComment::new()
+)));

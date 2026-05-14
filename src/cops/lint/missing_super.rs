@@ -22,7 +22,9 @@ pub struct MissingSuper {
 
 impl MissingSuper {
     pub fn new(allowed_parent_classes: Vec<String>) -> Self {
-        Self { allowed_parent_classes }
+        Self {
+            allowed_parent_classes,
+        }
     }
 }
 
@@ -82,7 +84,9 @@ impl<'a> MissingSuperVisitor<'a> {
             return Some(String::from_utf8_lossy(cr.name().as_slice()).to_string());
         }
         if let Some(cp) = node.as_constant_path_node() {
-            return cp.name().map(|n| String::from_utf8_lossy(n.as_slice()).to_string());
+            return cp
+                .name()
+                .map(|n| String::from_utf8_lossy(n.as_slice()).to_string());
         }
         None
     }
@@ -90,8 +94,12 @@ impl<'a> MissingSuperVisitor<'a> {
     fn def_contains_super(node: &ruby_prism::DefNode) -> bool {
         struct Finder(bool);
         impl Visit<'_> for Finder {
-            fn visit_super_node(&mut self, _: &ruby_prism::SuperNode) { self.0 = true; }
-            fn visit_forwarding_super_node(&mut self, _: &ruby_prism::ForwardingSuperNode) { self.0 = true; }
+            fn visit_super_node(&mut self, _: &ruby_prism::SuperNode) {
+                self.0 = true;
+            }
+            fn visit_forwarding_super_node(&mut self, _: &ruby_prism::ForwardingSuperNode) {
+                self.0 = true;
+            }
             fn visit_def_node(&mut self, _: &ruby_prism::DefNode) {} // skip nested
             fn visit_class_node(&mut self, _: &ruby_prism::ClassNode) {} // skip nested
         }
@@ -116,7 +124,12 @@ impl<'a> MissingSuperVisitor<'a> {
 
     /// True if we are directly inside a class or singleton class (not just a module).
     fn inside_any_class(&self) -> bool {
-        self.class_stack.iter().any(|c| matches!(c, ClassCtx::Named { .. } | ClassCtx::Singleton | ClassCtx::ClassNew { .. }))
+        self.class_stack.iter().any(|c| {
+            matches!(
+                c,
+                ClassCtx::Named { .. } | ClassCtx::Singleton | ClassCtx::ClassNew { .. }
+            )
+        })
     }
 
     fn check_def_node(&mut self, node: &ruby_prism::DefNode) {
@@ -173,7 +186,9 @@ impl<'a> MissingSuperVisitor<'a> {
 impl<'a> Visit<'_> for MissingSuperVisitor<'a> {
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
         let parent_name = node.superclass().and_then(|p| Self::const_name(&p));
-        self.class_stack.push(ClassCtx::Named { parent: parent_name });
+        self.class_stack.push(ClassCtx::Named {
+            parent: parent_name,
+        });
         ruby_prism::visit_class_node(self, node);
         self.class_stack.pop();
     }
@@ -203,12 +218,15 @@ impl<'a> Visit<'_> for MissingSuperVisitor<'a> {
                         let parent_name = node.arguments().and_then(|args| {
                             let arg_list: Vec<_> = args.arguments().iter().collect();
                             // Filter out block-pass arguments
-                            let positional: Vec<_> = arg_list.iter()
+                            let positional: Vec<_> = arg_list
+                                .iter()
                                 .filter(|a| a.as_block_argument_node().is_none())
                                 .collect();
                             positional.first().and_then(|a| Self::const_name(a))
                         });
-                        self.class_stack.push(ClassCtx::ClassNew { parent: parent_name });
+                        self.class_stack.push(ClassCtx::ClassNew {
+                            parent: parent_name,
+                        });
                         ruby_prism::visit_call_node(self, node);
                         self.class_stack.pop();
                         return;
@@ -230,7 +248,11 @@ crate::register_cop!("Lint/MissingSuper", |cfg| {
         .get_cop_config("Lint/MissingSuper")
         .and_then(|c| c.raw.get("AllowedParentClasses"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     Some(Box::new(MissingSuper::new(allowed)))
 });

@@ -26,7 +26,10 @@ impl Cop for NoReturnInBeginEndBlocks {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = AssignVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = AssignVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -42,7 +45,10 @@ impl<'a> AssignVisitor<'a> {
         // Only flag if the RHS is an explicit `begin..end` (BeginNode / kwbegin).
         if let Node::BeginNode { .. } = &value {
             let begin = value.as_begin_node().unwrap();
-            let mut finder = ReturnFinder { offenses: Vec::new(), ctx: self.ctx };
+            let mut finder = ReturnFinder {
+                offenses: Vec::new(),
+                ctx: self.ctx,
+            };
             finder.visit_begin_node(&begin);
             self.offenses.extend(finder.offenses);
         }
@@ -95,19 +101,31 @@ impl<'a> Visit<'_> for AssignVisitor<'a> {
     }
 
     // op-asgn (`+=`, `-=`, …)
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_local_variable_operator_write_node(self, node);
     }
-    fn visit_instance_variable_operator_write_node(&mut self, node: &ruby_prism::InstanceVariableOperatorWriteNode) {
+    fn visit_instance_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOperatorWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_instance_variable_operator_write_node(self, node);
     }
-    fn visit_class_variable_operator_write_node(&mut self, node: &ruby_prism::ClassVariableOperatorWriteNode) {
+    fn visit_class_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableOperatorWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_class_variable_operator_write_node(self, node);
     }
-    fn visit_global_variable_operator_write_node(&mut self, node: &ruby_prism::GlobalVariableOperatorWriteNode) {
+    fn visit_global_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableOperatorWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_global_variable_operator_write_node(self, node);
     }
@@ -115,7 +133,10 @@ impl<'a> Visit<'_> for AssignVisitor<'a> {
         self.check_value(node.value());
         ruby_prism::visit_constant_operator_write_node(self, node);
     }
-    fn visit_constant_path_operator_write_node(&mut self, node: &ruby_prism::ConstantPathOperatorWriteNode) {
+    fn visit_constant_path_operator_write_node(
+        &mut self,
+        node: &ruby_prism::ConstantPathOperatorWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_constant_path_operator_write_node(self, node);
     }
@@ -125,7 +146,10 @@ impl<'a> Visit<'_> for AssignVisitor<'a> {
         self.check_value(node.value());
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
-    fn visit_instance_variable_or_write_node(&mut self, node: &ruby_prism::InstanceVariableOrWriteNode) {
+    fn visit_instance_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOrWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_instance_variable_or_write_node(self, node);
     }
@@ -133,7 +157,10 @@ impl<'a> Visit<'_> for AssignVisitor<'a> {
         self.check_value(node.value());
         ruby_prism::visit_class_variable_or_write_node(self, node);
     }
-    fn visit_global_variable_or_write_node(&mut self, node: &ruby_prism::GlobalVariableOrWriteNode) {
+    fn visit_global_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableOrWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_global_variable_or_write_node(self, node);
     }
@@ -145,19 +172,31 @@ impl<'a> Visit<'_> for AssignVisitor<'a> {
         self.check_value(node.value());
         ruby_prism::visit_constant_path_or_write_node(self, node);
     }
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
-    fn visit_instance_variable_and_write_node(&mut self, node: &ruby_prism::InstanceVariableAndWriteNode) {
+    fn visit_instance_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableAndWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_instance_variable_and_write_node(self, node);
     }
-    fn visit_class_variable_and_write_node(&mut self, node: &ruby_prism::ClassVariableAndWriteNode) {
+    fn visit_class_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableAndWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_class_variable_and_write_node(self, node);
     }
-    fn visit_global_variable_and_write_node(&mut self, node: &ruby_prism::GlobalVariableAndWriteNode) {
+    fn visit_global_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableAndWriteNode,
+    ) {
         self.check_value(node.value());
         ruby_prism::visit_global_variable_and_write_node(self, node);
     }

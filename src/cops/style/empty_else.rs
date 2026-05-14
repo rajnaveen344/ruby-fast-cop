@@ -88,11 +88,7 @@ impl Cop for EmptyElse {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = EmptyElseVisitor {
             cop: self,
             ctx,
@@ -223,7 +219,10 @@ impl Visit<'_> for EmptyElseVisitor<'_> {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String, allow_comments: bool }
+struct Cfg {
+    enforced_style: String,
+    allow_comments: bool,
+}
 
 crate::register_cop!("Style/EmptyElse", |cfg| {
     let c: Cfg = cfg.typed("Style/EmptyElse");

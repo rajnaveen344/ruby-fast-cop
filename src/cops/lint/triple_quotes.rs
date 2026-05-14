@@ -4,18 +4,25 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::Visit;
 
-const MSG: &str = "Delimiting a string with multiple quotes has no effect, use a single quote instead.";
+const MSG: &str =
+    "Delimiting a string with multiple quotes has no effect, use a single quote instead.";
 
 #[derive(Default)]
 pub struct TripleQuotes;
 
 impl TripleQuotes {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for TripleQuotes {
-    fn name(&self) -> &'static str { "Lint/TripleQuotes" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/TripleQuotes"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -75,7 +82,9 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
         }
         // Offense range: first-line span
         let mut line_end = start;
-        while line_end < end && bytes[line_end] != b'\n' { line_end += 1; }
+        while line_end < end && bytes[line_end] != b'\n' {
+            line_end += 1;
+        }
         let mut edits: Vec<Edit> = vec![];
         for idx in &empty_indices {
             let p = &parts[*idx];
@@ -86,13 +95,15 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                 replacement: String::new(),
             });
         }
-        let offense = self.ctx.offense_with_range(
-            "Lint/TripleQuotes", MSG, Severity::Warning,
-            start, line_end,
-        ).with_correction(Correction { edits });
+        let offense = self
+            .ctx
+            .offense_with_range("Lint/TripleQuotes", MSG, Severity::Warning, start, line_end)
+            .with_correction(Correction { edits });
         self.out.push(offense);
         ruby_prism::visit_interpolated_string_node(self, node);
     }
 }
 
-crate::register_cop!("Lint/TripleQuotes", |_cfg| Some(Box::new(TripleQuotes::new())));
+crate::register_cop!("Lint/TripleQuotes", |_cfg| Some(Box::new(
+    TripleQuotes::new()
+)));

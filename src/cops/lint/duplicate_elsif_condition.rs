@@ -9,15 +9,24 @@ use ruby_prism::{Node, Visit};
 pub struct DuplicateElsifCondition;
 
 impl DuplicateElsifCondition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicateElsifCondition {
-    fn name(&self) -> &'static str { "Lint/DuplicateElsifCondition" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateElsifCondition"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = ElsifVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = ElsifVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -31,11 +40,18 @@ struct ElsifVisitor<'a> {
 impl<'a> ElsifVisitor<'a> {
     /// Collect (src, start, end) for all conditions in an if-elsif chain.
     /// Returns the list (first element is the `if` condition, rest are `elsif`s).
-    fn collect_chain_conditions(node: &ruby_prism::IfNode, ctx: &CheckContext) -> Vec<(String, usize, usize)> {
+    fn collect_chain_conditions(
+        node: &ruby_prism::IfNode,
+        ctx: &CheckContext,
+    ) -> Vec<(String, usize, usize)> {
         let mut result = Vec::new();
         let cond = node.predicate();
         let loc = cond.location();
-        result.push((ctx.src(loc.start_offset(), loc.end_offset()).to_string(), loc.start_offset(), loc.end_offset()));
+        result.push((
+            ctx.src(loc.start_offset(), loc.end_offset()).to_string(),
+            loc.start_offset(),
+            loc.end_offset(),
+        ));
 
         if let Some(sub) = node.subsequent() {
             if let Some(next_if) = sub.as_if_node() {
@@ -63,7 +79,11 @@ fn collect_from_node(node: Node, ctx: &CheckContext, result: &mut Vec<(String, u
     if let Some(if_node) = node.as_if_node() {
         let cond = if_node.predicate();
         let loc = cond.location();
-        result.push((ctx.src(loc.start_offset(), loc.end_offset()).to_string(), loc.start_offset(), loc.end_offset()));
+        result.push((
+            ctx.src(loc.start_offset(), loc.end_offset()).to_string(),
+            loc.start_offset(),
+            loc.end_offset(),
+        ));
         if let Some(sub) = if_node.subsequent() {
             collect_from_node(sub, ctx, result);
         }

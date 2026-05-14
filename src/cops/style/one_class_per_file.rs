@@ -30,11 +30,7 @@ impl Cop for OneClassPerFile {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
         let mut count = 0;
 

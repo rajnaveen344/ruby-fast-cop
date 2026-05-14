@@ -14,15 +14,24 @@ const SELECT_METHODS: &[&str] = &["select", "filter", "find_all"];
 pub struct PartitionInsteadOfDoubleSelect;
 
 impl PartitionInsteadOfDoubleSelect {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for PartitionInsteadOfDoubleSelect {
-    fn name(&self) -> &'static str { "Style/PartitionInsteadOfDoubleSelect" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/PartitionInsteadOfDoubleSelect"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = PartitionVisitor { ctx, offenses: Vec::new() };
+        let mut v = PartitionVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -39,7 +48,10 @@ impl<'a, 'b> Visit<'a> for PartitionVisitor<'a, 'b> {
         for pair in stmts.windows(2) {
             let prev = &pair[0];
             let curr = &pair[1];
-            if let (Some(p), Some(c)) = (Candidate::from(prev, self.ctx.source), Candidate::from(curr, self.ctx.source)) {
+            if let (Some(p), Some(c)) = (
+                Candidate::from(prev, self.ctx.source),
+                Candidate::from(curr, self.ctx.source),
+            ) {
                 if let Some(off) = self.try_match(prev, curr, &p, &c) {
                     self.offenses.push(off);
                 }
@@ -50,9 +62,17 @@ impl<'a, 'b> Visit<'a> for PartitionVisitor<'a, 'b> {
 }
 
 impl<'a, 'b> PartitionVisitor<'a, 'b> {
-    fn try_match(&self, prev_node: &Node<'a>, curr_node: &Node<'a>, prev: &Candidate<'a, '_>, curr: &Candidate<'a, '_>) -> Option<Offense> {
+    fn try_match(
+        &self,
+        prev_node: &Node<'a>,
+        curr_node: &Node<'a>,
+        prev: &Candidate<'a, '_>,
+        curr: &Candidate<'a, '_>,
+    ) -> Option<Offense> {
         // Both must share receiver (source compare).
-        if prev.receiver_src != curr.receiver_src { return None; }
+        if prev.receiver_src != curr.receiver_src {
+            return None;
+        }
 
         let prev_method = prev.method;
         let curr_method = curr.method;
@@ -63,14 +83,18 @@ impl<'a, 'b> PartitionVisitor<'a, 'b> {
         let src = self.ctx.source;
         let matched = if complementary && equivalent_predicate(prev, curr, src) {
             true
-        } else if same_method && (negated_body_of_src(curr, prev, src) || negated_body_of_src(prev, curr, src))
-            && both_blocks_same_args(prev, curr) {
+        } else if same_method
+            && (negated_body_of_src(curr, prev, src) || negated_body_of_src(prev, curr, src))
+            && both_blocks_same_args(prev, curr)
+        {
             true
         } else {
             false
         };
 
-        if !matched { return None; }
+        if !matched {
+            return None;
+        }
 
         // Offense location is the curr container source range.
         let cont_loc = curr_node.location();
@@ -80,11 +104,24 @@ impl<'a, 'b> PartitionVisitor<'a, 'b> {
             prev_method, curr_method,
         );
         let mut offense = self.ctx.offense_with_range(
-            "Style/PartitionInsteadOfDoubleSelect", &message, Severity::Convention, start, end);
+            "Style/PartitionInsteadOfDoubleSelect",
+            &message,
+            Severity::Convention,
+            start,
+            end,
+        );
 
         // Autocorrect only when both containers are lvasgn.
         if let (Some(prev_var), Some(curr_var)) = (prev.lvasgn_var, curr.lvasgn_var) {
-            if let Some(corr) = self.build_correction(prev_node, curr_node, prev, curr, prev_var, curr_var, complementary) {
+            if let Some(corr) = self.build_correction(
+                prev_node,
+                curr_node,
+                prev,
+                curr,
+                prev_var,
+                curr_var,
+                complementary,
+            ) {
                 offense.correction = Some(corr);
             }
         }
@@ -150,7 +187,11 @@ impl<'a, 'b> PartitionVisitor<'a, 'b> {
             let end = curr_loc.end_offset();
             // include trailing newline if present
             let bytes = src.as_bytes();
-            if end < bytes.len() && bytes[end] == b'\n' { end + 1 } else { end }
+            if end < bytes.len() && bytes[end] == b'\n' {
+                end + 1
+            } else {
+                end
+            }
         };
 
         Some(Correction {
@@ -246,7 +287,8 @@ impl<'a, 's> Candidate<'a, 's> {
         let recv = call_node.receiver()?;
         let recv_src = node_src(&recv, src);
 
-        let dot = call_node.call_operator_loc()
+        let dot = call_node
+            .call_operator_loc()
             .and_then(|l| src.get(l.start_offset()..l.end_offset()))
             .unwrap_or(".");
 
@@ -295,7 +337,8 @@ impl<'a, 's> Candidate<'a, 's> {
 }
 
 fn is_complementary(m1: &str, m2: &str) -> bool {
-    (SELECT_METHODS.contains(&m1) && m2 == "reject") || (m1 == "reject" && SELECT_METHODS.contains(&m2))
+    (SELECT_METHODS.contains(&m1) && m2 == "reject")
+        || (m1 == "reject" && SELECT_METHODS.contains(&m2))
 }
 
 fn equivalent_predicate(a: &Candidate, b: &Candidate, src: &str) -> bool {
@@ -309,23 +352,43 @@ fn equivalent_predicate(a: &Candidate, b: &Candidate, src: &str) -> bool {
 
 /// For negation case, both blocks must have matching parameters (args).
 fn both_blocks_same_args(a: &Candidate, b: &Candidate) -> bool {
-    let ab = match &a.block_node { Some(b) => b, None => return false };
-    let bb = match &b.block_node { Some(b) => b, None => return false };
-    if !same_param_kind(ab, bb) { return false; }
+    let ab = match &a.block_node {
+        Some(b) => b,
+        None => return false,
+    };
+    let bb = match &b.block_node {
+        Some(b) => b,
+        None => return false,
+    };
+    if !same_param_kind(ab, bb) {
+        return false;
+    }
     // Source-compare param locations via byte ranges from the same buffer (start..end source).
-    let ap = ab.parameters().map(|n| (n.location().start_offset(), n.location().end_offset()));
-    let bp = bb.parameters().map(|n| (n.location().start_offset(), n.location().end_offset()));
+    let ap = ab
+        .parameters()
+        .map(|n| (n.location().start_offset(), n.location().end_offset()));
+    let bp = bb
+        .parameters()
+        .map(|n| (n.location().start_offset(), n.location().end_offset()));
     // Length+content compare — but we lack src here; use `_` and rely on the same_block_source_with_src
     // path normally. Simpler: use same_param_kind already; for required params, compare lengths.
     let _ = (ap, bp);
     true
 }
 
-fn same_block_source_with_src<'a>(a: &ruby_prism::BlockNode<'a>, b: &ruby_prism::BlockNode<'a>, src: &str) -> bool {
-    if !same_param_kind(a, b) { return false; }
+fn same_block_source_with_src<'a>(
+    a: &ruby_prism::BlockNode<'a>,
+    b: &ruby_prism::BlockNode<'a>,
+    src: &str,
+) -> bool {
+    if !same_param_kind(a, b) {
+        return false;
+    }
     let a_params = a.parameters().map(|n| node_src(&n, src));
     let b_params = b.parameters().map(|n| node_src(&n, src));
-    if a_params != b_params { return false; }
+    if a_params != b_params {
+        return false;
+    }
     let a_body = a.body().map(|n| node_src(&n, src));
     let b_body = b.body().map(|n| node_src(&n, src));
     a_body == b_body
@@ -346,50 +409,124 @@ fn same_param_kind(a: &ruby_prism::BlockNode, b: &ruby_prism::BlockNode) -> bool
 
 /// Block of form `{ |x| x.method }` matches block-pass `&:method`.
 fn block_matches_pass(block: &ruby_prism::BlockNode, pass: &Candidate) -> bool {
-    let sym = match &pass.block_pass_sym { Some(s) => s, None => return false };
+    let sym = match &pass.block_pass_sym {
+        Some(s) => s,
+        None => return false,
+    };
     // Block must have parameters: BlockParametersNode w/ exactly 1 required arg `name`.
-    let params_node = match block.parameters() { Some(p) => p, None => return false };
-    let bp = match params_node.as_block_parameters_node() { Some(b) => b, None => return false };
-    let inner = match bp.parameters() { Some(p) => p, None => return false };
+    let params_node = match block.parameters() {
+        Some(p) => p,
+        None => return false,
+    };
+    let bp = match params_node.as_block_parameters_node() {
+        Some(b) => b,
+        None => return false,
+    };
+    let inner = match bp.parameters() {
+        Some(p) => p,
+        None => return false,
+    };
     let requireds: Vec<Node> = inner.requireds().iter().collect();
-    if requireds.len() != 1 { return false; }
-    if inner.optionals().iter().count() != 0 { return false; }
-    if inner.rest().is_some() { return false; }
+    if requireds.len() != 1 {
+        return false;
+    }
+    if inner.optionals().iter().count() != 0 {
+        return false;
+    }
+    if inner.rest().is_some() {
+        return false;
+    }
     let req_name = match requireds[0].as_required_parameter_node() {
         Some(p) => String::from_utf8_lossy(p.name().as_slice()).into_owned(),
         None => return false,
     };
     // Body = (send (lvar req_name) sym)
-    let body = match block.body() { Some(b) => b, None => return false };
-    let stmts = match body.as_statements_node() { Some(s) => s, None => return false };
+    let body = match block.body() {
+        Some(b) => b,
+        None => return false,
+    };
+    let stmts = match body.as_statements_node() {
+        Some(s) => s,
+        None => return false,
+    };
     let body_calls: Vec<Node> = stmts.body().iter().collect();
-    if body_calls.len() != 1 { return false; }
-    let call = match body_calls[0].as_call_node() { Some(c) => c, None => return false };
-    if call.arguments().map_or(false, |a| a.arguments().iter().count() > 0) { return false; }
-    if call.block().is_some() { return false; }
-    let recv = match call.receiver() { Some(r) => r, None => return false };
-    let lvr = match recv.as_local_variable_read_node() { Some(l) => l, None => return false };
-    if String::from_utf8_lossy(lvr.name().as_slice()) != req_name { return false; }
+    if body_calls.len() != 1 {
+        return false;
+    }
+    let call = match body_calls[0].as_call_node() {
+        Some(c) => c,
+        None => return false,
+    };
+    if call
+        .arguments()
+        .map_or(false, |a| a.arguments().iter().count() > 0)
+    {
+        return false;
+    }
+    if call.block().is_some() {
+        return false;
+    }
+    let recv = match call.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
+    let lvr = match recv.as_local_variable_read_node() {
+        Some(l) => l,
+        None => return false,
+    };
+    if String::from_utf8_lossy(lvr.name().as_slice()) != req_name {
+        return false;
+    }
     let m = String::from_utf8_lossy(call.name().as_slice()).into_owned();
     m == *sym
 }
 
 // Returns true if a's body negates b's body (`a.body == !b.body`).
 fn negated_body_of_src<'a>(a: &Candidate<'a, '_>, b: &Candidate<'a, '_>, src: &str) -> bool {
-    let ab = match &a.block_node { Some(b) => b, None => return false };
-    let bb = match &b.block_node { Some(b) => b, None => return false };
-    let a_body = match ab.body() { Some(x) => x, None => return false };
-    let b_body = match bb.body() { Some(x) => x, None => return false };
-    let body_stmts = match a_body.as_statements_node() { Some(s) => s, None => return false };
+    let ab = match &a.block_node {
+        Some(b) => b,
+        None => return false,
+    };
+    let bb = match &b.block_node {
+        Some(b) => b,
+        None => return false,
+    };
+    let a_body = match ab.body() {
+        Some(x) => x,
+        None => return false,
+    };
+    let b_body = match bb.body() {
+        Some(x) => x,
+        None => return false,
+    };
+    let body_stmts = match a_body.as_statements_node() {
+        Some(s) => s,
+        None => return false,
+    };
     let body_nodes: Vec<Node> = body_stmts.body().iter().collect();
-    if body_nodes.len() != 1 { return false; }
-    let call = match body_nodes[0].as_call_node() { Some(c) => c, None => return false };
+    if body_nodes.len() != 1 {
+        return false;
+    }
+    let call = match body_nodes[0].as_call_node() {
+        Some(c) => c,
+        None => return false,
+    };
     let m = String::from_utf8_lossy(call.name().as_slice()).into_owned();
-    if m != "!" { return false; }
-    let recv = match call.receiver() { Some(r) => r, None => return false };
-    let b_body_stmts = match b_body.as_statements_node() { Some(s) => s, None => return false };
+    if m != "!" {
+        return false;
+    }
+    let recv = match call.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
+    let b_body_stmts = match b_body.as_statements_node() {
+        Some(s) => s,
+        None => return false,
+    };
     let bn: Vec<Node> = b_body_stmts.body().iter().collect();
-    if bn.len() != 1 { return false; }
+    if bn.len() != 1 {
+        return false;
+    }
     node_src(&recv, src) == node_src(&bn[0], src)
 }
 
@@ -419,4 +556,6 @@ fn build_partition_source(cand: &Candidate, src: &str) -> String {
     }
 }
 
-crate::register_cop!("Style/PartitionInsteadOfDoubleSelect", |_cfg| Some(Box::new(PartitionInsteadOfDoubleSelect::new())));
+crate::register_cop!("Style/PartitionInsteadOfDoubleSelect", |_cfg| Some(
+    Box::new(PartitionInsteadOfDoubleSelect::new())
+));

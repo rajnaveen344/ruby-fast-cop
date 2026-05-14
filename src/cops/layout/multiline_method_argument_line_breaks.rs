@@ -18,7 +18,9 @@ pub struct MultilineMethodArgumentLineBreaks {
 
 impl MultilineMethodArgumentLineBreaks {
     pub fn new(allow_multiline_final_element: bool) -> Self {
-        Self { allow_multiline_final_element }
+        Self {
+            allow_multiline_final_element,
+        }
     }
 
     fn check_args<'a>(&self, ctx: &CheckContext, args: Vec<Node<'a>>) -> Vec<Offense> {
@@ -32,13 +34,23 @@ impl MultilineMethodArgumentLineBreaks {
                 expanded.extend(pairs);
             }
         }
-        h::check_multiline_breaks(ctx, COP_NAME, MSG, &expanded, self.allow_multiline_final_element)
+        h::check_multiline_breaks(
+            ctx,
+            COP_NAME,
+            MSG,
+            &expanded,
+            self.allow_multiline_final_element,
+        )
     }
 }
 
 impl Cop for MultilineMethodArgumentLineBreaks {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Skip `[]=` per RuboCop.
@@ -63,5 +75,7 @@ struct Cfg {
 
 crate::register_cop!("Layout/MultilineMethodArgumentLineBreaks", |cfg| {
     let c: Cfg = cfg.typed("Layout/MultilineMethodArgumentLineBreaks");
-    Some(Box::new(MultilineMethodArgumentLineBreaks::new(c.allow_multiline_final_element)))
+    Some(Box::new(MultilineMethodArgumentLineBreaks::new(
+        c.allow_multiline_final_element,
+    )))
 });

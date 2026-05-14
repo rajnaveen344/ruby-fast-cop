@@ -12,15 +12,24 @@ const SEND_METHODS: &[&str] = &["send", "public_send", "__send__"];
 pub struct SendWithMixinArgument;
 
 impl SendWithMixinArgument {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for SendWithMixinArgument {
-    fn name(&self) -> &'static str { "Lint/SendWithMixinArgument" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/SendWithMixinArgument"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -36,11 +45,8 @@ impl Visit<'_> for Visitor<'_> {
         let method = String::from_utf8_lossy(node.name().as_slice());
         let method_str = method.as_ref();
 
-        if SEND_METHODS.contains(&method_str) {
-            // Must have a receiver (Foo.send(...))
-            if node.receiver().is_some() {
-                self.check_send(node);
-            }
+        if SEND_METHODS.contains(&method_str) && node.receiver().is_some() {
+            self.check_send(node);
         }
         ruby_prism::visit_call_node(self, node);
     }
@@ -53,16 +59,24 @@ impl<'a> Visitor<'a> {
             None => return,
         };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.len() < 2 { return; }
+        if arg_list.len() < 2 {
+            return;
+        }
 
         // First arg must be :include/:prepend/:extend or "include"/"prepend"/"extend"
         let mixin_method = match extract_symbol_or_string(&arg_list[0]) {
             Some(s) => s,
             None => return,
         };
-        if !MIXIN_METHODS.contains(&mixin_method.as_str()) { return; }
+        if !MIXIN_METHODS.contains(&mixin_method.as_str()) {
+            return;
+        }
 
-        // Remaining args must be constants
+        // Remaining args must be constants, matching RuboCop's node pattern.
+        if !arg_list[1..].iter().all(is_constant_reference) {
+            return;
+        }
+
         let module_sources: Vec<String> = arg_list[1..]
             .iter()
             .map(|a| {
@@ -70,7 +84,9 @@ impl<'a> Visitor<'a> {
                 self.ctx.source[loc.start_offset()..loc.end_offset()].to_string()
             })
             .collect();
-        if module_sources.is_empty() { return; }
+        if module_sources.is_empty() {
+            return;
+        }
         let modules_str = module_sources.join(", ");
 
         // Bad location: from selector (send/__send__/public_send) to end of call
@@ -118,6 +134,13 @@ impl<'a> Visitor<'a> {
     }
 }
 
+fn is_constant_reference(node: &ruby_prism::Node) -> bool {
+    matches!(
+        node,
+        ruby_prism::Node::ConstantReadNode { .. } | ruby_prism::Node::ConstantPathNode { .. }
+    )
+}
+
 fn extract_symbol_or_string(node: &ruby_prism::Node) -> Option<String> {
     if let Some(sym) = node.as_symbol_node() {
         let s = String::from_utf8_lossy(sym.unescaped()).to_string();
@@ -130,4 +153,6 @@ fn extract_symbol_or_string(node: &ruby_prism::Node) -> Option<String> {
     None
 }
 
-crate::register_cop!("Lint/SendWithMixinArgument", |_cfg| Some(Box::new(SendWithMixinArgument::new())));
+crate::register_cop!("Lint/SendWithMixinArgument", |_cfg| Some(Box::new(
+    SendWithMixinArgument::new()
+)));

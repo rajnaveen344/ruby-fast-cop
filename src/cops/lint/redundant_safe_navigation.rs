@@ -32,14 +32,43 @@ fn is_snake_case(name: &str) -> bool {
 fn is_nil_method(name: &str) -> bool {
     matches!(
         name,
-        "to_s" | "to_i" | "to_f" | "to_a" | "to_h" | "to_r" | "to_c"
-            | "inspect" | "nil?" | "!" | "&" | "|" | "^"
-            | "==" | "===" | "!=" | "hash" | "dup" | "freeze"
-            | "frozen?" | "to_enum" | "enum_for"
-            | "respond_to?" | "respond_to_missing?"
-            | "is_a?" | "kind_of?" | "instance_of?"
-            | "class" | "object_id" | "send" | "public_send"
-            | "method" | "equal?" | "eql?" | "tap" | "then" | "yield_self"
+        "to_s"
+            | "to_i"
+            | "to_f"
+            | "to_a"
+            | "to_h"
+            | "to_r"
+            | "to_c"
+            | "inspect"
+            | "nil?"
+            | "!"
+            | "&"
+            | "|"
+            | "^"
+            | "=="
+            | "==="
+            | "!="
+            | "hash"
+            | "dup"
+            | "freeze"
+            | "frozen?"
+            | "to_enum"
+            | "enum_for"
+            | "respond_to?"
+            | "respond_to_missing?"
+            | "is_a?"
+            | "kind_of?"
+            | "instance_of?"
+            | "class"
+            | "object_id"
+            | "send"
+            | "public_send"
+            | "method"
+            | "equal?"
+            | "eql?"
+            | "tap"
+            | "then"
+            | "yield_self"
     )
 }
 
@@ -47,11 +76,30 @@ fn is_nil_method(name: &str) -> bool {
 fn is_object_method(name: &str) -> bool {
     matches!(
         name,
-        "class" | "object_id" | "send" | "public_send" | "respond_to?"
-            | "respond_to_missing?" | "method" | "is_a?" | "kind_of?"
-            | "instance_of?" | "equal?" | "eql?" | "hash" | "freeze"
-            | "frozen?" | "dup" | "clone" | "tap" | "then" | "yield_self"
-            | "itself" | "display" | "inspect" | "to_s"
+        "class"
+            | "object_id"
+            | "send"
+            | "public_send"
+            | "respond_to?"
+            | "respond_to_missing?"
+            | "method"
+            | "is_a?"
+            | "kind_of?"
+            | "instance_of?"
+            | "equal?"
+            | "eql?"
+            | "hash"
+            | "freeze"
+            | "frozen?"
+            | "dup"
+            | "clone"
+            | "tap"
+            | "then"
+            | "yield_self"
+            | "itself"
+            | "display"
+            | "inspect"
+            | "to_s"
     )
 }
 
@@ -98,11 +146,7 @@ impl Cop for RedundantSafeNavigation {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if self.infer_non_nil_receiver {
             // Two-pass approach for InferNonNilReceiver:
             // Pass 1: Collect non-nil evidence (regular dot calls and conditions)
@@ -199,8 +243,10 @@ impl<'a> NonNilCollector<'a> {
         // This is a heuristic - we look at the source before the receiver
         let before = &self.ctx.source[..offset];
         let trimmed = before.trim_end();
-        trimmed.ends_with("&&") || trimmed.ends_with("and")
-            || trimmed.ends_with("||") || trimmed.ends_with("or")
+        trimmed.ends_with("&&")
+            || trimmed.ends_with("and")
+            || trimmed.ends_with("||")
+            || trimmed.ends_with("or")
     }
 
     /// Collect evidence from a regular (non-safe) call node.
@@ -239,8 +285,8 @@ impl<'a> NonNilCollector<'a> {
             return;
         }
 
-        let recv_src = &self.ctx.source
-            [receiver.location().start_offset()..receiver.location().end_offset()];
+        let recv_src =
+            &self.ctx.source[receiver.location().start_offset()..receiver.location().end_offset()];
 
         self.evidence.push(NonNilEvidence {
             receiver_src: recv_src.to_string(),
@@ -334,7 +380,8 @@ impl<'a> NonNilCollector<'a> {
                 let paren = condition.as_parentheses_node().unwrap();
                 if let Some(body) = paren.body() {
                     if let Node::StatementsNode { .. } = &body {
-                        let stmts: Vec<_> = body.as_statements_node().unwrap().body().iter().collect();
+                        let stmts: Vec<_> =
+                            body.as_statements_node().unwrap().body().iter().collect();
                         if stmts.len() == 1 {
                             self.collect_condition_evidence(&stmts[0], if_node, scope_start);
                             return;
@@ -384,7 +431,11 @@ impl<'a> NonNilCollector<'a> {
         }
     }
 
-    fn collect_evidence_from_when_condition(&mut self, condition: &Node, case_node: &ruby_prism::CaseNode) {
+    fn collect_evidence_from_when_condition(
+        &mut self,
+        condition: &Node,
+        case_node: &ruby_prism::CaseNode,
+    ) {
         if let Node::CallNode { .. } = condition {
             let call = condition.as_call_node().unwrap();
             if let Some(op_loc) = call.call_operator_loc() {
@@ -425,8 +476,11 @@ impl<'a> NonNilCollector<'a> {
 }
 
 fn is_simple_identifier(s: &str) -> bool {
-    !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_')
-        && s.chars().next().map_or(false, |c| c.is_lowercase() || c == '_')
+    !s.is_empty()
+        && s.chars().all(|c| c.is_alphanumeric() || c == '_')
+        && s.chars()
+            .next()
+            .map_or(false, |c| c.is_lowercase() || c == '_')
 }
 
 impl Visit<'_> for NonNilCollector<'_> {
@@ -478,10 +532,8 @@ impl Visit<'_> for NonNilCollector<'_> {
                             if !self.is_nil_method(&method) {
                                 let recv_src = &self.ctx.source[receiver.location().start_offset()
                                     ..receiver.location().end_offset()];
-                                let body_range = (
-                                    pred.location().end_offset(),
-                                    node.location().end_offset(),
-                                );
+                                let body_range =
+                                    (pred.location().end_offset(), node.location().end_offset());
                                 self.evidence.push(NonNilEvidence {
                                     receiver_src: recv_src.to_string(),
                                     offset: receiver.location().start_offset(),
@@ -525,7 +577,6 @@ impl Visit<'_> for NonNilCollector<'_> {
         ruby_prism::visit_until_node(self, node);
         self.branch_depth -= 1;
     }
-
 }
 
 struct RedundantSafeNavVisitor<'a> {
@@ -561,13 +612,17 @@ impl<'a> RedundantSafeNavVisitor<'a> {
         if self.infer_non_nil_receiver {
             if let Some(receiver) = node.receiver() {
                 if self.cant_be_nil(&receiver, node) {
-                    self.offenses.push(self.ctx.offense_with_range(
-                        COP_NAME,
-                        MSG_NON_NIL,
-                        Severity::Warning,
-                        dot_loc.start_offset(),
-                        dot_loc.end_offset(),
-                    ).with_correction(dot_correction.clone()));
+                    self.offenses.push(
+                        self.ctx
+                            .offense_with_range(
+                                COP_NAME,
+                                MSG_NON_NIL,
+                                Severity::Warning,
+                                dot_loc.start_offset(),
+                                dot_loc.end_offset(),
+                            )
+                            .with_correction(dot_correction.clone()),
+                    );
                     return;
                 }
             }
@@ -576,25 +631,33 @@ impl<'a> RedundantSafeNavVisitor<'a> {
         // Check receiver type - const, self, literal
         if let Some(receiver) = node.receiver() {
             if self.assume_receiver_instance_exists(&receiver) {
-                self.offenses.push(self.ctx.offense_with_range(
-                    COP_NAME,
-                    MSG,
-                    Severity::Warning,
-                    dot_loc.start_offset(),
-                    dot_loc.end_offset(),
-                ).with_correction(dot_correction.clone()));
+                self.offenses.push(
+                    self.ctx
+                        .offense_with_range(
+                            COP_NAME,
+                            MSG,
+                            Severity::Warning,
+                            dot_loc.start_offset(),
+                            dot_loc.end_offset(),
+                        )
+                        .with_correction(dot_correction.clone()),
+                );
                 return;
             }
 
             // Check guaranteed instance methods (to_s, to_i, etc.)
             if self.guaranteed_instance(&receiver, node) {
-                self.offenses.push(self.ctx.offense_with_range(
-                    COP_NAME,
-                    MSG,
-                    Severity::Warning,
-                    dot_loc.start_offset(),
-                    dot_loc.end_offset(),
-                ).with_correction(dot_correction.clone()));
+                self.offenses.push(
+                    self.ctx
+                        .offense_with_range(
+                            COP_NAME,
+                            MSG,
+                            Severity::Warning,
+                            dot_loc.start_offset(),
+                            dot_loc.end_offset(),
+                        )
+                        .with_correction(dot_correction.clone()),
+                );
                 return;
             }
 
@@ -605,13 +668,17 @@ impl<'a> RedundantSafeNavVisitor<'a> {
                     return;
                 }
 
-                self.offenses.push(self.ctx.offense_with_range(
-                    COP_NAME,
-                    MSG,
-                    Severity::Warning,
-                    dot_loc.start_offset(),
-                    dot_loc.end_offset(),
-                ).with_correction(dot_correction));
+                self.offenses.push(
+                    self.ctx
+                        .offense_with_range(
+                            COP_NAME,
+                            MSG,
+                            Severity::Warning,
+                            dot_loc.start_offset(),
+                            dot_loc.end_offset(),
+                        )
+                        .with_correction(dot_correction),
+                );
             }
         }
     }
@@ -645,13 +712,17 @@ impl<'a> RedundantSafeNavVisitor<'a> {
                             },
                         ],
                     };
-                    self.offenses.push(self.ctx.offense_with_range(
-                        COP_NAME,
-                        MSG_LITERAL,
-                        Severity::Warning,
-                        dot_loc.start_offset(),
-                        end_offset,
-                    ).with_correction(correction));
+                    self.offenses.push(
+                        self.ctx
+                            .offense_with_range(
+                                COP_NAME,
+                                MSG_LITERAL,
+                                Severity::Warning,
+                                dot_loc.start_offset(),
+                                end_offset,
+                            )
+                            .with_correction(correction),
+                    );
                     return;
                 }
             }
@@ -682,13 +753,17 @@ impl<'a> RedundantSafeNavVisitor<'a> {
                                 },
                             ],
                         };
-                        self.offenses.push(self.ctx.offense_with_range(
-                            COP_NAME,
-                            MSG_LITERAL,
-                            Severity::Warning,
-                            dot_loc.start_offset(),
-                            end_offset,
-                        ).with_correction(correction));
+                        self.offenses.push(
+                            self.ctx
+                                .offense_with_range(
+                                    COP_NAME,
+                                    MSG_LITERAL,
+                                    Severity::Warning,
+                                    dot_loc.start_offset(),
+                                    end_offset,
+                                )
+                                .with_correction(correction),
+                        );
                     }
                 }
             }
@@ -898,8 +973,8 @@ impl<'a> RedundantSafeNavVisitor<'a> {
 
     /// InferNonNilReceiver: check if the receiver can't be nil based on evidence
     fn cant_be_nil(&self, receiver: &Node, csend_node: &ruby_prism::CallNode) -> bool {
-        let recv_src = &self.ctx.source
-            [receiver.location().start_offset()..receiver.location().end_offset()];
+        let recv_src =
+            &self.ctx.source[receiver.location().start_offset()..receiver.location().end_offset()];
         let csend_offset = csend_node.location().start_offset();
 
         // Find the scope this csend is in
@@ -957,7 +1032,11 @@ impl<'a> RedundantSafeNavVisitor<'a> {
         let mut i = 0;
         while i < offset {
             if i + 4 <= bytes.len() && &bytes[i..i + 4] == b"def " {
-                if i == 0 || bytes[i.saturating_sub(1)] == b'\n' || bytes[i.saturating_sub(1)] == b' ' || bytes[i.saturating_sub(1)] == b'\t' {
+                if i == 0
+                    || bytes[i.saturating_sub(1)] == b'\n'
+                    || bytes[i.saturating_sub(1)] == b' '
+                    || bytes[i.saturating_sub(1)] == b'\t'
+                {
                     if i > best {
                         best = i;
                     }
@@ -1010,5 +1089,9 @@ impl Default for Cfg {
 
 crate::register_cop!("Lint/RedundantSafeNavigation", |cfg| {
     let c: Cfg = cfg.typed("Lint/RedundantSafeNavigation");
-    Some(Box::new(RedundantSafeNavigation::with_config(c.allowed_methods, c.infer_non_nil_receiver, c.additional_nil_methods)))
+    Some(Box::new(RedundantSafeNavigation::with_config(
+        c.allowed_methods,
+        c.infer_non_nil_receiver,
+        c.additional_nil_methods,
+    )))
 });

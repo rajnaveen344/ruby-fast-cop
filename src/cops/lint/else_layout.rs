@@ -23,6 +23,10 @@ struct ElseLayoutVisitor<'a> {
 impl ElseLayoutVisitor<'_> {
     /// Check an if/unless node for improper else layout.
     fn check_if_node(&mut self, node: &ruby_prism::IfNode) {
+        if node.if_keyword_loc().is_none() {
+            return; // ternary
+        }
+
         let if_start = node.location().start_offset();
         let if_end = node.location().end_offset();
 
@@ -127,7 +131,10 @@ impl Cop for ElseLayout {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = ElseLayoutVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = ElseLayoutVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }

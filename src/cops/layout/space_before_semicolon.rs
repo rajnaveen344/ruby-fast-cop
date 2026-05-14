@@ -13,13 +13,17 @@ pub struct SpaceBeforeSemicolon {
 
 impl SpaceBeforeSemicolon {
     pub fn new(space_inside_block_braces: bool) -> Self {
-        Self { space_inside_block_braces }
+        Self {
+            space_inside_block_braces,
+        }
     }
 }
 
 impl Default for SpaceBeforeSemicolon {
     fn default() -> Self {
-        Self { space_inside_block_braces: true }
+        Self {
+            space_inside_block_braces: true,
+        }
     }
 }
 
@@ -73,7 +77,8 @@ impl Cop for SpaceBeforeSemicolon {
                                 Severity::Convention,
                                 Location::from_offsets(source, space_start, i),
                                 ctx.filename,
-                            ).with_correction(correction)
+                            )
+                            .with_correction(correction),
                         );
                     }
                 }

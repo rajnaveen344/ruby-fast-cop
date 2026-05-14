@@ -25,11 +25,15 @@ const LEGACY_COPS: &[(&str, &str)] = &[
 pub struct DepartmentName;
 
 impl DepartmentName {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DepartmentName {
-    fn name(&self) -> &'static str { "Migration/DepartmentName" }
+    fn name(&self) -> &'static str {
+        "Migration/DepartmentName"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
@@ -44,7 +48,9 @@ impl Cop for DepartmentName {
 
                 // Find the action (disable/enable/todo)
                 let action_start = after_directive.find(':').map(|i| directive_start + i + 1);
-                if action_start.is_none() { continue; }
+                if action_start.is_none() {
+                    continue;
+                }
                 let action_start = action_start.unwrap();
 
                 // Skip spaces after colon
@@ -68,13 +74,13 @@ impl Cop for DepartmentName {
                 // Find where cop names start (skip spaces)
                 let cops_offset = action_end + cops_str.chars().take_while(|c| *c == ' ').count();
                 let cops_text = cops_str.trim_start();
-                if cops_text.is_empty() { continue; }
+                if cops_text.is_empty() {
+                    continue;
+                }
 
                 // Calculate absolute line start once
-                let line_abs_start: usize = source.lines()
-                    .take(line_idx)
-                    .map(|l| l.len() + 1)
-                    .sum();
+                let line_abs_start: usize =
+                    source.lines().take(line_idx).map(|l| l.len() + 1).sum();
 
                 // Split by comma and check each cop name
                 let mut char_pos = cops_offset;
@@ -107,16 +113,19 @@ impl Cop for DepartmentName {
                     let cop_abs_end = line_abs_start + cop_end_in_line;
 
                     // Check if there's a department we can suggest
-                    let correction = if let Some(&(_, dept)) = LEGACY_COPS.iter().find(|(n, _)| *n == trimmed) {
-                        let qualified = format!("{}/{}", dept, trimmed);
-                        Some(Correction::replace(cop_abs_start, cop_abs_end, qualified))
-                    } else {
-                        None
-                    };
+                    let correction =
+                        if let Some(&(_, dept)) = LEGACY_COPS.iter().find(|(n, _)| *n == trimmed) {
+                            let qualified = format!("{}/{}", dept, trimmed);
+                            Some(Correction::replace(cop_abs_start, cop_abs_end, qualified))
+                        } else {
+                            None
+                        };
 
                     let msg = "Department name is missing.";
                     let offense = ctx.offense_with_range(
-                        "Migration/DepartmentName", msg, Severity::Convention,
+                        "Migration/DepartmentName",
+                        msg,
+                        Severity::Convention,
                         cop_abs_start,
                         cop_abs_end,
                     );
@@ -143,14 +152,17 @@ fn find_rubocop_directive(line: &str) -> Option<usize> {
     let hash_pos = line.find('#')?;
     let after_hash = &line[hash_pos + 1..];
     // Skip spaces
-    let spaces = after_hash.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+    let spaces = after_hash
+        .chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .count();
     let keyword_start = hash_pos + 1 + spaces;
     let keyword = &line[keyword_start..];
 
     // Check if it starts with "rubocop"
     if keyword.starts_with("rubocop") {
         let after_rubocop = &keyword[7..]; // "rubocop" is 7 chars
-        // Must have optional spaces then ':'
+                                           // Must have optional spaces then ':'
         let colon_pos = after_rubocop.find(':');
         if colon_pos.is_some() {
             return Some(hash_pos);
@@ -161,25 +173,45 @@ fn find_rubocop_directive(line: &str) -> Option<usize> {
 
 /// Known department names in RuboCop
 const DEPARTMENT_NAMES: &[&str] = &[
-    "Lint", "Style", "Layout", "Metrics", "Naming", "Bundler",
-    "Gemspec", "Security", "Migration", "InternalAffairs", "Performance",
-    "Rails", "RSpec",
+    "Lint",
+    "Style",
+    "Layout",
+    "Metrics",
+    "Naming",
+    "Bundler",
+    "Gemspec",
+    "Security",
+    "Migration",
+    "InternalAffairs",
+    "Performance",
+    "Rails",
+    "RSpec",
 ];
 
 /// Check if a cop token name represents a missing department (should be flagged)
 /// Returns true if the name looks like a bare cop name without a department
 fn is_missing_department(name: &str) -> bool {
     // Has '/' → department present, no offense
-    if name.contains('/') { return false; }
+    if name.contains('/') {
+        return false;
+    }
     // Is "all" → no offense
-    if name == "all" { return false; }
+    if name == "all" {
+        return false;
+    }
     // Contains non-word chars (not A-Za-z0-9_) → unusual format, no offense
     // (e.g. "Style:Alias" with colon, or "--" trailer)
-    if name.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_') { return false; }
+    if name.chars().any(|c| !c.is_ascii_alphanumeric() && c != '_') {
+        return false;
+    }
     // Is a known department name → no offense (lone department is valid)
-    if DEPARTMENT_NAMES.contains(&name) { return false; }
+    if DEPARTMENT_NAMES.contains(&name) {
+        return false;
+    }
     // Must start with uppercase to look like a cop name
-    if !name.starts_with(|c: char| c.is_ascii_uppercase()) { return false; }
+    if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
+        return false;
+    }
     // Looks like a bare cop name → flag it
     true
 }
@@ -187,7 +219,10 @@ fn is_missing_department(name: &str) -> bool {
 /// Detect unexpected characters that should stop the scan (like "--" in comments)
 fn contain_unexpected_char_for_dept(name: &str) -> bool {
     // If name contains chars not in [A-Za-z/, ] it signals end of cop list
-    name.chars().any(|c| !c.is_ascii_alphabetic() && c != '/' && c != ' ' && c != '_')
+    name.chars()
+        .any(|c| !c.is_ascii_alphabetic() && c != '/' && c != ' ' && c != '_')
 }
 
-crate::register_cop!("Migration/DepartmentName", |_cfg| Some(Box::new(DepartmentName::new())));
+crate::register_cop!("Migration/DepartmentName", |_cfg| Some(Box::new(
+    DepartmentName::new()
+)));

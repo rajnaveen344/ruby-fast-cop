@@ -34,7 +34,10 @@ pub struct OrderedDependencies {
 
 impl OrderedDependencies {
     pub fn new(consider_punctuation: bool, treat_comments_as_group_separators: bool) -> Self {
-        Self { consider_punctuation, treat_comments_as_group_separators }
+        Self {
+            consider_punctuation,
+            treat_comments_as_group_separators,
+        }
     }
 
     fn gem_sort_key(&self, name: &str) -> String {
@@ -60,7 +63,9 @@ const DEP_METHODS: &[&str] = &[
 ];
 
 impl Cop for OrderedDependencies {
-    fn name(&self) -> &'static str { "Gemspec/OrderedDependencies" }
+    fn name(&self) -> &'static str {
+        "Gemspec/OrderedDependencies"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
@@ -101,8 +106,12 @@ impl Cop for OrderedDependencies {
                 && lines_between_have_comment(source, prev_end_line, cur_start_line);
             let no_name = dep.name.is_none();
 
-            if diff_type || has_blank || has_comment || no_name
-                || current_group.last().map_or(false, |g| g.name.is_none()) {
+            if diff_type
+                || has_blank
+                || has_comment
+                || no_name
+                || current_group.last().map_or(false, |g| g.name.is_none())
+            {
                 if !current_group.is_empty() {
                     groups.push(std::mem::take(&mut current_group));
                 }
@@ -121,10 +130,16 @@ impl Cop for OrderedDependencies {
 
         for group in &groups {
             for i in 1..group.len() {
-                let prev = &group[i-1];
+                let prev = &group[i - 1];
                 let curr = &group[i];
-                let prev_name = match &prev.name { Some(n) => n.clone(), None => continue };
-                let curr_name = match &curr.name { Some(n) => n.clone(), None => continue };
+                let prev_name = match &prev.name {
+                    Some(n) => n.clone(),
+                    None => continue,
+                };
+                let curr_name = match &curr.name {
+                    Some(n) => n.clone(),
+                    None => continue,
+                };
 
                 if !self.is_sorted(&prev_name, &curr_name) {
                     let msg = format!(
@@ -134,11 +149,15 @@ impl Cop for OrderedDependencies {
 
                     let correction = self.build_swap_correction(source, prev, curr);
 
-                    let offense = ctx.offense_with_range(
-                        "Gemspec/OrderedDependencies", &msg, Severity::Convention,
-                        curr.node_start,
-                        curr.node_end,
-                    ).with_correction(correction);
+                    let offense = ctx
+                        .offense_with_range(
+                            "Gemspec/OrderedDependencies",
+                            &msg,
+                            Severity::Convention,
+                            curr.node_start,
+                            curr.node_end,
+                        )
+                        .with_correction(correction);
                     offenses.push(offense);
                 }
             }
@@ -153,7 +172,8 @@ impl OrderedDependencies {
         let prev_with_comments = get_entry_with_comments(source, prev);
         let curr_with_comments = get_entry_with_comments(source, curr);
 
-        let region_start = line_start_offset(source, prev.comment_start_line.unwrap_or(prev.start_line));
+        let region_start =
+            line_start_offset(source, prev.comment_start_line.unwrap_or(prev.start_line));
         let region_end = line_end_offset(source, curr.end_line);
 
         let swapped = format!("{}{}", curr_with_comments, prev_with_comments);
@@ -182,11 +202,18 @@ impl Visit<'_> for DepCollector<'_> {
         let method = String::from_utf8_lossy(node.name().as_slice()).to_string();
         if DEP_METHODS.contains(&method.as_str()) {
             let loc = node.location();
-            let start_line = 1 + self.source[..loc.start_offset()].bytes().filter(|&b| b == b'\n').count();
-            let end_line = 1 + self.source[..loc.end_offset().saturating_sub(1)].bytes().filter(|&b| b == b'\n').count();
+            let start_line = 1 + self.source[..loc.start_offset()]
+                .bytes()
+                .filter(|&b| b == b'\n')
+                .count();
+            let end_line = 1 + self.source[..loc.end_offset().saturating_sub(1)]
+                .bytes()
+                .filter(|&b| b == b'\n')
+                .count();
 
             // Get gem name from first arg - must be a string literal (not method call)
-            let name = node.arguments()
+            let name = node
+                .arguments()
                 .and_then(|args| args.arguments().iter().next())
                 .and_then(|arg| {
                     if let Node::StringNode { .. } = arg {
@@ -239,7 +266,9 @@ fn lines_between_have_comment(source: &str, prev_end: usize, curr_start: usize) 
 fn line_start_offset(source: &str, line_num: usize) -> usize {
     let mut offset = 0;
     for (i, line) in source.lines().enumerate() {
-        if i + 1 == line_num { return offset; }
+        if i + 1 == line_num {
+            return offset;
+        }
         offset += line.len() + 1;
     }
     offset
@@ -252,7 +281,9 @@ fn line_end_offset(source: &str, line_num: usize) -> usize {
 }
 
 fn find_preceding_comment_line(source: &str, gem_line: usize) -> Option<usize> {
-    if gem_line <= 1 { return None; }
+    if gem_line <= 1 {
+        return None;
+    }
     let lines: Vec<&str> = source.lines().collect();
     let prev_line = lines.get(gem_line - 2)?;
     if prev_line.trim().starts_with('#') {
@@ -283,5 +314,8 @@ fn get_entry_with_comments<'a>(source: &'a str, entry: &DepEntry) -> String {
 
 crate::register_cop!("Gemspec/OrderedDependencies", |cfg| {
     let c: Cfg = cfg.typed("Gemspec/OrderedDependencies");
-    Some(Box::new(OrderedDependencies::new(c.consider_punctuation, c.treat_comments_as_group_separators)))
+    Some(Box::new(OrderedDependencies::new(
+        c.consider_punctuation,
+        c.treat_comments_as_group_separators,
+    )))
 });

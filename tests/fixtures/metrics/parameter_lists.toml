@@ -59,6 +59,24 @@ Max = 4
 MaxOptionalParameters = 3
 
 [[tests]]
+name = "registers_an_offense_for_block_with_too_many_parameters"
+source = '''
+result.each do |info, concurrency, busy, beat, quiet, rss, rtt_us|
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 15
+column_end = 66
+message = "Avoid parameter lists longer than 5 parameters. [7/5]"
+
+[tests.config]
+CountKeywordArgs = true
+Max = 5
+MaxOptionalParameters = 3
+
+[[tests]]
 name = "rubocopcopmetricsparameterlists_registers_an_offense_when_optargs_count_exceeds_the_maximum"
 source = '''
 def foo(a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7)

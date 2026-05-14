@@ -26,11 +26,7 @@ impl Cop for IdenticalConditionalBranches {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = IdenticalBranchesVisitor {
             ctx,
             offenses: vec![],
@@ -105,7 +101,8 @@ impl Visit<'_> for IdenticalBranchesVisitor<'_> {
         // The value of an assignment is always its "last child"
         let val_start = node.value().location().start_offset();
         self.last_child_offsets.push(val_start);
-        self.assignment_contexts.push((node.location().start_offset(), val_start));
+        self.assignment_contexts
+            .push((node.location().start_offset(), val_start));
         ruby_prism::visit_local_variable_write_node(self, node);
         self.last_child_offsets.pop();
         self.assignment_contexts.pop();
@@ -114,7 +111,8 @@ impl Visit<'_> for IdenticalBranchesVisitor<'_> {
     fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode) {
         let val_start = node.value().location().start_offset();
         self.last_child_offsets.push(val_start);
-        self.assignment_contexts.push((node.location().start_offset(), val_start));
+        self.assignment_contexts
+            .push((node.location().start_offset(), val_start));
         ruby_prism::visit_instance_variable_write_node(self, node);
         self.last_child_offsets.pop();
         self.assignment_contexts.pop();
@@ -201,8 +199,13 @@ impl<'a> IdenticalBranchesVisitor<'a> {
         }
 
         let asgn_ctx = self.assignment_contexts.last().copied();
-        self.check_branches(node.location().start_offset(), node.location().end_offset(),
-                           &branches, Some(node), asgn_ctx);
+        self.check_branches(
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &branches,
+            Some(node),
+            asgn_ctx,
+        );
     }
 
     fn check_case(&mut self, node: &ruby_prism::CaseNode) {
@@ -226,8 +229,13 @@ impl<'a> IdenticalBranchesVisitor<'a> {
         branches.push(else_body);
 
         let asgn_ctx = self.assignment_contexts.last().copied();
-        self.check_branches_case(node.location().start_offset(), node.location().end_offset(),
-                                &branches, node, asgn_ctx);
+        self.check_branches_case(
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &branches,
+            node,
+            asgn_ctx,
+        );
     }
 
     fn check_case_match(&mut self, node: &ruby_prism::CaseMatchNode) {
@@ -250,8 +258,13 @@ impl<'a> IdenticalBranchesVisitor<'a> {
         branches.push(else_body);
 
         let asgn_ctx = self.assignment_contexts.last().copied();
-        self.check_branches_case_match(node.location().start_offset(), node.location().end_offset(),
-                                      &branches, node, asgn_ctx);
+        self.check_branches_case_match(
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &branches,
+            node,
+            asgn_ctx,
+        );
     }
 
     fn check_branches(
@@ -274,7 +287,8 @@ impl<'a> IdenticalBranchesVisitor<'a> {
             // Determine if this is ternary / then-form (no autocorrect)
             let is_ternary_or_then = if_node.map_or(false, |n| {
                 n.if_keyword_loc().is_none() || {
-                    let src = &self.ctx.source[n.location().start_offset()..n.location().end_offset()];
+                    let src =
+                        &self.ctx.source[n.location().start_offset()..n.location().end_offset()];
                     // then-form: `if cond then ... end` - has `then` on first line before body
                     false // handled via multiline check below
                 }
@@ -287,18 +301,27 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 let (start, end) = branch.tail_range();
                 let source = &self.ctx.source[start..end];
                 let msg = format!("Move `{}` out of the conditional.", source);
-                let offense = self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
                 let offense = if !is_ternary && !is_no_correct {
                     let correction = build_tail_correction(
-                        idx, branches, &tail_src, node_start, node_end,
-                        asgn_ctx, self.ctx.source,
+                        idx,
+                        branches,
+                        &tail_src,
+                        node_start,
+                        node_end,
+                        asgn_ctx,
+                        self.ctx.source,
                     );
                     if let Some(c) = correction {
                         offense.with_correction(c)
                     } else {
                         offense
                     }
-                } else { offense };
+                } else {
+                    offense
+                };
                 self.offenses.push(offense);
             }
         }
@@ -317,7 +340,11 @@ impl<'a> IdenticalBranchesVisitor<'a> {
         if all_same(&heads) && !heads[0].is_empty() {
             // Check if assignment to condition variable
             if let Some(if_n) = if_node {
-                if head_is_assignment_to_condition(branches[0].head_source(self.ctx), if_n, self.ctx) {
+                if head_is_assignment_to_condition(
+                    branches[0].head_source(self.ctx),
+                    if_n,
+                    self.ctx,
+                ) {
                     return;
                 }
             }
@@ -327,18 +354,27 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 let (start, end) = branch.head_range();
                 let source = &self.ctx.source[start..end];
                 let msg = format!("Move `{}` out of the conditional.", source);
-                let offense = self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
                 let offense = if !is_ternary {
                     let correction = build_head_correction(
-                        idx, branches, &head_src, node_start, node_end,
-                        asgn_ctx, self.ctx.source,
+                        idx,
+                        branches,
+                        &head_src,
+                        node_start,
+                        node_end,
+                        asgn_ctx,
+                        self.ctx.source,
                     );
                     if let Some(c) = correction {
                         offense.with_correction(c)
                     } else {
                         offense
                     }
-                } else { offense };
+                } else {
+                    offense
+                };
                 self.offenses.push(offense);
             }
         }
@@ -364,23 +400,43 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 let (start, end) = branch.tail_range();
                 let source = &self.ctx.source[start..end];
                 let msg = format!("Move `{}` out of the conditional.", source);
-                let offense = self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
-                let correction = build_tail_correction(idx, branches, &tail_src, node_start, node_end, asgn_ctx, self.ctx.source);
-                let offense = if let Some(c) = correction { offense.with_correction(c) } else { offense };
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
+                let correction = build_tail_correction(
+                    idx,
+                    branches,
+                    &tail_src,
+                    node_start,
+                    node_end,
+                    asgn_ctx,
+                    self.ctx.source,
+                );
+                let offense = if let Some(c) = correction {
+                    offense.with_correction(c)
+                } else {
+                    offense
+                };
                 self.offenses.push(offense);
             }
         }
 
         // Check heads
-        if self.is_node_last_child(case_node.location().start_offset(), case_node.location().end_offset())
-            && branches.iter().any(|b| b.is_single_child())
+        if self.is_node_last_child(
+            case_node.location().start_offset(),
+            case_node.location().end_offset(),
+        ) && branches.iter().any(|b| b.is_single_child())
         {
             return;
         }
 
         let heads: Vec<&str> = branches.iter().map(|b| b.head_source(self.ctx)).collect();
         if all_same(&heads) && !heads[0].is_empty() {
-            if is_assignment_to_case_condition_var(branches[0].head_source(self.ctx), case_node, self.ctx) {
+            if is_assignment_to_case_condition_var(
+                branches[0].head_source(self.ctx),
+                case_node,
+                self.ctx,
+            ) {
                 return;
             }
             let head_src = heads[0].to_string();
@@ -388,9 +444,23 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 let (start, end) = branch.head_range();
                 let source = &self.ctx.source[start..end];
                 let msg = format!("Move `{}` out of the conditional.", source);
-                let offense = self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
-                let correction = build_head_correction(idx, branches, &head_src, node_start, node_end, asgn_ctx, self.ctx.source);
-                let offense = if let Some(c) = correction { offense.with_correction(c) } else { offense };
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
+                let correction = build_head_correction(
+                    idx,
+                    branches,
+                    &head_src,
+                    node_start,
+                    node_end,
+                    asgn_ctx,
+                    self.ctx.source,
+                );
+                let offense = if let Some(c) = correction {
+                    offense.with_correction(c)
+                } else {
+                    offense
+                };
                 self.offenses.push(offense);
             }
         }
@@ -416,23 +486,43 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 let (start, end) = branch.tail_range();
                 let source = &self.ctx.source[start..end];
                 let msg = format!("Move `{}` out of the conditional.", source);
-                let offense = self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
-                let correction = build_tail_correction(idx, branches, &tail_src, node_start, node_end, asgn_ctx, self.ctx.source);
-                let offense = if let Some(c) = correction { offense.with_correction(c) } else { offense };
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
+                let correction = build_tail_correction(
+                    idx,
+                    branches,
+                    &tail_src,
+                    node_start,
+                    node_end,
+                    asgn_ctx,
+                    self.ctx.source,
+                );
+                let offense = if let Some(c) = correction {
+                    offense.with_correction(c)
+                } else {
+                    offense
+                };
                 self.offenses.push(offense);
             }
         }
 
         // Check heads
-        if self.is_node_last_child(case_node.location().start_offset(), case_node.location().end_offset())
-            && branches.iter().any(|b| b.is_single_child())
+        if self.is_node_last_child(
+            case_node.location().start_offset(),
+            case_node.location().end_offset(),
+        ) && branches.iter().any(|b| b.is_single_child())
         {
             return;
         }
 
         let heads: Vec<&str> = branches.iter().map(|b| b.head_source(self.ctx)).collect();
         if all_same(&heads) && !heads[0].is_empty() {
-            if is_assignment_to_case_match_condition_var(branches[0].head_source(self.ctx), case_node, self.ctx) {
+            if is_assignment_to_case_match_condition_var(
+                branches[0].head_source(self.ctx),
+                case_node,
+                self.ctx,
+            ) {
                 return;
             }
             let head_src = heads[0].to_string();
@@ -440,9 +530,23 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 let (start, end) = branch.head_range();
                 let source = &self.ctx.source[start..end];
                 let msg = format!("Move `{}` out of the conditional.", source);
-                let offense = self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
-                let correction = build_head_correction(idx, branches, &head_src, node_start, node_end, asgn_ctx, self.ctx.source);
-                let offense = if let Some(c) = correction { offense.with_correction(c) } else { offense };
+                let offense =
+                    self.ctx
+                        .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
+                let correction = build_head_correction(
+                    idx,
+                    branches,
+                    &head_src,
+                    node_start,
+                    node_end,
+                    asgn_ctx,
+                    self.ctx.source,
+                );
+                let offense = if let Some(c) = correction {
+                    offense.with_correction(c)
+                } else {
+                    offense
+                };
                 self.offenses.push(offense);
             }
         }
@@ -460,7 +564,10 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .collect();
             let sources: Vec<String> = items
                 .iter()
-                .map(|n| self.ctx.source[n.location().start_offset()..n.location().end_offset()].to_string())
+                .map(|n| {
+                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
+                        .to_string()
+                })
                 .collect();
             BranchBody::Statements { ranges, sources }
         } else {
@@ -480,7 +587,10 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .collect();
             let sources: Vec<String> = items
                 .iter()
-                .map(|n| self.ctx.source[n.location().start_offset()..n.location().end_offset()].to_string())
+                .map(|n| {
+                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
+                        .to_string()
+                })
                 .collect();
             BranchBody::Statements { ranges, sources }
         } else {
@@ -500,7 +610,10 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .collect();
             let sources: Vec<String> = items
                 .iter()
-                .map(|n| self.ctx.source[n.location().start_offset()..n.location().end_offset()].to_string())
+                .map(|n| {
+                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
+                        .to_string()
+                })
                 .collect();
             BranchBody::Statements { ranges, sources }
         } else {
@@ -520,7 +633,10 @@ impl<'a> IdenticalBranchesVisitor<'a> {
                 .collect();
             let sources: Vec<String> = items
                 .iter()
-                .map(|n| self.ctx.source[n.location().start_offset()..n.location().end_offset()].to_string())
+                .map(|n| {
+                    self.ctx.source[n.location().start_offset()..n.location().end_offset()]
+                        .to_string()
+                })
                 .collect();
             BranchBody::Statements { ranges, sources }
         } else {
@@ -624,9 +740,11 @@ fn build_tail_correction(
 ) -> Option<Correction> {
     let (stmt_start, stmt_end) = branches[idx].tail_range();
     let (line_start, line_end) = range_by_whole_lines(src, stmt_start, stmt_end);
-    let mut edits: Vec<Edit> = vec![
-        Edit { start_offset: line_start, end_offset: line_end, replacement: String::new() },
-    ];
+    let mut edits: Vec<Edit> = vec![Edit {
+        start_offset: line_start,
+        end_offset: line_end,
+        replacement: String::new(),
+    }];
     if idx == 0 {
         // Insert after node_end
         if let Some((asgn_start, cond_start)) = asgn_ctx {
@@ -668,9 +786,11 @@ fn build_head_correction(
 ) -> Option<Correction> {
     let (stmt_start, stmt_end) = branches[idx].head_range();
     let (line_start, line_end) = range_by_whole_lines(src, stmt_start, stmt_end);
-    let mut edits: Vec<Edit> = vec![
-        Edit { start_offset: line_start, end_offset: line_end, replacement: String::new() },
-    ];
+    let mut edits: Vec<Edit> = vec![Edit {
+        start_offset: line_start,
+        end_offset: line_end,
+        replacement: String::new(),
+    }];
     if idx == 0 {
         // Insert before the conditional (or before the assignment if in assignment context)
         let insert_at = if let Some((asgn_start, _)) = asgn_ctx {
@@ -705,7 +825,11 @@ fn is_elsif(node: &ruby_prism::IfNode, ctx: &CheckContext) -> bool {
 }
 
 /// Check if the head expression is an assignment to the condition variable
-fn head_is_assignment_to_condition(head_src: &str, if_node: &ruby_prism::IfNode, ctx: &CheckContext) -> bool {
+fn head_is_assignment_to_condition(
+    head_src: &str,
+    if_node: &ruby_prism::IfNode,
+    ctx: &CheckContext,
+) -> bool {
     let assigned_var = extract_assignment_target(head_src);
     if let Some(var_name) = assigned_var {
         let cond_vars = extract_condition_variables(&if_node.predicate(), ctx);
@@ -714,7 +838,11 @@ fn head_is_assignment_to_condition(head_src: &str, if_node: &ruby_prism::IfNode,
     false
 }
 
-fn is_assignment_to_case_condition_var(src: &str, case_node: &ruby_prism::CaseNode, ctx: &CheckContext) -> bool {
+fn is_assignment_to_case_condition_var(
+    src: &str,
+    case_node: &ruby_prism::CaseNode,
+    ctx: &CheckContext,
+) -> bool {
     let assigned_var = extract_assignment_target(src);
     if let Some(var_name) = assigned_var {
         if let Some(pred) = case_node.predicate() {
@@ -727,7 +855,11 @@ fn is_assignment_to_case_condition_var(src: &str, case_node: &ruby_prism::CaseNo
     false
 }
 
-fn is_assignment_to_case_match_condition_var(src: &str, case_node: &ruby_prism::CaseMatchNode, ctx: &CheckContext) -> bool {
+fn is_assignment_to_case_match_condition_var(
+    src: &str,
+    case_node: &ruby_prism::CaseMatchNode,
+    ctx: &CheckContext,
+) -> bool {
     let assigned_var = extract_assignment_target(src);
     if let Some(var_name) = assigned_var {
         if let Some(pred) = case_node.predicate() {
@@ -786,7 +918,8 @@ fn condition_uses_var(cond_src: &str, var_name: &str) -> bool {
 
     // Check if var_name is a sub-part of the condition (e.g., "x" in "x == 0")
     // This handles the case like `if x == 0; x += 1`
-    cond_src == var_name || cond_src.starts_with(&format!("{} ", var_name))
+    cond_src == var_name
+        || cond_src.starts_with(&format!("{} ", var_name))
         || cond_src.starts_with(&format!("{}.", var_name))
         || cond_src.starts_with(&format!("{}&.", var_name))
 }
@@ -809,7 +942,6 @@ fn extract_condition_variables(node: &Node, ctx: &CheckContext) -> Vec<String> {
 
     vars
 }
-
 
 crate::register_cop!("Style/IdenticalConditionalBranches", |_cfg| {
     Some(Box::new(IdenticalConditionalBranches::new()))

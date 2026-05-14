@@ -4,12 +4,13 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::allowed_methods::is_method_allowed;
-use crate::offense::{Correction, Edit, Offense, Severity};
 use crate::node_name;
+use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::Node;
 
 const COP_NAME: &str = "Style/IfWithBooleanLiteralBranches";
-const MSG_FOR_ELSIF: &str = "Use `else` instead of redundant `elsif` with boolean literal branches.";
+const MSG_FOR_ELSIF: &str =
+    "Use `else` instead of redundant `elsif` with boolean literal branches.";
 
 const COMPARISON_METHODS: &[&str] = &["==", "!=", "===", "<", ">", "<=", ">=", "<=>", "=~", "!~"];
 
@@ -20,16 +21,25 @@ pub struct IfWithBooleanLiteralBranches {
 }
 
 impl IfWithBooleanLiteralBranches {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn with_config(allowed_methods: Vec<String>, allowed_patterns: Vec<String>) -> Self {
-        Self { allowed_methods, allowed_patterns }
+        Self {
+            allowed_methods,
+            allowed_patterns,
+        }
     }
 }
 
 impl Cop for IfWithBooleanLiteralBranches {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_if(&self, node: &ruby_prism::IfNode, ctx: &CheckContext) -> Vec<Offense> {
         // Need: condition that returns boolean; branches that are exactly true/false (in some order).
@@ -40,10 +50,15 @@ impl Cop for IfWithBooleanLiteralBranches {
 
         // Then-branch: must be a single true/false literal.
         let then_kind = single_bool_branch(node.statements().map(|s| s.as_node()).as_ref());
-        let then_kind = match then_kind { Some(k) => k, None => return vec![] };
+        let then_kind = match then_kind {
+            Some(k) => k,
+            None => return vec![],
+        };
 
         // Else-branch: subsequent must be ElseNode containing single true/false (opposite).
-        let Some(sub) = node.subsequent() else { return vec![] };
+        let Some(sub) = node.subsequent() else {
+            return vec![];
+        };
         let else_kind = match &sub {
             Node::ElseNode { .. } => {
                 let en = sub.as_else_node().unwrap();
@@ -51,10 +66,15 @@ impl Cop for IfWithBooleanLiteralBranches {
             }
             _ => None,
         };
-        let else_kind = match else_kind { Some(k) => k, None => return vec![] };
+        let else_kind = match else_kind {
+            Some(k) => k,
+            None => return vec![],
+        };
 
         // Branches must differ.
-        if then_kind == else_kind { return vec![] }
+        if then_kind == else_kind {
+            return vec![];
+        }
 
         let kw_loc = node.if_keyword_loc();
         let is_elsif = kw_loc.as_ref().map_or(false, |kw| {
@@ -93,11 +113,15 @@ impl Cop for IfWithBooleanLiteralBranches {
                     p -= 1;
                     if bytes[p] == b'\n' {
                         let line_start = p + 1;
-                        if line_start >= our_line_start { continue; }
+                        if line_start >= our_line_start {
+                            continue;
+                        }
                         let candidate = line_start + our_col;
                         if candidate + 5 <= ctx.source.len()
-                            && &ctx.source[candidate..candidate+5] == "elsif"
-                            && ctx.source[line_start..candidate].bytes().all(|b| b == b' ' || b == b'\t')
+                            && &ctx.source[candidate..candidate + 5] == "elsif"
+                            && ctx.source[line_start..candidate]
+                                .bytes()
+                                .all(|b| b == b' ' || b == b'\t')
                         {
                             return vec![];
                         }
@@ -105,13 +129,18 @@ impl Cop for IfWithBooleanLiteralBranches {
                         let mut col = 0;
                         while line_start + col < ctx.source.len() {
                             let b = bytes[line_start + col];
-                            if b != b' ' && b != b'\t' { break; }
+                            if b != b' ' && b != b'\t' {
+                                break;
+                            }
                             col += 1;
                         }
                         if col <= our_col {
                             let rest = &ctx.source[line_start + col..];
-                            if rest.starts_with("if ") || rest.starts_with("if\n")
-                                || rest.starts_with("unless ") || rest.starts_with("unless\n") {
+                            if rest.starts_with("if ")
+                                || rest.starts_with("if\n")
+                                || rest.starts_with("unless ")
+                                || rest.starts_with("unless\n")
+                            {
                                 break;
                             }
                         }
@@ -122,7 +151,9 @@ impl Cop for IfWithBooleanLiteralBranches {
 
         let is_ternary = node.end_keyword_loc().is_none() && {
             let s = node.location().start_offset();
-            !ctx.source[s..].starts_with("if") && !ctx.source[s..].starts_with("unless") && !ctx.source[s..].starts_with("elsif")
+            !ctx.source[s..].starts_with("if")
+                && !ctx.source[s..].starts_with("unless")
+                && !ctx.source[s..].starts_with("elsif")
         };
 
         let is_unless = kw_loc.as_ref().map_or(false, |kw| {
@@ -146,20 +177,35 @@ impl Cop for IfWithBooleanLiteralBranches {
         let message = if is_elsif {
             MSG_FOR_ELSIF.to_string()
         } else {
-            format!("Remove redundant {} with boolean literal branches.", kw_label)
+            format!(
+                "Remove redundant {} with boolean literal branches.",
+                kw_label
+            )
         };
 
-        let mut offense = ctx.offense_with_range(COP_NAME, &message, Severity::Convention, range_start, range_end);
+        let mut offense = ctx.offense_with_range(
+            COP_NAME,
+            &message,
+            Severity::Convention,
+            range_start,
+            range_end,
+        );
 
         // Build replacement condition.
         // opposite_condition? = (!unless && if_branch.false?) || (unless && if_branch.true?)
         let opposite = (!is_unless && then_kind == BoolKind::False)
             || (is_unless && then_kind == BoolKind::True);
 
-        let cond_src = ctx.src(cond.location().start_offset(), cond.location().end_offset()).to_string();
+        let cond_src = ctx
+            .src(cond.location().start_offset(), cond.location().end_offset())
+            .to_string();
         let needs_parens = require_parens(&cond);
         let replacement = if opposite {
-            if needs_parens { format!("!({})", cond_src) } else { format!("!{}", cond_src) }
+            if needs_parens {
+                format!("!({})", cond_src)
+            } else {
+                format!("!{}", cond_src)
+            }
         } else {
             cond_src
         };
@@ -179,14 +225,20 @@ impl Cop for IfWithBooleanLiteralBranches {
                         if let Some(last) = body.last() {
                             // include trailing newline up to start of `end`
                             last.location().end_offset()
-                        } else { en.location().end_offset() }
-                    } else { en.location().end_offset() }
+                        } else {
+                            en.location().end_offset()
+                        }
+                    } else {
+                        en.location().end_offset()
+                    }
                 } else {
                     s.location().end_offset()
                 }
             } else if let Some(stmts) = node.statements() {
                 let body: Vec<_> = stmts.body().iter().collect();
-                body.last().map(|n| n.location().end_offset()).unwrap_or(n_start)
+                body.last()
+                    .map(|n| n.location().end_offset())
+                    .unwrap_or(n_start)
             } else {
                 n_start
             };
@@ -200,11 +252,17 @@ impl Cop for IfWithBooleanLiteralBranches {
             } else {
                 " ".repeat(ctx.col_of(n_start) + 2)
             };
-            vec![
-                Edit { start_offset: n_start, end_offset: elsif_end, replacement: format!("else\n{}{}", indent, replacement) },
-            ]
+            vec![Edit {
+                start_offset: n_start,
+                end_offset: elsif_end,
+                replacement: format!("else\n{}{}", indent, replacement),
+            }]
         } else {
-            vec![Edit { start_offset: n_start, end_offset: n_end, replacement }]
+            vec![Edit {
+                start_offset: n_start,
+                end_offset: n_end,
+                replacement,
+            }]
         };
 
         offense = offense.with_correction(Correction { edits });
@@ -218,48 +276,77 @@ impl Cop for IfWithBooleanLiteralBranches {
         }
 
         let then_kind = single_bool_branch(node.statements().map(|s| s.as_node()).as_ref());
-        let then_kind = match then_kind { Some(k) => k, None => return vec![] };
-
-        let Some(en) = node.else_clause() else { return vec![] };
-        let else_kind = match single_bool_branch(en.statements().map(|s| s.as_node()).as_ref()) {
-            Some(k) => k, None => return vec![],
+        let then_kind = match then_kind {
+            Some(k) => k,
+            None => return vec![],
         };
-        if then_kind == else_kind { return vec![] }
+
+        let Some(en) = node.else_clause() else {
+            return vec![];
+        };
+        let else_kind = match single_bool_branch(en.statements().map(|s| s.as_node()).as_ref()) {
+            Some(k) => k,
+            None => return vec![],
+        };
+        if then_kind == else_kind {
+            return vec![];
+        }
 
         let kw = node.keyword_loc();
         let range_start = kw.start_offset();
         let range_end = kw.end_offset();
         let message = format!("Remove redundant `unless` with boolean literal branches.");
 
-        let mut offense = ctx.offense_with_range(COP_NAME, &message, Severity::Convention, range_start, range_end);
+        let mut offense = ctx.offense_with_range(
+            COP_NAME,
+            &message,
+            Severity::Convention,
+            range_start,
+            range_end,
+        );
 
         // unless: opposite when then_kind == True
         let opposite = then_kind == BoolKind::True;
-        let cond_src = ctx.src(cond.location().start_offset(), cond.location().end_offset()).to_string();
+        let cond_src = ctx
+            .src(cond.location().start_offset(), cond.location().end_offset())
+            .to_string();
         let needs_parens = require_parens(&cond);
         let replacement = if opposite {
-            if needs_parens { format!("!({})", cond_src) } else { format!("!{}", cond_src) }
+            if needs_parens {
+                format!("!({})", cond_src)
+            } else {
+                format!("!{}", cond_src)
+            }
         } else {
             cond_src
         };
 
         let n_start = node.location().start_offset();
         let n_end = node.location().end_offset();
-        offense = offense.with_correction(Correction { edits: vec![
-            Edit { start_offset: n_start, end_offset: n_end, replacement },
-        ]});
+        offense = offense.with_correction(Correction {
+            edits: vec![Edit {
+                start_offset: n_start,
+                end_offset: n_end,
+                replacement,
+            }],
+        });
         vec![offense]
     }
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
-enum BoolKind { True, False }
+enum BoolKind {
+    True,
+    False,
+}
 
 fn single_bool_branch(stmts: Option<&Node>) -> Option<BoolKind> {
     let s = stmts?;
     let sn = s.as_statements_node()?;
     let body: Vec<_> = sn.body().iter().collect();
-    if body.len() != 1 { return None; }
+    if body.len() != 1 {
+        return None;
+    }
     match &body[0] {
         Node::TrueNode { .. } => Some(BoolKind::True),
         Node::FalseNode { .. } => Some(BoolKind::False),
@@ -275,7 +362,9 @@ fn returns_boolean(cond: &Node, allowed_methods: &[String], allowed_patterns: &[
             // Should be a StatementsNode with one child.
             if let Some(stmts) = body.as_statements_node() {
                 let inner: Vec<_> = stmts.body().iter().collect();
-                if inner.len() != 1 { return false; }
+                if inner.len() != 1 {
+                    return false;
+                }
                 returns_boolean(&inner[0], allowed_methods, allowed_patterns)
             } else {
                 returns_boolean(&body, allowed_methods, allowed_patterns)
@@ -298,7 +387,11 @@ fn returns_boolean(cond: &Node, allowed_methods: &[String], allowed_patterns: &[
     }
 }
 
-fn assume_boolean_call(call: &ruby_prism::CallNode, allowed_methods: &[String], allowed_patterns: &[String]) -> bool {
+fn assume_boolean_call(
+    call: &ruby_prism::CallNode,
+    allowed_methods: &[String],
+    allowed_patterns: &[String],
+) -> bool {
     let method = node_name!(call);
     let m = method.as_ref();
 
@@ -350,5 +443,8 @@ crate::register_cop!("Style/IfWithBooleanLiteralBranches", |cfg| {
     if am.is_empty() {
         am = vec!["nonzero?".to_string()];
     }
-    Some(Box::new(IfWithBooleanLiteralBranches::with_config(am, c.allowed_patterns)))
+    Some(Box::new(IfWithBooleanLiteralBranches::with_config(
+        am,
+        c.allowed_patterns,
+    )))
 });

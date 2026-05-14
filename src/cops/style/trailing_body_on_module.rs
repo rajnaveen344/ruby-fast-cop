@@ -2,8 +2,8 @@
 //!
 //! Checks for trailing code after the module definition line.
 
-use crate::cops::{CheckContext, Cop};
 use crate::cops::style::trailing_body_on_method_definition::trailing_body_correction;
+use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
 use ruby_prism::{ModuleNode, Node, Visit};
 
@@ -53,12 +53,7 @@ struct TrailingBodyOnModuleVisitor<'a> {
 }
 
 impl<'a> TrailingBodyOnModuleVisitor<'a> {
-    fn check_body(
-        &mut self,
-        def_start: usize,
-        body: &Option<Node>,
-        end_keyword_start: usize,
-    ) {
+    fn check_body(&mut self, def_start: usize, body: &Option<Node>, end_keyword_start: usize) {
         let body = match body {
             Some(b) => b,
             None => return,
@@ -80,8 +75,15 @@ impl<'a> TrailingBodyOnModuleVisitor<'a> {
             return;
         }
 
-        let correction = trailing_body_correction(self.ctx, def_start, first_start, self.indent_width);
-        let offense = self.ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, first_start, first_end);
+        let correction =
+            trailing_body_correction(self.ctx, def_start, first_start, self.indent_width);
+        let offense = self.ctx.offense_with_range(
+            COP_NAME,
+            MSG,
+            Severity::Convention,
+            first_start,
+            first_end,
+        );
         self.offenses.push(offense.with_correction(correction));
     }
 
@@ -90,13 +92,17 @@ impl<'a> TrailingBodyOnModuleVisitor<'a> {
             Node::StatementsNode { .. } => {
                 let stmts = body.as_statements_node()?;
                 let parts: Vec<_> = stmts.body().iter().collect();
-                parts.first().map(|n| (n.location().start_offset(), n.location().end_offset()))
+                parts
+                    .first()
+                    .map(|n| (n.location().start_offset(), n.location().end_offset()))
             }
             Node::BeginNode { .. } => {
                 let begin = body.as_begin_node()?;
                 let stmts = begin.statements()?;
                 let parts: Vec<_> = stmts.body().iter().collect();
-                parts.first().map(|n| (n.location().start_offset(), n.location().end_offset()))
+                parts
+                    .first()
+                    .map(|n| (n.location().start_offset(), n.location().end_offset()))
             }
             _ => {
                 let loc = body.location();

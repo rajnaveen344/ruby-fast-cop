@@ -23,7 +23,7 @@ pub enum Style {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SupportedType {
-    Block,  // BLOCK_TYPES = block, numblock, itblock (and lambda)
+    Block, // BLOCK_TYPES = block, numblock, itblock (and lambda)
     Case,
     Class,
     If,
@@ -200,7 +200,12 @@ impl<'a> Visitor<'a> {
         //   skip if rhs.single_line? && (!block? || same_line(node, rhs.loc.begin))
         let value_loc = value.location();
         let rhs_first_line = self.ctx.line_of(value_loc.start_offset());
-        let rhs_last_line = self.ctx.line_of(value_loc.end_offset().saturating_sub(1).max(value_loc.start_offset()));
+        let rhs_last_line = self.ctx.line_of(
+            value_loc
+                .end_offset()
+                .saturating_sub(1)
+                .max(value_loc.start_offset()),
+        );
         let rhs_single_line = rhs_first_line == rhs_last_line;
         if rhs_single_line {
             if kind != SupportedType::Block {
@@ -230,13 +235,17 @@ impl<'a> Visitor<'a> {
                 // (matches RuboCop `add_offense(node)` which uses the whole node range).
                 // Correction: insert newline after `=`
                 let correction = Correction::insert(op_off + 1, "\n".to_string());
-                self.offenses.push(self.ctx.offense_with_range(
-                    COP_NAME,
-                    NEW_LINE_MSG,
-                    Severity::Convention,
-                    ass_start,
-                    ass_end,
-                ).with_correction(correction));
+                self.offenses.push(
+                    self.ctx
+                        .offense_with_range(
+                            COP_NAME,
+                            NEW_LINE_MSG,
+                            Severity::Convention,
+                            ass_start,
+                            ass_end,
+                        )
+                        .with_correction(correction),
+                );
             }
             Style::SameLine => {
                 if op_line == rhs_line {
@@ -245,13 +254,17 @@ impl<'a> Visitor<'a> {
                 // Correction: replace whitespace+newline between `=` and value with single space
                 let value_start = value_loc.start_offset();
                 let correction = Correction::replace(op_off + 1, value_start, " ".to_string());
-                self.offenses.push(self.ctx.offense_with_range(
-                    COP_NAME,
-                    SAME_LINE_MSG,
-                    Severity::Convention,
-                    ass_start,
-                    ass_end,
-                ).with_correction(correction));
+                self.offenses.push(
+                    self.ctx
+                        .offense_with_range(
+                            COP_NAME,
+                            SAME_LINE_MSG,
+                            Severity::Convention,
+                            ass_start,
+                            ass_end,
+                        )
+                        .with_correction(correction),
+                );
             }
         }
     }

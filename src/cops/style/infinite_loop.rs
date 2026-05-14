@@ -137,9 +137,10 @@ impl<'a> InfiniteLoopVisitor<'a> {
             lines.pop();
         }
         // Add comments from do-keyword line if any
-        let body_formatted: Vec<String> = lines.iter().map(|line| {
-            format!("{inner_indent}{}", line.trim())
-        }).collect();
+        let body_formatted: Vec<String> = lines
+            .iter()
+            .map(|line| format!("{inner_indent}{}", line.trim()))
+            .collect();
         format!("loop do\n{}\n{indent}end", body_formatted.join("\n"))
     }
 
@@ -148,14 +149,17 @@ impl<'a> InfiniteLoopVisitor<'a> {
     /// `sibling_stmts` = all statements in the same body as the loop.
     fn would_change_semantics_in(&self, loop_node: &Node, sibling_stmts: &[Node]) -> bool {
         let loop_written = collect_written_vars(loop_node);
-        if loop_written.is_empty() { return false; }
+        if loop_written.is_empty() {
+            return false;
+        }
 
         let loop_start = loop_node.location().start_offset();
         let loop_end = loop_node.location().end_offset();
 
         let loop_stmt_idx = sibling_stmts.iter().position(|n| {
-            n.location().start_offset() == loop_start ||
-            (n.location().start_offset() <= loop_start && n.location().end_offset() >= loop_end)
+            n.location().start_offset() == loop_start
+                || (n.location().start_offset() <= loop_start
+                    && n.location().end_offset() >= loop_end)
         });
 
         let loop_stmt_idx = match loop_stmt_idx {
@@ -163,11 +167,13 @@ impl<'a> InfiniteLoopVisitor<'a> {
             None => return false,
         };
 
-        let vars_before: Vec<String> = sibling_stmts[..loop_stmt_idx].iter()
+        let vars_before: Vec<String> = sibling_stmts[..loop_stmt_idx]
+            .iter()
             .flat_map(|n| collect_written_vars(n))
             .collect();
 
-        let vars_after: Vec<String> = sibling_stmts[loop_stmt_idx + 1..].iter()
+        let vars_after: Vec<String> = sibling_stmts[loop_stmt_idx + 1..]
+            .iter()
             .flat_map(|n| collect_read_vars(n))
             .collect();
 
@@ -181,20 +187,29 @@ impl<'a> InfiniteLoopVisitor<'a> {
     }
 
     /// Check semantics using program-level statements.
-    fn would_change_semantics(&self, loop_node: &Node, program_node: &ruby_prism::ProgramNode) -> bool {
+    fn would_change_semantics(
+        &self,
+        loop_node: &Node,
+        program_node: &ruby_prism::ProgramNode,
+    ) -> bool {
         let stmts: Vec<Node> = program_node.statements().body().iter().collect();
         self.would_change_semantics_in(loop_node, &stmts)
     }
 
     /// Check semantics using a StatementsNode (e.g., def body).
-    fn would_change_semantics_stmts(&self, loop_node: &Node, stmts_node: &ruby_prism::StatementsNode) -> bool {
+    fn would_change_semantics_stmts(
+        &self,
+        loop_node: &Node,
+        stmts_node: &ruby_prism::StatementsNode,
+    ) -> bool {
         let stmts: Vec<Node> = stmts_node.body().iter().collect();
         self.would_change_semantics_in(loop_node, &stmts)
     }
 
     fn is_modifier_while(&self, node: &ruby_prism::WhileNode) -> bool {
         let start = node.keyword_loc().start_offset();
-        let body_start = node.statements()
+        let body_start = node
+            .statements()
             .map(|s| s.location().start_offset())
             .unwrap_or(node.location().start_offset());
         body_start < start
@@ -202,16 +217,23 @@ impl<'a> InfiniteLoopVisitor<'a> {
 
     fn is_modifier_until(&self, node: &ruby_prism::UntilNode) -> bool {
         let start = node.keyword_loc().start_offset();
-        let body_start = node.statements()
+        let body_start = node
+            .statements()
             .map(|s| s.location().start_offset())
             .unwrap_or(node.location().start_offset());
         body_start < start
     }
 
     /// `sibling_stmts`: the enclosing body statements, if known.
-    fn check_while_node_with_siblings(&mut self, node: &ruby_prism::WhileNode, sibling_stmts: Option<&[Node]>) {
+    fn check_while_node_with_siblings(
+        &mut self,
+        node: &ruby_prism::WhileNode,
+        sibling_stmts: Option<&[Node]>,
+    ) {
         let cond = node.predicate();
-        if !is_always_truthy(&cond) { return; }
+        if !is_always_truthy(&cond) {
+            return;
+        }
 
         let keyword_loc = node.keyword_loc();
         let start = keyword_loc.start_offset();
@@ -229,11 +251,24 @@ impl<'a> InfiniteLoopVisitor<'a> {
                     return;
                 }
             }
-            let correction = build_modifier_correction(self.ctx.source, &node.as_node(), &node.statements(), start, end, self.indentation_width());
-            let mut offense = self.ctx.offense_with_range(
-                "Style/InfiniteLoop", MSG, Severity::Convention, start, end,
+            let correction = build_modifier_correction(
+                self.ctx.source,
+                &node.as_node(),
+                &node.statements(),
+                start,
+                end,
+                self.indentation_width(),
             );
-            if let Some(c) = correction { offense = offense.with_correction(c); }
+            let mut offense = self.ctx.offense_with_range(
+                "Style/InfiniteLoop",
+                MSG,
+                Severity::Convention,
+                start,
+                end,
+            );
+            if let Some(c) = correction {
+                offense = offense.with_correction(c);
+            }
             self.offenses.push(offense);
             return;
         }
@@ -245,18 +280,33 @@ impl<'a> InfiniteLoopVisitor<'a> {
         }
 
         let correction = build_block_correction(
-            self.ctx.source, start, &cond, node.do_keyword_loc().as_ref(),
+            self.ctx.source,
+            start,
+            &cond,
+            node.do_keyword_loc().as_ref(),
         );
         let mut offense = self.ctx.offense_with_range(
-            "Style/InfiniteLoop", MSG, Severity::Convention, start, end,
+            "Style/InfiniteLoop",
+            MSG,
+            Severity::Convention,
+            start,
+            end,
         );
-        if let Some(c) = correction { offense = offense.with_correction(c); }
+        if let Some(c) = correction {
+            offense = offense.with_correction(c);
+        }
         self.offenses.push(offense);
     }
 
-    fn check_until_node_with_siblings(&mut self, node: &ruby_prism::UntilNode, sibling_stmts: Option<&[Node]>) {
+    fn check_until_node_with_siblings(
+        &mut self,
+        node: &ruby_prism::UntilNode,
+        sibling_stmts: Option<&[Node]>,
+    ) {
         let cond = node.predicate();
-        if !is_always_falsy(&cond) { return; }
+        if !is_always_falsy(&cond) {
+            return;
+        }
 
         let keyword_loc = node.keyword_loc();
         let start = keyword_loc.start_offset();
@@ -274,11 +324,24 @@ impl<'a> InfiniteLoopVisitor<'a> {
                     return;
                 }
             }
-            let correction = build_modifier_correction(self.ctx.source, &node.as_node(), &node.statements(), start, end, self.indentation_width());
-            let mut offense = self.ctx.offense_with_range(
-                "Style/InfiniteLoop", MSG, Severity::Convention, start, end,
+            let correction = build_modifier_correction(
+                self.ctx.source,
+                &node.as_node(),
+                &node.statements(),
+                start,
+                end,
+                self.indentation_width(),
             );
-            if let Some(c) = correction { offense = offense.with_correction(c); }
+            let mut offense = self.ctx.offense_with_range(
+                "Style/InfiniteLoop",
+                MSG,
+                Severity::Convention,
+                start,
+                end,
+            );
+            if let Some(c) = correction {
+                offense = offense.with_correction(c);
+            }
             self.offenses.push(offense);
             return;
         }
@@ -290,12 +353,21 @@ impl<'a> InfiniteLoopVisitor<'a> {
         }
 
         let correction = build_block_correction(
-            self.ctx.source, start, &cond, node.do_keyword_loc().as_ref(),
+            self.ctx.source,
+            start,
+            &cond,
+            node.do_keyword_loc().as_ref(),
         );
         let mut offense = self.ctx.offense_with_range(
-            "Style/InfiniteLoop", MSG, Severity::Convention, start, end,
+            "Style/InfiniteLoop",
+            MSG,
+            Severity::Convention,
+            start,
+            end,
         );
-        if let Some(c) = correction { offense = offense.with_correction(c); }
+        if let Some(c) = correction {
+            offense = offense.with_correction(c);
+        }
         self.offenses.push(offense);
     }
 }
@@ -348,9 +420,17 @@ fn build_modifier_correction(
             let new = format!("loop do{}end", body_src);
             return Some(Correction {
                 edits: vec![
-                    crate::offense::Edit { start_offset: r_start, end_offset: r_end, replacement: new },
+                    crate::offense::Edit {
+                        start_offset: r_start,
+                        end_offset: r_end,
+                        replacement: new,
+                    },
                     // Then delete from end_kw.end → node_end (the ` while X` part)
-                    crate::offense::Edit { start_offset: end_kw.end_offset(), end_offset: node_end, replacement: "".to_string() },
+                    crate::offense::Edit {
+                        start_offset: end_kw.end_offset(),
+                        end_offset: node_end,
+                        replacement: "".to_string(),
+                    },
                 ],
             });
         }
@@ -363,7 +443,9 @@ fn build_modifier_correction(
         // node indentation = leading whitespace at start of node line.
         let line_start = {
             let mut p = bs;
-            while p > 0 && source.as_bytes()[p - 1] != b'\n' { p -= 1; }
+            while p > 0 && source.as_bytes()[p - 1] != b'\n' {
+                p -= 1;
+            }
             p
         };
         let leading = &source[line_start..bs];
@@ -379,7 +461,11 @@ fn build_modifier_correction(
         let replacement = format!("loop do\n{indented_body}\n{outer_indent}end");
         return Some(Correction::replace(bs, node_end, &replacement));
     }
-    Some(Correction::replace(bs, node_end, &format!("loop {{ {} }}", body_src.trim())))
+    Some(Correction::replace(
+        bs,
+        node_end,
+        &format!("loop {{ {} }}", body_src.trim()),
+    ))
 }
 
 impl<'a> InfiniteLoopVisitor<'a> {

@@ -88,12 +88,24 @@ impl SpaceInsideArrayLiteralBrackets {
                 // If next token after `[` is a comment (`[ # foo`), allow leading space
                 let start_ok = start_ok || ss::next_is_comment(source, left_end);
                 self.no_space_offenses(
-                    ctx, source, left_end, right_start, start_ok, end_ok, &mut offenses,
+                    ctx,
+                    source,
+                    left_end,
+                    right_start,
+                    start_ok,
+                    end_ok,
+                    &mut offenses,
                 );
             }
             SpaceInsideArrayLiteralBracketsStyle::Space => {
                 self.space_offenses(
-                    ctx, source, left_end, right_start, start_ok, end_ok, &mut offenses,
+                    ctx,
+                    source,
+                    left_end,
+                    right_start,
+                    start_ok,
+                    end_ok,
+                    &mut offenses,
                 );
             }
             SpaceInsideArrayLiteralBracketsStyle::Compact => {
@@ -177,7 +189,10 @@ impl SpaceInsideArrayLiteralBrackets {
             let n = ss::count_spaces_before(source, right_start);
             if n == 0 {
                 let bytes = source.as_bytes();
-                if right_start > 0 && bytes[right_start - 1] != b'\n' && bytes[right_start - 1] != b'\r' {
+                if right_start > 0
+                    && bytes[right_start - 1] != b'\n'
+                    && bytes[right_start - 1] != b'\r'
+                {
                     offenses.push(
                         space_offense(ctx, right_start, right_start + 1, MSG_SPACE)
                             .with_correction(Correction::insert(right_start, " ")),
@@ -231,7 +246,10 @@ impl SpaceInsideArrayLiteralBrackets {
             if !start_ok {
                 let n = ss::count_spaces_after(source, left_end);
                 if n == 0 {
-                    if left_end < bytes.len() && bytes[left_end] != b'\n' && bytes[left_end] != b'\r' {
+                    if left_end < bytes.len()
+                        && bytes[left_end] != b'\n'
+                        && bytes[left_end] != b'\r'
+                    {
                         offenses.push(
                             space_offense(ctx, left_end - 1, left_end, MSG_SPACE)
                                 .with_correction(Correction::insert(left_end, " ")),
@@ -243,7 +261,11 @@ impl SpaceInsideArrayLiteralBrackets {
         // Right side
         let right_multi = adjacent_bracket(source, right_start, AdjacentSide::Right);
         if right_multi {
-            let prev = if right_start > 0 { Some(bytes[right_start - 1]) } else { None };
+            let prev = if right_start > 0 {
+                Some(bytes[right_start - 1])
+            } else {
+                None
+            };
             let ws = is_whitespace_byte(prev);
             if ws == Some(true) {
                 let is_newline = matches!(prev, Some(b'\n') | Some(b'\r'));
@@ -267,7 +289,10 @@ impl SpaceInsideArrayLiteralBrackets {
             if !end_ok {
                 let n = ss::count_spaces_before(source, right_start);
                 if n == 0 {
-                    if right_start > 0 && bytes[right_start - 1] != b'\n' && bytes[right_start - 1] != b'\r' {
+                    if right_start > 0
+                        && bytes[right_start - 1] != b'\n'
+                        && bytes[right_start - 1] != b'\r'
+                    {
                         offenses.push(
                             space_offense(ctx, right_start, right_start + 1, MSG_SPACE)
                                 .with_correction(Correction::insert(right_start, " ")),
@@ -309,7 +334,9 @@ fn adjacent_bracket(source: &str, pos: usize, side: AdjacentSide) -> bool {
         AdjacentSide::Left => {
             // pos = offset of `[`. Look after `[`, skipping spaces and newlines.
             let mut i = pos + 1;
-            while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t' || bytes[i] == b'\n' || bytes[i] == b'\r') {
+            while i < bytes.len()
+                && (bytes[i] == b' ' || bytes[i] == b'\t' || bytes[i] == b'\n' || bytes[i] == b'\r')
+            {
                 i += 1;
             }
             i < bytes.len() && bytes[i] == b'['
@@ -384,7 +411,9 @@ impl Cop for SpaceInsideArrayLiteralBrackets {
             Some(c) => c,
             None => return vec![],
         };
-        if !is_single_bracket(ctx.source, &open, b'[') || !is_single_bracket(ctx.source, &close, b']') {
+        if !is_single_bracket(ctx.source, &open, b'[')
+            || !is_single_bracket(ctx.source, &close, b']')
+        {
             return vec![];
         }
         let (ls, le) = extract_bracket(&open);
@@ -406,7 +435,9 @@ impl Cop for SpaceInsideArrayLiteralBrackets {
             Some(c) => c,
             None => return vec![],
         };
-        if !is_single_bracket(ctx.source, &open, b'[') || !is_single_bracket(ctx.source, &close, b']') {
+        if !is_single_bracket(ctx.source, &open, b'[')
+            || !is_single_bracket(ctx.source, &close, b']')
+        {
             return vec![];
         }
         let (ls, le) = extract_bracket(&open);
@@ -442,5 +473,8 @@ crate::register_cop!("Layout/SpaceInsideArrayLiteralBrackets", |cfg| {
         "space" => EmptyBracketsStyle::Space,
         _ => EmptyBracketsStyle::NoSpace,
     };
-    Some(Box::new(SpaceInsideArrayLiteralBrackets::new(style, empty_style)))
+    Some(Box::new(SpaceInsideArrayLiteralBrackets::new(
+        style,
+        empty_style,
+    )))
 });

@@ -74,8 +74,11 @@ impl<'a> MinMaxVisitor<'a> {
             let start = node.location().start_offset();
             let end = node.location().end_offset();
             let correction = Correction::replace(start, end, format!("{}.minmax", recv_src));
-            self.offenses.push(self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end)
-                .with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end)
+                    .with_correction(correction),
+            );
         }
     }
 
@@ -87,12 +90,13 @@ impl<'a> MinMaxVisitor<'a> {
         if let Some((recv_src, _)) = self.match_min_max_pair(&elements[0], &elements[1]) {
             let lhs_src = self.src(&elements[0]);
             let rhs_src = self.src(&elements[1]);
-            let msg = format!(
-                "Use `{recv_src}.minmax` instead of `{lhs_src}, {rhs_src}`."
-            );
+            let msg = format!("Use `{recv_src}.minmax` instead of `{lhs_src}, {rhs_src}`.");
             let correction = Correction::replace(start, end, format!("{}.minmax", recv_src));
-            self.offenses.push(self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end)
-                .with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end)
+                    .with_correction(correction),
+            );
         }
     }
 
@@ -122,7 +126,9 @@ impl<'a> MinMaxVisitor<'a> {
 impl Visit<'_> for MinMaxVisitor<'_> {
     fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode) {
         // Only flag explicit bracket arrays like [foo.min, foo.max]
-        let arr_src = self.ctx.src(node.location().start_offset(), node.location().end_offset());
+        let arr_src = self
+            .ctx
+            .src(node.location().start_offset(), node.location().end_offset());
         if arr_src.starts_with('[') {
             self.check_array(node);
         }
@@ -145,7 +151,9 @@ impl Visit<'_> for MinMaxVisitor<'_> {
         // bar = foo.min, foo.max — RHS is an implicit ArrayNode (no brackets)
         let value = node.value();
         if let Some(arr) = value.as_array_node() {
-            let arr_src = self.ctx.src(arr.location().start_offset(), arr.location().end_offset());
+            let arr_src = self
+                .ctx
+                .src(arr.location().start_offset(), arr.location().end_offset());
             if !arr_src.starts_with('[') {
                 let elements: Vec<Node> = arr.elements().iter().collect();
                 if !elements.is_empty() {
@@ -159,6 +167,4 @@ impl Visit<'_> for MinMaxVisitor<'_> {
     }
 }
 
-crate::register_cop!("Style/MinMax", |_cfg| {
-    Some(Box::new(MinMax::new()))
-});
+crate::register_cop!("Style/MinMax", |_cfg| { Some(Box::new(MinMax::new())) });

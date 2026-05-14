@@ -66,10 +66,19 @@ impl Cop for ColonMethodCall {
             }
         }
 
-        let correction = Correction::replace(op_loc.start_offset(), op_loc.end_offset(), ".".to_string());
-        vec![ctx.offense(self.name(), "Do not use `::` for method calls.", self.severity(), &op_loc)
+        let correction =
+            Correction::replace(op_loc.start_offset(), op_loc.end_offset(), ".".to_string());
+        vec![ctx
+            .offense(
+                self.name(),
+                "Do not use `::` for method calls.",
+                self.severity(),
+                &op_loc,
+            )
             .with_correction(correction)]
     }
 }
 
-crate::register_cop!("Style/ColonMethodCall", |_cfg| Some(Box::new(ColonMethodCall::new())));
+crate::register_cop!("Style/ColonMethodCall", |_cfg| Some(Box::new(
+    ColonMethodCall::new()
+)));

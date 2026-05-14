@@ -12,7 +12,10 @@ pub struct EmptyComment {
 
 impl EmptyComment {
     pub fn new(allow_border: bool, allow_margin: bool) -> Self {
-        Self { allow_border, allow_margin }
+        Self {
+            allow_border,
+            allow_margin,
+        }
     }
 
     /// A border comment is one that contains only repeated '#' chars (like ####)
@@ -31,7 +34,10 @@ impl EmptyComment {
 
 impl Default for EmptyComment {
     fn default() -> Self {
-        Self { allow_border: true, allow_margin: true }
+        Self {
+            allow_border: true,
+            allow_margin: true,
+        }
     }
 }
 
@@ -57,12 +63,12 @@ impl Cop for EmptyComment {
         // First pass: classify each line
         #[derive(Debug, Clone, PartialEq)]
         enum LineKind {
-            Code,             // code only (no comment)
-            EmptyStandalone,  // line is just an empty comment (no code before it)
-            BorderStandalone, // line is just a border comment
+            Code,               // code only (no comment)
+            EmptyStandalone,    // line is just an empty comment (no code before it)
+            BorderStandalone,   // line is just a border comment
             NonEmptyStandalone, // line is a non-empty comment (no code)
-            EmptyInline,      // code + empty comment at end
-            BorderInline,     // code + border comment (shouldn't happen)
+            EmptyInline,        // code + empty comment at end
+            BorderInline,       // code + border comment (shouldn't happen)
         }
 
         struct LineInfo<'s> {
@@ -152,29 +158,50 @@ impl Cop for EmptyComment {
             }
             // Check neighbors
             let prev_non_empty = (0..idx).rev().find(|&j| {
-                matches!(line_infos[j].kind, LineKind::NonEmptyStandalone | LineKind::EmptyStandalone)
+                matches!(
+                    line_infos[j].kind,
+                    LineKind::NonEmptyStandalone | LineKind::EmptyStandalone
+                )
             });
-            let next_non_empty = (idx+1..n).find(|&j| {
-                matches!(line_infos[j].kind, LineKind::NonEmptyStandalone | LineKind::EmptyStandalone)
+            let next_non_empty = (idx + 1..n).find(|&j| {
+                matches!(
+                    line_infos[j].kind,
+                    LineKind::NonEmptyStandalone | LineKind::EmptyStandalone
+                )
             });
             // Margin if surrounded by (or adjacent to) non-empty comment line
-            let prev_is_comment = prev_non_empty.map(|j| {
-                line_infos[j].kind == LineKind::NonEmptyStandalone
-                    || (line_infos[j].kind == LineKind::EmptyStandalone)
-            }).unwrap_or(false);
-            let next_is_comment = next_non_empty.map(|j| {
-                line_infos[j].kind == LineKind::NonEmptyStandalone
-                    || (line_infos[j].kind == LineKind::EmptyStandalone)
-            }).unwrap_or(false);
+            let prev_is_comment = prev_non_empty
+                .map(|j| {
+                    line_infos[j].kind == LineKind::NonEmptyStandalone
+                        || (line_infos[j].kind == LineKind::EmptyStandalone)
+                })
+                .unwrap_or(false);
+            let next_is_comment = next_non_empty
+                .map(|j| {
+                    line_infos[j].kind == LineKind::NonEmptyStandalone
+                        || (line_infos[j].kind == LineKind::EmptyStandalone)
+                })
+                .unwrap_or(false);
 
             // Is there a non-empty comment in the neighborhood?
-            let prev_has_text = (0..idx).rev().take_while(|&j| {
-                matches!(line_infos[j].kind, LineKind::NonEmptyStandalone | LineKind::EmptyStandalone)
-            }).any(|j| line_infos[j].kind == LineKind::NonEmptyStandalone);
+            let prev_has_text = (0..idx)
+                .rev()
+                .take_while(|&j| {
+                    matches!(
+                        line_infos[j].kind,
+                        LineKind::NonEmptyStandalone | LineKind::EmptyStandalone
+                    )
+                })
+                .any(|j| line_infos[j].kind == LineKind::NonEmptyStandalone);
 
-            let next_has_text = (idx+1..n).take_while(|j| {
-                matches!(line_infos[*j].kind, LineKind::NonEmptyStandalone | LineKind::EmptyStandalone)
-            }).any(|j| line_infos[j].kind == LineKind::NonEmptyStandalone);
+            let next_has_text = (idx + 1..n)
+                .take_while(|j| {
+                    matches!(
+                        line_infos[*j].kind,
+                        LineKind::NonEmptyStandalone | LineKind::EmptyStandalone
+                    )
+                })
+                .any(|j| line_infos[j].kind == LineKind::NonEmptyStandalone);
 
             (prev_is_comment || next_is_comment) && (prev_has_text || next_has_text)
         };
@@ -192,7 +219,12 @@ impl Cop for EmptyComment {
                         Severity::Convention,
                         Location::from_offsets(source, info.comment_start, info.comment_end),
                         ctx.filename,
-                    ).with_correction(delete_whole_line(source, info.line_byte_start, info.comment_end));
+                    )
+                    .with_correction(delete_whole_line(
+                        source,
+                        info.line_byte_start,
+                        info.comment_end,
+                    ));
                     offenses.push(offense);
                 }
                 LineKind::EmptyStandalone => {
@@ -223,7 +255,8 @@ impl Cop for EmptyComment {
                         Severity::Convention,
                         Location::from_offsets(source, info.comment_start, info.comment_start + 1),
                         ctx.filename,
-                    ).with_correction(correction);
+                    )
+                    .with_correction(correction);
                     offenses.push(offense);
                 }
                 LineKind::EmptyInline => {
@@ -235,7 +268,12 @@ impl Cop for EmptyComment {
                         Severity::Convention,
                         Location::from_offsets(source, info.comment_start, info.comment_start + 1),
                         ctx.filename,
-                    ).with_correction(delete_inline_comment(source, info.line_byte_start, info.comment_start));
+                    )
+                    .with_correction(delete_inline_comment(
+                        source,
+                        info.line_byte_start,
+                        info.comment_start,
+                    ));
                     offenses.push(offense);
                 }
                 _ => {}
@@ -258,7 +296,9 @@ fn find_comment_hash(line: &str) -> Option<usize> {
             b'#' if !in_single && !in_double => return Some(i),
             b'\'' if !in_double => in_single = !in_single,
             b'"' if !in_single => in_double = !in_double,
-            b'\\' if in_single || in_double => { i += 1; }
+            b'\\' if in_single || in_double => {
+                i += 1;
+            }
             _ => {}
         }
         i += 1;
@@ -267,7 +307,10 @@ fn find_comment_hash(line: &str) -> Option<usize> {
 }
 
 /// Correction: delete whole line including the newline character.
-fn delete_whole_line_including_newline(source: &str, line_start: usize) -> crate::offense::Correction {
+fn delete_whole_line_including_newline(
+    source: &str,
+    line_start: usize,
+) -> crate::offense::Correction {
     let bytes = source.as_bytes();
     let mut end = line_start;
     while end < bytes.len() && bytes[end] != b'\n' {
@@ -282,7 +325,11 @@ fn delete_whole_line_including_newline(source: &str, line_start: usize) -> crate
 /// Correction: replace whole line content with empty (leaving the newline).
 /// For standalone comment lines: `#\n` → `\n` (keeps blank line).
 /// If this is the only content (no trailing newline), deletes everything.
-fn delete_whole_line(source: &str, line_start: usize, _comment_end: usize) -> crate::offense::Correction {
+fn delete_whole_line(
+    source: &str,
+    line_start: usize,
+    _comment_end: usize,
+) -> crate::offense::Correction {
     let bytes = source.as_bytes();
     // Find end of this line (NOT including the newline char)
     let mut end = line_start;
@@ -294,7 +341,11 @@ fn delete_whole_line(source: &str, line_start: usize, _comment_end: usize) -> cr
 }
 
 /// Correction: delete inline comment — '#' + preceding whitespace
-fn delete_inline_comment(source: &str, line_start: usize, comment_start: usize) -> crate::offense::Correction {
+fn delete_inline_comment(
+    source: &str,
+    line_start: usize,
+    comment_start: usize,
+) -> crate::offense::Correction {
     let bytes = source.as_bytes();
     // Find end of line
     let mut end = comment_start + 1;
@@ -303,7 +354,8 @@ fn delete_inline_comment(source: &str, line_start: usize, comment_start: usize) 
     }
     // Start of deletion: go back over whitespace before '#'
     let mut del_start = comment_start;
-    while del_start > line_start && (bytes[del_start - 1] == b' ' || bytes[del_start - 1] == b'\t') {
+    while del_start > line_start && (bytes[del_start - 1] == b' ' || bytes[del_start - 1] == b'\t')
+    {
         del_start -= 1;
     }
     Correction::delete(del_start, end)

@@ -165,7 +165,9 @@ impl<'a> PGEVisitor<'a> {
         }
 
         // Message uses the full source of the first_arg
-        let arg_src = src.get(arg_start..first_arg.location().end_offset()).unwrap_or("");
+        let arg_src = src
+            .get(arg_start..first_arg.location().end_offset())
+            .unwrap_or("");
         let msg = format!("`{}` interpreted as grouped expression.", arg_src);
 
         // Correction: remove the space
@@ -208,8 +210,28 @@ fn paren_body_matches<'pr>(node: &Node<'pr>, check: impl Fn(&Node<'pr>) -> bool)
 fn is_operator_method(name: &str) -> bool {
     matches!(
         name,
-        "+" | "-" | "*" | "/" | "%" | "**" | "==" | "!=" | "<" | ">" | "<=" | ">="
-        | "<=>" | "<<" | ">>" | "&" | "|" | "^" | "[]" | "[]=" | "=~" | "!~" | "!"
+        "+" | "-"
+            | "*"
+            | "/"
+            | "%"
+            | "**"
+            | "=="
+            | "!="
+            | "<"
+            | ">"
+            | "<="
+            | ">="
+            | "<=>"
+            | "<<"
+            | ">>"
+            | "&"
+            | "|"
+            | "^"
+            | "[]"
+            | "[]="
+            | "=~"
+            | "!~"
+            | "!"
     )
 }
 
@@ -224,9 +246,9 @@ fn is_operator_keyword(node: &Node) -> bool {
 fn is_ternary(node: &Node) -> bool {
     if let Some(if_node) = node.as_if_node() {
         // Ternary: `cond ? then : else` — then_keyword is `?`
-        return if_node.then_keyword_loc().map_or(false, |loc| {
-            loc.as_slice() == b"?"
-        });
+        return if_node
+            .then_keyword_loc()
+            .map_or(false, |loc| loc.as_slice() == b"?");
     }
     false
 }

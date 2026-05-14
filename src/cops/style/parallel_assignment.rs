@@ -545,6 +545,15 @@ fn clone_node<'n>(n: &Node<'n>) -> Option<Node<'n>> {
     if let Some(x) = n.as_constant_path_target_node() {
         return Some(x.as_node());
     }
+    if let Some(x) = n.as_instance_variable_target_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_class_variable_target_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_global_variable_target_node() {
+        return Some(x.as_node());
+    }
     if let Some(x) = n.as_call_target_node() {
         return Some(x.as_node());
     }
@@ -558,6 +567,15 @@ fn clone_node<'n>(n: &Node<'n>) -> Option<Node<'n>> {
         return Some(x.as_node());
     }
     if let Some(x) = n.as_constant_path_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_instance_variable_read_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_class_variable_read_node() {
+        return Some(x.as_node());
+    }
+    if let Some(x) = n.as_global_variable_read_node() {
         return Some(x.as_node());
     }
     if let Some(x) = n.as_call_node() {

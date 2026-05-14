@@ -22,7 +22,10 @@ enum StringContext {
 
 fn classify_opening(opening: &str) -> (StringContext, char, char) {
     if opening.starts_with("<<") {
-        let after = opening.trim_start_matches('<').trim_start_matches('~').trim_start_matches('-');
+        let after = opening
+            .trim_start_matches('<')
+            .trim_start_matches('~')
+            .trim_start_matches('-');
         return if after.starts_with('\'') {
             (StringContext::NonInterpolated, '\0', '\0')
         } else {
@@ -48,7 +51,10 @@ fn classify_opening(opening: &str) -> (StringContext, char, char) {
         (StringContext::Interpolated, 2)
     } else if opening.starts_with("%q") || opening.starts_with("%w") {
         (StringContext::NonInterpolated, 2)
-    } else if opening.starts_with('%') && opening.len() >= 2 && !opening.as_bytes()[1].is_ascii_alphabetic() {
+    } else if opening.starts_with('%')
+        && opening.len() >= 2
+        && !opening.as_bytes()[1].is_ascii_alphabetic()
+    {
         (StringContext::Interpolated, 1)
     } else {
         return (StringContext::Skip, '\0', '\0');
@@ -72,7 +78,9 @@ fn is_allowed_escape(
 ) -> bool {
     match ch {
         '\\' | '\n' => true,
-        'n' | 't' | 'r' | 'a' | 'b' | 'e' | 'f' | 's' | 'v' | '0' | 'x' | 'u' | 'c' | 'C' | 'M' => true,
+        'n' | 't' | 'r' | 'a' | 'b' | 'e' | 'f' | 's' | 'v' | '0' | 'x' | 'u' | 'c' | 'C' | 'M' => {
+            true
+        }
         '1'..='7' => true,
         '$' | '@' => true,
         ' ' if is_word_array || is_heredoc => true,
@@ -105,8 +113,11 @@ fn find_redundant_escapes(
         }
 
         // #\{ pattern: # followed by \{
-        if b == b'#' && i + 1 < content_end && bytes[i + 1] == b'\\'
-            && i + 2 < content_end && bytes[i + 2] == b'{'
+        if b == b'#'
+            && i + 1 < content_end
+            && bytes[i + 1] == b'\\'
+            && i + 2 < content_end
+            && bytes[i + 2] == b'{'
         {
             i += 3; // skip #\{
             while i < content_end {
@@ -128,7 +139,11 @@ fn find_redundant_escapes(
 
         if b == b'\\' && i + 1 < content_end {
             let ch = bytes[i + 1] as char;
-            let next_next = if i + 2 < content_end { Some(bytes[i + 2] as char) } else { None };
+            let next_next = if i + 2 < content_end {
+                Some(bytes[i + 2] as char)
+            } else {
+                None
+            };
 
             if ch == '#' {
                 if let Some(nc) = next_next {
@@ -137,7 +152,11 @@ fn find_redundant_escapes(
                         continue;
                     }
                 }
-                if i + 2 < content_end && bytes[i + 2] == b'\\' && i + 3 < content_end && bytes[i + 3] == b'{' {
+                if i + 2 < content_end
+                    && bytes[i + 2] == b'\\'
+                    && i + 3 < content_end
+                    && bytes[i + 3] == b'{'
+                {
                     results.push((i + 2, '{'));
                     i += 4;
                     continue;
@@ -220,8 +239,18 @@ impl Visitor<'_> {
         is_word_array: bool,
         is_heredoc: bool,
     ) {
-        if content_start >= content_end { return; }
-        for (offset, ch) in find_redundant_escapes(self.source, content_start, content_end, open_delim, close_delim, is_word_array, is_heredoc) {
+        if content_start >= content_end {
+            return;
+        }
+        for (offset, ch) in find_redundant_escapes(
+            self.source,
+            content_start,
+            content_end,
+            open_delim,
+            close_delim,
+            is_word_array,
+            is_heredoc,
+        ) {
             let location = Location::from_offsets(self.source, offset, offset + 2);
             self.offenses.push(
                 Offense::new(
@@ -243,12 +272,18 @@ impl Visitor<'_> {
         };
         let open_text = &self.source[opening.start_offset()..opening.end_offset()];
         let (ctx, open_delim, close_delim) = classify_opening(open_text);
-        if ctx != StringContext::Interpolated { return; }
+        if ctx != StringContext::Interpolated {
+            return;
+        }
 
         let content_loc = node.content_loc();
         self.scan_content(
-            content_loc.start_offset(), content_loc.end_offset(),
-            open_delim, close_delim, false, open_text.starts_with("<<"),
+            content_loc.start_offset(),
+            content_loc.end_offset(),
+            open_delim,
+            close_delim,
+            false,
+            open_text.starts_with("<<"),
         );
     }
 
@@ -259,7 +294,9 @@ impl Visitor<'_> {
         };
         let open_text = &self.source[opening.start_offset()..opening.end_offset()];
         let (ctx, open_delim, close_delim) = classify_opening(open_text);
-        if ctx != StringContext::Interpolated { return; }
+        if ctx != StringContext::Interpolated {
+            return;
+        }
 
         let is_heredoc = open_text.starts_with("<<");
         self.scan_string_parts(&node.parts(), open_delim, close_delim, false, is_heredoc);
@@ -272,7 +309,9 @@ impl Visitor<'_> {
         };
         let open_text = &self.source[opening.start_offset()..opening.end_offset()];
         let (ctx, open_delim, close_delim) = classify_opening(open_text);
-        if ctx != StringContext::Interpolated { return; }
+        if ctx != StringContext::Interpolated {
+            return;
+        }
 
         self.scan_string_parts(&node.parts(), open_delim, close_delim, false, false);
     }
@@ -289,7 +328,14 @@ impl Visitor<'_> {
             if let ruby_prism::Node::StringNode { .. } = part {
                 let sn = part.as_string_node().unwrap();
                 let loc = sn.location();
-                self.scan_content(loc.start_offset(), loc.end_offset(), open_delim, close_delim, is_word_array, is_heredoc);
+                self.scan_content(
+                    loc.start_offset(),
+                    loc.end_offset(),
+                    open_delim,
+                    close_delim,
+                    is_word_array,
+                    is_heredoc,
+                );
             }
         }
     }
@@ -297,7 +343,10 @@ impl Visitor<'_> {
     fn recurse_embedded(&mut self, parts: &ruby_prism::NodeList) {
         for part in parts.iter() {
             if let ruby_prism::Node::EmbeddedStatementsNode { .. } = part {
-                ruby_prism::visit_embedded_statements_node(self, &part.as_embedded_statements_node().unwrap());
+                ruby_prism::visit_embedded_statements_node(
+                    self,
+                    &part.as_embedded_statements_node().unwrap(),
+                );
             }
         }
     }
@@ -320,7 +369,9 @@ impl Visit<'_> for Visitor<'_> {
                         }
                     }
                     ruby_prism::Node::InterpolatedStringNode { .. } => {
-                        self.process_interpolated_string_node(&part.as_interpolated_string_node().unwrap());
+                        self.process_interpolated_string_node(
+                            &part.as_interpolated_string_node().unwrap(),
+                        );
                     }
                     _ => {}
                 }
@@ -350,11 +401,24 @@ impl Visit<'_> for Visitor<'_> {
                     ruby_prism::Node::StringNode { .. } => {
                         let sn = element.as_string_node().unwrap();
                         let sloc = sn.location();
-                        self.scan_content(sloc.start_offset(), sloc.end_offset(), open_delim, close_delim, true, false);
+                        self.scan_content(
+                            sloc.start_offset(),
+                            sloc.end_offset(),
+                            open_delim,
+                            close_delim,
+                            true,
+                            false,
+                        );
                     }
                     ruby_prism::Node::InterpolatedStringNode { .. } => {
                         let isnode = element.as_interpolated_string_node().unwrap();
-                        self.scan_string_parts(&isnode.parts(), open_delim, close_delim, true, false);
+                        self.scan_string_parts(
+                            &isnode.parts(),
+                            open_delim,
+                            close_delim,
+                            true,
+                            false,
+                        );
                     }
                     _ => {}
                 }
@@ -368,14 +432,20 @@ impl Visit<'_> for Visitor<'_> {
             return;
         }
 
-        if text.starts_with("%w") { return; }
+        if text.starts_with("%w") {
+            return;
+        }
         ruby_prism::visit_array_node(self, node);
     }
 
     fn visit_x_string_node(&mut self, _node: &ruby_prism::XStringNode) {}
     fn visit_interpolated_x_string_node(&mut self, _node: &ruby_prism::InterpolatedXStringNode) {}
     fn visit_regular_expression_node(&mut self, _node: &ruby_prism::RegularExpressionNode) {}
-    fn visit_interpolated_regular_expression_node(&mut self, _node: &ruby_prism::InterpolatedRegularExpressionNode) {}
+    fn visit_interpolated_regular_expression_node(
+        &mut self,
+        _node: &ruby_prism::InterpolatedRegularExpressionNode,
+    ) {
+    }
 }
 
 crate::register_cop!("Style/RedundantStringEscape", |_cfg| {

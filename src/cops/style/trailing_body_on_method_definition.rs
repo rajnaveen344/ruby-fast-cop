@@ -52,7 +52,12 @@ struct TrailingBodyVisitor<'a> {
 }
 
 impl<'a> TrailingBodyVisitor<'a> {
-    fn check_def(&mut self, def_start: usize, body: Option<Node>, end_loc: Option<ruby_prism::Location>) {
+    fn check_def(
+        &mut self,
+        def_start: usize,
+        body: Option<Node>,
+        end_loc: Option<ruby_prism::Location>,
+    ) {
         let body = match body {
             Some(b) => b,
             None => return,
@@ -89,15 +94,17 @@ impl<'a> TrailingBodyVisitor<'a> {
         }
 
         // Build correction
-        let correction = trailing_body_correction(
-            self.ctx,
-            def_start,
-            first_start,
-            self.indent_width,
-        );
+        let correction =
+            trailing_body_correction(self.ctx, def_start, first_start, self.indent_width);
 
         // Trailing body on def line — flag the first statement
-        let offense = self.ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, first_start, first_end);
+        let offense = self.ctx.offense_with_range(
+            COP_NAME,
+            MSG,
+            Severity::Convention,
+            first_start,
+            first_end,
+        );
         self.offenses.push(offense.with_correction(correction));
     }
 
@@ -106,13 +113,17 @@ impl<'a> TrailingBodyVisitor<'a> {
             Node::StatementsNode { .. } => {
                 let stmts = body.as_statements_node().unwrap();
                 let parts: Vec<_> = stmts.body().iter().collect();
-                parts.first().map(|n| (n.location().start_offset(), n.location().end_offset()))
+                parts
+                    .first()
+                    .map(|n| (n.location().start_offset(), n.location().end_offset()))
             }
             Node::BeginNode { .. } => {
                 let begin = body.as_begin_node().unwrap();
                 if let Some(stmts) = begin.statements() {
                     let parts: Vec<_> = stmts.body().iter().collect();
-                    parts.first().map(|n| (n.location().start_offset(), n.location().end_offset()))
+                    parts
+                        .first()
+                        .map(|n| (n.location().start_offset(), n.location().end_offset()))
                 } else {
                     None
                 }
@@ -144,7 +155,8 @@ pub fn trailing_body_correction(
     // Find EOL comment on def line (before first_body_start or on the def line)
     // A comment starts with `#` not inside a string — simple scan backwards on the line
     let def_line_start = ctx.line_start(def_start);
-    let def_line_end = source[def_line_start..].find('\n')
+    let def_line_end = source[def_line_start..]
+        .find('\n')
         .map(|p| def_line_start + p)
         .unwrap_or(source.len());
 
@@ -249,7 +261,6 @@ impl Visit<'_> for TrailingBodyVisitor<'_> {
         self.check_def(def_start, body, end_loc);
         ruby_prism::visit_def_node(self, node);
     }
-
 }
 
 crate::register_cop!("Style/TrailingBodyOnMethodDefinition", |cfg| {

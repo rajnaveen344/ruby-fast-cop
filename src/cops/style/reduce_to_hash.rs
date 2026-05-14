@@ -27,7 +27,10 @@ impl Cop for ReduceToHash {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = ReduceToHashVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = ReduceToHashVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -66,7 +69,9 @@ fn extract_index_write_ranges(node: &Node) -> Option<((usize, usize), (usize, us
     let mut it = args.arguments().iter();
     let k = it.next()?;
     let v = it.next()?;
-    if it.next().is_some() { return None; }
+    if it.next().is_some() {
+        return None;
+    }
     Some((
         (k.location().start_offset(), k.location().end_offset()),
         (v.location().start_offset(), v.location().end_offset()),
@@ -83,7 +88,8 @@ fn try_extract(
 ) -> Option<HashBuildPattern> {
     let body = block.body()?;
 
-    let is_numblock = block.parameters()
+    let is_numblock = block
+        .parameters()
         .map(|p| matches!(p, Node::NumberedParametersNode { .. }))
         .unwrap_or(false);
     let _ = node; // suppress unused warning
@@ -92,10 +98,14 @@ fn try_extract(
         if is_each_with_object {
             let stmts_node = body.as_statements_node()?;
             let stmts: Vec<_> = stmts_node.body().iter().collect();
-            if stmts.len() != 1 { return None; }
+            if stmts.len() != 1 {
+                return None;
+            }
             let stmt = &stmts[0];
             let recv = stmt.as_call_node().and_then(|c| c.receiver());
-            if !recv.map(|r| is_lvar(&r, b"_2")).unwrap_or(false) { return None; }
+            if !recv.map(|r| is_lvar(&r, b"_2")).unwrap_or(false) {
+                return None;
+            }
             let (k, v) = extract_index_write_ranges(stmt)?;
             Some(HashBuildPattern {
                 key_src: source[k.0..k.1].to_string(),
@@ -106,22 +116,36 @@ fn try_extract(
             // inject/reduce numblock: `_1[key] = value; _1`
             let stmts_node = body.as_statements_node()?;
             let stmts: Vec<_> = stmts_node.body().iter().collect();
-            if stmts.len() != 2 { return None; }
-            if !is_lvar(&stmts[1], b"_1") { return None; }
+            if stmts.len() != 2 {
+                return None;
+            }
+            if !is_lvar(&stmts[1], b"_1") {
+                return None;
+            }
             let recv = stmts[0].as_call_node().and_then(|c| c.receiver());
-            if !recv.map(|r| is_lvar(&r, b"_1")).unwrap_or(false) { return None; }
+            if !recv.map(|r| is_lvar(&r, b"_1")).unwrap_or(false) {
+                return None;
+            }
             let (k, v) = extract_index_write_ranges(&stmts[0])?;
             // Rename _2 → _1 in key/value
             let key_src = source[k.0..k.1].replace("_2", "_1");
             let val_src = source[v.0..v.1].replace("_2", "_1");
-            Some(HashBuildPattern { key_src, val_src, elem_arg: None })
+            Some(HashBuildPattern {
+                key_src,
+                val_src,
+                elem_arg: None,
+            })
         }
     } else {
         // Named params
-        let bp = block.parameters().and_then(|p| p.as_block_parameters_node())?;
+        let bp = block
+            .parameters()
+            .and_then(|p| p.as_block_parameters_node())?;
         let inner_params = bp.parameters()?;
         let params: Vec<_> = inner_params.requireds().iter().collect();
-        if params.len() != 2 { return None; }
+        if params.len() != 2 {
+            return None;
+        }
 
         let (hash_param_idx, elem_param_idx) = if is_each_with_object { (1, 0) } else { (0, 1) };
         let hash_param = params[hash_param_idx].as_required_parameter_node()?;
@@ -132,30 +156,52 @@ fn try_extract(
         if is_each_with_object {
             let stmts_node = body.as_statements_node()?;
             let stmts: Vec<_> = stmts_node.body().iter().collect();
-            if stmts.len() != 1 { return None; }
+            if stmts.len() != 1 {
+                return None;
+            }
             let stmt = &stmts[0];
             let recv = stmt.as_call_node().and_then(|c| c.receiver());
-            if !recv.map(|r| is_lvar(&r, &hash_name)).unwrap_or(false) { return None; }
+            if !recv.map(|r| is_lvar(&r, &hash_name)).unwrap_or(false) {
+                return None;
+            }
             let (k, v) = extract_index_write_ranges(stmt)?;
             let key_src = source[k.0..k.1].to_string();
             let val_src = source[v.0..v.1].to_string();
             // Check accumulator not in key/value
             let hash_name_str = std::str::from_utf8(&hash_name).unwrap_or("");
-            if key_src.contains(hash_name_str) || val_src.contains(hash_name_str) { return None; }
-            Some(HashBuildPattern { key_src, val_src, elem_arg: Some(elem_name) })
+            if key_src.contains(hash_name_str) || val_src.contains(hash_name_str) {
+                return None;
+            }
+            Some(HashBuildPattern {
+                key_src,
+                val_src,
+                elem_arg: Some(elem_name),
+            })
         } else {
             let stmts_node = body.as_statements_node()?;
             let stmts: Vec<_> = stmts_node.body().iter().collect();
-            if stmts.len() != 2 { return None; }
-            if !is_lvar(&stmts[1], &hash_name) { return None; }
+            if stmts.len() != 2 {
+                return None;
+            }
+            if !is_lvar(&stmts[1], &hash_name) {
+                return None;
+            }
             let recv = stmts[0].as_call_node().and_then(|c| c.receiver());
-            if !recv.map(|r| is_lvar(&r, &hash_name)).unwrap_or(false) { return None; }
+            if !recv.map(|r| is_lvar(&r, &hash_name)).unwrap_or(false) {
+                return None;
+            }
             let (k, v) = extract_index_write_ranges(&stmts[0])?;
             let key_src = source[k.0..k.1].to_string();
             let val_src = source[v.0..v.1].to_string();
             let hash_name_str = std::str::from_utf8(&hash_name).unwrap_or("");
-            if key_src.contains(hash_name_str) || val_src.contains(hash_name_str) { return None; }
-            Some(HashBuildPattern { key_src, val_src, elem_arg: Some(elem_name) })
+            if key_src.contains(hash_name_str) || val_src.contains(hash_name_str) {
+                return None;
+            }
+            Some(HashBuildPattern {
+                key_src,
+                val_src,
+                elem_arg: Some(elem_name),
+            })
         }
     }
 }
@@ -193,7 +239,13 @@ impl<'a> ReduceToHashVisitor<'a> {
             None => return,
         };
 
-        let pattern = match try_extract(node, &block, self.ctx.source, is_each_with_object, is_inject_reduce) {
+        let pattern = match try_extract(
+            node,
+            &block,
+            self.ctx.source,
+            is_each_with_object,
+            is_inject_reduce,
+        ) {
             Some(p) => p,
             None => return,
         };
@@ -217,7 +269,10 @@ impl<'a> ReduceToHashVisitor<'a> {
             }
             Some(arg) => {
                 if is_do_end {
-                    format!("to_h do |{}|\n{}  {}\n{}end", arg, indent, body_expr, indent)
+                    format!(
+                        "to_h do |{}|\n{}  {}\n{}end",
+                        arg, indent, body_expr, indent
+                    )
                 } else {
                     format!("to_h {{ |{}| {} }}", arg, body_expr)
                 }

@@ -14,15 +14,24 @@ const PRINT_METHODS: &[&str] = &["print", "puts", "warn"];
 pub struct RedundantStringCoercion;
 
 impl RedundantStringCoercion {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RedundantStringCoercion {
-    fn name(&self) -> &'static str { "Lint/RedundantStringCoercion" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RedundantStringCoercion"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = RedundantStringCoercionVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = RedundantStringCoercionVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -52,9 +61,13 @@ impl<'a> RedundantStringCoercionVisitor<'a> {
     }
 
     fn handle_send(&mut self, node: &ruby_prism::CallNode<'_>) {
-        if node.receiver().is_some() { return; }
+        if node.receiver().is_some() {
+            return;
+        }
         let method = node_name!(node);
-        if !PRINT_METHODS.contains(&method.as_ref()) { return; }
+        if !PRINT_METHODS.contains(&method.as_ref()) {
+            return;
+        }
         let args = match node.arguments() {
             Some(a) => a,
             None => return,
@@ -105,11 +118,18 @@ impl<'a> RedundantStringCoercionVisitor<'a> {
 fn as_to_s_without_args<'pr>(node: &Node<'pr>) -> Option<ruby_prism::CallNode<'pr>> {
     if let Node::CallNode { .. } = node {
         let call = node.as_call_node().unwrap();
-        if node_name!(call) != "to_s" { return None; }
-        if call.arguments().map_or(false, |a| a.arguments().iter().count() > 0) {
+        if node_name!(call) != "to_s" {
             return None;
         }
-        if call.block().is_some() { return None; }
+        if call
+            .arguments()
+            .map_or(false, |a| a.arguments().iter().count() > 0)
+        {
+            return None;
+        }
+        if call.block().is_some() {
+            return None;
+        }
         Some(call)
     } else {
         None

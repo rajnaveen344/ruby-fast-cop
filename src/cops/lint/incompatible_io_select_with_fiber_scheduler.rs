@@ -29,8 +29,14 @@ fn array_values<'a>(node: &Node<'a>) -> Option<Vec<Node<'a>>> {
 }
 
 fn scheduler_compatible(io1: Option<&Node>, io2: Option<&Node>) -> bool {
-    let io1 = match io1 { Some(n) => n, None => return false };
-    let vals1 = match array_values(io1) { Some(v) => v, None => return false };
+    let io1 = match io1 {
+        Some(n) => n,
+        None => return false,
+    };
+    let vals1 = match array_values(io1) {
+        Some(v) => v,
+        None => return false,
+    };
     if vals1.len() != 1 {
         return false;
     }
@@ -69,7 +75,10 @@ impl<'pr, 'ctx, 's: 'pr> Visit<'pr> for V<'ctx, 's> {
         self.visit(&v);
         self.in_assignment_rhs = prev;
     }
-    fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode<'pr>) {
+    fn visit_instance_variable_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableWriteNode<'pr>,
+    ) {
         let prev = self.in_assignment_rhs;
         self.in_assignment_rhs = true;
         let v = node.value();
@@ -83,7 +92,10 @@ impl<'pr, 'ctx, 's: 'pr> Visit<'pr> for V<'ctx, 's> {
         self.visit(&v);
         self.in_assignment_rhs = prev;
     }
-    fn visit_global_variable_write_node(&mut self, node: &ruby_prism::GlobalVariableWriteNode<'pr>) {
+    fn visit_global_variable_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableWriteNode<'pr>,
+    ) {
         let prev = self.in_assignment_rhs;
         self.in_assignment_rhs = true;
         let v = node.value();
@@ -133,7 +145,10 @@ impl<'pr, 'ctx, 's: 'pr> Visit<'pr> for V<'ctx, 's> {
 }
 
 impl<'ctx, 's> V<'ctx, 's> {
-    fn check<'pr>(&mut self, call: &ruby_prism::CallNode<'pr>) where 's: 'pr {
+    fn check<'pr>(&mut self, call: &ruby_prism::CallNode<'pr>)
+    where
+        's: 'pr,
+    {
         if node_name!(call) != "select" {
             return;
         }
@@ -233,7 +248,6 @@ impl Cop for IncompatibleIoSelectWithFiberScheduler {
     }
 }
 
-crate::register_cop!(
-    "Lint/IncompatibleIoSelectWithFiberScheduler",
-    |_cfg| Some(Box::new(IncompatibleIoSelectWithFiberScheduler::new()))
-);
+crate::register_cop!("Lint/IncompatibleIoSelectWithFiberScheduler", |_cfg| Some(
+    Box::new(IncompatibleIoSelectWithFiberScheduler::new())
+));

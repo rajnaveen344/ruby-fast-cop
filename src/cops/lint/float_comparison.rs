@@ -24,15 +24,24 @@ const ARITHMETIC_OPS: &[&str] = &["+", "-", "*", "/", "%", "**"];
 pub struct FloatComparison;
 
 impl FloatComparison {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for FloatComparison {
-    fn name(&self) -> &'static str { "Lint/FloatComparison" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/FloatComparison"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -138,11 +147,19 @@ impl<'a> Visitor<'a> {
         let arg = &arg_list[0];
 
         // Check receiver: if receiver is float-like OR argument is float-like
-        let recv_is_float = if let Some(r) = node.receiver() { is_float_like(&r) } else { false };
+        let recv_is_float = if let Some(r) = node.receiver() {
+            is_float_like(&r)
+        } else {
+            false
+        };
         let arg_is_float = is_float_like(arg);
 
         // Zero check
-        let recv_is_zero = if let Some(r) = node.receiver() { is_zero_literal(&r) } else { false };
+        let recv_is_zero = if let Some(r) = node.receiver() {
+            is_zero_literal(&r)
+        } else {
+            false
+        };
         let arg_is_zero = is_zero_literal(arg);
         if recv_is_zero || arg_is_zero {
             return;
@@ -283,4 +300,6 @@ fn is_float_returning_call(call: &ruby_prism::CallNode) -> bool {
     false
 }
 
-crate::register_cop!("Lint/FloatComparison", |_cfg| Some(Box::new(FloatComparison::new())));
+crate::register_cop!("Lint/FloatComparison", |_cfg| Some(Box::new(
+    FloatComparison::new()
+)));

@@ -11,12 +11,18 @@ const MSG: &str = "Provide additional arguments directly rather than using `merg
 pub struct KeywordArgumentsMerging;
 
 impl KeywordArgumentsMerging {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for KeywordArgumentsMerging {
-    fn name(&self) -> &'static str { "Style/KeywordArgumentsMerging" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/KeywordArgumentsMerging"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -67,8 +73,12 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
         let src = self.ctx.source;
         let mut chain_args: Vec<Vec<String>> = Vec::new();
         chain_args.push(
-            call.arguments().unwrap().arguments().iter()
-                .map(|a| format_arg(&a, src)).collect()
+            call.arguments()
+                .unwrap()
+                .arguments()
+                .iter()
+                .map(|a| format_arg(&a, src))
+                .collect(),
         );
         let mut current_recv = call.receiver();
         let base_loc;
@@ -78,7 +88,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                 if node_name!(&rc) == "merge" {
                     if let Some(rargs) = rc.arguments() {
                         chain_args.push(
-                            rargs.arguments().iter().map(|a| format_arg(&a, src)).collect()
+                            rargs
+                                .arguments()
+                                .iter()
+                                .map(|a| format_arg(&a, src))
+                                .collect(),
                         );
                         current_recv = rc.receiver();
                         continue;
@@ -104,7 +118,13 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
         let e = value_loc.end_offset();
         let off = self
             .ctx
-            .offense_with_range("Style/KeywordArgumentsMerging", MSG, Severity::Convention, s, e)
+            .offense_with_range(
+                "Style/KeywordArgumentsMerging",
+                MSG,
+                Severity::Convention,
+                s,
+                e,
+            )
             .with_correction(Correction::replace(s, e, &out));
         self.out.push(off);
 
@@ -112,4 +132,6 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     }
 }
 
-crate::register_cop!("Style/KeywordArgumentsMerging", |_cfg| Some(Box::new(KeywordArgumentsMerging::new())));
+crate::register_cop!("Style/KeywordArgumentsMerging", |_cfg| Some(Box::new(
+    KeywordArgumentsMerging::new()
+)));

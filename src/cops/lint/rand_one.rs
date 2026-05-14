@@ -1,14 +1,16 @@
 //! Lint/RandOne - Checks for `rand(1)` / `rand(-1)` / `rand(1.0)` calls that always return 0.
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
 use crate::node_name;
+use crate::offense::{Offense, Severity};
 
 #[derive(Default)]
 pub struct RandOne;
 
 impl RandOne {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 /// Returns true if a Node is an integer/float literal with value +1 or -1 (unary forms too).
@@ -18,8 +20,12 @@ fn is_one_value(node: &ruby_prism::Node, source: &str) -> bool {
 }
 
 impl Cop for RandOne {
-    fn name(&self) -> &'static str { "Lint/RandOne" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RandOne"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -38,7 +44,9 @@ impl Cop for RandOne {
                 ruby_prism::Node::ConstantPathNode { .. } => {
                     let p = recv.as_constant_path_node().unwrap();
                     // ::Kernel — parent is None (rooted), name == "Kernel"
-                    p.name().map_or(false, |id| String::from_utf8_lossy(id.as_slice()) == "Kernel")
+                    p.name().map_or(false, |id| {
+                        String::from_utf8_lossy(id.as_slice()) == "Kernel"
+                    })
                 }
                 _ => false,
             };
@@ -60,8 +68,9 @@ impl Cop for RandOne {
 
         // Check if arg is integer/float with value ±1
         let is_offense = match arg {
-            ruby_prism::Node::IntegerNode { .. } |
-            ruby_prism::Node::FloatNode { .. } => is_one_value(arg, ctx.source),
+            ruby_prism::Node::IntegerNode { .. } | ruby_prism::Node::FloatNode { .. } => {
+                is_one_value(arg, ctx.source)
+            }
             _ => false,
         };
 
@@ -70,7 +79,10 @@ impl Cop for RandOne {
         }
 
         let call_src = &ctx.source[node.location().start_offset()..node.location().end_offset()];
-        let msg = format!("`{}` always returns `0`. Perhaps you meant `rand(2)` or `rand`?", call_src);
+        let msg = format!(
+            "`{}` always returns `0`. Perhaps you meant `rand(2)` or `rand`?",
+            call_src
+        );
 
         vec![ctx.offense_with_range(
             "Lint/RandOne",

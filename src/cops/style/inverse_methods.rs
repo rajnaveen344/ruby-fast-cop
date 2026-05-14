@@ -13,7 +13,10 @@ fn is_camel_case(s: &str) -> bool {
 }
 
 fn is_camel_case_constant(node: &Node, source: &str) -> bool {
-    if !matches!(node, Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }) {
+    if !matches!(
+        node,
+        Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
+    ) {
         return false;
     }
     let loc = node.location();
@@ -357,7 +360,9 @@ impl<'a> InverseMethodsVisitor<'a> {
             if m == "!=" || m == "!~" {
                 // Replace `!=` → `==` or `!~` → `=~`
                 if let Some(sel2) = call.message_loc() {
-                    let original = source.get(sel2.start_offset()..sel2.end_offset()).unwrap_or("");
+                    let original = source
+                        .get(sel2.start_offset()..sel2.end_offset())
+                        .unwrap_or("");
                     let replacement = if original.starts_with("!=") {
                         original.replacen("!=", "==", 1)
                     } else {
@@ -380,7 +385,9 @@ impl<'a> InverseMethodsVisitor<'a> {
                     });
                 } else {
                     // prefix: `!expr` — remove the `!` (from call start to receiver start)
-                    let recv_start = call.receiver().map(|r| r.location().start_offset())
+                    let recv_start = call
+                        .receiver()
+                        .map(|r| r.location().start_offset())
                         .unwrap_or(call.location().end_offset());
                     edits.push(Edit {
                         start_offset: call.location().start_offset(),
@@ -524,11 +531,7 @@ impl Cop for InverseMethods {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = InverseMethodsVisitor::new(self, ctx);
         ruby_prism::visit_program_node(&mut visitor, node);
         visitor.offenses
@@ -542,9 +545,7 @@ crate::register_cop!("Style/InverseMethods", |cfg| {
         .and_then(|v| v.as_mapping())
         .map(|m| {
             m.iter()
-                .filter_map(|(k, v)| {
-                    Some((k.as_str()?.to_string(), v.as_str()?.to_string()))
-                })
+                .filter_map(|(k, v)| Some((k.as_str()?.to_string(), v.as_str()?.to_string())))
                 .collect::<std::collections::HashMap<_, _>>()
         });
     let inverse_blocks = cop_config
@@ -552,9 +553,7 @@ crate::register_cop!("Style/InverseMethods", |cfg| {
         .and_then(|v| v.as_mapping())
         .map(|m| {
             m.iter()
-                .filter_map(|(k, v)| {
-                    Some((k.as_str()?.to_string(), v.as_str()?.to_string()))
-                })
+                .filter_map(|(k, v)| Some((k.as_str()?.to_string(), v.as_str()?.to_string())))
                 .collect::<std::collections::HashMap<_, _>>()
         });
     match (inverse_methods, inverse_blocks) {

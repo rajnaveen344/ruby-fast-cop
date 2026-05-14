@@ -70,4 +70,6 @@ impl Cop for DefWithParentheses {
     }
 }
 
-crate::register_cop!("Style/DefWithParentheses", |_cfg| Some(Box::new(DefWithParentheses::new())));
+crate::register_cop!("Style/DefWithParentheses", |_cfg| Some(Box::new(
+    DefWithParentheses::new()
+)));

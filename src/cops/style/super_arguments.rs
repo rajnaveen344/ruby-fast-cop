@@ -6,9 +6,7 @@
 use crate::cops::{CheckContext, Cop};
 use crate::node_name;
 use crate::offense::{Correction, Offense, Severity};
-use ruby_prism::{
-    DefNode, Node, ParametersNode, SuperNode, Visit,
-};
+use ruby_prism::{DefNode, Node, ParametersNode, SuperNode, Visit};
 
 const MSG: &str = "Call `super` without arguments and parentheses when the signature is identical.";
 const MSG_INLINE_BLOCK: &str =
@@ -18,21 +16,23 @@ const MSG_INLINE_BLOCK: &str =
 pub struct SuperArguments;
 
 impl SuperArguments {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 // ── Param descriptors (mirrors RuboCop's argument_list) ──
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum DefParam {
-    Required(Option<String>),     // (opt) name; if None it's anon (rare for required)
+    Required(Option<String>), // (opt) name; if None it's anon (rare for required)
     Optional(String),
-    RestArg(Option<String>),      // *args or anon *
+    RestArg(Option<String>), // *args or anon *
     KeywordReq(String),
     KeywordOpt(String),
-    KwRestArg(Option<String>),    // **kw or anon **
-    BlockArg(Option<String>),     // &blk or anon &
-    Forward,                      // ...
+    KwRestArg(Option<String>), // **kw or anon **
+    BlockArg(Option<String>),  // &blk or anon &
+    Forward,                   // ...
 }
 
 fn collect_def_params<'a>(params: &ParametersNode<'a>) -> Vec<DefParam> {
@@ -137,13 +137,13 @@ impl ConstId {
 
 #[derive(Debug)]
 enum SuperArg {
-    Lvar(String),                                  // local variable read
-    Splat(Option<String>),                         // *x  (None = forwarded *)
-    BlockPass(Option<String>),                     // &blk (None = forwarded &)
-    AssocPair(String, String),                     // key sym, value lvar name
-    AssocSplat(Option<String>),                    // **x in flattened hash
-    AssocShorthand(String),                        // a:  (Ruby 3.1, value omitted == lvar a)
-    ForwardedArgs,                                 // `...`
+    Lvar(String),               // local variable read
+    Splat(Option<String>),      // *x  (None = forwarded *)
+    BlockPass(Option<String>),  // &blk (None = forwarded &)
+    AssocPair(String, String),  // key sym, value lvar name
+    AssocSplat(Option<String>), // **x in flattened hash
+    AssocShorthand(String),     // a:  (Ruby 3.1, value omitted == lvar a)
+    ForwardedArgs,              // `...`
     Other,
 }
 
@@ -154,27 +154,24 @@ fn preprocess_super_args(super_node: &SuperNode<'_>, source: &str) -> Option<Vec
     // Treat BlockArgumentNode as a regular forwarded block arg — push to super_args.
     // BlockNode literal stays out of super_args (handled by inline-block trim).
     if let Some(args_node) = super_node.arguments() {
-    for a in args_node.arguments().iter() {
-        match &a {
-            Node::HashNode { .. } => {
-                let h = a.as_hash_node().unwrap();
-                // Hash node is "braced" if its opening_loc spans `{`. In Prism 1.9, opening_loc
-                // returns Location always; for unbraced (kwargs) it's an empty range.
-                let ol = h.opening_loc();
-                let has_braces = ol.end_offset() > ol.start_offset();
-                if !has_braces {
-                    // implicit/keyword hash — flatten its elements
-                    for el in h.elements().iter() {
-                        match el {
-                            Node::AssocNode { .. } => {
-                                push_assoc(&el, source, &mut out);
-                            }
-                            Node::AssocSplatNode { .. } => {
-                                let sp = el.as_assoc_splat_node().unwrap();
-                                let nm = sp
-                                    .value()
-                                    .as_ref()
-                                    .and_then(|v| {
+        for a in args_node.arguments().iter() {
+            match &a {
+                Node::HashNode { .. } => {
+                    let h = a.as_hash_node().unwrap();
+                    // Hash node is "braced" if its opening_loc spans `{`. In Prism 1.9, opening_loc
+                    // returns Location always; for unbraced (kwargs) it's an empty range.
+                    let ol = h.opening_loc();
+                    let has_braces = ol.end_offset() > ol.start_offset();
+                    if !has_braces {
+                        // implicit/keyword hash — flatten its elements
+                        for el in h.elements().iter() {
+                            match el {
+                                Node::AssocNode { .. } => {
+                                    push_assoc(&el, source, &mut out);
+                                }
+                                Node::AssocSplatNode { .. } => {
+                                    let sp = el.as_assoc_splat_node().unwrap();
+                                    let nm = sp.value().as_ref().and_then(|v| {
                                         if let Node::LocalVariableReadNode { .. } = v {
                                             let r = v.as_local_variable_read_node().unwrap();
                                             Some(ConstId::name_string(r.name()))
@@ -182,70 +179,70 @@ fn preprocess_super_args(super_node: &SuperNode<'_>, source: &str) -> Option<Vec
                                             None
                                         }
                                     });
+                                    out.push(SuperArg::AssocSplat(nm));
+                                }
+                                _ => out.push(SuperArg::Other),
+                            }
+                        }
+                    } else {
+                        out.push(SuperArg::Other);
+                    }
+                }
+                Node::KeywordHashNode { .. } => {
+                    let h = a.as_keyword_hash_node().unwrap();
+                    for el in h.elements().iter() {
+                        match el {
+                            Node::AssocNode { .. } => push_assoc(&el, source, &mut out),
+                            Node::AssocSplatNode { .. } => {
+                                let sp = el.as_assoc_splat_node().unwrap();
+                                let nm = sp.value().as_ref().and_then(|v| {
+                                    if let Node::LocalVariableReadNode { .. } = v {
+                                        let r = v.as_local_variable_read_node().unwrap();
+                                        Some(ConstId::name_string(r.name()))
+                                    } else {
+                                        None
+                                    }
+                                });
                                 out.push(SuperArg::AssocSplat(nm));
                             }
                             _ => out.push(SuperArg::Other),
                         }
                     }
-                } else {
-                    out.push(SuperArg::Other);
                 }
-            }
-            Node::KeywordHashNode { .. } => {
-                let h = a.as_keyword_hash_node().unwrap();
-                for el in h.elements().iter() {
-                    match el {
-                        Node::AssocNode { .. } => push_assoc(&el, source, &mut out),
-                        Node::AssocSplatNode { .. } => {
-                            let sp = el.as_assoc_splat_node().unwrap();
-                            let nm = sp.value().as_ref().and_then(|v| {
-                                if let Node::LocalVariableReadNode { .. } = v {
-                                    let r = v.as_local_variable_read_node().unwrap();
-                                    Some(ConstId::name_string(r.name()))
-                                } else {
-                                    None
-                                }
-                            });
-                            out.push(SuperArg::AssocSplat(nm));
+                Node::LocalVariableReadNode { .. } => {
+                    let r = a.as_local_variable_read_node().unwrap();
+                    out.push(SuperArg::Lvar(ConstId::name_string(r.name())));
+                }
+                Node::SplatNode { .. } => {
+                    let s = a.as_splat_node().unwrap();
+                    let nm = s.expression().and_then(|e| {
+                        if let Node::LocalVariableReadNode { .. } = e {
+                            let r = e.as_local_variable_read_node().unwrap();
+                            Some(ConstId::name_string(r.name()))
+                        } else {
+                            None
                         }
-                        _ => out.push(SuperArg::Other),
-                    }
+                    });
+                    out.push(SuperArg::Splat(nm));
                 }
+                Node::BlockArgumentNode { .. } => {
+                    let b = a.as_block_argument_node().unwrap();
+                    let nm = b.expression().and_then(|e| {
+                        if let Node::LocalVariableReadNode { .. } = e {
+                            let r = e.as_local_variable_read_node().unwrap();
+                            Some(ConstId::name_string(r.name()))
+                        } else {
+                            None
+                        }
+                    });
+                    out.push(SuperArg::BlockPass(nm));
+                }
+                Node::ForwardingArgumentsNode { .. } => {
+                    out.push(SuperArg::ForwardedArgs);
+                }
+                _ => out.push(SuperArg::Other),
             }
-            Node::LocalVariableReadNode { .. } => {
-                let r = a.as_local_variable_read_node().unwrap();
-                out.push(SuperArg::Lvar(ConstId::name_string(r.name())));
-            }
-            Node::SplatNode { .. } => {
-                let s = a.as_splat_node().unwrap();
-                let nm = s.expression().and_then(|e| {
-                    if let Node::LocalVariableReadNode { .. } = e {
-                        let r = e.as_local_variable_read_node().unwrap();
-                        Some(ConstId::name_string(r.name()))
-                    } else {
-                        None
-                    }
-                });
-                out.push(SuperArg::Splat(nm));
-            }
-            Node::BlockArgumentNode { .. } => {
-                let b = a.as_block_argument_node().unwrap();
-                let nm = b.expression().and_then(|e| {
-                    if let Node::LocalVariableReadNode { .. } = e {
-                        let r = e.as_local_variable_read_node().unwrap();
-                        Some(ConstId::name_string(r.name()))
-                    } else {
-                        None
-                    }
-                });
-                out.push(SuperArg::BlockPass(nm));
-            }
-            Node::ForwardingArgumentsNode { .. } => {
-                out.push(SuperArg::ForwardedArgs);
-            }
-            _ => out.push(SuperArg::Other),
         }
-    }
     }
     // Block arg in super.block() field
     if let Some(b) = super_node.block() {
@@ -283,11 +280,15 @@ fn push_assoc(el: &Node<'_>, source: &str, out: &mut Vec<SuperArg>) {
     let key_name = match &key {
         Node::SymbolNode { .. } => {
             let s = key.as_symbol_node().unwrap();
-            s.value_loc().map(|l| String::from_utf8_lossy(l.as_slice()).into_owned())
+            s.value_loc()
+                .map(|l| String::from_utf8_lossy(l.as_slice()).into_owned())
         }
         _ => None,
     };
-    let Some(kname) = key_name else { out.push(SuperArg::Other); return; };
+    let Some(kname) = key_name else {
+        out.push(SuperArg::Other);
+        return;
+    };
 
     // Hash value omission (Ruby 3.1+): `a:` — value will be a LocalVariableReadNode
     // whose location is INSIDE the key span (no explicit value source).
@@ -376,14 +377,20 @@ fn param_matches(dp: &DefParam, sa: &SuperArg, block_reassigned: &[String]) -> b
 
 // ── Detect block reassignment of a name within def body ──
 
-fn collect_reassigned_block_names_node(def_node: &DefNode<'_>, block_names: &[String]) -> Vec<String> {
+fn collect_reassigned_block_names_node(
+    def_node: &DefNode<'_>,
+    block_names: &[String],
+) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     if block_names.is_empty() {
         return found;
     }
     let body_node = def_node.body();
     if let Some(b) = body_node {
-        let mut v = AsgnVisitor { targets: block_names, found: &mut found };
+        let mut v = AsgnVisitor {
+            targets: block_names,
+            found: &mut found,
+        };
         v.visit(&b);
     }
     found
@@ -402,7 +409,10 @@ impl<'a, 'pr> Visit<'pr> for AsgnVisitor<'a> {
         }
         ruby_prism::visit_local_variable_write_node(self, node);
     }
-    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode<'pr>) {
+    fn visit_local_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOrWriteNode<'pr>,
+    ) {
         let name = ConstId::name_string(node.name());
         if self.targets.contains(&name) && !self.found.contains(&name) {
             self.found.push(name);
@@ -417,10 +427,18 @@ impl<'a, 'pr> Visit<'pr> for AsgnVisitor<'a> {
 // ── Cop ──
 
 impl Cop for SuperArguments {
-    fn name(&self) -> &'static str { "Style/SuperArguments" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/SuperArguments"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
-    fn check_program(&self, node: &ruby_prism::ProgramNode<'_>, ctx: &CheckContext) -> Vec<Offense> {
+    fn check_program(
+        &self,
+        node: &ruby_prism::ProgramNode<'_>,
+        ctx: &CheckContext,
+    ) -> Vec<Offense> {
         let mut visitor = SuperVisitor {
             stack: Vec::new(),
             offenses: Vec::new(),
@@ -441,9 +459,9 @@ struct DefInfo {
 
 enum Frame {
     Def(DefInfo),
-    BlockOpaque,         // any block — blocks super-checking
-    Sclass,              // class << self — changes scope
-    ClassOrModule,       // class/module def — changes scope
+    BlockOpaque,   // any block — blocks super-checking
+    Sclass,        // class << self — changes scope
+    ClassOrModule, // class/module def — changes scope
 }
 
 struct SuperVisitor<'a, 'pr> {
@@ -587,4 +605,6 @@ impl<'a, 'pr> SuperVisitor<'a, 'pr> {
     }
 }
 
-crate::register_cop!("Style/SuperArguments", |_cfg| Some(Box::new(SuperArguments::new())));
+crate::register_cop!("Style/SuperArguments", |_cfg| Some(Box::new(
+    SuperArguments::new()
+)));

@@ -29,7 +29,10 @@ impl Cop for AmbiguousRegexpLiteral {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -99,7 +102,10 @@ impl<'a> Visitor<'a> {
         let first_arg = &arg_list[0];
 
         let method = node_name!(node);
-        if (method == "=~" || method == "!~") && node.receiver().is_some() && Self::is_regexp(first_arg) {
+        if (method == "=~" || method == "!~")
+            && node.receiver().is_some()
+            && Self::is_regexp(first_arg)
+        {
             return;
         }
 
@@ -142,8 +148,16 @@ impl<'a> Visitor<'a> {
 
         let edits = if Self::is_match_with_lvasgn(first_arg) {
             vec![
-                Edit { start_offset: first_arg_start, end_offset: first_arg_start, replacement: "(".to_string() },
-                Edit { start_offset: last_end, end_offset: last_end, replacement: ")".to_string() },
+                Edit {
+                    start_offset: first_arg_start,
+                    end_offset: first_arg_start,
+                    replacement: "(".to_string(),
+                },
+                Edit {
+                    start_offset: last_end,
+                    end_offset: last_end,
+                    replacement: ")".to_string(),
+                },
             ]
         } else {
             vec![
@@ -152,7 +166,11 @@ impl<'a> Visitor<'a> {
                     end_offset: first_arg_start,
                     replacement: "(".to_string(),
                 },
-                Edit { start_offset: last_end, end_offset: last_end, replacement: ")".to_string() },
+                Edit {
+                    start_offset: last_end,
+                    end_offset: last_end,
+                    replacement: ")".to_string(),
+                },
             ]
         };
 

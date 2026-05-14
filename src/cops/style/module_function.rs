@@ -20,7 +20,9 @@ pub struct ModuleFunction {
 
 impl Default for ModuleFunction {
     fn default() -> Self {
-        Self { style: Style::ModuleFunction }
+        Self {
+            style: Style::ModuleFunction,
+        }
     }
 }
 
@@ -34,8 +36,12 @@ impl ModuleFunction {
     /// and one argument that is a SelfNode.
     fn is_extend_self(call: &ruby_prism::CallNode) -> bool {
         let name = node_name!(call);
-        if name != "extend" { return false; }
-        if call.receiver().is_some() { return false; }
+        if name != "extend" {
+            return false;
+        }
+        if call.receiver().is_some() {
+            return false;
+        }
         if let Some(args) = call.arguments() {
             let arg_list: Vec<_> = args.arguments().iter().collect();
             if arg_list.len() == 1 && arg_list[0].as_self_node().is_some() {
@@ -48,8 +54,12 @@ impl ModuleFunction {
     /// Check if this CallNode is bare `module_function` (no arguments)
     fn is_bare_module_function(call: &ruby_prism::CallNode) -> bool {
         let name = node_name!(call);
-        if name != "module_function" { return false; }
-        if call.receiver().is_some() { return false; }
+        if name != "module_function" {
+            return false;
+        }
+        if call.receiver().is_some() {
+            return false;
+        }
         // No arguments = bare
         call.arguments().map(|a| a.arguments().len()).unwrap_or(0) == 0
     }
@@ -89,14 +99,21 @@ impl ModuleFunction {
                             if !Self::has_private_methods(&stmts) {
                                 let loc = call.location();
                                 let correction = Correction {
-                                    edits: vec![Edit { start_offset: loc.start_offset(), end_offset: loc.end_offset(), replacement: "module_function".to_string() }],
+                                    edits: vec![Edit {
+                                        start_offset: loc.start_offset(),
+                                        end_offset: loc.end_offset(),
+                                        replacement: "module_function".to_string(),
+                                    }],
                                 };
-                                offenses.push(ctx.offense(
-                                    self.name(),
-                                    "Use `module_function` instead of `extend self`.",
-                                    self.severity(),
-                                    &loc,
-                                ).with_correction(correction));
+                                offenses.push(
+                                    ctx.offense(
+                                        self.name(),
+                                        "Use `module_function` instead of `extend self`.",
+                                        self.severity(),
+                                        &loc,
+                                    )
+                                    .with_correction(correction),
+                                );
                             }
                         }
                     }
@@ -104,14 +121,21 @@ impl ModuleFunction {
                         if Self::is_bare_module_function(&call) {
                             let loc = call.location();
                             let correction = Correction {
-                                edits: vec![Edit { start_offset: loc.start_offset(), end_offset: loc.end_offset(), replacement: "extend self".to_string() }],
+                                edits: vec![Edit {
+                                    start_offset: loc.start_offset(),
+                                    end_offset: loc.end_offset(),
+                                    replacement: "extend self".to_string(),
+                                }],
                             };
-                            offenses.push(ctx.offense(
-                                self.name(),
-                                "Use `extend self` instead of `module_function`.",
-                                self.severity(),
-                                &loc,
-                            ).with_correction(correction));
+                            offenses.push(
+                                ctx.offense(
+                                    self.name(),
+                                    "Use `extend self` instead of `module_function`.",
+                                    self.severity(),
+                                    &loc,
+                                )
+                                .with_correction(correction),
+                            );
                         }
                     }
                     Style::Forbidden => {

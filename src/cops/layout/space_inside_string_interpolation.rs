@@ -15,7 +15,9 @@ pub enum EnforcedStyle {
 }
 
 impl Default for EnforcedStyle {
-    fn default() -> Self { EnforcedStyle::NoSpace }
+    fn default() -> Self {
+        EnforcedStyle::NoSpace
+    }
 }
 
 pub struct SpaceInsideStringInterpolation {
@@ -23,19 +25,31 @@ pub struct SpaceInsideStringInterpolation {
 }
 
 impl SpaceInsideStringInterpolation {
-    pub fn new(style: EnforcedStyle) -> Self { Self { style } }
+    pub fn new(style: EnforcedStyle) -> Self {
+        Self { style }
+    }
 }
 
 impl Default for SpaceInsideStringInterpolation {
-    fn default() -> Self { Self::new(EnforcedStyle::NoSpace) }
+    fn default() -> Self {
+        Self::new(EnforcedStyle::NoSpace)
+    }
 }
 
 impl Cop for SpaceInsideStringInterpolation {
-    fn name(&self) -> &'static str { "Layout/SpaceInsideStringInterpolation" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceInsideStringInterpolation"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, style: self.style, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            style: self.style,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -69,7 +83,10 @@ impl<'a> Visitor<'a> {
         }
 
         let content = &src[open_end..close_start];
-        let leading = content.bytes().take_while(|b| *b == b' ' || *b == b'\t').count();
+        let leading = content
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .count();
         let trailing_ws = content
             .bytes()
             .rev()
@@ -177,7 +194,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "no_space".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "no_space".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/SpaceInsideStringInterpolation", |cfg| {

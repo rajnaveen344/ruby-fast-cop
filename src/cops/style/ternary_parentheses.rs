@@ -16,7 +16,10 @@ pub struct TernaryParentheses {
 
 impl TernaryParentheses {
     pub fn new(style: EnforcedStyle, allow_safe_assignment: bool) -> Self {
-        Self { style, allow_safe_assignment }
+        Self {
+            style,
+            allow_safe_assignment,
+        }
     }
 
     fn is_ternary(node: &ruby_prism::IfNode, source: &str) -> bool {
@@ -116,9 +119,7 @@ impl TernaryParentheses {
             | Node::ConstantPathNode { .. }
             | Node::DefinedNode { .. }
             | Node::YieldNode { .. } => true,
-            Node::CallNode { .. } => {
-                Self::is_non_complex_send(&node.as_call_node().unwrap())
-            }
+            Node::CallNode { .. } => Self::is_non_complex_send(&node.as_call_node().unwrap()),
             _ => false,
         }
     }
@@ -136,12 +137,31 @@ impl TernaryParentheses {
     fn is_operator_method(name: &str) -> bool {
         matches!(
             name,
-            "+" | "-" | "*" | "/" | "%" | "**"
-                | "==" | "!=" | "===" | "<=>" | "<" | ">" | "<=" | ">="
-                | "&" | "|" | "^" | "~" | "<<" | ">>"
-                | "=~" | "!~"
-                | "&&" | "||"
-                | "+@" | "-@"
+            "+" | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "**"
+                | "=="
+                | "!="
+                | "==="
+                | "<=>"
+                | "<"
+                | ">"
+                | "<="
+                | ">="
+                | "&"
+                | "|"
+                | "^"
+                | "~"
+                | "<<"
+                | ">>"
+                | "=~"
+                | "!~"
+                | "&&"
+                | "||"
+                | "+@"
+                | "-@"
         )
     }
 
@@ -172,7 +192,10 @@ impl TernaryParentheses {
                 } else {
                     "Use"
                 };
-                format!("{} parentheses for ternary expressions with complex conditions.", command)
+                format!(
+                    "{} parentheses for ternary expressions with complex conditions.",
+                    command
+                )
             }
             EnforcedStyle::RequireParentheses => {
                 "Use parentheses for ternary conditions.".to_string()
@@ -208,14 +231,18 @@ impl TernaryParentheses {
                 if let Some(or_node) = node.as_or_node() {
                     let op_loc = or_node.operator_loc();
                     &source[op_loc.start_offset()..op_loc.end_offset()] == "or"
-                } else { false }
+                } else {
+                    false
+                }
             }
             Node::AndNode { .. } => {
                 // Only semantic `and`, not `&&`
                 if let Some(and_node) = node.as_and_node() {
                     let op_loc = and_node.operator_loc();
                     &source[op_loc.start_offset()..op_loc.end_offset()] == "and"
-                } else { false }
+                } else {
+                    false
+                }
             }
             Node::CallNode { .. } => {
                 // prefix `not` (not `!`)
@@ -252,9 +279,16 @@ impl TernaryParentheses {
         // Remove closing paren, add space if needed
         let close_end = close_loc.end_offset();
         let need_space = close_end < source.len()
-            && source.as_bytes().get(close_end).map_or(true, |&b| b != b' ' && b != b'\n');
+            && source
+                .as_bytes()
+                .get(close_end)
+                .map_or(true, |&b| b != b' ' && b != b'\n');
 
-        let replacement = if need_space { " ".to_string() } else { String::new() };
+        let replacement = if need_space {
+            " ".to_string()
+        } else {
+            String::new()
+        };
         edits.push(crate::offense::Edit {
             start_offset: close_loc.start_offset(),
             end_offset: close_loc.end_offset(),
@@ -286,14 +320,19 @@ impl TernaryParentheses {
         }
     }
 
-    fn get_arg_parens_edits_from_paren(condition: &Node, source: &str) -> Vec<crate::offense::Edit> {
+    fn get_arg_parens_edits_from_paren(
+        condition: &Node,
+        source: &str,
+    ) -> Vec<crate::offense::Edit> {
         if let Node::ParenthesesNode { .. } = condition {
             let paren = condition.as_parentheses_node().unwrap();
             if let Some(body) = paren.body() {
                 if let Some(stmts) = body.as_statements_node() {
                     let stmts_list: Vec<_> = stmts.body().iter().collect();
                     if stmts_list.len() == 1 && Self::node_args_need_parens(&stmts_list[0]) {
-                        if let Some(edits) = Self::parenthesize_args_correction(&stmts_list[0], source) {
+                        if let Some(edits) =
+                            Self::parenthesize_args_correction(&stmts_list[0], source)
+                        {
                             return edits;
                         }
                     }
@@ -307,13 +346,21 @@ impl TernaryParentheses {
         match node {
             Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
-                let has_args = call.arguments().map_or(false, |a| a.arguments().iter().count() > 0);
-                if !has_args { return false; }
-                if call.opening_loc().is_some() { return false; } // already parenthesized
+                let has_args = call
+                    .arguments()
+                    .map_or(false, |a| a.arguments().iter().count() > 0);
+                if !has_args {
+                    return false;
+                }
+                if call.opening_loc().is_some() {
+                    return false;
+                } // already parenthesized
 
                 // Has dot or safe navigation, or is unparenthesized method call
                 let has_dot = call.call_operator_loc().is_some();
-                if has_dot { return true; }
+                if has_dot {
+                    return true;
+                }
 
                 // Check if it's an unparenthesized method call (name starts with letter)
                 let name = node_name!(call);
@@ -329,13 +376,18 @@ impl TernaryParentheses {
         }
     }
 
-    fn parenthesize_args_correction(node: &Node, _source: &str) -> Option<Vec<crate::offense::Edit>> {
+    fn parenthesize_args_correction(
+        node: &Node,
+        _source: &str,
+    ) -> Option<Vec<crate::offense::Edit>> {
         match node {
             Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
                 let args = call.arguments()?;
                 let args_list: Vec<_> = args.arguments().iter().collect();
-                if args_list.is_empty() { return None; }
+                if args_list.is_empty() {
+                    return None;
+                }
 
                 // Find the range between method name end and first arg start
                 let selector_end = if let Some(msg_loc) = call.message_loc() {
@@ -435,13 +487,7 @@ impl Cop for TernaryParentheses {
         if let Some(nl_pos) = ctx.source[start..end].find('\n') {
             end = start + nl_pos;
         }
-        let mut offense = ctx.offense_with_range(
-            self.name(),
-            &msg,
-            self.severity(),
-            start,
-            end,
-        );
+        let mut offense = ctx.offense_with_range(self.name(), &msg, self.severity(), start, end);
 
         // Build correction
         if Self::is_parenthesized(&condition) {
@@ -458,9 +504,17 @@ impl Cop for TernaryParentheses {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String, allow_safe_assignment: bool }
+struct Cfg {
+    enforced_style: String,
+    allow_safe_assignment: bool,
+}
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: String::new(), allow_safe_assignment: true } }
+    fn default() -> Self {
+        Self {
+            enforced_style: String::new(),
+            allow_safe_assignment: true,
+        }
+    }
 }
 
 crate::register_cop!("Style/TernaryParentheses", |cfg| {
@@ -470,5 +524,8 @@ crate::register_cop!("Style/TernaryParentheses", |cfg| {
         "require_parentheses_when_complex" => EnforcedStyle::RequireParenthesesWhenComplex,
         _ => EnforcedStyle::RequireNoParentheses,
     };
-    Some(Box::new(TernaryParentheses::new(style, c.allow_safe_assignment)))
+    Some(Box::new(TernaryParentheses::new(
+        style,
+        c.allow_safe_assignment,
+    )))
 });

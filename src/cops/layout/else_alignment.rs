@@ -17,7 +17,9 @@ impl ElseAlignment {
     }
 
     pub fn with_end_align_style(style: String) -> Self {
-        Self { end_align_style: style }
+        Self {
+            end_align_style: style,
+        }
     }
 }
 
@@ -93,12 +95,7 @@ impl<'a> ElseVisitor<'a> {
         true
     }
 
-    fn check_align(
-        &mut self,
-        kw_text: &str,
-        kw_loc: &ruby_prism::Location,
-        base: &Base,
-    ) {
+    fn check_align(&mut self, kw_text: &str, kw_loc: &ruby_prism::Location, base: &Base) {
         let off = kw_loc.start_offset();
         if !self.begins_its_line(off) {
             return;
@@ -122,20 +119,20 @@ impl<'a> ElseVisitor<'a> {
         }
 
         let message = format!("Align `{}` with `{}`.", kw_text, target_text);
-        let location = crate::offense::Location::from_offsets(
-            self.ctx.source,
-            off,
-            kw_loc.end_offset(),
-        );
+        let location =
+            crate::offense::Location::from_offsets(self.ctx.source, off, kw_loc.end_offset());
         let ls = self.ctx.line_start(off);
         let correction = Correction::replace(ls, off, " ".repeat(target_col));
-        self.offenses.push(Offense::new(
-            "Layout/ElseAlignment",
-            message,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/ElseAlignment",
+                message,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 
     /// Build a Base from a keyword location, looking for a same-line assignment LHS.
@@ -381,7 +378,10 @@ fn extract_lhs_if_assignment(before: &str) -> Option<(usize, String)> {
         let prev = bytes[end - 1];
         if matches!(prev, b'+' | b'-' | b'*' | b'/' | b'%' | b'|' | b'&' | b'^') {
             end -= 1;
-            if end > 0 && (bytes[end] == bytes[end - 1]) && (bytes[end] == b'|' || bytes[end] == b'&') {
+            if end > 0
+                && (bytes[end] == bytes[end - 1])
+                && (bytes[end] == b'|' || bytes[end] == b'&')
+            {
                 end -= 1;
             }
         }
@@ -423,7 +423,10 @@ fn block_base_from_call(ctx: &CheckContext, call: &ruby_prism::CallNode) -> Base
         .map(|r| r.location().start_offset())
         .unwrap_or(call_off);
     let eff_col = col_at_offset(ctx.source, eff_start) as usize;
-    let name_end = call.message_loc().map(|l| l.end_offset()).unwrap_or(call_off + 1);
+    let name_end = call
+        .message_loc()
+        .map(|l| l.end_offset())
+        .unwrap_or(call_off + 1);
     let text = ctx.source[eff_start..name_end].trim_end().to_string();
     Base {
         col: eff_col,
@@ -433,7 +436,8 @@ fn block_base_from_call(ctx: &CheckContext, call: &ruby_prism::CallNode) -> Base
 }
 
 crate::register_cop!("Layout/ElseAlignment", |cfg| {
-    let end_style = cfg.get_cop_config("Layout/EndAlignment")
+    let end_style = cfg
+        .get_cop_config("Layout/EndAlignment")
         .and_then(|c| c.raw.get("EnforcedStyleAlignWith"))
         .and_then(|v| v.as_str())
         .unwrap_or("keyword")

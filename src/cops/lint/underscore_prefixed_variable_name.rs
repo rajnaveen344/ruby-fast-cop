@@ -12,17 +12,25 @@ pub struct UnderscorePrefixedVariableName {
 
 impl UnderscorePrefixedVariableName {
     pub fn new(allow_keyword_block_arguments: bool) -> Self {
-        Self { allow_keyword_block_arguments }
+        Self {
+            allow_keyword_block_arguments,
+        }
     }
 }
 
 impl Default for UnderscorePrefixedVariableName {
-    fn default() -> Self { Self::new(false) }
+    fn default() -> Self {
+        Self::new(false)
+    }
 }
 
 impl Cop for UnderscorePrefixedVariableName {
-    fn name(&self) -> &'static str { "Lint/UnderscorePrefixedVariableName" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UnderscorePrefixedVariableName"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut hook = Hook {
@@ -95,10 +103,16 @@ struct Cfg {
 }
 
 impl Default for Cfg {
-    fn default() -> Self { Self { allow_keyword_block_arguments: false } }
+    fn default() -> Self {
+        Self {
+            allow_keyword_block_arguments: false,
+        }
+    }
 }
 
 crate::register_cop!("Lint/UnderscorePrefixedVariableName", |cfg| {
     let c: Cfg = cfg.typed("Lint/UnderscorePrefixedVariableName");
-    Some(Box::new(UnderscorePrefixedVariableName::new(c.allow_keyword_block_arguments)))
+    Some(Box::new(UnderscorePrefixedVariableName::new(
+        c.allow_keyword_block_arguments,
+    )))
 });

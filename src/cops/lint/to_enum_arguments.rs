@@ -11,15 +11,25 @@ use ruby_prism::{Node, ParametersNode, Visit};
 pub struct ToEnumArguments;
 
 impl ToEnumArguments {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for ToEnumArguments {
-    fn name(&self) -> &'static str { "Lint/ToEnumArguments" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/ToEnumArguments"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = ToEnumVisitor { ctx, def_stack: Vec::new(), offenses: Vec::new() };
+        let mut v = ToEnumVisitor {
+            ctx,
+            def_stack: Vec::new(),
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -39,7 +49,10 @@ struct DefInfo<'a> {
 impl<'a> Visit<'a> for ToEnumVisitor<'a> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode<'a>) {
         let name = String::from_utf8_lossy(node.name().as_slice()).into_owned();
-        self.def_stack.push(DefInfo { method_name: name, params: node.parameters() });
+        self.def_stack.push(DefInfo {
+            method_name: name,
+            params: node.parameters(),
+        });
         ruby_prism::visit_def_node(self, node);
         self.def_stack.pop();
     }
@@ -97,8 +110,15 @@ impl<'a> ToEnumVisitor<'a> {
         ));
     }
 
-    fn arguments_match(send_args: &[Node<'a>], params: Option<&ParametersNode<'a>>, src: &str) -> bool {
-        let params = match params { Some(p) => p, None => return send_args.is_empty() };
+    fn arguments_match(
+        send_args: &[Node<'a>],
+        params: Option<&ParametersNode<'a>>,
+        src: &str,
+    ) -> bool {
+        let params = match params {
+            Some(p) => p,
+            None => return send_args.is_empty(),
+        };
         let mut idx: usize = 0;
 
         for req in params.requireds().iter() {
@@ -109,7 +129,10 @@ impl<'a> ToEnumVisitor<'a> {
                 Some(p) => String::from_utf8_lossy(p.name().as_slice()).into_owned(),
                 None => return false,
             };
-            let send_arg = match send_args.get(idx) { Some(a) => a, None => return false };
+            let send_arg = match send_args.get(idx) {
+                Some(a) => a,
+                None => return false,
+            };
             idx += 1;
             if node_src(send_arg, src) != pname {
                 return false;
@@ -121,7 +144,10 @@ impl<'a> ToEnumVisitor<'a> {
                 Some(p) => String::from_utf8_lossy(p.name().as_slice()).into_owned(),
                 None => return false,
             };
-            let send_arg = match send_args.get(idx) { Some(a) => a, None => return false };
+            let send_arg = match send_args.get(idx) {
+                Some(a) => a,
+                None => return false,
+            };
             idx += 1;
             if node_src(send_arg, src) != pname {
                 return false;
@@ -131,7 +157,10 @@ impl<'a> ToEnumVisitor<'a> {
         if let Some(rest) = params.rest() {
             // RestParameterNode source like `*args` or `*`
             let rest_src = node_src(&rest, src);
-            let send_arg = match send_args.get(idx) { Some(a) => a, None => return false };
+            let send_arg = match send_args.get(idx) {
+                Some(a) => a,
+                None => return false,
+            };
             idx += 1;
             if node_src(send_arg, src) != rest_src {
                 return false;
@@ -152,7 +181,10 @@ impl<'a> ToEnumVisitor<'a> {
                 } else {
                     return false;
                 };
-                let arg = match send_arg { Some(a) => a, None => return false };
+                let arg = match send_arg {
+                    Some(a) => a,
+                    None => return false,
+                };
                 if !hash_has_passing_kwarg(arg, &kw_name) {
                     return false;
                 }
@@ -162,7 +194,10 @@ impl<'a> ToEnumVisitor<'a> {
         if let Some(kwrest) = params.keyword_rest() {
             if !matches!(kwrest, Node::ForwardingParameterNode { .. }) {
                 let kwrest_src = node_src(&kwrest, src);
-                let send_arg = match send_args.last() { Some(a) => a, None => return false };
+                let send_arg = match send_args.last() {
+                    Some(a) => a,
+                    None => return false,
+                };
                 if !hash_has_kwsplat(send_arg, &kwrest_src, src) {
                     return false;
                 }
@@ -197,11 +232,20 @@ fn is_method_name(node: &Node, target: &str) -> bool {
     // (sym :name) or (send nil? {:__method__ :__callee__})
     if let Some(sym) = node.as_symbol_node() {
         let bytes = sym.unescaped();
-        return std::str::from_utf8(bytes.as_ref()).map(|s| s == target).unwrap_or(false);
+        return std::str::from_utf8(bytes.as_ref())
+            .map(|s| s == target)
+            .unwrap_or(false);
     }
     if let Some(call) = node.as_call_node() {
-        if call.receiver().is_some() { return false; }
-        if call.arguments().map_or(false, |a| a.arguments().iter().count() > 0) { return false; }
+        if call.receiver().is_some() {
+            return false;
+        }
+        if call
+            .arguments()
+            .map_or(false, |a| a.arguments().iter().count() > 0)
+        {
+            return false;
+        }
         let m = String::from_utf8_lossy(call.name().as_slice()).into_owned();
         return m == "__method__" || m == "__callee__";
     }
@@ -211,9 +255,13 @@ fn is_method_name(node: &Node, target: &str) -> bool {
 fn hash_has_passing_kwarg(arg: &Node, name: &str) -> bool {
     let mut pairs: Vec<Node> = Vec::new();
     if let Some(k) = arg.as_keyword_hash_node() {
-        for p in k.elements().iter() { pairs.push(p); }
+        for p in k.elements().iter() {
+            pairs.push(p);
+        }
     } else if let Some(h) = arg.as_hash_node() {
-        for p in h.elements().iter() { pairs.push(p); }
+        for p in h.elements().iter() {
+            pairs.push(p);
+        }
     } else {
         return false;
     }
@@ -235,16 +283,22 @@ fn hash_has_passing_kwarg(arg: &Node, name: &str) -> bool {
 fn hash_has_kwsplat(arg: &Node, kwrest_src: &str, src: &str) -> bool {
     let mut pairs: Vec<Node> = Vec::new();
     if let Some(k) = arg.as_keyword_hash_node() {
-        for p in k.elements().iter() { pairs.push(p); }
+        for p in k.elements().iter() {
+            pairs.push(p);
+        }
     } else if let Some(h) = arg.as_hash_node() {
-        for p in h.elements().iter() { pairs.push(p); }
+        for p in h.elements().iter() {
+            pairs.push(p);
+        }
     } else {
         return false;
     }
     for p in &pairs {
         if matches!(p, Node::AssocSplatNode { .. }) {
             let s = node_src(p, src);
-            if s == kwrest_src { return true; }
+            if s == kwrest_src {
+                return true;
+            }
         }
     }
     false
@@ -263,12 +317,18 @@ fn lvar_name(node: &Node) -> Option<String> {
 
 fn has_forwarding_parameter(params: &ParametersNode) -> bool {
     for p in params.requireds().iter() {
-        if matches!(p, Node::ForwardingParameterNode { .. }) { return true; }
+        if matches!(p, Node::ForwardingParameterNode { .. }) {
+            return true;
+        }
     }
     if let Some(kr) = params.keyword_rest() {
-        if matches!(kr, Node::ForwardingParameterNode { .. }) { return true; }
+        if matches!(kr, Node::ForwardingParameterNode { .. }) {
+            return true;
+        }
     }
     false
 }
 
-crate::register_cop!("Lint/ToEnumArguments", |_cfg| Some(Box::new(ToEnumArguments::new())));
+crate::register_cop!("Lint/ToEnumArguments", |_cfg| Some(Box::new(
+    ToEnumArguments::new()
+)));

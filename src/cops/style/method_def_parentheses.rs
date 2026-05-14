@@ -94,15 +94,27 @@ impl Cop for MethodDefParentheses {
                 // The space between method name and first param should become '('
                 let paren_insert = if start > 0 && ctx.bytes()[start - 1] == b' ' {
                     // Replace the space with '('
-                    crate::offense::Edit { start_offset: start - 1, end_offset: start, replacement: "(".to_string() }
+                    crate::offense::Edit {
+                        start_offset: start - 1,
+                        end_offset: start,
+                        replacement: "(".to_string(),
+                    }
                 } else {
                     // Insert '(' before params
-                    crate::offense::Edit { start_offset: start, end_offset: start, replacement: "(".to_string() }
+                    crate::offense::Edit {
+                        start_offset: start,
+                        end_offset: start,
+                        replacement: "(".to_string(),
+                    }
                 };
                 let correction = Correction {
                     edits: vec![
                         paren_insert,
-                        crate::offense::Edit { start_offset: end, end_offset: end, replacement: ")".to_string() },
+                        crate::offense::Edit {
+                            start_offset: end,
+                            end_offset: end,
+                            replacement: ")".to_string(),
+                        },
                     ],
                 };
                 return vec![offense.with_correction(correction)];
@@ -125,8 +137,16 @@ impl Cop for MethodDefParentheses {
                 // Correction: replace opening '(' with ' ', remove closing ')'
                 let correction = Correction {
                     edits: vec![
-                        crate::offense::Edit { start_offset: paren_start, end_offset: paren_start + 1, replacement: " ".to_string() },
-                        crate::offense::Edit { start_offset: paren_end - 1, end_offset: paren_end, replacement: String::new() },
+                        crate::offense::Edit {
+                            start_offset: paren_start,
+                            end_offset: paren_start + 1,
+                            replacement: " ".to_string(),
+                        },
+                        crate::offense::Edit {
+                            start_offset: paren_end - 1,
+                            end_offset: paren_end,
+                            replacement: String::new(),
+                        },
                     ],
                 };
                 return vec![offense.with_correction(correction)];
@@ -274,13 +294,17 @@ fn find_paren_range(node: &ruby_prism::DefNode, ctx: &CheckContext) -> (usize, u
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/MethodDefParentheses", |cfg| {
     let c: Cfg = cfg.typed("Style/MethodDefParentheses");
     let style = match c.enforced_style.as_str() {
         "require_no_parentheses" => EnforcedStyle::RequireNoParentheses,
-        "require_no_parentheses_except_multiline" => EnforcedStyle::RequireNoParenthesesExceptMultiline,
+        "require_no_parentheses_except_multiline" => {
+            EnforcedStyle::RequireNoParenthesesExceptMultiline
+        }
         _ => EnforcedStyle::RequireParentheses,
     };
     Some(Box::new(MethodDefParentheses::new(style)))

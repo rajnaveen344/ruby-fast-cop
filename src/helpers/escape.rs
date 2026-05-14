@@ -25,12 +25,21 @@ impl Delimiters {
         if opening.starts_with(prefix) && opening.len() >= prefix.len() + 1 {
             let delim_char = opening.as_bytes()[prefix.len()] as char;
             if let Some(c) = closing_delimiter(delim_char) {
-                Delimiters { open: delim_char, close: c }
+                Delimiters {
+                    open: delim_char,
+                    close: c,
+                }
             } else {
-                Delimiters { open: delim_char, close: delim_char }
+                Delimiters {
+                    open: delim_char,
+                    close: delim_char,
+                }
             }
         } else {
-            Delimiters { open: default, close: default }
+            Delimiters {
+                open: default,
+                close: default,
+            }
         }
     }
 }
@@ -46,18 +55,24 @@ pub fn skip_interpolation(bytes: &[u8], i: usize, content_end: usize) -> usize {
         match bytes[j] {
             b'{' => depth += 1,
             b'}' => depth -= 1,
-            b'\\' if j + 1 < content_end => { j += 1; }
+            b'\\' if j + 1 < content_end => {
+                j += 1;
+            }
             b'"' => {
                 j += 1;
                 while j < content_end && bytes[j] != b'"' {
-                    if bytes[j] == b'\\' && j + 1 < content_end { j += 1; }
+                    if bytes[j] == b'\\' && j + 1 < content_end {
+                        j += 1;
+                    }
                     j += 1;
                 }
             }
             b'\'' => {
                 j += 1;
                 while j < content_end && bytes[j] != b'\'' {
-                    if bytes[j] == b'\\' && j + 1 < content_end { j += 1; }
+                    if bytes[j] == b'\\' && j + 1 < content_end {
+                        j += 1;
+                    }
                     j += 1;
                 }
             }

@@ -12,7 +12,10 @@ const MSG_COMPACT: &str = "Put empty method definitions on a single line.";
 const MSG_EXPANDED: &str = "Put the `end` of empty method definitions on the next line.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnforcedStyle { Compact, Expanded }
+pub enum EnforcedStyle {
+    Compact,
+    Expanded,
+}
 
 pub struct EmptyMethod {
     style: EnforcedStyle,
@@ -20,29 +23,52 @@ pub struct EmptyMethod {
 }
 
 impl Default for EmptyMethod {
-    fn default() -> Self { Self { style: EnforcedStyle::Compact, max_line_length: None } }
+    fn default() -> Self {
+        Self {
+            style: EnforcedStyle::Compact,
+            max_line_length: None,
+        }
+    }
 }
 
 impl EmptyMethod {
-    pub fn new() -> Self { Self::default() }
-    pub fn with_style(style: EnforcedStyle) -> Self { Self { style, max_line_length: None } }
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_style(style: EnforcedStyle) -> Self {
+        Self {
+            style,
+            max_line_length: None,
+        }
+    }
     pub fn with_config(style: EnforcedStyle, max_line_length: Option<usize>) -> Self {
-        Self { style, max_line_length }
+        Self {
+            style,
+            max_line_length,
+        }
     }
 }
 
 impl Cop for EmptyMethod {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         // body is None = empty
-        if node.body().is_some() { return vec![]; }
+        if node.body().is_some() {
+            return vec![];
+        }
 
         // Skip if contains comment in def range
         let start = node.location().start_offset();
         let end = node.location().end_offset();
-        if region_contains_comment(ctx.source, start, end) { return vec![]; }
+        if region_contains_comment(ctx.source, start, end) {
+            return vec![];
+        }
 
         // source on single line?
         let src = &ctx.source[start..end];
@@ -51,17 +77,37 @@ impl Cop for EmptyMethod {
         let offense = match self.style {
             // compact: bad if multi-line
             EnforcedStyle::Compact => {
-                if is_single_line { return vec![]; }
-                let correction = build_compact_correction(node, ctx.source, start, end, self.max_line_length);
-                let off = ctx.offense_with_range(COP_NAME, MSG_COMPACT, Severity::Convention, start, end);
-                if let Some(corr) = correction { off.with_correction(corr) } else { off }
+                if is_single_line {
+                    return vec![];
+                }
+                let correction =
+                    build_compact_correction(node, ctx.source, start, end, self.max_line_length);
+                let off =
+                    ctx.offense_with_range(COP_NAME, MSG_COMPACT, Severity::Convention, start, end);
+                if let Some(corr) = correction {
+                    off.with_correction(corr)
+                } else {
+                    off
+                }
             }
             // expanded: bad if single-line
             EnforcedStyle::Expanded => {
-                if !is_single_line { return vec![]; }
+                if !is_single_line {
+                    return vec![];
+                }
                 let correction = build_expanded_correction(node, ctx.source, start, end);
-                let off = ctx.offense_with_range(COP_NAME, MSG_EXPANDED, Severity::Convention, start, end);
-                if let Some(corr) = correction { off.with_correction(corr) } else { off }
+                let off = ctx.offense_with_range(
+                    COP_NAME,
+                    MSG_EXPANDED,
+                    Severity::Convention,
+                    start,
+                    end,
+                );
+                if let Some(corr) = correction {
+                    off.with_correction(corr)
+                } else {
+                    off
+                }
             }
         };
         vec![offense]
@@ -88,7 +134,8 @@ fn build_compact_correction(
     // Collapse sig (may be multiline if paren on next line)
     let sig_raw = &source[start..sig_end];
     // Collapse internal newlines + surrounding whitespace
-    let sig_collapsed: String = sig_raw.split('\n')
+    let sig_collapsed: String = sig_raw
+        .split('\n')
         .map(|l| l.trim())
         .filter(|l| !l.is_empty())
         .collect::<Vec<_>>()
@@ -120,30 +167,50 @@ fn build_expanded_correction(
     // Compute indentation of the def keyword
     let indent = " ".repeat(leading_spaces(source, start));
     let replacement = format!("\n{}end", indent);
-    Some(Correction::replace(semi_abs, end_kw_loc.end_offset(), replacement))
+    Some(Correction::replace(
+        semi_abs,
+        end_kw_loc.end_offset(),
+        replacement,
+    ))
 }
 
 fn leading_spaces(source: &str, byte_offset: usize) -> usize {
-    let line_start = source[..byte_offset].rfind('\n').map(|p| p + 1).unwrap_or(0);
+    let line_start = source[..byte_offset]
+        .rfind('\n')
+        .map(|p| p + 1)
+        .unwrap_or(0);
     let line = &source[line_start..byte_offset];
     line.len() - line.trim_start().len()
 }
 
 fn region_contains_comment(source: &str, start: usize, end: usize) -> bool {
-    let start_line = 1 + source.as_bytes()[..start].iter().filter(|&&b| b == b'\n').count();
-    let end_line = 1 + source.as_bytes()[..end].iter().filter(|&&b| b == b'\n').count();
+    let start_line = 1 + source.as_bytes()[..start]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count();
+    let end_line = 1 + source.as_bytes()[..end]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count();
     for line_num in start_line..=end_line {
         let line_offset = source::line_byte_offset(source, line_num);
-        let line_end = source[line_offset..].find('\n').map(|p| line_offset + p).unwrap_or(source.len());
+        let line_end = source[line_offset..]
+            .find('\n')
+            .map(|p| line_offset + p)
+            .unwrap_or(source.len());
         let line = &source[line_offset..line_end];
-        if source::find_comment_start(line).is_some() { return true; }
+        if source::find_comment_start(line).is_some() {
+            return true;
+        }
     }
     false
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/EmptyMethod", |cfg| {
     let c: Cfg = cfg.typed("Style/EmptyMethod");
@@ -152,7 +219,11 @@ crate::register_cop!("Style/EmptyMethod", |cfg| {
         _ => EnforcedStyle::Compact,
     };
     let max_line_length = if cfg.is_cop_enabled("Layout/LineLength") {
-        cfg.get_cop_config("Layout/LineLength").and_then(|c| c.max).map(|m| m as usize)
-    } else { None };
+        cfg.get_cop_config("Layout/LineLength")
+            .and_then(|c| c.max)
+            .map(|m| m as usize)
+    } else {
+        None
+    };
     Some(Box::new(EmptyMethod::with_config(style, max_line_length)))
 });

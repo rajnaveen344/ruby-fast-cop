@@ -9,16 +9,22 @@ pub struct InsecureProtocolSource {
 
 impl InsecureProtocolSource {
     pub fn new(allow_http_protocol: bool) -> Self {
-        Self { allow_http_protocol }
+        Self {
+            allow_http_protocol,
+        }
     }
 }
 
 impl Default for InsecureProtocolSource {
-    fn default() -> Self { Self::new(true) }
+    fn default() -> Self {
+        Self::new(true)
+    }
 }
 
 impl Cop for InsecureProtocolSource {
-    fn name(&self) -> &'static str { "Bundler/InsecureProtocolSource" }
+    fn name(&self) -> &'static str {
+        "Bundler/InsecureProtocolSource"
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         if node_name!(node) != "source" {
@@ -49,8 +55,19 @@ impl Cop for InsecureProtocolSource {
                         Please change your source to 'https://rubygems.org' if possible, or 'http://rubygems.org' if not."
                     );
                     let loc = first.location();
-                    vec![ctx.offense_with_range(self.name(), &msg, self.severity(), loc.start_offset(), loc.end_offset())
-                        .with_correction(Correction::replace(loc.start_offset(), loc.end_offset(), "'https://rubygems.org'".to_string()))]
+                    vec![ctx
+                        .offense_with_range(
+                            self.name(),
+                            &msg,
+                            self.severity(),
+                            loc.start_offset(),
+                            loc.end_offset(),
+                        )
+                        .with_correction(Correction::replace(
+                            loc.start_offset(),
+                            loc.end_offset(),
+                            "'https://rubygems.org'".to_string(),
+                        ))]
                 } else {
                     vec![]
                 }
@@ -63,13 +80,19 @@ impl Cop for InsecureProtocolSource {
                         return vec![];
                     }
                     let loc = first.location();
-                    vec![ctx.offense_with_range(
-                        self.name(),
-                        "Use `https://rubygems.org` instead of `http://rubygems.org`.",
-                        self.severity(),
-                        loc.start_offset(),
-                        loc.end_offset(),
-                    ).with_correction(Correction::replace(loc.start_offset(), loc.end_offset(), "'https://rubygems.org'".to_string()))]
+                    vec![ctx
+                        .offense_with_range(
+                            self.name(),
+                            "Use `https://rubygems.org` instead of `http://rubygems.org`.",
+                            self.severity(),
+                            loc.start_offset(),
+                            loc.end_offset(),
+                        )
+                        .with_correction(Correction::replace(
+                            loc.start_offset(),
+                            loc.end_offset(),
+                            "'https://rubygems.org'".to_string(),
+                        ))]
                 } else {
                     vec![]
                 }
@@ -86,7 +109,11 @@ struct InsecureProtocolSourceCfg {
 }
 
 impl Default for InsecureProtocolSourceCfg {
-    fn default() -> Self { Self { allow_http_protocol: true } }
+    fn default() -> Self {
+        Self {
+            allow_http_protocol: true,
+        }
+    }
 }
 
 crate::register_cop!("Bundler/InsecureProtocolSource", |cfg| {

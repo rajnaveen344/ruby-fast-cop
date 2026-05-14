@@ -9,7 +9,10 @@ pub struct OneLineConditional {
 
 impl Default for OneLineConditional {
     fn default() -> Self {
-        Self { always_multiline: false, indentation_width: 2 }
+        Self {
+            always_multiline: false,
+            indentation_width: 2,
+        }
     }
 }
 
@@ -19,7 +22,10 @@ impl OneLineConditional {
     }
 
     pub fn with_config(always_multiline: bool, indentation_width: usize) -> Self {
-        Self { always_multiline, indentation_width }
+        Self {
+            always_multiline,
+            indentation_width,
+        }
     }
 
     fn is_single_line(source: &str, start: usize, end: usize) -> bool {
@@ -28,8 +34,9 @@ impl OneLineConditional {
 
     /// Whether the if node starts with "elsif"
     fn is_elsif(node: &ruby_prism::IfNode, source: &str) -> bool {
-        node.if_keyword_loc()
-            .map_or(false, |loc| source[loc.start_offset()..].starts_with("elsif"))
+        node.if_keyword_loc().map_or(false, |loc| {
+            source[loc.start_offset()..].starts_with("elsif")
+        })
     }
 
     /// Whether the if node is a ternary (doesn't start with "if")
@@ -239,7 +246,10 @@ fn statements_first<'a>(stmts: &Option<ruby_prism::StatementsNode<'a>>) -> Optio
 
 fn requires_parens(node: &Node, source: &str) -> bool {
     match node {
-        Node::AndNode { .. } | Node::OrNode { .. } | Node::IfNode { .. } | Node::UnlessNode { .. } => true,
+        Node::AndNode { .. }
+        | Node::OrNode { .. }
+        | Node::IfNode { .. }
+        | Node::UnlessNode { .. } => true,
         Node::LocalVariableWriteNode { .. }
         | Node::InstanceVariableWriteNode { .. }
         | Node::ClassVariableWriteNode { .. }
@@ -455,7 +465,14 @@ fn build_multiline_correction(
     let mut result = format!("{} {}\n{}{}", keyword, cond_src, body_indent, then_src);
 
     // Recursively expand subsequent
-    build_subsequent_multiline(source, subsequent, &indent, &body_indent, indentation_width, &mut result);
+    build_subsequent_multiline(
+        source,
+        subsequent,
+        &indent,
+        &body_indent,
+        indentation_width,
+        &mut result,
+    );
 
     Some(Correction::replace(node_start, node_end, &result))
 }
@@ -493,7 +510,14 @@ fn build_subsequent_multiline(
                     indent, cond_src, body_indent, body_src
                 ));
                 let nested_subsequent = elsif.subsequent();
-                build_subsequent_multiline(source, &nested_subsequent, indent, body_indent, indentation_width, result);
+                build_subsequent_multiline(
+                    source,
+                    &nested_subsequent,
+                    indent,
+                    body_indent,
+                    indentation_width,
+                    result,
+                );
             }
             _ => {
                 result.push_str(&format!("\n{}end", indent));
@@ -534,9 +558,15 @@ fn build_correction(
             None => None,
         };
         let (a, b) = if swap_branches {
-            (expr_replacement(&else_stmts, source), expr_replacement(&if_stmts, source))
+            (
+                expr_replacement(&else_stmts, source),
+                expr_replacement(&if_stmts, source),
+            )
         } else {
-            (expr_replacement(&if_stmts, source), expr_replacement(&else_stmts, source))
+            (
+                expr_replacement(&if_stmts, source),
+                expr_replacement(&else_stmts, source),
+            )
         };
         let mut result = format!("{} ? {} : {}", cond, a, b);
         if parent_is_operator(source, node_start) {
@@ -573,9 +603,15 @@ fn build_correction_unless(
     } else {
         let cond = predicate_replacement(&predicate, source);
         let (a, b) = if swap_branches {
-            (expr_replacement(&else_stmts, source), expr_replacement(&if_stmts, source))
+            (
+                expr_replacement(&else_stmts, source),
+                expr_replacement(&if_stmts, source),
+            )
         } else {
-            (expr_replacement(&if_stmts, source), expr_replacement(&else_stmts, source))
+            (
+                expr_replacement(&if_stmts, source),
+                expr_replacement(&else_stmts, source),
+            )
         };
         let mut result = format!("{} ? {} : {}", cond, a, b);
         if parent_is_operator(source, node_start) {

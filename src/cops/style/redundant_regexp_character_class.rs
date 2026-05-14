@@ -65,7 +65,9 @@ fn find_redundant_char_classes(
 
         // Found a `[` - potential character class
         if b == b'[' {
-            if let Some(cc) = try_parse_single_element_char_class(bytes, source, i, content_end, extended_mode) {
+            if let Some(cc) =
+                try_parse_single_element_char_class(bytes, source, i, content_end, extended_mode)
+            {
                 results.push(cc);
                 // Skip past the `]`
                 i = results.last().unwrap().bracket_end;
@@ -146,7 +148,12 @@ fn try_parse_single_element_char_class(
             } else {
                 return None;
             }
-        } else if next == b'0' || (next >= b'1' && next <= b'7' && i + 2 < content_end && bytes[i + 2].is_ascii_digit()) {
+        } else if next == b'0'
+            || (next >= b'1'
+                && next <= b'7'
+                && i + 2 < content_end
+                && bytes[i + 2].is_ascii_digit())
+        {
             // Octal escape: \032 etc. - scan digits
             let mut j = i + 1;
             while j < content_end && bytes[j].is_ascii_digit() && j < i + 4 {
@@ -323,8 +330,11 @@ impl RegexpVisitor<'_> {
                 char_class_src, replacement
             );
 
-            let location =
-                crate::offense::Location::from_offsets(self.source, cc.bracket_start, cc.bracket_end);
+            let location = crate::offense::Location::from_offsets(
+                self.source,
+                cc.bracket_start,
+                cc.bracket_end,
+            );
             let offense = Offense::new(
                 "Style/RedundantRegexpCharacterClass",
                 message,

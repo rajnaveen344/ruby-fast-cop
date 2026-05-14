@@ -18,19 +18,27 @@ impl EmptyLinesAroundMethodBody {
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count()
+    1 + source.as_bytes()[..offset]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn last_line_of(source: &str, end: usize) -> usize {
     let last_byte = if end > 0 { end - 1 } else { 0 };
-    1 + source.as_bytes()[..=last_byte].iter().filter(|&&b| b == b'\n').count()
+    1 + source.as_bytes()[..=last_byte]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn line_is_blank(source: &str, line_1idx: usize) -> bool {
     let start = line_byte_offset(source, line_1idx);
     let end = line_end_byte_offset(source, line_1idx);
     let line = &source[start..end];
-    line.trim_end_matches('\n').trim_end_matches('\r').is_empty()
+    line.trim_end_matches('\n')
+        .trim_end_matches('\r')
+        .is_empty()
 }
 
 struct Visitor<'a> {
@@ -44,7 +52,9 @@ impl<'a> Visitor<'a> {
     fn check_endless(&mut self, node: &ruby_prism::DefNode<'a>) {
         // Endless methods: `def foo = body`. Only offending when body is not on the
         // same or next line after `=` AND the line immediately after `=` is blank.
-        let Some(assign_loc) = node.equal_loc() else { return };
+        let Some(assign_loc) = node.equal_loc() else {
+            return;
+        };
         let Some(body) = node.body() else { return };
         let assign_line = line_of(self.source, assign_loc.start_offset());
         let body_first_line = line_of(self.source, body.location().start_offset());

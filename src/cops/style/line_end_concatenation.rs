@@ -162,15 +162,21 @@ fn check_source(ctx: &CheckContext) -> Vec<Offense> {
 fn is_followed_by_high_precedence(line: &str) -> bool {
     // Skip leading whitespace (already done by caller via trim_start)
     let rest = line.trim_start();
-    if rest.is_empty() { return false; }
+    if rest.is_empty() {
+        return false;
+    }
 
     let quote = rest.chars().next().unwrap();
-    if quote != '\'' && quote != '"' { return false; }
+    if quote != '\'' && quote != '"' {
+        return false;
+    }
 
     // Find end of the string literal
     let str_end = find_string_end(rest, 0);
     let after = &rest[str_end..].trim_start();
-    if after.is_empty() { return false; }
+    if after.is_empty() {
+        return false;
+    }
 
     let next = after.chars().next().unwrap();
     matches!(next, '.' | '[' | '*' | '%')
@@ -178,9 +184,13 @@ fn is_followed_by_high_precedence(line: &str) -> bool {
 
 fn find_string_end(s: &str, start: usize) -> usize {
     let bytes = s.as_bytes();
-    if start >= bytes.len() { return start; }
+    if start >= bytes.len() {
+        return start;
+    }
     let quote = bytes[start];
-    if quote != b'\'' && quote != b'"' { return start; }
+    if quote != b'\'' && quote != b'"' {
+        return start;
+    }
     let mut pos = start + 1;
     while pos < bytes.len() {
         if bytes[pos] == b'\\' {
@@ -192,8 +202,11 @@ fn find_string_end(s: &str, start: usize) -> usize {
             let mut depth = 1usize;
             pos += 2;
             while pos < bytes.len() && depth > 0 {
-                if bytes[pos] == b'{' { depth += 1; }
-                else if bytes[pos] == b'}' { depth -= 1; }
+                if bytes[pos] == b'{' {
+                    depth += 1;
+                } else if bytes[pos] == b'}' {
+                    depth -= 1;
+                }
                 pos += 1;
             }
             continue;

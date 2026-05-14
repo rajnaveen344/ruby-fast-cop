@@ -29,7 +29,10 @@ impl Cop for UnmodifiedReduceAccumulator {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -53,8 +56,12 @@ impl<'a> Visitor<'a> {
         if method != "reduce" && method != "inject" {
             return;
         }
-        let Some(block_node) = call.block() else { return };
-        let Node::BlockNode { .. } = &block_node else { return };
+        let Some(block_node) = call.block() else {
+            return;
+        };
+        let Node::BlockNode { .. } = &block_node else {
+            return;
+        };
         let block = block_node.as_block_node().unwrap();
 
         // Determine acc/el names. Support BlockParametersNode and numbered params.
@@ -199,7 +206,12 @@ fn collect_return_values<'a>(body: Node<'a>, block: &ruby_prism::BlockNode<'a>) 
     let block_loc = block.location();
     let bs = block_loc.start_offset();
     let be = block_loc.end_offset();
-    let mut f = NextBreakFinder { root_start: bs, root_end: be, block_depth: 0, out: Vec::new() };
+    let mut f = NextBreakFinder {
+        root_start: bs,
+        root_end: be,
+        block_depth: 0,
+        out: Vec::new(),
+    };
     f.visit_block_node(block);
     out.extend(f.out);
     out
@@ -259,7 +271,9 @@ fn is_lvar(node: &Node, name: &str) -> bool {
 }
 
 fn is_acc_index(node: &Node, acc: &str, el: &str) -> Option<(usize, usize)> {
-    let Node::CallNode { .. } = node else { return None };
+    let Node::CallNode { .. } = node else {
+        return None;
+    };
     let c = node.as_call_node().unwrap();
     let m = node_name!(c);
     if m != "[]" && m != "[]=" {
@@ -391,7 +405,10 @@ fn matches_element_modified(n: &Node, el: &str) -> bool {
             if m == "[]" || m == "[]=" {
                 return false;
             }
-            let arg_count = c.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
+            let arg_count = c
+                .arguments()
+                .map(|a| a.arguments().iter().count())
+                .unwrap_or(0);
             if arg_count < 2 {
                 return false;
             }
@@ -491,7 +508,10 @@ fn expression_values(node: &Node) -> Vec<String> {
             Node::CallNode { .. } => {
                 let c = n.as_call_node().unwrap();
                 // (send _ _) — 0-arg, no block.
-                let arg_count = c.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
+                let arg_count = c
+                    .arguments()
+                    .map(|a| a.arguments().iter().count())
+                    .unwrap_or(0);
                 if arg_count == 0 && c.block().is_none() {
                     let l = n.location();
                     out.push(format!("@send@{}", l.start_offset()));

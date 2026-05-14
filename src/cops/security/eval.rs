@@ -7,7 +7,9 @@ use crate::offense::{Offense, Severity};
 pub struct Eval;
 
 impl Eval {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     /// Check if arg is safe (literal string, or interpolated string with only literal expressions)
     /// Mirrors RuboCop's pattern `$!str` with `code.dstr_type? && code.recursive_literal?` check
@@ -41,23 +43,28 @@ impl Eval {
     }
 
     fn is_literal_value(node: &ruby_prism::Node) -> bool {
-        matches!(node,
-            ruby_prism::Node::IntegerNode { .. } |
-            ruby_prism::Node::FloatNode { .. } |
-            ruby_prism::Node::RationalNode { .. } |
-            ruby_prism::Node::ImaginaryNode { .. } |
-            ruby_prism::Node::TrueNode { .. } |
-            ruby_prism::Node::FalseNode { .. } |
-            ruby_prism::Node::NilNode { .. } |
-            ruby_prism::Node::StringNode { .. } |
-            ruby_prism::Node::SymbolNode { .. }
+        matches!(
+            node,
+            ruby_prism::Node::IntegerNode { .. }
+                | ruby_prism::Node::FloatNode { .. }
+                | ruby_prism::Node::RationalNode { .. }
+                | ruby_prism::Node::ImaginaryNode { .. }
+                | ruby_prism::Node::TrueNode { .. }
+                | ruby_prism::Node::FalseNode { .. }
+                | ruby_prism::Node::NilNode { .. }
+                | ruby_prism::Node::StringNode { .. }
+                | ruby_prism::Node::SymbolNode { .. }
         )
     }
 }
 
 impl Cop for Eval {
-    fn name(&self) -> &'static str { "Security/Eval" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Security/Eval"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -74,7 +81,7 @@ impl Cop for Eval {
             Some(r) => match r {
                 ruby_prism::Node::LocalVariableReadNode { .. } => {
                     let name = String::from_utf8_lossy(
-                        r.as_local_variable_read_node().unwrap().name().as_slice()
+                        r.as_local_variable_read_node().unwrap().name().as_slice(),
                     );
                     name == "binding"
                 }
@@ -99,7 +106,7 @@ impl Cop for Eval {
                     }
                 }
                 _ => false, // e.g. something.eval — skip
-            }
+            },
         };
 
         if !ok_receiver {
@@ -121,7 +128,12 @@ impl Cop for Eval {
             return vec![];
         }
 
-        vec![ctx.offense(self.name(), "The use of `eval` is a serious security risk.", self.severity(), &node.message_loc().unwrap())]
+        vec![ctx.offense(
+            self.name(),
+            "The use of `eval` is a serious security risk.",
+            self.severity(),
+            &node.message_loc().unwrap(),
+        )]
     }
 }
 

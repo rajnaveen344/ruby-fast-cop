@@ -2,6 +2,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Location, Offense, Severity};
+use ruby_prism::Visit;
 
 pub struct Semicolon {
     allow_as_expression_separator: bool,
@@ -9,7 +10,9 @@ pub struct Semicolon {
 
 impl Semicolon {
     pub fn new(allow_as_expression_separator: bool) -> Self {
-        Self { allow_as_expression_separator }
+        Self {
+            allow_as_expression_separator,
+        }
     }
 
     fn find_semicolons(line: &str) -> Vec<(usize, bool)> {
@@ -67,7 +70,8 @@ impl Semicolon {
 
         let base = trimmed.trim_end_matches(';').trim_end();
 
-        let is_def_oneliner = base.starts_with("def ") && (base.ends_with(" end") || base.ends_with(";end"));
+        let is_def_oneliner =
+            base.starts_with("def ") && (base.ends_with(" end") || base.ends_with(";end"));
         let is_class_oneliner = (base.starts_with("class ") || base.starts_with("module "))
             && (base.ends_with(" end") || base.ends_with(";end"));
 
@@ -88,7 +92,9 @@ impl Semicolon {
                 .map(|&(pos, _)| pos)
                 .collect();
 
-            if base_semis.len() == 1 { return base_semis; }
+            if base_semis.len() == 1 {
+                return base_semis;
+            }
             return vec![];
         }
 
@@ -103,7 +109,9 @@ impl Semicolon {
             .map(|&(pos, _)| pos)
             .collect();
 
-        if base_semis.len() <= 2 { return base_semis; }
+        if base_semis.len() <= 2 {
+            return base_semis;
+        }
         vec![]
     }
 
@@ -181,6 +189,7 @@ impl Cop for Semicolon {
             return vec![];
         }
 
+        let opaque_ranges = collect_opaque_ranges(ctx);
         let mut byte_offset: usize = 0;
         for (line_index, line) in ctx.source.lines().enumerate() {
             let line_byte_offset = byte_offset;
@@ -206,6 +215,9 @@ impl Cop for Semicolon {
                 // Compute byte offset of the semicolon
                 let semi_byte_pos = line.char_indices().nth(pos).map(|(p, _)| p).unwrap_or(pos);
                 let abs_semi = line_byte_offset + semi_byte_pos;
+                if is_opaque_offset(&opaque_ranges, abs_semi) {
+                    continue;
+                }
 
                 let before_semi = &line[..semi_byte_pos];
                 let after_semi = &line[semi_byte_pos + 1..];
@@ -225,7 +237,9 @@ impl Cop for Semicolon {
                         let leading_ws = &line[..line.len() - line.trim_start().len()];
                         let replacement = format!("{}({})", leading_ws, range_content);
                         Correction::replace(line_byte_offset, abs_semi + 1, replacement)
-                    } else if let Some((method_end, args_end)) = Self::hash_value_omission_method_call(line) {
+                    } else if let Some((method_end, args_end)) =
+                        Self::hash_value_omission_method_call(line)
+                    {
                         // Method call with hash value omission: `m key:;` → `m(key:)`
                         let abs_method_end = line_byte_offset + method_end;
                         let abs_args_end = line_byte_offset + args_end;
@@ -249,13 +263,16 @@ impl Cop for Semicolon {
                     Correction::replace(abs_semi, abs_semi + 1 + ws_after, "\n ")
                 };
 
-                offenses.push(Offense::new(
-                    self.name(),
-                    "Do not use semicolons to terminate expressions.",
-                    self.severity(),
-                    Location::new(line_num, pos as u32, line_num, (pos + 1) as u32),
-                    ctx.filename,
-                ).with_correction(correction));
+                offenses.push(
+                    Offense::new(
+                        self.name(),
+                        "Do not use semicolons to terminate expressions.",
+                        self.severity(),
+                        Location::new(line_num, pos as u32, line_num, (pos + 1) as u32),
+                        ctx.filename,
+                    )
+                    .with_correction(correction),
+                );
             }
         }
 
@@ -263,9 +280,85 @@ impl Cop for Semicolon {
     }
 }
 
+fn collect_opaque_ranges(ctx: &CheckContext) -> Vec<(usize, usize)> {
+    let parsed = ruby_prism::parse(ctx.source.as_bytes());
+    let mut collector = OpaqueRangeCollector { ranges: Vec::new() };
+    collector.visit(&parsed.node());
+    for comment in parsed.comments() {
+        let loc = comment.location();
+        collector.push(loc.start_offset(), loc.end_offset());
+    }
+    if let Some(loc) = parsed.data_loc() {
+        collector.push(loc.start_offset(), loc.end_offset());
+    }
+    collector.ranges.sort_unstable();
+    collector.ranges
+}
+
+struct OpaqueRangeCollector {
+    ranges: Vec<(usize, usize)>,
+}
+
+impl OpaqueRangeCollector {
+    fn push(&mut self, start: usize, end: usize) {
+        if end > start {
+            self.ranges.push((start, end));
+        }
+    }
+
+    fn push_content_range(
+        &mut self,
+        opening: Option<ruby_prism::Location>,
+        closing: Option<ruby_prism::Location>,
+        full: ruby_prism::Location,
+    ) {
+        let start = opening.map_or(full.start_offset(), |loc| loc.end_offset());
+        let end = closing.map_or(full.end_offset(), |loc| loc.start_offset());
+        self.push(start, end);
+    }
+}
+
+impl Visit<'_> for OpaqueRangeCollector {
+    fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
+        let loc = node.content_loc();
+        self.push(loc.start_offset(), loc.end_offset());
+        ruby_prism::visit_string_node(self, node);
+    }
+
+    fn visit_x_string_node(&mut self, node: &ruby_prism::XStringNode) {
+        self.push_content_range(
+            Some(node.opening_loc()),
+            Some(node.closing_loc()),
+            node.location(),
+        );
+        ruby_prism::visit_x_string_node(self, node);
+    }
+
+    fn visit_regular_expression_node(&mut self, node: &ruby_prism::RegularExpressionNode) {
+        let loc = node.content_loc();
+        self.push(loc.start_offset(), loc.end_offset());
+        ruby_prism::visit_regular_expression_node(self, node);
+    }
+
+    fn visit_symbol_node(&mut self, node: &ruby_prism::SymbolNode) {
+        if let Some(loc) = node.value_loc() {
+            self.push(loc.start_offset(), loc.end_offset());
+        }
+        ruby_prism::visit_symbol_node(self, node);
+    }
+}
+
+fn is_opaque_offset(ranges: &[(usize, usize)], offset: usize) -> bool {
+    ranges
+        .iter()
+        .any(|(start, end)| offset >= *start && offset < *end)
+}
+
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allow_as_expression_separator: bool }
+struct Cfg {
+    allow_as_expression_separator: bool,
+}
 
 crate::register_cop!("Style/Semicolon", |cfg| {
     let c: Cfg = cfg.typed("Style/Semicolon");

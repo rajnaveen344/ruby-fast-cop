@@ -9,11 +9,12 @@ use ruby_prism::Visit;
 pub struct AmbiguousOperatorPrecedence;
 
 impl AmbiguousOperatorPrecedence {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
-const MSG: &str =
-    "Wrap expressions with varying precedence with parentheses to avoid ambiguity.";
+const MSG: &str = "Wrap expressions with varying precedence with parentheses to avoid ambiguity.";
 
 /// PRECEDENCE table: index 0 = highest. Returns Some(idx) for ranked operators.
 fn precedence_of_op(name: &str) -> Option<usize> {
@@ -31,12 +32,20 @@ fn precedence_of_op(name: &str) -> Option<usize> {
 }
 
 impl Cop for AmbiguousOperatorPrecedence {
-    fn name(&self) -> &'static str { "Lint/AmbiguousOperatorPrecedence" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/AmbiguousOperatorPrecedence"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
-        let mut v = V { ctx, parents: Vec::new(), out: Vec::new() };
+        let mut v = V {
+            ctx,
+            parents: Vec::new(),
+            out: Vec::new(),
+        };
         v.visit(&result.node());
         v.out
     }
@@ -66,7 +75,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
         let name_b = node.name();
         let name = String::from_utf8_lossy(name_b.as_slice()).to_string();
         let parenthesized = node.opening_loc().is_some();
-        let node_prec = if parenthesized { None } else { precedence_of_op(&name) };
+        let node_prec = if parenthesized {
+            None
+        } else {
+            precedence_of_op(&name)
+        };
         if let Some(np) = node_prec {
             if let Some(ParentKind::Operator(pp)) = self.current_parent() {
                 if pp > np {
@@ -74,7 +87,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                     let s = l.start_offset();
                     let e = l.end_offset();
                     let mut c = Correction::insert(s, "(");
-                    c.edits.push(Edit { start_offset: e, end_offset: e, replacement: ")".to_string() });
+                    c.edits.push(Edit {
+                        start_offset: e,
+                        end_offset: e,
+                        replacement: ")".to_string(),
+                    });
                     self.out.push(
                         self.ctx
                             .offense_with_range(
@@ -106,7 +123,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
             let s = l.start_offset();
             let e = l.end_offset();
             let mut c = Correction::insert(s, "(");
-            c.edits.push(Edit { start_offset: e, end_offset: e, replacement: ")".to_string() });
+            c.edits.push(Edit {
+                start_offset: e,
+                end_offset: e,
+                replacement: ")".to_string(),
+            });
             self.out.push(
                 self.ctx
                     .offense_with_range(
@@ -121,7 +142,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
         }
         // operator src determines whether parent_kind is Operator(6) (&&) or Other (and).
         let opsrc = std::str::from_utf8(node.operator_loc().as_slice()).unwrap_or("");
-        let kind = if opsrc == "&&" { ParentKind::Operator(6) } else { ParentKind::Other };
+        let kind = if opsrc == "&&" {
+            ParentKind::Operator(6)
+        } else {
+            ParentKind::Other
+        };
         self.parents.push(kind);
         ruby_prism::visit_and_node(self, node);
         self.parents.pop();
@@ -129,7 +154,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
 
     fn visit_or_node(&mut self, node: &ruby_prism::OrNode) {
         let opsrc = std::str::from_utf8(node.operator_loc().as_slice()).unwrap_or("");
-        let kind = if opsrc == "||" { ParentKind::Operator(7) } else { ParentKind::Other };
+        let kind = if opsrc == "||" {
+            ParentKind::Operator(7)
+        } else {
+            ParentKind::Other
+        };
         self.parents.push(kind);
         ruby_prism::visit_or_node(self, node);
         self.parents.pop();

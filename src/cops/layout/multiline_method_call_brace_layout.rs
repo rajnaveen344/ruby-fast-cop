@@ -97,20 +97,29 @@ impl Cop for MultilineMethodCallBraceLayout {
                 heredoc_chain,
             },
         )
-
     }
 }
 
 /// Detect if the first argument is a heredoc AND there is a chained method call
 /// immediately after `close_end`. Returns `Some((chain_start, chain_end))` or `None`.
-fn detect_heredoc_chain(src: &[u8], first_arg: &ruby_prism::Node, close_end: usize) -> Option<(usize, usize)> {
+fn detect_heredoc_chain(
+    src: &[u8],
+    first_arg: &ruby_prism::Node,
+    close_end: usize,
+) -> Option<(usize, usize)> {
     // Check if first arg is a heredoc (opening starts with "<<")
     let first_start = first_arg.location().start_offset();
-    if first_start + 2 > src.len() { return None; }
-    if src[first_start] != b'<' || src[first_start + 1] != b'<' { return None; }
+    if first_start + 2 > src.len() {
+        return None;
+    }
+    if src[first_start] != b'<' || src[first_start + 1] != b'<' {
+        return None;
+    }
 
     // Check for . or &. immediately after close brace
-    if close_end >= src.len() { return None; }
+    if close_end >= src.len() {
+        return None;
+    }
     let chain_start;
     let after_dot;
     if src[close_end] == b'.' {
@@ -151,7 +160,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "symmetrical".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "symmetrical".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/MultilineMethodCallBraceLayout", |cfg| {

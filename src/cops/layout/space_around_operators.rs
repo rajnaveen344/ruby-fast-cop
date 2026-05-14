@@ -40,7 +40,9 @@ impl Default for SpaceAroundOperators {
 }
 
 impl SpaceAroundOperators {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn with_config(
         allow_for_alignment: bool,
@@ -48,13 +50,22 @@ impl SpaceAroundOperators {
         slash_space: bool,
         hash_table_style: bool,
     ) -> Self {
-        Self { allow_for_alignment, exponent_space, slash_space, hash_table_style }
+        Self {
+            allow_for_alignment,
+            exponent_space,
+            slash_space,
+            hash_table_style,
+        }
     }
 }
 
 impl Cop for SpaceAroundOperators {
-    fn name(&self) -> &'static str { "Layout/SpaceAroundOperators" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceAroundOperators"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Pass 1: collect all operators into an index.
@@ -88,15 +99,15 @@ impl Cop for SpaceAroundOperators {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OpKind {
-    Assignment,  // =
-    OpAssign,    // +=, ||=, &&=, -=, *=, etc.
-    Send,        // binary operator method call: +, -, ==, !=, <=, >=, *, /, <<, %, ^, &, |, <=>
-    Class,       // class Foo < Bar
-    Sclass,      // class << self
-    Pair,        // key => value
-    Resbody,     // rescue Foo => e
-    Ternary,     // ? or :
-    Setter,      // x.y = v / x[i] = v  (operator is the `=` trailing the method name)
+    Assignment, // =
+    OpAssign,   // +=, ||=, &&=, -=, *=, etc.
+    Send,       // binary operator method call: +, -, ==, !=, <=, >=, *, /, <<, %, ^, &, |, <=>
+    Class,      // class Foo < Bar
+    Sclass,     // class << self
+    Pair,       // key => value
+    Resbody,    // rescue Foo => e
+    Ternary,    // ? or :
+    Setter,     // x.y = v / x[i] = v  (operator is the `=` trailing the method name)
 }
 
 /// Is this kind considered an "assignment or comparison" for alignment?
@@ -115,8 +126,8 @@ fn is_assign_or_cmp(kind: OpKind, text: &str) -> bool {
 struct OpRecord {
     start_offset: usize,
     end_offset: usize,
-    line: usize,        // 0-based
-    start_col: usize,   // 0-based byte column
+    line: usize,      // 0-based
+    start_col: usize, // 0-based byte column
     end_col: usize,
     text: String,
     kind: OpKind,
@@ -144,7 +155,9 @@ impl OperatorIndex {
         let bytes = source.as_bytes();
         let mut line_starts = vec![0usize];
         for (i, &b) in bytes.iter().enumerate() {
-            if b == b'\n' { line_starts.push(i + 1); }
+            if b == b'\n' {
+                line_starts.push(i + 1);
+            }
         }
         let line_indent = line_starts
             .iter()
@@ -156,10 +169,16 @@ impl OperatorIndex {
                     bytes.len()
                 };
                 let mut col = 0;
-                while start + col < end && (bytes[start + col] == b' ' || bytes[start + col] == b'\t') {
+                while start + col < end
+                    && (bytes[start + col] == b' ' || bytes[start + col] == b'\t')
+                {
                     col += 1;
                 }
-                if start + col >= end { None } else { Some(col) }
+                if start + col >= end {
+                    None
+                } else {
+                    Some(col)
+                }
             })
             .collect();
         Self {
@@ -177,9 +196,11 @@ impl OperatorIndex {
 
     fn finalize(&mut self) {
         // Sort by (line, start_col) for stable iteration.
-        self.ops.sort_by_key(|r| (r.line, r.start_col, r.start_offset));
+        self.ops
+            .sort_by_key(|r| (r.line, r.start_col, r.start_offset));
         // Dedupe exact duplicates.
-        self.ops.dedup_by(|a, b| a.start_offset == b.start_offset && a.end_offset == b.end_offset);
+        self.ops
+            .dedup_by(|a, b| a.start_offset == b.start_offset && a.end_offset == b.end_offset);
         // Build by_line.
         for (i, rec) in self.ops.iter().enumerate() {
             self.by_line.entry(rec.line).or_default().push(i);
@@ -208,23 +229,32 @@ impl OperatorIndex {
     }
 
     fn has_assignment_on_line(&self, line: usize) -> bool {
-        self.ops_on_line(line)
-            .iter()
-            .any(|op| matches!(op.kind, OpKind::Assignment | OpKind::OpAssign | OpKind::Setter))
+        self.ops_on_line(line).iter().any(|op| {
+            matches!(
+                op.kind,
+                OpKind::Assignment | OpKind::OpAssign | OpKind::Setter
+            )
+        })
     }
 
-    fn line_count(&self) -> usize { self.line_starts.len() }
+    fn line_count(&self) -> usize {
+        self.line_starts.len()
+    }
 
     fn line_indent(&self, line: usize) -> Option<usize> {
         self.line_indent.get(line).copied().flatten()
     }
 
     /// True if `line` is blank (only whitespace).
-    fn is_blank(&self, line: usize) -> bool { self.line_indent(line).is_none() }
+    fn is_blank(&self, line: usize) -> bool {
+        self.line_indent(line).is_none()
+    }
 
     /// Extract the substring for a given line (excluding trailing newline).
     fn line_source<'s>(&self, source: &'s str, line: usize) -> &'s str {
-        if line >= self.line_starts.len() { return ""; }
+        if line >= self.line_starts.len() {
+            return "";
+        }
         let start = self.line_starts[line];
         let end = if line + 1 < self.line_starts.len() {
             self.line_starts[line + 1] - 1
@@ -249,8 +279,18 @@ struct Collector<'a> {
 }
 
 impl<'a> Collector<'a> {
-    fn record(&mut self, start: usize, end: usize, text: &str, kind: OpKind, rhs_start: usize, rhs_end: usize) {
-        if start >= self.index.source_len || end > self.index.source_len { return; }
+    fn record(
+        &mut self,
+        start: usize,
+        end: usize,
+        text: &str,
+        kind: OpKind,
+        rhs_start: usize,
+        rhs_end: usize,
+    ) {
+        if start >= self.index.source_len || end > self.index.source_len {
+            return;
+        }
         let line = self.index.line_of(start);
         let line_start = self.index.line_starts[line];
         let start_col = start - line_start;
@@ -268,7 +308,13 @@ impl<'a> Collector<'a> {
         });
     }
 
-    fn record_loc(&mut self, loc: ruby_prism::Location, kind: OpKind, rhs_start: usize, rhs_end: usize) {
+    fn record_loc(
+        &mut self,
+        loc: ruby_prism::Location,
+        kind: OpKind,
+        rhs_start: usize,
+        rhs_end: usize,
+    ) {
         let s = loc.start_offset();
         let e = loc.end_offset();
         let text = &self.ctx.source[s..e];
@@ -291,7 +337,9 @@ impl<'a> Visit<'_> for Collector<'a> {
                         let value_start = last.location().start_offset();
                         let value_end = last.location().end_offset();
                         let mut eq = value_start;
-                        while eq > recv_end && bytes[eq - 1] != b'=' { eq -= 1; }
+                        while eq > recv_end && bytes[eq - 1] != b'=' {
+                            eq -= 1;
+                        }
                         if eq > recv_end && bytes[eq - 1] == b'=' {
                             self.record(eq - 1, eq, "=", OpKind::Setter, value_start, value_end);
                         }
@@ -318,9 +366,18 @@ impl<'a> Visit<'_> for Collector<'a> {
                             if recv_end <= sel.start_offset() {
                                 let bytes = self.ctx.source.as_bytes();
                                 let mut i = sel.start_offset();
-                                while i > 0 && (bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') { i -= 1; }
+                                while i > 0 && (bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') {
+                                    i -= 1;
+                                }
                                 if i > 0 {
-                                    self.record(sel.start_offset(), sel.end_offset(), name, OpKind::Send, rhs_start, rhs_end);
+                                    self.record(
+                                        sel.start_offset(),
+                                        sel.end_offset(),
+                                        name,
+                                        OpKind::Send,
+                                        rhs_start,
+                                        rhs_end,
+                                    );
                                 }
                             }
                         }
@@ -381,25 +438,37 @@ impl<'a> Visit<'_> for Collector<'a> {
         ruby_prism::visit_or_node(self, node);
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         let op = node.binary_operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_local_variable_operator_write_node(self, node);
     }
-    fn visit_instance_variable_operator_write_node(&mut self, node: &ruby_prism::InstanceVariableOperatorWriteNode) {
+    fn visit_instance_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOperatorWriteNode,
+    ) {
         let op = node.binary_operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_instance_variable_operator_write_node(self, node);
     }
-    fn visit_class_variable_operator_write_node(&mut self, node: &ruby_prism::ClassVariableOperatorWriteNode) {
+    fn visit_class_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableOperatorWriteNode,
+    ) {
         let op = node.binary_operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_class_variable_operator_write_node(self, node);
     }
-    fn visit_global_variable_operator_write_node(&mut self, node: &ruby_prism::GlobalVariableOperatorWriteNode) {
+    fn visit_global_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableOperatorWriteNode,
+    ) {
         let op = node.binary_operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
@@ -417,19 +486,28 @@ impl<'a> Visit<'_> for Collector<'a> {
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
         let op = node.operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
-    fn visit_instance_variable_or_write_node(&mut self, node: &ruby_prism::InstanceVariableOrWriteNode) {
+    fn visit_instance_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOrWriteNode,
+    ) {
         let op = node.operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_instance_variable_or_write_node(self, node);
     }
-    fn visit_instance_variable_and_write_node(&mut self, node: &ruby_prism::InstanceVariableAndWriteNode) {
+    fn visit_instance_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableAndWriteNode,
+    ) {
         let op = node.operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
@@ -441,19 +519,28 @@ impl<'a> Visit<'_> for Collector<'a> {
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_class_variable_or_write_node(self, node);
     }
-    fn visit_class_variable_and_write_node(&mut self, node: &ruby_prism::ClassVariableAndWriteNode) {
+    fn visit_class_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableAndWriteNode,
+    ) {
         let op = node.operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_class_variable_and_write_node(self, node);
     }
-    fn visit_global_variable_or_write_node(&mut self, node: &ruby_prism::GlobalVariableOrWriteNode) {
+    fn visit_global_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableOrWriteNode,
+    ) {
         let op = node.operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
         ruby_prism::visit_global_variable_or_write_node(self, node);
     }
-    fn visit_global_variable_and_write_node(&mut self, node: &ruby_prism::GlobalVariableAndWriteNode) {
+    fn visit_global_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableAndWriteNode,
+    ) {
         let op = node.operator_loc();
         let v = node.value().location();
         self.record_loc(op, OpKind::OpAssign, v.start_offset(), v.end_offset());
@@ -509,7 +596,9 @@ impl<'a> Visit<'_> for Collector<'a> {
     }
 
     fn visit_hash_node(&mut self, node: &ruby_prism::HashNode) {
-        let multiline = !self.ctx.same_line(node.location().start_offset(), node.location().end_offset());
+        let multiline = !self
+            .ctx
+            .same_line(node.location().start_offset(), node.location().end_offset());
         self.parent_hash_multiline_stack.push(multiline);
         ruby_prism::visit_hash_node(self, node);
         self.parent_hash_multiline_stack.pop();
@@ -550,7 +639,14 @@ impl<'a> Visit<'_> for Collector<'a> {
                                 let colon_src = &self.ctx.source[colon_start..colon_end];
                                 if colon_src == ":" {
                                     let fl = first.location();
-                                    self.record(colon_start, colon_end, ":", OpKind::Ternary, fl.start_offset(), fl.end_offset());
+                                    self.record(
+                                        colon_start,
+                                        colon_end,
+                                        ":",
+                                        OpKind::Ternary,
+                                        fl.start_offset(),
+                                        fl.end_offset(),
+                                    );
                                 }
                             }
                         }
@@ -575,7 +671,12 @@ impl<'a> Visit<'_> for Collector<'a> {
         if let Some(inherit_op) = node.inheritance_operator_loc() {
             if let Some(parent) = node.superclass() {
                 let rhs = parent.location();
-                self.record_loc(inherit_op, OpKind::Class, rhs.start_offset(), rhs.end_offset());
+                self.record_loc(
+                    inherit_op,
+                    OpKind::Class,
+                    rhs.start_offset(),
+                    rhs.end_offset(),
+                );
             }
         }
         ruby_prism::visit_class_node(self, node);
@@ -618,10 +719,19 @@ impl<'a> Visit<'_> for Collector<'a> {
 // ────────────────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Align { Yes, No, Missing }
+enum Align {
+    Yes,
+    No,
+    Missing,
+}
 
 impl SpaceAroundOperators {
-    fn check_one(&self, op: &OpRecord, index: &OperatorIndex, ctx: &CheckContext) -> Option<Offense> {
+    fn check_one(
+        &self,
+        op: &OpRecord,
+        index: &OperatorIndex,
+        ctx: &CheckContext,
+    ) -> Option<Offense> {
         let src = ctx.source;
         let bytes = src.as_bytes();
         let op_start = op.start_offset;
@@ -631,8 +741,12 @@ impl SpaceAroundOperators {
         // Skip if operator is the first non-whitespace on its line (continuation).
         {
             let mut p = op_start;
-            while p > 0 && (bytes[p - 1] == b' ' || bytes[p - 1] == b'\t') { p -= 1; }
-            if p == 0 || bytes[p - 1] == b'\n' { return None; }
+            while p > 0 && (bytes[p - 1] == b' ' || bytes[p - 1] == b'\t') {
+                p -= 1;
+            }
+            if p == 0 || bytes[p - 1] == b'\n' {
+                return None;
+            }
         }
 
         let at_eol = op_end >= bytes.len() || bytes[op_end] == b'\n';
@@ -654,7 +768,8 @@ impl SpaceAroundOperators {
         if should_not_have_space {
             if left_ws > 0 || right_ws > 0 {
                 let msg = format!("Space around operator `{}` detected.", op_text);
-                let correction = Correction::replace(op_start - left_ws, op_end + right_ws, op_text.to_string());
+                let correction =
+                    Correction::replace(op_start - left_ws, op_end + right_ws, op_text.to_string());
                 return Some(make_offense(ctx, op_start, op_end, &msg, correction));
             }
             return None;
@@ -662,14 +777,20 @@ impl SpaceAroundOperators {
 
         if left_ws == 0 || right_ws == 0 {
             let msg = format!("Surrounding space missing for operator `{}`.", op_text);
-            let correction = Correction::replace(op_start - left_ws, op_end + right_ws, format!(" {} ", op_text));
+            let correction = Correction::replace(
+                op_start - left_ws,
+                op_end + right_ws,
+                format!(" {} ", op_text),
+            );
             return Some(make_offense(ctx, op_start, op_end, &msg, correction));
         }
 
         // Excess space.
         let raw_excess_left = left_ws > 1;
         let raw_excess_right = right_ws > 1 && !right_is_comment;
-        if !raw_excess_left && !raw_excess_right { return None; }
+        if !raw_excess_left && !raw_excess_right {
+            return None;
+        }
 
         // Apply AllowForAlignment filter.
         let excess_left = if !raw_excess_left || !self.allow_for_alignment {
@@ -684,8 +805,15 @@ impl SpaceAroundOperators {
         };
 
         if excess_left || excess_right {
-            let msg = format!("Operator `{}` should be surrounded by a single space.", op_text);
-            let correction = Correction::replace(op_start - left_ws, op_end + right_ws, format!(" {} ", op_text));
+            let msg = format!(
+                "Operator `{}` should be surrounded by a single space.",
+                op_text
+            );
+            let correction = Correction::replace(
+                op_start - left_ws,
+                op_end + right_ws,
+                format!(" {} ", op_text),
+            );
             return Some(make_offense(ctx, op_start, op_end, &msg, correction));
         }
         None
@@ -697,9 +825,13 @@ impl SpaceAroundOperators {
         // For plain `=` assignments, use preceding/subsequent equals-sign alignment.
         if op.kind == OpKind::Assignment {
             let pre = aligned_with_preceding_equals_operator(op, index);
-            if pre == Align::Yes { return true; }
+            if pre == Align::Yes {
+                return true;
+            }
             let sub = aligned_with_subsequent_equals_operator(op, index);
-            if sub == Align::Missing { return true; }
+            if sub == Align::Missing {
+                return true;
+            }
             return sub == Align::Yes;
         }
         // For op-assign, setter, binary ops, pair, ternary, class, sclass, resbody:
@@ -708,10 +840,22 @@ impl SpaceAroundOperators {
     }
 }
 
-fn make_offense(ctx: &CheckContext, start: usize, end: usize, msg: &str, correction: Correction) -> Offense {
+fn make_offense(
+    ctx: &CheckContext,
+    start: usize,
+    end: usize,
+    msg: &str,
+    correction: Correction,
+) -> Offense {
     let loc = Location::from_offsets(ctx.source, start, end);
-    Offense::new("Layout/SpaceAroundOperators", msg, Severity::Convention, loc, ctx.filename)
-        .with_correction(correction)
+    Offense::new(
+        "Layout/SpaceAroundOperators",
+        msg,
+        Severity::Convention,
+        loc,
+        ctx.filename,
+    )
+    .with_correction(correction)
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -734,15 +878,29 @@ fn aligned_with_subsequent_equals_operator(op: &OpRecord, index: &OperatorIndex)
     aligned_with_equals_sign(op, index, &mut range)
 }
 
-fn aligned_with_equals_sign(op: &OpRecord, index: &OperatorIndex, line_range: &mut [usize]) -> Align {
+fn aligned_with_equals_sign(
+    op: &OpRecord,
+    index: &OperatorIndex,
+    line_range: &mut [usize],
+) -> Align {
     let token_indent = index.line_indent(op.line).unwrap_or(0);
     let relevant = relevant_assignment_lines(index, line_range);
     // assignment_lines[1] in Ruby is the SECOND element (0-based: index 1).
-    let Some(&rel_line) = relevant.get(1) else { return Align::Missing; };
+    let Some(&rel_line) = relevant.get(1) else {
+        return Align::Missing;
+    };
     let rel_indent = index.line_indent(rel_line).unwrap_or(0);
-    if rel_indent < token_indent { return Align::Missing; }
-    if rel_line >= index.line_count() { return Align::Missing; }
-    if aligned_equals_operator_on_line(op, rel_line, index) { Align::Yes } else { Align::No }
+    if rel_indent < token_indent {
+        return Align::Missing;
+    }
+    if rel_line >= index.line_count() {
+        return Align::Missing;
+    }
+    if aligned_equals_operator_on_line(op, rel_line, index) {
+        Align::Yes
+    } else {
+        Align::No
+    }
 }
 
 /// Walk `line_range` collecting lines that (a) contain an assignment at the
@@ -750,7 +908,10 @@ fn aligned_with_equals_sign(op: &OpRecord, index: &OperatorIndex, line_range: &m
 /// indent-drop or trailing blank-at-level.  Mirrors RuboCop's `relevant_assignment_lines`.
 fn relevant_assignment_lines(index: &OperatorIndex, line_range: &[usize]) -> Vec<usize> {
     let mut result = Vec::new();
-    let first = match line_range.first() { Some(&l) => l, None => return result };
+    let first = match line_range.first() {
+        Some(&l) => l,
+        None => return result,
+    };
     let original_indent = index.line_indent(first).unwrap_or(0);
     let mut relevant_at_level = true;
     for &n in line_range {
@@ -772,19 +933,27 @@ fn relevant_assignment_lines(index: &OperatorIndex, line_range: &[usize]) -> Vec
 /// `aligned_equals_operator?` — find first ASSIGNMENT_OR_COMPARISON token on
 /// `line`, check if its end col matches our op's end col (with end-char rules).
 fn aligned_equals_operator_on_line(op: &OpRecord, line: usize, index: &OperatorIndex) -> bool {
-    let Some(tok) = index.first_assign_or_cmp_on_line(line) else { return false; };
+    let Some(tok) = index.first_assign_or_cmp_on_line(line) else {
+        return false;
+    };
     let ends_with_eq = op.text.ends_with('=');
     let tok_ends_eq = tok.text.ends_with('=');
     let same_end_col = op.end_col == tok.end_col;
     // aligned_with_preceding_equals?: both end with `=` and end cols match.
-    if ends_with_eq && tok_ends_eq && same_end_col { return true; }
+    if ends_with_eq && tok_ends_eq && same_end_col {
+        return true;
+    }
     // aligned_with_append_operator?:
     //   (op is `<<` AND tok is assignment-like `equal_sign?`) OR
     //   (op ends with `=` AND tok is `<<`)
     //   AND end cols match.
     if same_end_col {
-        if op.text == "<<" && (tok_ends_eq || tok.text == "<<") { return true; }
-        if ends_with_eq && tok.text == "<<" { return true; }
+        if op.text == "<<" && (tok_ends_eq || tok.text == "<<") {
+            return true;
+        }
+        if ends_with_eq && tok.text == "<<" {
+            return true;
+        }
     }
     false
 }
@@ -792,7 +961,8 @@ fn aligned_equals_operator_on_line(op: &OpRecord, line: usize, index: &OperatorI
 /// `aligned_with_operator?(range)` on an operator — aligned_identical? || aligned_equals_operator?.
 fn aligned_with_operator(op: &OpRecord, index: &OperatorIndex) -> bool {
     adjacent_line_any(op.line, index, |line| {
-        aligned_identical_on_line(op, line, index) || aligned_equals_operator_on_line(op, line, index)
+        aligned_identical_on_line(op, line, index)
+            || aligned_equals_operator_on_line(op, line, index)
     })
 }
 
@@ -818,11 +988,16 @@ fn adjacent_line_any(
 ) -> bool {
     let pre: Vec<usize> = (0..target_line).rev().collect();
     let post: Vec<usize> = ((target_line + 1)..index.line_count()).collect();
-    let first_match = |lines: &[usize], indent_filter: Option<usize>, pred: &mut dyn FnMut(usize) -> bool| -> bool {
+    let first_match = |lines: &[usize],
+                       indent_filter: Option<usize>,
+                       pred: &mut dyn FnMut(usize) -> bool|
+     -> bool {
         for &l in lines {
             match indent_filter {
                 None => {
-                    if index.is_blank(l) { continue; }
+                    if index.is_blank(l) {
+                        continue;
+                    }
                     return pred(l);
                 }
                 Some(want) => match index.line_indent(l) {
@@ -857,17 +1032,28 @@ fn aligned_identical_on_line(op: &OpRecord, line: usize, index: &OperatorIndex) 
 
 /// `aligned_words?(range, line)` — a space→non-space transition at `left_edge`, or
 /// the same token text starting at `left_edge`. `text` is the RHS operand source.
-fn aligned_words_on_line(left_edge: usize, text: &str, line: usize, index: &OperatorIndex, source: &str) -> bool {
-    if left_edge == 0 { return false; }
+fn aligned_words_on_line(
+    left_edge: usize,
+    text: &str,
+    line: usize,
+    index: &OperatorIndex,
+    source: &str,
+) -> bool {
+    if left_edge == 0 {
+        return false;
+    }
     let line_src = index.line_source(source, line);
     let line_bytes = line_src.as_bytes();
     if left_edge < line_bytes.len() {
         let a = line_bytes[left_edge - 1];
         let b = line_bytes[left_edge];
-        if is_space(a) && !is_space(b) { return true; }
+        if is_space(a) && !is_space(b) {
+            return true;
+        }
     }
     let tok_len = text.len();
-    if left_edge + tok_len <= line_bytes.len() && &line_src[left_edge..left_edge + tok_len] == text {
+    if left_edge + tok_len <= line_bytes.len() && &line_src[left_edge..left_edge + tok_len] == text
+    {
         return true;
     }
     false
@@ -875,15 +1061,28 @@ fn aligned_words_on_line(left_edge: usize, text: &str, line: usize, index: &Oper
 
 /// `aligned_equals_operator?(rhs_range, line)` — for a RHS probe (start_col, text).
 /// Mostly dormant since RHS text rarely ends with `=`; retained for fidelity.
-fn aligned_equals_operator_for_rhs(start_col: usize, text: &str, line: usize, index: &OperatorIndex) -> bool {
-    let Some(tok) = index.first_assign_or_cmp_on_line(line) else { return false; };
+fn aligned_equals_operator_for_rhs(
+    start_col: usize,
+    text: &str,
+    line: usize,
+    index: &OperatorIndex,
+) -> bool {
+    let Some(tok) = index.first_assign_or_cmp_on_line(line) else {
+        return false;
+    };
     let end_col = start_col + text.len();
     let ends_eq = text.ends_with('=');
     let tok_ends_eq = tok.text.ends_with('=');
-    if ends_eq && tok_ends_eq && end_col == tok.end_col { return true; }
+    if ends_eq && tok_ends_eq && end_col == tok.end_col {
+        return true;
+    }
     if end_col == tok.end_col {
-        if text == "<<" && (tok_ends_eq || tok.text == "<<") { return true; }
-        if ends_eq && tok.text == "<<" { return true; }
+        if text == "<<" && (tok_ends_eq || tok.text == "<<") {
+            return true;
+        }
+        if ends_eq && tok.text == "<<" {
+            return true;
+        }
     }
     false
 }
@@ -908,14 +1107,18 @@ fn count_ws_after(bytes: &[u8], pos: usize) -> usize {
     n
 }
 
-fn is_space(b: u8) -> bool { b == b' ' || b == b'\t' }
+fn is_space(b: u8) -> bool {
+    b == b' ' || b == b'\t'
+}
 
 fn is_rhs_rational(source: &str, right_start: usize) -> bool {
     let bytes = source.as_bytes();
     let mut i = right_start;
     let mut saw_digit = false;
     while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'_') {
-        if bytes[i].is_ascii_digit() { saw_digit = true; }
+        if bytes[i].is_ascii_digit() {
+            saw_digit = true;
+        }
         i += 1;
     }
     saw_digit && i < bytes.len() && bytes[i] == b'r'
@@ -925,17 +1128,32 @@ fn is_dot_call(source: &str, node: &ruby_prism::CallNode) -> bool {
     let bytes = source.as_bytes();
     if let Some(sel) = node.message_loc() {
         let mut i = sel.start_offset();
-        while i > 0 && (bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') { i -= 1; }
-        if i > 0 && bytes[i - 1] == b'.' { return true; }
+        while i > 0 && (bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') {
+            i -= 1;
+        }
+        if i > 0 && bytes[i - 1] == b'.' {
+            return true;
+        }
     }
     false
 }
 
 crate::register_cop!("Layout/SpaceAroundOperators", |cfg| {
     let c = cfg.get_cop_config("Layout/SpaceAroundOperators");
-    let allow_for_alignment = c.and_then(|c| c.raw.get("AllowForAlignment")).and_then(|v| v.as_bool()).unwrap_or(true);
-    let exp = c.and_then(|c| c.raw.get("EnforcedStyleForExponentOperator")).and_then(|v| v.as_str()).map(|s| s == "space").unwrap_or(false);
-    let sl = c.and_then(|c| c.raw.get("EnforcedStyleForRationalLiterals")).and_then(|v| v.as_str()).map(|s| s == "space").unwrap_or(false);
+    let allow_for_alignment = c
+        .and_then(|c| c.raw.get("AllowForAlignment"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let exp = c
+        .and_then(|c| c.raw.get("EnforcedStyleForExponentOperator"))
+        .and_then(|v| v.as_str())
+        .map(|s| s == "space")
+        .unwrap_or(false);
+    let sl = c
+        .and_then(|c| c.raw.get("EnforcedStyleForRationalLiterals"))
+        .and_then(|v| v.as_str())
+        .map(|s| s == "space")
+        .unwrap_or(false);
     let hash_table_style = cfg
         .get_cop_config("Layout/HashAlignment")
         .and_then(|c| c.raw.get("EnforcedHashRocketStyle"))
@@ -945,5 +1163,10 @@ crate::register_cop!("Layout/SpaceAroundOperators", |cfg| {
             _ => false,
         })
         .unwrap_or(false);
-    Some(Box::new(SpaceAroundOperators::with_config(allow_for_alignment, exp, sl, hash_table_style)))
+    Some(Box::new(SpaceAroundOperators::with_config(
+        allow_for_alignment,
+        exp,
+        sl,
+        hash_table_style,
+    )))
 });

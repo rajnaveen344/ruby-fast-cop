@@ -16,13 +16,20 @@ pub struct FetchEnvVar {
 
 impl FetchEnvVar {
     pub fn new(allowed: HashSet<String>, default_to_nil: bool) -> Self {
-        Self { allowed_vars: allowed, default_to_nil }
+        Self {
+            allowed_vars: allowed,
+            default_to_nil,
+        }
     }
 }
 
 impl Cop for FetchEnvVar {
-    fn name(&self) -> &'static str { "Style/FetchEnvVar" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/FetchEnvVar"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
@@ -41,14 +48,9 @@ impl Cop for FetchEnvVar {
 enum Frame {
     /// Parent is a CallNode. (call_start, call_end, message_start, message_end,
     /// is_receiver_position, is_arg_position, is_dot_or_safe_nav)
-    Call {
-        is_receiver: bool,
-    },
+    Call { is_receiver: bool },
     /// Parent is an If/Unless. (condition_start, condition_end)
-    If {
-        cond_start: usize,
-        cond_end: usize,
-    },
+    If { cond_start: usize, cond_end: usize },
     /// We are visiting INSIDE an if/unless/while/until BODY. Condition source
     /// captured + set of ENV-key argument source strings used in condition.
     IfBody {
@@ -56,9 +58,7 @@ enum Frame {
         allowed_keys: Vec<String>,
     },
     /// Parent is an Or (`||`). is_lhs = whether current node is LHS of this Or
-    Or {
-        is_lhs: bool,
-    },
+    Or { is_lhs: bool },
     /// Parent is OperatorWriteNode (||= / &&= / +=) — current is the LHS receiver
     AssignLhs,
     /// Parent is something else
@@ -87,7 +87,9 @@ fn collect_env_keys(node: &Node, source: &str, out: &mut Vec<String>) {
                 }
             }
             // Recurse into receiver/args/block
-            if let Some(r) = c.receiver() { collect_env_keys(&r, source, out); }
+            if let Some(r) = c.receiver() {
+                collect_env_keys(&r, source, out);
+            }
             if let Some(args) = c.arguments() {
                 for a in args.arguments().iter() {
                     collect_env_keys(&a, source, out);
@@ -120,8 +122,12 @@ impl<'a> Visitor<'a> {
     fn check_env_call(&mut self, node: &ruby_prism::CallNode) {
         // Must be `ENV[arg]`: name=`[]`, recv=ConstantRead(ENV), 1 arg, not safe-nav.
         let method = node_name!(node);
-        if method.as_ref() != "[]" { return; }
-        if node.is_safe_navigation() { return; }
+        if method.as_ref() != "[]" {
+            return;
+        }
+        if node.is_safe_navigation() {
+            return;
+        }
 
         let recv = match node.receiver() {
             Some(r) => r,
@@ -134,14 +140,18 @@ impl<'a> Visitor<'a> {
             }
             _ => false,
         };
-        if !is_env { return; }
+        if !is_env {
+            return;
+        }
 
         let args_node = match node.arguments() {
             Some(a) => a,
             None => return,
         };
         let args: Vec<_> = args_node.arguments().iter().collect();
-        if args.len() != 1 { return; }
+        if args.len() != 1 {
+            return;
+        }
 
         let key_node = &args[0];
         let key_loc = key_node.location();
@@ -151,12 +161,16 @@ impl<'a> Visitor<'a> {
         if let Node::StringNode { .. } = key_node {
             let s = key_node.as_string_node().unwrap();
             if let Ok(val) = std::str::from_utf8(s.unescaped()) {
-                if self.allowed_vars.contains(val) { return; }
+                if self.allowed_vars.contains(val) {
+                    return;
+                }
             }
         }
 
         // Apply guards by inspecting parent stack
-        if self.is_allowable_use(node) { return; }
+        if self.is_allowable_use(node) {
+            return;
+        }
 
         let node_loc = node.location();
         let start = node_loc.start_offset();
@@ -168,12 +182,19 @@ impl<'a> Visitor<'a> {
             format!("ENV.fetch({})", key_src)
         };
         let msg = if self.default_to_nil {
-            format!("Use `ENV.fetch({}, nil)` instead of `ENV[{}]`.", key_src, key_src)
+            format!(
+                "Use `ENV.fetch({}, nil)` instead of `ENV[{}]`.",
+                key_src, key_src
+            )
         } else {
-            format!("Use `ENV.fetch({})` instead of `ENV[{}]`.", key_src, key_src)
+            format!(
+                "Use `ENV.fetch({})` instead of `ENV[{}]`.",
+                key_src, key_src
+            )
         };
 
-        let offense = self.ctx
+        let offense = self
+            .ctx
             .offense_with_range("Style/FetchEnvVar", &msg, Severity::Convention, start, end)
             .with_correction(Correction::replace(start, end, new_src));
         self.offenses.push(offense);
@@ -185,10 +206,12 @@ impl<'a> Visitor<'a> {
         // Compute current ENV[X]'s key argument source
         let key_src = node
             .arguments()
-            .and_then(|a| a.arguments().iter().next().map(|n| {
-                let l = n.location();
-                self.ctx.source[l.start_offset()..l.end_offset()].to_string()
-            }))
+            .and_then(|a| {
+                a.arguments().iter().next().map(|n| {
+                    let l = n.location();
+                    self.ctx.source[l.start_offset()..l.end_offset()].to_string()
+                })
+            })
             .unwrap_or_default();
 
         // Direct parent first (Or LHS, Call receiver, AssignLhs)
@@ -205,7 +228,10 @@ impl<'a> Visitor<'a> {
         for f in self.stack.iter().rev() {
             match f {
                 Frame::If { .. } => return true,
-                Frame::IfBody { cond_src, allowed_keys } => {
+                Frame::IfBody {
+                    cond_src,
+                    allowed_keys,
+                } => {
                     if cond_src.contains(node_src) {
                         return true;
                     }
@@ -237,15 +263,20 @@ impl<'a> Visit<'_> for Visitor<'a> {
 
         // Visit children with appropriate frame.
         let method = node_name!(node);
-        let is_unary_bang = method.as_ref() == "!" && node.receiver().is_some()
-            && node.arguments().is_none();
-        let is_comparison = matches!(method.as_ref(),
-            "==" | "!=" | "<" | "<=" | ">" | ">=" | "<=>" | "===" | "=~" | "!~");
+        let is_unary_bang =
+            method.as_ref() == "!" && node.receiver().is_some() && node.arguments().is_none();
+        let is_comparison = matches!(
+            method.as_ref(),
+            "==" | "!=" | "<" | "<=" | ">" | ">=" | "<=>" | "===" | "=~" | "!~"
+        );
 
         // Visit receiver first
         if let Some(recv) = node.receiver() {
             let frame = if is_unary_bang || is_comparison {
-                Frame::If { cond_start: 0, cond_end: 0 } // treat as flag-like
+                Frame::If {
+                    cond_start: 0,
+                    cond_end: 0,
+                } // treat as flag-like
             } else {
                 Frame::Call { is_receiver: true }
             };
@@ -277,17 +308,26 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let mut keys: Vec<String> = Vec::new();
         collect_env_keys(&cond, self.ctx.source, &mut keys);
 
-        self.stack.push(Frame::If { cond_start: cs, cond_end: ce });
+        self.stack.push(Frame::If {
+            cond_start: cs,
+            cond_end: ce,
+        });
         self.visit(&cond);
         self.stack.pop();
 
         if let Some(stmts) = node.statements() {
-            self.stack.push(Frame::IfBody { cond_src: cond_src.clone(), allowed_keys: keys.clone() });
+            self.stack.push(Frame::IfBody {
+                cond_src: cond_src.clone(),
+                allowed_keys: keys.clone(),
+            });
             self.visit_statements_node(&stmts);
             self.stack.pop();
         }
         if let Some(sub) = node.subsequent() {
-            self.stack.push(Frame::IfBody { cond_src, allowed_keys: keys });
+            self.stack.push(Frame::IfBody {
+                cond_src,
+                allowed_keys: keys,
+            });
             self.visit(&sub);
             self.stack.pop();
         }
@@ -300,16 +340,25 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let cond_src = self.ctx.source[cs..ce].to_string();
         let mut keys: Vec<String> = Vec::new();
         collect_env_keys(&cond, self.ctx.source, &mut keys);
-        self.stack.push(Frame::If { cond_start: cs, cond_end: ce });
+        self.stack.push(Frame::If {
+            cond_start: cs,
+            cond_end: ce,
+        });
         self.visit(&cond);
         self.stack.pop();
         if let Some(stmts) = node.statements() {
-            self.stack.push(Frame::IfBody { cond_src: cond_src.clone(), allowed_keys: keys.clone() });
+            self.stack.push(Frame::IfBody {
+                cond_src: cond_src.clone(),
+                allowed_keys: keys.clone(),
+            });
             self.visit_statements_node(&stmts);
             self.stack.pop();
         }
         if let Some(sub) = node.else_clause() {
-            self.stack.push(Frame::IfBody { cond_src, allowed_keys: keys });
+            self.stack.push(Frame::IfBody {
+                cond_src,
+                allowed_keys: keys,
+            });
             self.visit_else_node(&sub);
             self.stack.pop();
         }
@@ -322,11 +371,17 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let cond_src = self.ctx.source[cs..ce].to_string();
         let mut keys: Vec<String> = Vec::new();
         collect_env_keys(&cond, self.ctx.source, &mut keys);
-        self.stack.push(Frame::If { cond_start: cs, cond_end: ce });
+        self.stack.push(Frame::If {
+            cond_start: cs,
+            cond_end: ce,
+        });
         self.visit(&cond);
         self.stack.pop();
         if let Some(stmts) = node.statements() {
-            self.stack.push(Frame::IfBody { cond_src, allowed_keys: keys });
+            self.stack.push(Frame::IfBody {
+                cond_src,
+                allowed_keys: keys,
+            });
             self.visit_statements_node(&stmts);
             self.stack.pop();
         }
@@ -339,11 +394,17 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let cond_src = self.ctx.source[cs..ce].to_string();
         let mut keys: Vec<String> = Vec::new();
         collect_env_keys(&cond, self.ctx.source, &mut keys);
-        self.stack.push(Frame::If { cond_start: cs, cond_end: ce });
+        self.stack.push(Frame::If {
+            cond_start: cs,
+            cond_end: ce,
+        });
         self.visit(&cond);
         self.stack.pop();
         if let Some(stmts) = node.statements() {
-            self.stack.push(Frame::IfBody { cond_src, allowed_keys: keys });
+            self.stack.push(Frame::IfBody {
+                cond_src,
+                allowed_keys: keys,
+            });
             self.visit_statements_node(&stmts);
             self.stack.pop();
         }
@@ -364,7 +425,6 @@ impl<'a> Visit<'_> for Visitor<'a> {
         self.visit(&rhs);
         self.stack.pop();
     }
-
 }
 
 crate::register_cop!("Style/FetchEnvVar", |cfg| {
@@ -372,7 +432,11 @@ crate::register_cop!("Style/FetchEnvVar", |cfg| {
     let allowed: HashSet<String> = cop_cfg
         .and_then(|c| c.raw.get("AllowedVars"))
         .and_then(|v| v.as_sequence())
-        .map(|s| s.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+        .map(|s| {
+            s.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     let default_to_nil = cop_cfg
         .and_then(|c| c.raw.get("DefaultToNil").and_then(|v| v.as_bool()))

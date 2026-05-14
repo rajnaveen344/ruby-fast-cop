@@ -11,11 +11,15 @@ pub struct DuplicateMethods {
 
 impl DuplicateMethods {
     pub fn new() -> Self {
-        Self { active_support_extensions: false }
+        Self {
+            active_support_extensions: false,
+        }
     }
 
     pub fn with_config(active_support_extensions: bool) -> Self {
-        Self { active_support_extensions }
+        Self {
+            active_support_extensions,
+        }
     }
 }
 
@@ -32,16 +36,27 @@ struct MethodDef {
 }
 
 impl Cop for DuplicateMethods {
-    fn name(&self) -> &'static str { "Lint/DuplicateMethods" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateMethods"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = DuplicateMethodsVisitor {
-            ctx, cop: self, offenses: Vec::new(), definitions: HashMap::new(),
-            scope_stack: Vec::new(), def_ancestor_stack: Vec::new(),
-            inside_if: false, current_rescue_ensure_scope: None,
-            rescue_ensure_seen_keys: HashMap::new(), pending_casgn_name: None,
-            in_scope_creating_call: false, non_scope_block_depth: 0,
+            ctx,
+            cop: self,
+            offenses: Vec::new(),
+            definitions: HashMap::new(),
+            scope_stack: Vec::new(),
+            def_ancestor_stack: Vec::new(),
+            inside_if: false,
+            current_rescue_ensure_scope: None,
+            rescue_ensure_seen_keys: HashMap::new(),
+            pending_casgn_name: None,
+            in_scope_creating_call: false,
+            non_scope_block_depth: 0,
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -72,11 +87,22 @@ struct DuplicateMethodsVisitor<'a> {
 
 impl<'a> DuplicateMethodsVisitor<'a> {
     fn current_scope_name(&self) -> String {
-        self.scope_stack.last().map_or_else(|| "Object".to_string(), |s| s.qualified_name.clone())
+        self.scope_stack
+            .last()
+            .map_or_else(|| "Object".to_string(), |s| s.qualified_name.clone())
     }
 
-    fn found_method(&mut self, method_display: &str, line: u32, start_offset: usize, end_offset: usize, rescue_ensure_scope: Option<&str>) {
-        if self.non_scope_block_depth > 0 { return; }
+    fn found_method(
+        &mut self,
+        method_display: &str,
+        line: u32,
+        start_offset: usize,
+        end_offset: usize,
+        rescue_ensure_scope: Option<&str>,
+    ) {
+        if self.non_scope_block_depth > 0 {
+            return;
+        }
 
         let key = if let Some(ancestor_def) = self.def_ancestor_stack.last() {
             format!("{}.{}", ancestor_def, method_display)
@@ -86,10 +112,19 @@ impl<'a> DuplicateMethodsVisitor<'a> {
 
         if let Some(existing) = self.definitions.get(&key) {
             if let Some(scope_id) = rescue_ensure_scope {
-                let seen = self.rescue_ensure_seen_keys.entry(scope_id.to_string()).or_default();
+                let seen = self
+                    .rescue_ensure_seen_keys
+                    .entry(scope_id.to_string())
+                    .or_default();
                 if !seen.contains(&key) {
                     seen.push(key.clone());
-                    self.definitions.insert(key, MethodDef { line, filename: self.ctx.filename.to_string() });
+                    self.definitions.insert(
+                        key,
+                        MethodDef {
+                            line,
+                            filename: self.ctx.filename.to_string(),
+                        },
+                    );
                     return;
                 }
             }
@@ -99,39 +134,83 @@ impl<'a> DuplicateMethodsVisitor<'a> {
                 method_display, existing.filename, existing.line, self.ctx.filename, line
             );
             self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(), &message, self.cop.severity(), start_offset, end_offset,
+                self.cop.name(),
+                &message,
+                self.cop.severity(),
+                start_offset,
+                end_offset,
             ));
         } else {
-            self.definitions.insert(key, MethodDef { line, filename: self.ctx.filename.to_string() });
+            self.definitions.insert(
+                key,
+                MethodDef {
+                    line,
+                    filename: self.ctx.filename.to_string(),
+                },
+            );
         }
     }
 
-    fn found_instance_method(&mut self, method_name: &str, line: u32, start_offset: usize, end_offset: usize, rescue_ensure_scope: Option<&str>) {
+    fn found_instance_method(
+        &mut self,
+        method_name: &str,
+        line: u32,
+        start_offset: usize,
+        end_offset: usize,
+        rescue_ensure_scope: Option<&str>,
+    ) {
         if let Some(scope) = self.scope_stack.last() {
             if scope.is_singleton {
                 let receiver_name = scope.singleton_receiver.clone().unwrap_or_else(|| {
                     if self.scope_stack.len() >= 2 {
-                        self.scope_stack[self.scope_stack.len() - 2].qualified_name.clone()
+                        self.scope_stack[self.scope_stack.len() - 2]
+                            .qualified_name
+                            .clone()
                     } else {
                         "Object".to_string()
                     }
                 });
                 let display = format!("{}.{}", receiver_name, method_name);
-                self.found_method(&display, line, start_offset, end_offset, rescue_ensure_scope);
+                self.found_method(
+                    &display,
+                    line,
+                    start_offset,
+                    end_offset,
+                    rescue_ensure_scope,
+                );
                 return;
             }
         }
         let scope = self.current_scope_name();
         let display = format!("{}#{}", scope, method_name);
-        self.found_method(&display, line, start_offset, end_offset, rescue_ensure_scope);
+        self.found_method(
+            &display,
+            line,
+            start_offset,
+            end_offset,
+            rescue_ensure_scope,
+        );
     }
 
-    fn found_class_method(&mut self, method_name: &str, line: u32, start_offset: usize, end_offset: usize) {
+    fn found_class_method(
+        &mut self,
+        method_name: &str,
+        line: u32,
+        start_offset: usize,
+        end_offset: usize,
+    ) {
         let display = format!("{}.{}", self.current_scope_name(), method_name);
         self.found_method(&display, line, start_offset, end_offset, None);
     }
 
-    fn found_named_receiver_method(&mut self, receiver_name: &str, method_name: &str, line: u32, start_offset: usize, end_offset: usize) {
+    fn found_named_receiver_method(
+        &mut self,
+        receiver_name: &str,
+        method_name: &str,
+        line: u32,
+        start_offset: usize,
+        end_offset: usize,
+    ) {
         if let Some(qualified) = self.lookup_constant(receiver_name) {
             let display = format!("{}.{}", qualified, method_name);
             self.found_method(&display, line, start_offset, end_offset, None);
@@ -140,7 +219,11 @@ impl<'a> DuplicateMethodsVisitor<'a> {
 
     fn lookup_constant(&self, const_name: &str) -> Option<String> {
         self.scope_stack.iter().rev().find_map(|scope| {
-            let last_segment = scope.qualified_name.rsplit("::").next().unwrap_or(&scope.qualified_name);
+            let last_segment = scope
+                .qualified_name
+                .rsplit("::")
+                .next()
+                .unwrap_or(&scope.qualified_name);
             (last_segment == const_name).then(|| scope.qualified_name.clone())
         })
     }
@@ -149,11 +232,17 @@ impl<'a> DuplicateMethodsVisitor<'a> {
         match node {
             ruby_prism::Node::SymbolNode { .. } => {
                 let loc = node.as_symbol_node().unwrap().value_loc()?;
-                self.ctx.source.get(loc.start_offset()..loc.end_offset()).map(|s| s.to_string())
+                self.ctx
+                    .source
+                    .get(loc.start_offset()..loc.end_offset())
+                    .map(|s| s.to_string())
             }
             ruby_prism::Node::StringNode { .. } => {
                 let loc = node.as_string_node().unwrap().content_loc();
-                self.ctx.source.get(loc.start_offset()..loc.end_offset()).map(|s| s.to_string())
+                self.ctx
+                    .source
+                    .get(loc.start_offset()..loc.end_offset())
+                    .map(|s| s.to_string())
             }
             _ => None,
         }
@@ -166,9 +255,13 @@ impl<'a> DuplicateMethodsVisitor<'a> {
             }
             ruby_prism::Node::ConstantPathNode { .. } => {
                 let path_node = node.as_constant_path_node().unwrap();
-                let name = path_node.name().map(|n| String::from_utf8_lossy(n.as_slice()).to_string())?;
+                let name = path_node
+                    .name()
+                    .map(|n| String::from_utf8_lossy(n.as_slice()).to_string())?;
                 match path_node.parent() {
-                    Some(parent) => Some(format!("{}::{}", self.extract_const_name(&parent)?, name)),
+                    Some(parent) => {
+                        Some(format!("{}::{}", self.extract_const_name(&parent)?, name))
+                    }
                     None => Some(name),
                 }
             }
@@ -185,19 +278,24 @@ impl<'a> DuplicateMethodsVisitor<'a> {
 
     fn extract_receiver_name(&self, node: &ruby_prism::Node) -> Option<String> {
         match node {
-            ruby_prism::Node::ConstantReadNode { .. } | ruby_prism::Node::ConstantPathNode { .. } => {
-                self.extract_const_name(node)
-            }
+            ruby_prism::Node::ConstantReadNode { .. }
+            | ruby_prism::Node::ConstantPathNode { .. } => self.extract_const_name(node),
             _ => {
                 let loc = node.location();
-                self.ctx.source.get(loc.start_offset()..loc.end_offset()).map(|s| s.to_string())
+                self.ctx
+                    .source
+                    .get(loc.start_offset()..loc.end_offset())
+                    .map(|s| s.to_string())
             }
         }
     }
 
     fn check_attr(&mut self, node: &ruby_prism::CallNode) {
         let method_name = node_name!(node).to_string();
-        let args = match node.arguments() { Some(args) => args, None => return };
+        let args = match node.arguments() {
+            Some(args) => args,
+            None => return,
+        };
         let arg_list: Vec<_> = args.arguments().iter().collect();
         let line = self.ctx.line_of(node.location().start_offset()) as u32;
         let (start, end) = (node.location().start_offset(), node.location().end_offset());
@@ -226,12 +324,19 @@ impl<'a> DuplicateMethodsVisitor<'a> {
                 }
             }
             "attr" => {
-                let writable = arg_list.len() == 2 && matches!(&arg_list[1], ruby_prism::Node::TrueNode { .. });
+                let writable = arg_list.len() == 2
+                    && matches!(&arg_list[1], ruby_prism::Node::TrueNode { .. });
                 if let Some(first_arg) = arg_list.first() {
                     if let Some(name) = self.extract_name(first_arg) {
                         self.found_instance_method(&name, line, start, end, None);
                         if writable {
-                            self.found_instance_method(&format!("{}=", name), line, start, end, None);
+                            self.found_instance_method(
+                                &format!("{}=", name),
+                                line,
+                                start,
+                                end,
+                                None,
+                            );
                         }
                     }
                 }
@@ -241,47 +346,91 @@ impl<'a> DuplicateMethodsVisitor<'a> {
     }
 
     fn check_alias_method_call(&mut self, node: &ruby_prism::CallNode) {
-        if self.inside_if { return; }
-        let args = match node.arguments() { Some(args) => args, None => return };
+        if self.inside_if {
+            return;
+        }
+        let args = match node.arguments() {
+            Some(args) => args,
+            None => return,
+        };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.len() < 2 { return; }
+        if arg_list.len() < 2 {
+            return;
+        }
 
-        let new_name = match self.extract_name(&arg_list[0]) { Some(n) => n, None => return };
-        let original_name = match self.extract_name(&arg_list[1]) { Some(n) => n, None => return };
-        if new_name == original_name { return; }
+        let new_name = match self.extract_name(&arg_list[0]) {
+            Some(n) => n,
+            None => return,
+        };
+        let original_name = match self.extract_name(&arg_list[1]) {
+            Some(n) => n,
+            None => return,
+        };
+        if new_name == original_name {
+            return;
+        }
 
         let line = self.ctx.line_of(node.location().start_offset()) as u32;
         let rescue_scope = self.current_rescue_ensure_scope.clone();
-        self.found_instance_method(&new_name, line, node.location().start_offset(), node.location().end_offset(), rescue_scope.as_deref());
+        self.found_instance_method(
+            &new_name,
+            line,
+            node.location().start_offset(),
+            node.location().end_offset(),
+            rescue_scope.as_deref(),
+        );
     }
 
     fn check_delegate(&mut self, node: &ruby_prism::CallNode) {
-        if !self.cop.active_support_extensions || self.inside_if { return; }
+        if !self.cop.active_support_extensions || self.inside_if {
+            return;
+        }
 
-        let args = match node.arguments() { Some(args) => args, None => return };
+        let args = match node.arguments() {
+            Some(args) => args,
+            None => return,
+        };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.is_empty() { return; }
+        if arg_list.is_empty() {
+            return;
+        }
 
         let last_arg = &arg_list[arg_list.len() - 1];
         let kwargs_elements: Vec<ruby_prism::Node> = match last_arg {
-            ruby_prism::Node::KeywordHashNode { .. } => last_arg.as_keyword_hash_node().unwrap().elements().iter().collect(),
+            ruby_prism::Node::KeywordHashNode { .. } => last_arg
+                .as_keyword_hash_node()
+                .unwrap()
+                .elements()
+                .iter()
+                .collect(),
             _ => return,
         };
 
-        if kwargs_elements.iter().any(|e| matches!(e, ruby_prism::Node::AssocSplatNode { .. })) { return; }
+        if kwargs_elements
+            .iter()
+            .any(|e| matches!(e, ruby_prism::Node::AssocSplatNode { .. }))
+        {
+            return;
+        }
 
         let to_value = self.find_assoc_value(&kwargs_elements, "to");
-        if to_value.is_none() { return; }
+        if to_value.is_none() {
+            return;
+        }
 
         let prefix = self.get_delegate_prefix(&kwargs_elements, &to_value);
-        if prefix.as_deref() == Some("__dynamic__") { return; }
+        if prefix.as_deref() == Some("__dynamic__") {
+            return;
+        }
 
         let line = self.ctx.line_of(node.location().start_offset()) as u32;
         let (start, end) = (node.location().start_offset(), node.location().end_offset());
 
         for i in 0..arg_list.len() - 1 {
             if let Some(name) = self.extract_name(&arg_list[i]) {
-                let method_name = prefix.as_ref().map_or(name.clone(), |pfx| format!("{}_{}", pfx, name));
+                let method_name = prefix
+                    .as_ref()
+                    .map_or(name.clone(), |pfx| format!("{}_{}", pfx, name));
                 self.found_instance_method(&method_name, line, start, end, None);
             }
         }
@@ -292,23 +441,32 @@ impl<'a> DuplicateMethodsVisitor<'a> {
             if let ruby_prism::Node::AssocNode { .. } = elem {
                 let pair = elem.as_assoc_node().unwrap();
                 let name = self.extract_name(&pair.key())?;
-                (name == key_name).then(|| self.extract_name(&pair.value())).flatten()
+                (name == key_name)
+                    .then(|| self.extract_name(&pair.value()))
+                    .flatten()
             } else {
                 None
             }
         })
     }
 
-    fn get_delegate_prefix(&self, elements: &[ruby_prism::Node], to_value: &Option<String>) -> Option<String> {
+    fn get_delegate_prefix(
+        &self,
+        elements: &[ruby_prism::Node],
+        to_value: &Option<String>,
+    ) -> Option<String> {
         for elem in elements {
             if let ruby_prism::Node::AssocNode { .. } = elem {
                 let pair = elem.as_assoc_node().unwrap();
                 if self.extract_name(&pair.key()).as_deref() == Some("prefix") {
                     let value = pair.value();
                     return match &value {
-                        ruby_prism::Node::TrueNode { .. } => to_value.clone().or(Some("__dynamic__".to_string())),
+                        ruby_prism::Node::TrueNode { .. } => {
+                            to_value.clone().or(Some("__dynamic__".to_string()))
+                        }
                         ruby_prism::Node::FalseNode { .. } => None,
-                        ruby_prism::Node::SymbolNode { .. } | ruby_prism::Node::StringNode { .. } => self.extract_name(&value),
+                        ruby_prism::Node::SymbolNode { .. }
+                        | ruby_prism::Node::StringNode { .. } => self.extract_name(&value),
                         _ => Some("__dynamic__".to_string()),
                     };
                 }
@@ -318,16 +476,27 @@ impl<'a> DuplicateMethodsVisitor<'a> {
     }
 
     fn check_forwardable_delegator(&mut self, node: &ruby_prism::CallNode) {
-        if self.inside_if { return; }
+        if self.inside_if {
+            return;
+        }
         let method_name = node_name!(node).to_string();
-        let args = match node.arguments() { Some(args) => args, None => return };
+        let args = match node.arguments() {
+            Some(args) => args,
+            None => return,
+        };
         let arg_list: Vec<_> = args.arguments().iter().collect();
         let line = self.ctx.line_of(node.location().start_offset()) as u32;
         let (start, end) = (node.location().start_offset(), node.location().end_offset());
 
         match method_name.as_str() {
             "def_delegator" | "def_instance_delegator" => {
-                let idx = if arg_list.len() >= 3 { 2 } else if arg_list.len() >= 2 { 1 } else { return };
+                let idx = if arg_list.len() >= 3 {
+                    2
+                } else if arg_list.len() >= 2 {
+                    1
+                } else {
+                    return;
+                };
                 if let Some(name) = self.extract_name(&arg_list[idx]) {
                     self.found_instance_method(&name, line, start, end, None);
                 }
@@ -349,14 +518,23 @@ impl<'a> DuplicateMethodsVisitor<'a> {
     }
 
     fn is_class_or_module_new(&self, node: &ruby_prism::CallNode) -> bool {
-        if node_name!(node) != "new" { return false; }
-        node.receiver().and_then(|r| self.extract_receiver_name(&r))
+        if node_name!(node) != "new" {
+            return false;
+        }
+        node.receiver()
+            .and_then(|r| self.extract_receiver_name(&r))
             .map_or(false, |name| name == "Class" || name == "Module")
     }
 
     /// Push a named scope, visit children, pop scope.
-    fn with_named_scope<F>(&mut self, name: &str, is_singleton: bool, singleton_receiver: Option<String>, visit: F)
-    where F: FnOnce(&mut Self)
+    fn with_named_scope<F>(
+        &mut self,
+        name: &str,
+        is_singleton: bool,
+        singleton_receiver: Option<String>,
+        visit: F,
+    ) where
+        F: FnOnce(&mut Self),
     {
         self.scope_stack.push(Scope {
             qualified_name: name.to_string(),
@@ -376,7 +554,9 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
         if let Some(name) = self.extract_const_name(&node.constant_path()) {
             let qualified = self.qualify_name(&name);
-            self.with_named_scope(&qualified, false, None, |s| ruby_prism::visit_class_node(s, node));
+            self.with_named_scope(&qualified, false, None, |s| {
+                ruby_prism::visit_class_node(s, node)
+            });
         } else {
             ruby_prism::visit_class_node(self, node);
         }
@@ -385,7 +565,9 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
         if let Some(name) = self.extract_const_name(&node.constant_path()) {
             let qualified = self.qualify_name(&name);
-            self.with_named_scope(&qualified, false, None, |s| ruby_prism::visit_module_node(s, node));
+            self.with_named_scope(&qualified, false, None, |s| {
+                ruby_prism::visit_module_node(s, node)
+            });
         } else {
             ruby_prism::visit_module_node(self, node);
         }
@@ -397,8 +579,12 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
             ruby_prism::Node::SelfNode { .. } => None,
             _ => self.extract_receiver_name(&expr),
         };
-        let qname = receiver_name.clone().unwrap_or_else(|| self.current_scope_name());
-        self.with_named_scope(&qname, true, receiver_name, |s| ruby_prism::visit_singleton_class_node(s, node));
+        let qname = receiver_name
+            .clone()
+            .unwrap_or_else(|| self.current_scope_name());
+        self.with_named_scope(&qname, true, receiver_name, |s| {
+            ruby_prism::visit_singleton_class_node(s, node)
+        });
     }
 
     fn visit_constant_write_node(&mut self, node: &ruby_prism::ConstantWriteNode) {
@@ -436,8 +622,15 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
                     self.found_class_method(&method_name, line, def_keyword_start, name_end);
                 }
                 ruby_prism::Node::ConstantReadNode { .. } => {
-                    let const_name = node_name!(receiver.as_constant_read_node().unwrap()).to_string();
-                    self.found_named_receiver_method(&const_name, &method_name, line, def_keyword_start, name_end);
+                    let const_name =
+                        node_name!(receiver.as_constant_read_node().unwrap()).to_string();
+                    self.found_named_receiver_method(
+                        &const_name,
+                        &method_name,
+                        line,
+                        def_keyword_start,
+                        name_end,
+                    );
                 }
                 _ => {}
             }
@@ -451,14 +644,27 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
     }
 
     fn visit_alias_method_node(&mut self, node: &ruby_prism::AliasMethodNode) {
-        if self.inside_if { return; }
-        let (new_name, old_name) = match (self.extract_name(&node.new_name()), self.extract_name(&node.old_name())) {
+        if self.inside_if {
+            return;
+        }
+        let (new_name, old_name) = match (
+            self.extract_name(&node.new_name()),
+            self.extract_name(&node.old_name()),
+        ) {
             (Some(n), Some(o)) => (n, o),
             _ => return,
         };
-        if new_name == old_name { return; }
+        if new_name == old_name {
+            return;
+        }
         let line = self.ctx.line_of(node.location().start_offset()) as u32;
-        self.found_instance_method(&new_name, line, node.location().start_offset(), node.location().end_offset(), None);
+        self.found_instance_method(
+            &new_name,
+            line,
+            node.location().start_offset(),
+            node.location().end_offset(),
+            None,
+        );
     }
 
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
@@ -472,16 +678,23 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
                     return;
                 }
                 "attr_reader" | "attr_writer" | "attr_accessor" | "attr" => {
-                    if !self.inside_if { self.check_attr(node); }
+                    if !self.inside_if {
+                        self.check_attr(node);
+                    }
                     ruby_prism::visit_call_node(self, node);
                     return;
                 }
                 "delegate" => {
-                    if !self.inside_if { self.check_delegate(node); }
+                    if !self.inside_if {
+                        self.check_delegate(node);
+                    }
                     ruby_prism::visit_call_node(self, node);
                     return;
                 }
-                "def_delegator" | "def_instance_delegator" | "def_delegators" | "def_instance_delegators" => {
+                "def_delegator"
+                | "def_instance_delegator"
+                | "def_delegators"
+                | "def_instance_delegators" => {
                     self.check_forwardable_delegator(node);
                     ruby_prism::visit_call_node(self, node);
                     return;
@@ -548,14 +761,16 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
 
     fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode) {
         let prev = self.current_rescue_ensure_scope.clone();
-        self.current_rescue_ensure_scope = Some(format!("rescue_{}", node.location().start_offset()));
+        self.current_rescue_ensure_scope =
+            Some(format!("rescue_{}", node.location().start_offset()));
         ruby_prism::visit_rescue_node(self, node);
         self.current_rescue_ensure_scope = prev;
     }
 
     fn visit_ensure_node(&mut self, node: &ruby_prism::EnsureNode) {
         let prev = self.current_rescue_ensure_scope.clone();
-        self.current_rescue_ensure_scope = Some(format!("ensure_{}", node.location().start_offset()));
+        self.current_rescue_ensure_scope =
+            Some(format!("ensure_{}", node.location().start_offset()));
         ruby_prism::visit_ensure_node(self, node);
         self.current_rescue_ensure_scope = prev;
     }
@@ -572,7 +787,8 @@ struct Cfg {
 
 crate::register_cop!("Lint/DuplicateMethods", |cfg| {
     let c: Cfg = cfg.typed("Lint/DuplicateMethods");
-    let active_support = c.active_support_extensions_enabled
+    let active_support = c
+        .active_support_extensions_enabled
         .or(c.all_cops_active_support_extensions_enabled)
         .unwrap_or(false);
     Some(Box::new(DuplicateMethods::with_config(active_support)))

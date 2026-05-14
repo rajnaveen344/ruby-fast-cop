@@ -9,7 +9,9 @@ use ruby_prism::Node;
 pub struct EachWithObjectArgument;
 
 impl EachWithObjectArgument {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 /// Mirror RuboCop's `immutable_literal?` — integer, float, symbol, true, false, nil
@@ -17,19 +19,23 @@ fn is_immutable_literal(node: &Node) -> bool {
     matches!(
         node,
         Node::IntegerNode { .. }
-        | Node::FloatNode { .. }
-        | Node::RationalNode { .. }
-        | Node::ImaginaryNode { .. }
-        | Node::SymbolNode { .. }
-        | Node::TrueNode { .. }
-        | Node::FalseNode { .. }
-        | Node::NilNode { .. }
+            | Node::FloatNode { .. }
+            | Node::RationalNode { .. }
+            | Node::ImaginaryNode { .. }
+            | Node::SymbolNode { .. }
+            | Node::TrueNode { .. }
+            | Node::FalseNode { .. }
+            | Node::NilNode { .. }
     )
 }
 
 impl Cop for EachWithObjectArgument {
-    fn name(&self) -> &'static str { "Lint/EachWithObjectArgument" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EachWithObjectArgument"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -53,7 +59,10 @@ impl Cop for EachWithObjectArgument {
         let end = if let Some(cl) = node.closing_loc() {
             cl.end_offset()
         } else {
-            arg_list.last().map(|a| a.location().end_offset()).unwrap_or(node.location().end_offset())
+            arg_list
+                .last()
+                .map(|a| a.location().end_offset())
+                .unwrap_or(node.location().end_offset())
         };
         vec![ctx.offense_with_range(
             "Lint/EachWithObjectArgument",

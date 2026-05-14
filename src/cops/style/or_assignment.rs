@@ -35,23 +35,31 @@ fn node_src<'a>(node: &Node, source: &'a str) -> &'a str {
 
 /// Get LHS name from write node (text before `=`).
 fn write_lhs<'a>(node: &Node, source: &'a str) -> Option<&'a str> {
-    if !is_var_write(node) { return None; }
+    if !is_var_write(node) {
+        return None;
+    }
     let full = node_src(node, source);
     // Find ` =` (space before equals, not `==`)
     let pos = full.find(" =")?;
     // Make sure it's not `==`
     let after = &full[pos + 2..];
-    if after.starts_with('=') { return None; }
+    if after.starts_with('=') {
+        return None;
+    }
     Some(full[..pos].trim())
 }
 
 /// Get value source text from write node.
 fn write_val_src<'a>(node: &Node, source: &'a str) -> Option<&'a str> {
-    if !is_var_write(node) { return None; }
+    if !is_var_write(node) {
+        return None;
+    }
     let full = node_src(node, source);
     let pos = full.find(" =")?;
     let after = &full[pos + 2..];
-    if after.starts_with('=') { return None; }
+    if after.starts_with('=') {
+        return None;
+    }
     Some(after.trim())
 }
 
@@ -59,15 +67,24 @@ fn write_val_src<'a>(node: &Node, source: &'a str) -> Option<&'a str> {
 pub struct OrAssignment;
 
 impl OrAssignment {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for OrAssignment {
-    fn name(&self) -> &'static str { "Style/OrAssignment" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/OrAssignment"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = OrAssignmentVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = OrAssignmentVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }
@@ -81,7 +98,9 @@ struct OrAssignmentVisitor<'a> {
 impl<'a> OrAssignmentVisitor<'a> {
     /// `var = var ? var : default`
     fn check_ternary_write(&mut self, write_node: &Node) {
-        if !is_var_write(write_node) { return; }
+        if !is_var_write(write_node) {
+            return;
+        }
         let var_name = match write_lhs(write_node, self.ctx.source) {
             Some(v) => v,
             None => return,
@@ -110,18 +129,22 @@ impl<'a> OrAssignmentVisitor<'a> {
 
     fn get_write_value_if<'b>(&self, write_node: &'b Node) -> Option<ruby_prism::IfNode<'b>> {
         match write_node {
-            Node::LocalVariableWriteNode { .. } => {
-                write_node.as_local_variable_write_node()?.value().as_if_node()
-            }
-            Node::InstanceVariableWriteNode { .. } => {
-                write_node.as_instance_variable_write_node()?.value().as_if_node()
-            }
-            Node::ClassVariableWriteNode { .. } => {
-                write_node.as_class_variable_write_node()?.value().as_if_node()
-            }
-            Node::GlobalVariableWriteNode { .. } => {
-                write_node.as_global_variable_write_node()?.value().as_if_node()
-            }
+            Node::LocalVariableWriteNode { .. } => write_node
+                .as_local_variable_write_node()?
+                .value()
+                .as_if_node(),
+            Node::InstanceVariableWriteNode { .. } => write_node
+                .as_instance_variable_write_node()?
+                .value()
+                .as_if_node(),
+            Node::ClassVariableWriteNode { .. } => write_node
+                .as_class_variable_write_node()?
+                .value()
+                .as_if_node(),
+            Node::GlobalVariableWriteNode { .. } => write_node
+                .as_global_variable_write_node()?
+                .value()
+                .as_if_node(),
             _ => None,
         }
     }
@@ -137,11 +160,15 @@ impl<'a> OrAssignmentVisitor<'a> {
         // condition must be same var
         let cond = if_node.predicate();
         let cond_src = node_src(&cond, source);
-        if cond_src != var_name { return; }
+        if cond_src != var_name {
+            return;
+        }
 
         // No elsif
         if let Some(sub) = if_node.subsequent() {
-            if sub.as_if_node().is_some() { return; }
+            if sub.as_if_node().is_some() {
+                return;
+            }
         }
 
         // then branch = same var
@@ -150,9 +177,13 @@ impl<'a> OrAssignmentVisitor<'a> {
             None => return,
         };
         let then_items: Vec<_> = then_stmts.body().iter().collect();
-        if then_items.len() != 1 { return; }
+        if then_items.len() != 1 {
+            return;
+        }
         let then_src = node_src(&then_items[0], source);
-        if then_src != var_name { return; }
+        if then_src != var_name {
+            return;
+        }
 
         // else branch
         let else_n = match if_node.subsequent() {
@@ -168,23 +199,36 @@ impl<'a> OrAssignmentVisitor<'a> {
             None => return,
         };
         let else_items: Vec<_> = else_stmts.body().iter().collect();
-        if else_items.len() != 1 { return; }
+        if else_items.len() != 1 {
+            return;
+        }
         let default_src = node_src(&else_items[0], source);
 
         let correction = format!("{} ||= {}", var_name, default_src);
-        let offense = self.ctx.offense_with_range(
-            "Style/OrAssignment", MSG, Severity::Convention, write_start, write_end,
-        ).with_correction(Correction::replace(write_start, write_end, correction));
+        let offense = self
+            .ctx
+            .offense_with_range(
+                "Style/OrAssignment",
+                MSG,
+                Severity::Convention,
+                write_start,
+                write_end,
+            )
+            .with_correction(Correction::replace(write_start, write_end, correction));
         self.offenses.push(offense);
     }
 
     /// `unless var; var = default; end`
     fn check_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
         // No else branch
-        if node.else_clause().is_some() { return; }
+        if node.else_clause().is_some() {
+            return;
+        }
 
         let cond = node.predicate();
-        if !is_var_read(&cond) { return; }
+        if !is_var_read(&cond) {
+            return;
+        }
         let var_name = node_src(&cond, self.ctx.source);
 
         let then_stmts = match node.statements() {
@@ -192,16 +236,22 @@ impl<'a> OrAssignmentVisitor<'a> {
             None => return,
         };
         let items: Vec<_> = then_stmts.body().iter().collect();
-        if items.len() != 1 { return; }
+        if items.len() != 1 {
+            return;
+        }
 
         let write_node = &items[0];
-        if !is_var_write(write_node) { return; }
+        if !is_var_write(write_node) {
+            return;
+        }
 
         let write_var = match write_lhs(write_node, self.ctx.source) {
             Some(v) => v,
             None => return,
         };
-        if write_var != var_name { return; }
+        if write_var != var_name {
+            return;
+        }
 
         let default_src = match write_val_src(write_node, self.ctx.source) {
             Some(v) => v,
@@ -211,27 +261,35 @@ impl<'a> OrAssignmentVisitor<'a> {
         let start = node.location().start_offset();
         let end = node.location().end_offset();
         let correction = format!("{} ||= {}", var_name, default_src);
-        let offense = self.ctx.offense_with_range(
-            "Style/OrAssignment", MSG, Severity::Convention, start, end,
-        ).with_correction(Correction::replace(start, end, correction));
+        let offense = self
+            .ctx
+            .offense_with_range("Style/OrAssignment", MSG, Severity::Convention, start, end)
+            .with_correction(Correction::replace(start, end, correction));
         self.offenses.push(offense);
     }
 
     /// `if var; (empty); else; var = default; end`
     fn check_if_empty_then(&mut self, node: &ruby_prism::IfNode) {
         let cond = node.predicate();
-        if !is_var_read(&cond) { return; }
+        if !is_var_read(&cond) {
+            return;
+        }
         let var_name = node_src(&cond, self.ctx.source);
 
         // No elsif
         if let Some(sub) = node.subsequent() {
-            if sub.as_if_node().is_some() { return; }
+            if sub.as_if_node().is_some() {
+                return;
+            }
         }
 
         // Then branch empty
-        let then_empty = node.statements()
+        let then_empty = node
+            .statements()
             .map_or(true, |s| s.body().iter().count() == 0);
-        if !then_empty { return; }
+        if !then_empty {
+            return;
+        }
 
         let else_n = match node.subsequent() {
             Some(e) => e,
@@ -246,16 +304,22 @@ impl<'a> OrAssignmentVisitor<'a> {
             None => return,
         };
         let else_items: Vec<_> = else_stmts.body().iter().collect();
-        if else_items.len() != 1 { return; }
+        if else_items.len() != 1 {
+            return;
+        }
 
         let write_node = &else_items[0];
-        if !is_var_write(write_node) { return; }
+        if !is_var_write(write_node) {
+            return;
+        }
 
         let write_var = match write_lhs(write_node, self.ctx.source) {
             Some(v) => v,
             None => return,
         };
-        if write_var != var_name { return; }
+        if write_var != var_name {
+            return;
+        }
 
         let default_src = match write_val_src(write_node, self.ctx.source) {
             Some(v) => v,
@@ -265,9 +329,10 @@ impl<'a> OrAssignmentVisitor<'a> {
         let start = node.location().start_offset();
         let end = node.location().end_offset();
         let correction = format!("{} ||= {}", var_name, default_src);
-        let offense = self.ctx.offense_with_range(
-            "Style/OrAssignment", MSG, Severity::Convention, start, end,
-        ).with_correction(Correction::replace(start, end, correction));
+        let offense = self
+            .ctx
+            .offense_with_range("Style/OrAssignment", MSG, Severity::Convention, start, end)
+            .with_correction(Correction::replace(start, end, correction));
         self.offenses.push(offense);
     }
 }

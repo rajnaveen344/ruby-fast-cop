@@ -8,15 +8,24 @@ use ruby_prism::{Node, Visit};
 pub struct UselessTimes;
 
 impl UselessTimes {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UselessTimes {
-    fn name(&self) -> &'static str { "Lint/UselessTimes" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessTimes"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -56,13 +65,9 @@ impl<'a> Visitor<'a> {
 
         let correction = self.build_correction(call, count);
 
-        let mut offense = self.ctx.offense_with_range(
-            "Lint/UselessTimes",
-            &msg,
-            Severity::Warning,
-            start,
-            end,
-        );
+        let mut offense =
+            self.ctx
+                .offense_with_range("Lint/UselessTimes", &msg, Severity::Warning, start, end);
         offense.correction = correction;
         self.offenses.push(offense);
     }
@@ -98,7 +103,9 @@ impl<'a> Visitor<'a> {
 
         // Check if it's a block_argument (e.g. `&:something`)
         if let Some(block_arg) = block.as_block_argument_node() {
-            let line_end_with_nl = source[end..].find('\n').map_or(source.len(), |p| end + p + 1);
+            let line_end_with_nl = source[end..]
+                .find('\n')
+                .map_or(source.len(), |p| end + p + 1);
             let line_end_no_nl = line_end_with_nl.saturating_sub(1);
             let line_end = if line_end_with_nl >= source.len() {
                 // Last line — keep trailing \n
@@ -113,11 +120,14 @@ impl<'a> Visitor<'a> {
                 // count == 1: replace with the proc name (e.g. `something`)
                 if let Some(expr) = block_arg.expression() {
                     if let Some(sym) = expr.as_symbol_node() {
-                        let sym_src = &source[sym.location().start_offset()..sym.location().end_offset()];
+                        let sym_src =
+                            &source[sym.location().start_offset()..sym.location().end_offset()];
                         // sym_src is like `:something`, strip leading `:`
                         let name = sym_src.trim_start_matches(':');
                         let replacement = format!("{}{}\n", prefix, name);
-                        let line_end = source[end..].find('\n').map_or(source.len(), |p| end + p + 1);
+                        let line_end = source[end..]
+                            .find('\n')
+                            .map_or(source.len(), |p| end + p + 1);
                         return Some(Correction::replace(line_start, line_end, replacement));
                     }
                 }
@@ -127,7 +137,9 @@ impl<'a> Visitor<'a> {
 
         // It's a proper BlockNode
         if let Some(block_node) = block.as_block_node() {
-            let line_end_with_nl = source[end..].find('\n').map_or(source.len(), |p| end + p + 1);
+            let line_end_with_nl = source[end..]
+                .find('\n')
+                .map_or(source.len(), |p| end + p + 1);
             let line_end_no_nl = line_end_with_nl.saturating_sub(1);
             let line_end_remove = if line_end_with_nl >= source.len() {
                 line_end_no_nl
@@ -154,14 +166,16 @@ impl<'a> Visitor<'a> {
 
             // Check if block arg is reassigned in body
             if let Some(ref arg) = block_arg_name {
-                let body_src = &source[body_node.location().start_offset()..body_node.location().end_offset()];
+                let body_src =
+                    &source[body_node.location().start_offset()..body_node.location().end_offset()];
                 if block_arg_is_reassigned(body_src, arg) {
                     return None;
                 }
             }
 
             // Get body source, substitute block arg with "0"
-            let body_src = &source[body_node.location().start_offset()..body_node.location().end_offset()];
+            let body_src =
+                &source[body_node.location().start_offset()..body_node.location().end_offset()];
             let substituted = if let Some(ref arg) = block_arg_name {
                 replace_whole_word(body_src, arg, "0")
             } else {
@@ -178,7 +192,11 @@ impl<'a> Visitor<'a> {
             let excess_indent = body_start_col.saturating_sub(call_col);
 
             let replacement = build_replacement(&substituted, prefix, excess_indent);
-            Some(Correction::replace(line_start, line_end_with_nl, replacement))
+            Some(Correction::replace(
+                line_start,
+                line_end_with_nl,
+                replacement,
+            ))
         } else {
             None
         }
@@ -207,7 +225,11 @@ fn get_block_arg_name(block: &ruby_prism::BlockNode, source: &str) -> Option<Str
     }
     // First param (before any comma)
     let first = inner.split(',').next()?.trim().to_string();
-    if first.is_empty() { None } else { Some(first) }
+    if first.is_empty() {
+        None
+    } else {
+        Some(first)
+    }
 }
 
 fn block_arg_is_reassigned(body: &str, arg: &str) -> bool {
@@ -289,4 +311,6 @@ impl Visit<'_> for Visitor<'_> {
     }
 }
 
-crate::register_cop!("Lint/UselessTimes", |_cfg| Some(Box::new(UselessTimes::new())));
+crate::register_cop!("Lint/UselessTimes", |_cfg| Some(Box::new(
+    UselessTimes::new()
+)));

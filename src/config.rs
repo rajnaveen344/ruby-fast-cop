@@ -440,6 +440,27 @@ impl Config {
         false
     }
 
+    pub fn is_included_for_cop(&self, file_path: &Path, cop_name: &str) -> bool {
+        if let Some(cop_config) = self.cops.get(cop_name) {
+            if !cop_config.include.is_empty() {
+                let file_str = file_path.to_string_lossy();
+                return cop_config
+                    .include
+                    .iter()
+                    .any(|pattern| self.matches_pattern(&file_str, pattern));
+            }
+        }
+
+        if cop_name == "Gemspec/RubyVersionGlobalsUsage" {
+            return file_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(".gemspec"));
+        }
+
+        true
+    }
+
     /// Check if a cop is enabled.
     ///
     /// Resolution order, mirroring RuboCop:
@@ -872,18 +893,14 @@ Metrics/BlockLength:
         assert!(!config.is_excluded(Path::new("app/models/user.rb")));
 
         // Cop-specific excludes
-        assert!(
-            config
-                .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength")
-        );
+        assert!(config
+            .is_excluded_for_cop(Path::new("spec/models/user_spec.rb"), "Metrics/BlockLength"));
         assert!(config.is_excluded_for_cop(
             Path::new("db/migrate/001_create_users.rb"),
             "Metrics/BlockLength"
         ));
         assert!(config.is_excluded_for_cop(Path::new("config/routes.rb"), "Metrics/BlockLength"));
-        assert!(
-            !config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength")
-        );
+        assert!(!config.is_excluded_for_cop(Path::new("app/models/user.rb"), "Metrics/BlockLength"));
 
         // Global exclude applies to all cops
         assert!(

@@ -18,20 +18,32 @@ pub struct SpaceAroundBlockParameters {
 
 impl Default for SpaceAroundBlockParameters {
     fn default() -> Self {
-        Self { style: Style::NoSpace }
+        Self {
+            style: Style::NoSpace,
+        }
     }
 }
 
 impl SpaceAroundBlockParameters {
-    pub fn new(style: Style) -> Self { Self { style } }
+    pub fn new(style: Style) -> Self {
+        Self { style }
+    }
 }
 
 impl Cop for SpaceAroundBlockParameters {
-    fn name(&self) -> &'static str { "Layout/SpaceAroundBlockParameters" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceAroundBlockParameters"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, style: self.style, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            style: self.style,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         // Dedupe by (line, column, last_column): matches RuboCop's offense dedup
         // where two different check paths produce the same range.
@@ -89,7 +101,9 @@ impl<'a> Visitor<'a> {
         let closing_begin = closing.start_offset();
 
         let args = collect_args(bp_node);
-        if args.is_empty() { return; }
+        if args.is_empty() {
+            return;
+        }
 
         let first_begin = args.first().unwrap().location().start_offset();
         let last_end_raw = args.last().unwrap().location().end_offset();
@@ -100,12 +114,26 @@ impl<'a> Visitor<'a> {
         match self.style {
             Style::NoSpace => {
                 // Space before first: (opening_end, first_begin) non-empty
-                if first_begin > opening_end && has_only_spaces(self.ctx.source, opening_end, first_begin) {
-                    self.push_offense(opening_end, first_begin, "Space before first block parameter detected.", "");
+                if first_begin > opening_end
+                    && has_only_spaces(self.ctx.source, opening_end, first_begin)
+                {
+                    self.push_offense(
+                        opening_end,
+                        first_begin,
+                        "Space before first block parameter detected.",
+                        "",
+                    );
                 }
                 // Space after last: (last_end, closing_begin) non-empty
-                if closing_begin > last_end && has_only_spaces(self.ctx.source, last_end, closing_begin) {
-                    self.push_offense(last_end, closing_begin, "Space after last block parameter detected.", "");
+                if closing_begin > last_end
+                    && has_only_spaces(self.ctx.source, last_end, closing_begin)
+                {
+                    self.push_offense(
+                        last_end,
+                        closing_begin,
+                        "Space after last block parameter detected.",
+                        "",
+                    );
                 }
             }
             Style::Space => {
@@ -221,14 +249,20 @@ impl<'a> Visitor<'a> {
         while i > 0 && (bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') {
             i -= 1;
         }
-        if i == arg_begin { return; } // no leading space
-        // Skip if newline just before (multiline block args).
-        if i > 0 && (bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r') { return; }
+        if i == arg_begin {
+            return;
+        } // no leading space
+          // Skip if newline just before (multiline block args).
+        if i > 0 && (bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r') {
+            return;
+        }
         // RuboCop: range [i, arg_begin - 1). Length = leading_ws_count - 1.
         // If only 1 leading space, arg_begin - 1 == i, so no offense.
         let space_start = i;
         let space_end = arg_begin - 1;
-        if space_end <= space_start { return; }
+        if space_end <= space_start {
+            return;
+        }
 
         // When leading whitespace runs all the way back to the opening pipe, the
         // "Space before first block parameter" check already generates an offense
@@ -273,15 +307,23 @@ fn include_trailing_comma(source: &str, last_end: usize, closing_begin: usize) -
 }
 
 fn has_only_spaces(source: &str, start: usize, end: usize) -> bool {
-    if start >= end { return false; }
-    source.as_bytes()[start..end].iter().all(|&b| b == b' ' || b == b'\t')
+    if start >= end {
+        return false;
+    }
+    source.as_bytes()[start..end]
+        .iter()
+        .all(|&b| b == b' ' || b == b'\t')
 }
 
 fn collect_args<'a>(bp_node: &ruby_prism::BlockParametersNode<'a>) -> Vec<Node<'a>> {
     let mut out = Vec::new();
     if let Some(params) = bp_node.parameters() {
-        for n in params.requireds().iter() { out.push(n); }
-        for n in params.optionals().iter() { out.push(n); }
+        for n in params.requireds().iter() {
+            out.push(n);
+        }
+        for n in params.optionals().iter() {
+            out.push(n);
+        }
         if let Some(rest) = params.rest() {
             // ImplicitRestNode is the phantom rest from a trailing comma (`|x,|`).
             // It has zero-width presence — skip to avoid false "last arg".
@@ -289,12 +331,22 @@ fn collect_args<'a>(bp_node: &ruby_prism::BlockParametersNode<'a>) -> Vec<Node<'
                 out.push(rest);
             }
         }
-        for n in params.posts().iter() { out.push(n); }
-        for n in params.keywords().iter() { out.push(n); }
-        if let Some(kr) = params.keyword_rest() { out.push(kr); }
-        if let Some(bl) = params.block() { out.push(bl.as_node()); }
+        for n in params.posts().iter() {
+            out.push(n);
+        }
+        for n in params.keywords().iter() {
+            out.push(n);
+        }
+        if let Some(kr) = params.keyword_rest() {
+            out.push(kr);
+        }
+        if let Some(bl) = params.block() {
+            out.push(bl.as_node());
+        }
     }
-    for n in bp_node.locals().iter() { out.push(n); }
+    for n in bp_node.locals().iter() {
+        out.push(n);
+    }
     out.sort_by_key(|n| n.location().start_offset());
     out
 }
@@ -325,7 +377,11 @@ struct Cfg {
     enforced_style_inside_pipes: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style_inside_pipes: "no_space".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style_inside_pipes: "no_space".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/SpaceAroundBlockParameters", |cfg| {

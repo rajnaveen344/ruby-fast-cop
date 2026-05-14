@@ -10,19 +10,31 @@ pub struct EmptyInPattern {
 }
 
 impl EmptyInPattern {
-    pub fn new(allow_comments: bool) -> Self { Self { allow_comments } }
+    pub fn new(allow_comments: bool) -> Self {
+        Self { allow_comments }
+    }
 }
 
 impl Default for EmptyInPattern {
-    fn default() -> Self { Self::new(true) }
+    fn default() -> Self {
+        Self::new(true)
+    }
 }
 
 impl Cop for EmptyInPattern {
-    fn name(&self) -> &'static str { "Lint/EmptyInPattern" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EmptyInPattern"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { cop: self, ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -39,7 +51,9 @@ impl<'a> Visitor<'a> {
         let bytes = self.ctx.source.as_bytes();
         let mut pos = start;
         while pos < end && pos < bytes.len() {
-            if bytes[pos] == b'#' { return true; }
+            if bytes[pos] == b'#' {
+                return true;
+            }
             pos += 1;
         }
         false
@@ -51,8 +65,12 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let conditions: Vec<_> = node.conditions().iter().collect();
         let n = conditions.len();
         for (i, cond) in conditions.iter().enumerate() {
-            let Some(in_node) = cond.as_in_node() else { continue };
-            if in_node.statements().is_some() { continue; }
+            let Some(in_node) = cond.as_in_node() else {
+                continue;
+            };
+            if in_node.statements().is_some() {
+                continue;
+            }
 
             // Allow comments check
             if self.cop.allow_comments {
@@ -64,13 +82,18 @@ impl<'a> Visit<'_> for Visitor<'a> {
                 } else {
                     node.location().end_offset()
                 };
-                if self.has_comment_in_range(in_end, next_start) { continue; }
+                if self.has_comment_in_range(in_end, next_start) {
+                    continue;
+                }
                 // Also inline after `then`
                 if let Some(then_loc) = in_node.then_loc() {
                     let after_then = then_loc.end_offset();
-                    let eol = self.ctx.source[after_then..].find('\n')
+                    let eol = self.ctx.source[after_then..]
+                        .find('\n')
                         .map_or(self.ctx.source.len(), |p| after_then + p);
-                    if self.has_comment_in_range(after_then, eol) { continue; }
+                    if self.has_comment_in_range(after_then, eol) {
+                        continue;
+                    }
                 }
             }
 

@@ -11,15 +11,24 @@ const MSG_WITH_INDEX: &str = "Remove redundant `with_index`.";
 pub struct RedundantWithIndex;
 
 impl RedundantWithIndex {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RedundantWithIndex {
-    fn name(&self) -> &'static str { "Lint/RedundantWithIndex" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RedundantWithIndex"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -82,13 +91,15 @@ impl<'a> Visitor<'a> {
             let correction = Correction::replace(start, end, "each");
 
             self.offenses.push(
-                self.ctx.offense_with_range(
-                    "Lint/RedundantWithIndex",
-                    MSG_EACH_WITH_INDEX,
-                    Severity::Warning,
-                    start,
-                    end,
-                ).with_correction(correction),
+                self.ctx
+                    .offense_with_range(
+                        "Lint/RedundantWithIndex",
+                        MSG_EACH_WITH_INDEX,
+                        Severity::Warning,
+                        start,
+                        end,
+                    )
+                    .with_correction(correction),
             );
         }
     }
@@ -117,13 +128,15 @@ impl<'a> Visitor<'a> {
             let correction = Correction::delete(delete_start, delete_end);
 
             self.offenses.push(
-                self.ctx.offense_with_range(
-                    "Lint/RedundantWithIndex",
-                    MSG_WITH_INDEX,
-                    Severity::Warning,
-                    offense_start,
-                    offense_end,
-                ).with_correction(correction),
+                self.ctx
+                    .offense_with_range(
+                        "Lint/RedundantWithIndex",
+                        MSG_WITH_INDEX,
+                        Severity::Warning,
+                        offense_start,
+                        offense_end,
+                    )
+                    .with_correction(correction),
             );
         }
     }
@@ -170,7 +183,10 @@ fn body_uses_numbered_param_2_or_higher(node: &Node) -> bool {
         }
         Node::StatementsNode { .. } => {
             let stmts = node.as_statements_node().unwrap();
-            stmts.body().iter().any(|child| body_uses_numbered_param_2_or_higher(&child))
+            stmts
+                .body()
+                .iter()
+                .any(|child| body_uses_numbered_param_2_or_higher(&child))
         }
         Node::CallNode { .. } => {
             let call = node.as_call_node().unwrap();
@@ -180,7 +196,11 @@ fn body_uses_numbered_param_2_or_higher(node: &Node) -> bool {
                 }
             }
             if let Some(args) = call.arguments() {
-                if args.arguments().iter().any(|a| body_uses_numbered_param_2_or_higher(&a)) {
+                if args
+                    .arguments()
+                    .iter()
+                    .any(|a| body_uses_numbered_param_2_or_higher(&a))
+                {
                     return true;
                 }
             }
@@ -188,12 +208,22 @@ fn body_uses_numbered_param_2_or_higher(node: &Node) -> bool {
         }
         Node::IfNode { .. } => {
             let n = node.as_if_node().unwrap();
-            if body_uses_numbered_param_2_or_higher(&n.predicate()) { return true; }
+            if body_uses_numbered_param_2_or_higher(&n.predicate()) {
+                return true;
+            }
             if let Some(stmts) = n.statements() {
-                if stmts.body().iter().any(|c| body_uses_numbered_param_2_or_higher(&c)) { return true; }
+                if stmts
+                    .body()
+                    .iter()
+                    .any(|c| body_uses_numbered_param_2_or_higher(&c))
+                {
+                    return true;
+                }
             }
             if let Some(sub) = n.subsequent() {
-                if body_uses_numbered_param_2_or_higher(&sub) { return true; }
+                if body_uses_numbered_param_2_or_higher(&sub) {
+                    return true;
+                }
             }
             false
         }
@@ -210,4 +240,6 @@ fn is_numbered_param_2_or_higher(name: &str) -> bool {
     false
 }
 
-crate::register_cop!("Lint/RedundantWithIndex", |_cfg| Some(Box::new(RedundantWithIndex::new())));
+crate::register_cop!("Lint/RedundantWithIndex", |_cfg| Some(Box::new(
+    RedundantWithIndex::new()
+)));

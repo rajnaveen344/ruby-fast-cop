@@ -3,7 +3,8 @@ use crate::helpers::source::find_comment_start as find_comment_in_line;
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::{Node, ProgramNode, Visit};
 
-const MSG: &str = "Use safe navigation (`&.`) instead of checking if an object exists before calling the method.";
+const MSG: &str =
+    "Use safe navigation (`&.`) instead of checking if an object exists before calling the method.";
 const COP_NAME: &str = "Style/SafeNavigation";
 
 pub struct SafeNavigation {
@@ -17,8 +18,11 @@ impl SafeNavigation {
     pub fn new() -> Self {
         Self {
             allowed_methods: vec![
-                "present?".into(), "blank?".into(), "presence".into(),
-                "try".into(), "try!".into(),
+                "present?".into(),
+                "blank?".into(),
+                "presence".into(),
+                "try".into(),
+                "try!".into(),
             ],
             convert_code_that_can_start_to_return_nil: false,
             max_chain_length: 2,
@@ -55,8 +59,12 @@ impl SafeNavigation {
 }
 
 impl Cop for SafeNavigation {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if !ctx.ruby_version_at_least(2, 3) {
@@ -120,15 +128,35 @@ fn has_dot(call: &ruby_prism::CallNode) -> bool {
 }
 
 fn is_double_colon(source: &str, call: &ruby_prism::CallNode) -> bool {
-    call.call_operator_loc()
-        .map_or(false, |loc| &source[loc.start_offset()..loc.end_offset()] == "::")
+    call.call_operator_loc().map_or(false, |loc| {
+        &source[loc.start_offset()..loc.end_offset()] == "::"
+    })
 }
 
 fn is_operator(name: &[u8]) -> bool {
     matches!(
         name,
-        b"+" | b"-" | b"*" | b"/" | b"%" | b"**" | b"==" | b"!=" | b"<" | b">" | b"<=" | b">="
-            | b"<=>" | b"<<" | b">>" | b"&" | b"|" | b"^" | b"~" | b"+@" | b"-@" | b"=~"
+        b"+" | b"-"
+            | b"*"
+            | b"/"
+            | b"%"
+            | b"**"
+            | b"=="
+            | b"!="
+            | b"<"
+            | b">"
+            | b"<="
+            | b">="
+            | b"<=>"
+            | b"<<"
+            | b">>"
+            | b"&"
+            | b"|"
+            | b"^"
+            | b"~"
+            | b"+@"
+            | b"-@"
+            | b"=~"
             | b"!~"
     )
 }
@@ -136,13 +164,29 @@ fn is_operator(name: &[u8]) -> bool {
 fn is_comparison_or_arith(name: &[u8]) -> bool {
     matches!(
         name,
-        b">" | b"<" | b">=" | b"<=" | b"==" | b"!=" | b"<=>" | b"=~" | b"!~" | b"+" | b"-"
-            | b"*" | b"/" | b"%" | b"**" | b"<<" | b">>"
+        b">" | b"<"
+            | b">="
+            | b"<="
+            | b"=="
+            | b"!="
+            | b"<=>"
+            | b"=~"
+            | b"!~"
+            | b"+"
+            | b"-"
+            | b"*"
+            | b"/"
+            | b"%"
+            | b"**"
+            | b"<<"
+            | b">>"
     )
 }
 
 fn end_of_first_line(source: &str, start_offset: usize) -> usize {
-    source[start_offset..].find('\n').map_or(source.len(), |p| start_offset + p)
+    source[start_offset..]
+        .find('\n')
+        .map_or(source.len(), |p| start_offset + p)
 }
 
 /// Try to extract a CallNode from a Node reference.
@@ -172,7 +216,9 @@ struct SafeNavVisitor<'a> {
 impl<'a> SafeNavVisitor<'a> {
     fn is_allowed_method(&self, node: &Node) -> bool {
         call_name(node).map_or(false, |n| {
-            self.allowed_methods.iter().any(|m| m.as_bytes() == n.as_slice())
+            self.allowed_methods
+                .iter()
+                .any(|m| m.as_bytes() == n.as_slice())
         })
     }
 
@@ -189,8 +235,13 @@ impl<'a> SafeNavVisitor<'a> {
     }
 
     fn is_logic_jump(&self, node: &Node) -> bool {
-        matches!(node, Node::BreakNode{..} | Node::NextNode{..} | Node::ReturnNode{..} | Node::YieldNode{..})
-        || as_call(node).map_or(false, |call| {
+        matches!(
+            node,
+            Node::BreakNode { .. }
+                | Node::NextNode { .. }
+                | Node::ReturnNode { .. }
+                | Node::YieldNode { .. }
+        ) || as_call(node).map_or(false, |call| {
             call.receiver().is_none()
                 && matches!(call.name().as_slice(), b"fail" | b"raise" | b"throw")
         })
@@ -209,11 +260,15 @@ impl<'a> SafeNavVisitor<'a> {
 
     fn is_not_nil_check(&self, node: &Node) -> bool {
         as_call(node).map_or(false, |call| {
-            name_eq(call.name().as_slice(), "!") && call.receiver().and_then(|recv| {
-                as_call(&recv).filter(|inner| {
-                    name_eq(inner.name().as_slice(), "nil?") && inner.receiver().is_some()
-                })
-            }).is_some()
+            name_eq(call.name().as_slice(), "!")
+                && call
+                    .receiver()
+                    .and_then(|recv| {
+                        as_call(&recv).filter(|inner| {
+                            name_eq(inner.name().as_slice(), "nil?") && inner.receiver().is_some()
+                        })
+                    })
+                    .is_some()
         })
     }
 
@@ -282,7 +337,10 @@ impl<'a> SafeNavVisitor<'a> {
         if let Some(call) = as_call(node) {
             if !has_dot(&call) {
                 let n = call.name();
-                if name_eq(n.as_slice(), "[]") || name_eq(n.as_slice(), "[]=") || is_operator(n.as_slice()) {
+                if name_eq(n.as_slice(), "[]")
+                    || name_eq(n.as_slice(), "[]=")
+                    || is_operator(n.as_slice())
+                {
                     return true;
                 }
             }
@@ -342,27 +400,41 @@ impl<'a> SafeNavVisitor<'a> {
 
     // ---- If/Unless handling (unified) ----
 
-    fn check_if_or_unless(&mut self, node_loc: ruby_prism::Location, condition: Node, statements: Option<ruby_prism::StatementsNode>, is_unless: bool) {
+    fn check_if_or_unless(
+        &mut self,
+        node_loc: ruby_prism::Location,
+        condition: Node,
+        statements: Option<ruby_prism::StatementsNode>,
+        is_unless: bool,
+    ) {
         let (checked_var_span, is_nil_form) = match self.extract_checked_var_span(&condition) {
             Some(v) => v,
             None => return,
         };
 
         if is_unless {
-            if is_simple_var(&condition) { return; }
+            if is_simple_var(&condition) {
+                return;
+            }
             let cond_src = node_src(self.source, &condition);
-            if !is_nil_form && !cond_src.starts_with('!') { return; }
+            if !is_nil_form && !cond_src.starts_with('!') {
+                return;
+            }
         }
 
         if !is_unless && !is_nil_form {
             let cond_src = node_src(self.source, &condition);
-            if cond_src.starts_with('!') { return; }
+            if cond_src.starts_with('!') {
+                return;
+            }
         }
 
         let body_node = match statements {
             Some(stmts) => {
                 let body = stmts.body();
-                if body.len() != 1 { return; }
+                if body.len() != 1 {
+                    return;
+                }
                 body.iter().next().unwrap()
             }
             None => return,
@@ -376,7 +448,9 @@ impl<'a> SafeNavVisitor<'a> {
 
         if let Some(call) = as_call(&body_node) {
             let _ = call;
-            if let Some(method_call_node) = self.find_receiver_matching_var(&body_node, checked_var_src) {
+            if let Some(method_call_node) =
+                self.find_receiver_matching_var(&body_node, checked_var_src)
+            {
                 if self.is_dotless_operator_method(&method_call_node) {
                     return;
                 }
@@ -390,16 +464,24 @@ impl<'a> SafeNavVisitor<'a> {
 
         let offense_end = end_of_first_line(self.source, node_loc.start_offset());
         let location = Location::from_offsets(self.source, node_loc.start_offset(), offense_end);
-        let mut offense = Offense::new(COP_NAME, MSG, Severity::Convention, location, self.filename);
+        let mut offense =
+            Offense::new(COP_NAME, MSG, Severity::Convention, location, self.filename);
 
         let body_src = node_src(self.source, &body_node);
         let corrected_body = self.add_safe_nav_all(body_src, checked_var_src);
 
         let full_node_src = &self.source[node_loc.start_offset()..node_loc.end_offset()];
-        let corrected = self.build_if_correction(full_node_src, &corrected_body, &body_node, node_loc.start_offset());
+        let corrected = self.build_if_correction(
+            full_node_src,
+            &corrected_body,
+            &body_node,
+            node_loc.start_offset(),
+        );
 
         offense = offense.with_correction(Correction::replace(
-            node_loc.start_offset(), node_loc.end_offset(), corrected,
+            node_loc.start_offset(),
+            node_loc.end_offset(),
+            corrected,
         ));
 
         self.offenses.push(offense);
@@ -409,7 +491,9 @@ impl<'a> SafeNavVisitor<'a> {
         let node_loc = node.location();
         let node_src_text = &self.source[node_loc.start_offset()..node_loc.end_offset()];
 
-        if node_src_text.starts_with("elsif") { return; }
+        if node_src_text.starts_with("elsif") {
+            return;
+        }
 
         let is_ternary = !node_src_text.starts_with("if")
             && !node_src_text.starts_with("unless")
@@ -421,18 +505,26 @@ impl<'a> SafeNavVisitor<'a> {
             return;
         }
 
-        if node.subsequent().is_some() { return; }
+        if node.subsequent().is_some() {
+            return;
+        }
 
         let is_unless = node_src_text.starts_with("unless");
         self.check_if_or_unless(node_loc, node.predicate(), node.statements(), is_unless);
     }
 
     fn check_unless(&mut self, node: &ruby_prism::UnlessNode) {
-        if node.else_clause().is_some() { return; }
+        if node.else_clause().is_some() {
+            return;
+        }
         self.check_if_or_unless(node.location(), node.predicate(), node.statements(), true);
     }
 
-    fn find_receiver_matching_var<'b>(&self, node: &Node<'b>, checked_var_src: &str) -> Option<Node<'b>> {
+    fn find_receiver_matching_var<'b>(
+        &self,
+        node: &Node<'b>,
+        checked_var_src: &str,
+    ) -> Option<Node<'b>> {
         let call = as_call(node)?;
         if let Some(recv) = call.receiver() {
             if src_match_ignoring_safe_nav(node_src(self.source, &recv), checked_var_src) {
@@ -447,12 +539,20 @@ impl<'a> SafeNavVisitor<'a> {
         as_call(node).map_or(false, |call| {
             call.call_operator_loc().is_none() && {
                 let n = call.name();
-                name_eq(n.as_slice(), "[]") || name_eq(n.as_slice(), "[]=") || is_operator(n.as_slice())
+                name_eq(n.as_slice(), "[]")
+                    || name_eq(n.as_slice(), "[]=")
+                    || is_operator(n.as_slice())
             }
         })
     }
 
-    fn build_if_correction(&self, if_src: &str, corrected_body: &str, body_node: &Node, if_start_offset: usize) -> String {
+    fn build_if_correction(
+        &self,
+        if_src: &str,
+        corrected_body: &str,
+        body_node: &Node,
+        if_start_offset: usize,
+    ) -> String {
         let mut comments_before = Vec::new();
         let mut trailing_comment = String::new();
 
@@ -482,7 +582,12 @@ impl<'a> SafeNavVisitor<'a> {
             }
 
             if line_trimmed.starts_with('#') {
-                let line_offset = if_start_offset + if_src[..].lines().take(i).map(|l| l.len() + 1).sum::<usize>();
+                let line_offset = if_start_offset
+                    + if_src[..]
+                        .lines()
+                        .take(i)
+                        .map(|l| l.len() + 1)
+                        .sum::<usize>();
                 if line_offset < body_start_offset || line_offset >= body_end_offset {
                     comments_before.push(line_trimmed.to_string());
                 }
@@ -506,15 +611,25 @@ impl<'a> SafeNavVisitor<'a> {
 
         let then_node = node.statements().and_then(|stmts| {
             let body = stmts.body();
-            if body.len() == 1 { body.iter().next() } else { None }
+            if body.len() == 1 {
+                body.iter().next()
+            } else {
+                None
+            }
         });
         let else_node = node.subsequent().and_then(|sub| {
             if let Node::ElseNode { .. } = &sub {
                 sub.as_else_node().unwrap().statements().and_then(|stmts| {
                     let body = stmts.body();
-                    if body.len() == 1 { body.iter().next() } else { None }
+                    if body.len() == 1 {
+                        body.iter().next()
+                    } else {
+                        None
+                    }
                 })
-            } else { None }
+            } else {
+                None
+            }
         });
 
         let (then_node, else_node) = match (then_node, else_node) {
@@ -525,14 +640,20 @@ impl<'a> SafeNavVisitor<'a> {
         let then_is_nil = matches!(then_node, Node::NilNode { .. });
         let else_is_nil = matches!(else_node, Node::NilNode { .. });
 
-        if (!then_is_nil && !else_is_nil) || (then_is_nil && else_is_nil) { return; }
+        if (!then_is_nil && !else_is_nil) || (then_is_nil && else_is_nil) {
+            return;
+        }
 
         let (checked_var_span, _) = if else_is_nil {
             let cond_src = node_src(self.source, &condition);
             match self.extract_checked_var_span(&condition) {
                 Some((var_span, is_nil)) => {
-                    if is_nil && !cond_src.starts_with('!') { return; }
-                    if !is_nil && cond_src.starts_with('!') { return; }
+                    if is_nil && !cond_src.starts_with('!') {
+                        return;
+                    }
+                    if !is_nil && cond_src.starts_with('!') {
+                        return;
+                    }
                     (var_span, node_span(&then_node))
                 }
                 None => return,
@@ -541,8 +662,12 @@ impl<'a> SafeNavVisitor<'a> {
             let cond_src = node_src(self.source, &condition);
             match self.extract_checked_var_span(&condition) {
                 Some((var_span, is_nil)) => {
-                    if !is_nil && !cond_src.starts_with('!') && is_simple_var(&condition) { return; }
-                    if is_nil && cond_src.starts_with('!') { return; }
+                    if !is_nil && !cond_src.starts_with('!') && is_simple_var(&condition) {
+                        return;
+                    }
+                    if is_nil && cond_src.starts_with('!') {
+                        return;
+                    }
                     (var_span, node_span(&else_node))
                 }
                 None => return,
@@ -560,23 +685,33 @@ impl<'a> SafeNavVisitor<'a> {
             || self.is_allowed_method(&method_node)
             || self.ends_with_nil_check(&method_node)
             || self.is_negation(&method_node)
-        { return; }
+        {
+            return;
+        }
 
         if let Some(method_call) = self.find_receiver_matching_var(&method_node, checked_var_src) {
-            if self.is_dotless_operator_method(&method_call) { return; }
+            if self.is_dotless_operator_method(&method_call) {
+                return;
+            }
             if let Some(mc) = as_call(&method_call) {
-                if is_double_colon(self.source, &mc) { return; }
+                if is_double_colon(self.source, &mc) {
+                    return;
+                }
             }
         }
 
         let node_loc = node.location();
-        let location = Location::from_offsets(self.source, node_loc.start_offset(), node_loc.end_offset());
-        let mut offense = Offense::new(COP_NAME, MSG, Severity::Convention, location, self.filename);
+        let location =
+            Location::from_offsets(self.source, node_loc.start_offset(), node_loc.end_offset());
+        let mut offense =
+            Offense::new(COP_NAME, MSG, Severity::Convention, location, self.filename);
 
         let method_src = node_src(self.source, &method_node);
         let corrected = self.add_safe_nav_all(method_src, checked_var_src);
         offense = offense.with_correction(Correction::replace(
-            node_loc.start_offset(), node_loc.end_offset(), corrected,
+            node_loc.start_offset(),
+            node_loc.end_offset(),
+            corrected,
         ));
 
         self.offenses.push(offense);
@@ -620,7 +755,9 @@ impl<'a> SafeNavVisitor<'a> {
                     i += 1;
                 }
             } else {
-                if !is_op1 { slices.push((span1, None)); }
+                if !is_op1 {
+                    slices.push((span1, None));
+                }
                 i += 1;
             }
         }
@@ -652,7 +789,12 @@ impl<'a> SafeNavVisitor<'a> {
         }
     }
 
-    fn collect_descendant_and_parts(&self, node: &Node, parts: &mut Vec<(Span, bool)>, is_top: bool) {
+    fn collect_descendant_and_parts(
+        &self,
+        node: &Node,
+        parts: &mut Vec<(Span, bool)>,
+        is_top: bool,
+    ) {
         match node {
             Node::AndNode { .. } => {
                 let and = node.as_and_node().unwrap();
@@ -686,15 +828,19 @@ impl<'a> SafeNavVisitor<'a> {
             Node::ParenthesesNode { .. } => {
                 let paren = node.as_parentheses_node().unwrap();
                 if let Some(body) = paren.body() {
-                    if self.body_contains_and(&body) { return true; }
+                    if self.body_contains_and(&body) {
+                        return true;
+                    }
                     return self.and_inside_begin(&body);
                 }
                 false
             }
-            Node::StatementsNode { .. } => {
-                node.as_statements_node().unwrap().body().iter()
-                    .any(|stmt| self.and_inside_begin(&stmt))
-            }
+            Node::StatementsNode { .. } => node
+                .as_statements_node()
+                .unwrap()
+                .body()
+                .iter()
+                .any(|stmt| self.and_inside_begin(&stmt)),
             Node::AndNode { .. } => {
                 let and = node.as_and_node().unwrap();
                 self.and_inside_begin(&and.left()) || self.and_inside_begin(&and.right())
@@ -710,15 +856,23 @@ impl<'a> SafeNavVisitor<'a> {
     fn body_contains_and(&self, node: &Node) -> bool {
         match node {
             Node::AndNode { .. } => true,
-            Node::StatementsNode { .. } => {
-                node.as_statements_node().unwrap().body().iter()
-                    .any(|s| matches!(s, Node::AndNode { .. }))
-            }
+            Node::StatementsNode { .. } => node
+                .as_statements_node()
+                .unwrap()
+                .body()
+                .iter()
+                .any(|s| matches!(s, Node::AndNode { .. })),
             _ => false,
         }
     }
 
-    fn check_and_pair(&mut self, lhs_span: &Span, lhs_op_span: &Span, rhs_span: &Span, lhs_overlaps_prev_rhs: bool) -> bool {
+    fn check_and_pair(
+        &mut self,
+        lhs_span: &Span,
+        lhs_op_span: &Span,
+        rhs_span: &Span,
+        lhs_overlaps_prev_rhs: bool,
+    ) -> bool {
         let lhs_src = span_src(self.source, *lhs_span);
         let rhs_src = span_src(self.source, *rhs_span);
 
@@ -729,19 +883,25 @@ impl<'a> SafeNavVisitor<'a> {
             let prog = lhs_parsed.node();
             let prog = prog.as_program_node().unwrap();
             let body = prog.statements().body();
-            if body.len() != 1 { return false; }
+            if body.len() != 1 {
+                return false;
+            }
             body.iter().next().unwrap()
         };
         let rhs_node = {
             let prog = rhs_parsed.node();
             let prog = prog.as_program_node().unwrap();
             let body = prog.statements().body();
-            if body.len() != 1 { return false; }
+            if body.len() != 1 {
+                return false;
+            }
             body.iter().next().unwrap()
         };
 
         let is_not_nil = self.is_not_nil_check(&lhs_node);
-        if is_not_nil && !self.convert_nil { return false; }
+        if is_not_nil && !self.convert_nil {
+            return false;
+        }
 
         let checked_var_src: String = if is_not_nil {
             match self.not_nil_receiver_src(lhs_src, &lhs_node) {
@@ -755,10 +915,14 @@ impl<'a> SafeNavVisitor<'a> {
             }
         };
 
-        if !is_not_nil && !self.is_valid_and_lhs(&lhs_node) { return false; }
+        if !is_not_nil && !self.is_valid_and_lhs(&lhs_node) {
+            return false;
+        }
 
         let actual_rhs = self.unwrap_parens_parsed(&rhs_node);
-        if !self.find_matching_receiver(&actual_rhs, rhs_src, &checked_var_src) { return false; }
+        if !self.find_matching_receiver(&actual_rhs, rhs_src, &checked_var_src) {
+            return false;
+        }
 
         if self.is_operator_call(&actual_rhs)
             || self.chain_length(&actual_rhs, rhs_src, &checked_var_src) > self.max_chain_length
@@ -770,16 +934,24 @@ impl<'a> SafeNavVisitor<'a> {
             || self.ends_with_empty(&actual_rhs)
             || self.is_negation(&rhs_node)
             || self.has_unsafe_ancestor_in(&actual_rhs, rhs_src, &checked_var_src)
-        { return false; }
+        {
+            return false;
+        }
 
         let location = Location::from_offsets(self.source, lhs_span.0, rhs_span.1);
-        let mut offense = Offense::new(COP_NAME, MSG, Severity::Convention, location, self.filename);
+        let mut offense =
+            Offense::new(COP_NAME, MSG, Severity::Convention, location, self.filename);
 
         if !self.node_contains_or(&rhs_node) {
             let edits = self.build_and_correction_edits(
-                lhs_span, lhs_op_span, rhs_span,
-                &checked_var_src, rhs_src, &actual_rhs,
-                rhs_span.0, lhs_overlaps_prev_rhs,
+                lhs_span,
+                lhs_op_span,
+                rhs_span,
+                &checked_var_src,
+                rhs_src,
+                &actual_rhs,
+                rhs_span.0,
+                lhs_overlaps_prev_rhs,
             );
             if !edits.is_empty() {
                 offense = offense.with_correction(Correction { edits });
@@ -791,16 +963,30 @@ impl<'a> SafeNavVisitor<'a> {
     }
 
     fn build_and_correction_edits(
-        &self, lhs_span: &Span, lhs_op_span: &Span, _rhs_span: &Span,
-        checked_var_src: &str, rhs_src: &str, actual_rhs: &Node,
-        rhs_base_offset: usize, lhs_overlaps_prev_rhs: bool,
+        &self,
+        lhs_span: &Span,
+        lhs_op_span: &Span,
+        _rhs_span: &Span,
+        checked_var_src: &str,
+        rhs_src: &str,
+        actual_rhs: &Node,
+        rhs_base_offset: usize,
+        lhs_overlaps_prev_rhs: bool,
     ) -> Vec<crate::offense::Edit> {
         use crate::offense::Edit;
         let mut edits = Vec::new();
 
         let mut dot_positions: Vec<usize> = Vec::new();
-        self.collect_chain_dots(actual_rhs, rhs_src, checked_var_src, rhs_base_offset, &mut dot_positions);
-        if dot_positions.is_empty() { return edits; }
+        self.collect_chain_dots(
+            actual_rhs,
+            rhs_src,
+            checked_var_src,
+            rhs_base_offset,
+            &mut dot_positions,
+        );
+        if dot_positions.is_empty() {
+            return edits;
+        }
 
         dot_positions.sort();
         let innermost_dot = dot_positions[0];
@@ -808,28 +994,59 @@ impl<'a> SafeNavVisitor<'a> {
         if lhs_overlaps_prev_rhs {
             let op_start = self.skip_whitespace_left(lhs_op_span.0);
             let op_end = self.skip_whitespace_right(lhs_op_span.1);
-            edits.push(Edit { start_offset: op_start, end_offset: op_end, replacement: String::new() });
+            edits.push(Edit {
+                start_offset: op_start,
+                end_offset: op_end,
+                replacement: String::new(),
+            });
 
-            if let Some((recv_start, _)) = self.find_receiver_global_offset(actual_rhs, rhs_src, checked_var_src, rhs_base_offset) {
-                edits.push(Edit { start_offset: recv_start, end_offset: innermost_dot, replacement: String::new() });
+            if let Some((recv_start, _)) = self.find_receiver_global_offset(
+                actual_rhs,
+                rhs_src,
+                checked_var_src,
+                rhs_base_offset,
+            ) {
+                edits.push(Edit {
+                    start_offset: recv_start,
+                    end_offset: innermost_dot,
+                    replacement: String::new(),
+                });
             }
         } else {
             let op_end = self.skip_whitespace_right(lhs_op_span.1);
-            edits.push(Edit { start_offset: lhs_span.0, end_offset: op_end, replacement: String::new() });
+            edits.push(Edit {
+                start_offset: lhs_span.0,
+                end_offset: op_end,
+                replacement: String::new(),
+            });
 
-            if let Some((recv_start, recv_end)) = self.find_receiver_global_offset(actual_rhs, rhs_src, checked_var_src, rhs_base_offset) {
+            if let Some((recv_start, recv_end)) = self.find_receiver_global_offset(
+                actual_rhs,
+                rhs_src,
+                checked_var_src,
+                rhs_base_offset,
+            ) {
                 let recv_text = &self.source[recv_start..recv_end];
                 if recv_text != checked_var_src {
-                    edits.push(Edit { start_offset: recv_start, end_offset: recv_end, replacement: checked_var_src.to_string() });
+                    edits.push(Edit {
+                        start_offset: recv_start,
+                        end_offset: recv_end,
+                        replacement: checked_var_src.to_string(),
+                    });
                 }
             }
         }
 
         for &dot_pos in &dot_positions {
-            if dot_pos < self.source.len() && self.source.as_bytes()[dot_pos] == b'.'
+            if dot_pos < self.source.len()
+                && self.source.as_bytes()[dot_pos] == b'.'
                 && (dot_pos == 0 || self.source.as_bytes()[dot_pos - 1] != b'&')
             {
-                edits.push(Edit { start_offset: dot_pos, end_offset: dot_pos, replacement: "&".to_string() });
+                edits.push(Edit {
+                    start_offset: dot_pos,
+                    end_offset: dot_pos,
+                    replacement: "&".to_string(),
+                });
             }
         }
 
@@ -839,29 +1056,49 @@ impl<'a> SafeNavVisitor<'a> {
     fn skip_whitespace_left(&self, pos: usize) -> usize {
         let bytes = self.source.as_bytes();
         let mut p = pos;
-        while p > 0 && matches!(bytes[p - 1], b' ' | b'\t') { p -= 1; }
+        while p > 0 && matches!(bytes[p - 1], b' ' | b'\t') {
+            p -= 1;
+        }
         p
     }
 
     fn skip_whitespace_right(&self, pos: usize) -> usize {
         let bytes = self.source.as_bytes();
         let mut p = pos;
-        while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') { p += 1; }
+        while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
+            p += 1;
+        }
         p
     }
 
-    fn find_receiver_global_offset(&self, rhs_node: &Node, rhs_src: &str, checked_var_src: &str, rhs_base_offset: usize) -> Option<Span> {
+    fn find_receiver_global_offset(
+        &self,
+        rhs_node: &Node,
+        rhs_src: &str,
+        checked_var_src: &str,
+        rhs_base_offset: usize,
+    ) -> Option<Span> {
         let call = as_call(rhs_node)?;
         let recv = call.receiver()?;
         if src_match_ignoring_safe_nav(node_src(rhs_src, &recv), checked_var_src) {
             let loc = recv.location();
-            Some((rhs_base_offset + loc.start_offset(), rhs_base_offset + loc.end_offset()))
+            Some((
+                rhs_base_offset + loc.start_offset(),
+                rhs_base_offset + loc.end_offset(),
+            ))
         } else {
             self.find_receiver_global_offset(&recv, rhs_src, checked_var_src, rhs_base_offset)
         }
     }
 
-    fn collect_chain_dots(&self, node: &Node, rhs_src: &str, checked_var_src: &str, rhs_base_offset: usize, dots: &mut Vec<usize>) {
+    fn collect_chain_dots(
+        &self,
+        node: &Node,
+        rhs_src: &str,
+        checked_var_src: &str,
+        rhs_base_offset: usize,
+        dots: &mut Vec<usize>,
+    ) {
         if let Some(call) = as_call(node) {
             if let Some(recv) = call.receiver() {
                 if let Some(dot_loc) = call.call_operator_loc() {
@@ -882,10 +1119,14 @@ impl<'a> SafeNavVisitor<'a> {
 
     fn not_nil_receiver_src<'b>(&self, parent_src: &'b str, node: &Node) -> Option<&'b str> {
         let call = as_call(node)?;
-        if !name_eq(call.name().as_slice(), "!") { return None; }
+        if !name_eq(call.name().as_slice(), "!") {
+            return None;
+        }
         let recv = call.receiver()?;
         let inner = as_call(&recv)?;
-        if !name_eq(inner.name().as_slice(), "nil?") { return None; }
+        if !name_eq(inner.name().as_slice(), "nil?") {
+            return None;
+        }
         inner.receiver().map(|r| node_src(parent_src, &r))
     }
 
@@ -902,9 +1143,10 @@ impl<'a> SafeNavVisitor<'a> {
     }
 
     fn is_valid_and_lhs(&self, lhs: &Node) -> bool {
-        is_simple_var(lhs) || as_call(lhs).map_or(false, |c| {
-            c.call_operator_loc().is_some() || c.receiver().is_some()
-        })
+        is_simple_var(lhs)
+            || as_call(lhs).map_or(false, |c| {
+                c.call_operator_loc().is_some() || c.receiver().is_some()
+            })
     }
 
     fn unwrap_parens_parsed<'b>(&self, node: &Node<'b>) -> Node<'b> {
@@ -931,7 +1173,11 @@ impl<'a> SafeNavVisitor<'a> {
             Node::ParenthesesNode { .. } => {
                 if let Some(body) = node.as_parentheses_node().unwrap().body() {
                     if let Node::StatementsNode { .. } = &body {
-                        return body.as_statements_node().unwrap().body().iter()
+                        return body
+                            .as_statements_node()
+                            .unwrap()
+                            .body()
+                            .iter()
                             .any(|stmt| self.node_contains_or(&stmt));
                     }
                     return self.node_contains_or(&body);
@@ -970,11 +1216,26 @@ impl<'a> SafeNavVisitor<'a> {
 
         while let Some(ch) = chars.next() {
             match ch {
-                '"' | '\'' if !in_string => { in_string = true; string_delim = ch; result.push(ch); }
-                c if in_string && c == string_delim => { in_string = false; result.push(ch); }
-                _ if in_string => { result.push(ch); }
-                '(' | '[' | '{' => { depth += 1; result.push(ch); }
-                ')' | ']' | '}' => { depth -= 1; result.push(ch); }
+                '"' | '\'' if !in_string => {
+                    in_string = true;
+                    string_delim = ch;
+                    result.push(ch);
+                }
+                c if in_string && c == string_delim => {
+                    in_string = false;
+                    result.push(ch);
+                }
+                _ if in_string => {
+                    result.push(ch);
+                }
+                '(' | '[' | '{' => {
+                    depth += 1;
+                    result.push(ch);
+                }
+                ')' | ']' | '}' => {
+                    depth -= 1;
+                    result.push(ch);
+                }
                 '.' if depth == 0 => {
                     if chars.peek() == Some(&'.') {
                         result.push('.');
@@ -984,8 +1245,12 @@ impl<'a> SafeNavVisitor<'a> {
                         result.push_str("&.");
                     }
                 }
-                '&' if depth == 0 && chars.peek() == Some(&'.') => { result.push('&'); }
-                _ => { result.push(ch); }
+                '&' if depth == 0 && chars.peek() == Some(&'.') => {
+                    result.push('&');
+                }
+                _ => {
+                    result.push(ch);
+                }
             }
         }
         result
@@ -1016,14 +1281,20 @@ fn dup_node<'pr>(node: &Node<'pr>) -> Node<'pr> {
         Node::TrueNode { .. } => node.as_true_node().unwrap().as_node(),
         Node::FalseNode { .. } => node.as_false_node().unwrap().as_node(),
         Node::SelfNode { .. } => node.as_self_node().unwrap().as_node(),
-        Node::InstanceVariableReadNode { .. } => node.as_instance_variable_read_node().unwrap().as_node(),
+        Node::InstanceVariableReadNode { .. } => {
+            node.as_instance_variable_read_node().unwrap().as_node()
+        }
         Node::ClassVariableReadNode { .. } => node.as_class_variable_read_node().unwrap().as_node(),
-        Node::GlobalVariableReadNode { .. } => node.as_global_variable_read_node().unwrap().as_node(),
+        Node::GlobalVariableReadNode { .. } => {
+            node.as_global_variable_read_node().unwrap().as_node()
+        }
         Node::ConstantPathNode { .. } => node.as_constant_path_node().unwrap().as_node(),
         Node::BlockNode { .. } => node.as_block_node().unwrap().as_node(),
         Node::ArrayNode { .. } => node.as_array_node().unwrap().as_node(),
         Node::HashNode { .. } => node.as_hash_node().unwrap().as_node(),
-        Node::InterpolatedStringNode { .. } => node.as_interpolated_string_node().unwrap().as_node(),
+        Node::InterpolatedStringNode { .. } => {
+            node.as_interpolated_string_node().unwrap().as_node()
+        }
         Node::RegularExpressionNode { .. } => node.as_regular_expression_node().unwrap().as_node(),
         Node::BeginNode { .. } => node.as_begin_node().unwrap().as_node(),
         Node::RangeNode { .. } => node.as_range_node().unwrap().as_node(),
@@ -1031,8 +1302,12 @@ fn dup_node<'pr>(node: &Node<'pr>) -> Node<'pr> {
         Node::DefNode { .. } => node.as_def_node().unwrap().as_node(),
         Node::ClassNode { .. } => node.as_class_node().unwrap().as_node(),
         Node::ModuleNode { .. } => node.as_module_node().unwrap().as_node(),
-        Node::LocalVariableWriteNode { .. } => node.as_local_variable_write_node().unwrap().as_node(),
-        Node::InstanceVariableWriteNode { .. } => node.as_instance_variable_write_node().unwrap().as_node(),
+        Node::LocalVariableWriteNode { .. } => {
+            node.as_local_variable_write_node().unwrap().as_node()
+        }
+        Node::InstanceVariableWriteNode { .. } => {
+            node.as_instance_variable_write_node().unwrap().as_node()
+        }
         Node::MultiWriteNode { .. } => node.as_multi_write_node().unwrap().as_node(),
         Node::SplatNode { .. } => node.as_splat_node().unwrap().as_node(),
         _ => {
@@ -1090,8 +1365,10 @@ crate::register_cop!("Style/SafeNavigation", |cfg| {
     let safe_nav_chain_enabled = cop_config
         .and_then(|c| c.raw.get("SafeNavigationChainEnabled"))
         .and_then(|v| v.as_bool())
-        .or_else(|| cfg.get_cop_config("Lint/SafeNavigationChain")
-            .and_then(|c| c.enabled))
+        .or_else(|| {
+            cfg.get_cop_config("Lint/SafeNavigationChain")
+                .and_then(|c| c.enabled)
+        })
         .unwrap_or(true);
     Some(Box::new(SafeNavigation::with_full_config(
         allowed_methods,

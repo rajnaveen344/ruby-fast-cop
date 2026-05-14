@@ -13,17 +13,25 @@ pub struct RedundantSplatExpansion {
 
 impl RedundantSplatExpansion {
     pub fn new(allow_percent_literal_array_argument: bool) -> Self {
-        Self { allow_percent_literal_array_argument }
+        Self {
+            allow_percent_literal_array_argument,
+        }
     }
 }
 
 impl Default for RedundantSplatExpansion {
-    fn default() -> Self { Self::new(true) }
+    fn default() -> Self {
+        Self::new(true)
+    }
 }
 
 impl Cop for RedundantSplatExpansion {
-    fn name(&self) -> &'static str { "Lint/RedundantSplatExpansion" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RedundantSplatExpansion"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = SplatVisitor {
@@ -55,7 +63,13 @@ struct SplatVisitor<'a> {
 }
 
 impl<'a> SplatVisitor<'a> {
-    fn check_splat(&mut self, node: &ruby_prism::SplatNode, parent_kind: ParentKind, parent_array_size: usize, parent_array_loc: Option<(usize, usize)>) {
+    fn check_splat(
+        &mut self,
+        node: &ruby_prism::SplatNode,
+        parent_kind: ParentKind,
+        parent_array_size: usize,
+        parent_array_loc: Option<(usize, usize)>,
+    ) {
         let expression = match node.expression() {
             Some(e) => e,
             None => return,
@@ -79,7 +93,8 @@ impl<'a> SplatVisitor<'a> {
         // For Array.new calls: check context restrictions
         if is_array_new_expr(&expression) {
             // Array.new inside array literal with >1 elements: allow
-            if (parent_kind == ParentKind::BracketedArray || parent_kind == ParentKind::UnbracketedArray)
+            if (parent_kind == ParentKind::BracketedArray
+                || parent_kind == ParentKind::UnbracketedArray)
                 && parent_array_size > 1
             {
                 return;
@@ -98,10 +113,12 @@ impl<'a> SplatVisitor<'a> {
         // Handle Array.new special case:
         // `[*Array.new(foo)]` → `Array.new(foo)` (replace parent array span)
         if is_array_new_expr(&expression) {
-            let expr_src = &self.ctx.source[expression.location().start_offset()..expression.location().end_offset()];
+            let expr_src = &self.ctx.source
+                [expression.location().start_offset()..expression.location().end_offset()];
             let (corr_start, corr_end) = if parent_kind == ParentKind::BracketedArray {
                 // Replace parent array: `[*Array.new(foo)]` → `Array.new(foo)`
-                parent_array_loc.unwrap_or((node.location().start_offset(), node.location().end_offset()))
+                parent_array_loc
+                    .unwrap_or((node.location().start_offset(), node.location().end_offset()))
             } else {
                 // In call args: `send(*Array.new(foo))` → `send(Array.new(foo))`
                 // Just replace the splat node
@@ -109,13 +126,17 @@ impl<'a> SplatVisitor<'a> {
             };
             let correction = Correction::replace(corr_start, corr_end, expr_src);
             let loc = node.location();
-            self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(),
-                MSG,
-                self.cop.severity(),
-                loc.start_offset(),
-                loc.end_offset(),
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        self.cop.name(),
+                        MSG,
+                        self.cop.severity(),
+                        loc.start_offset(),
+                        loc.end_offset(),
+                    )
+                    .with_correction(correction),
+            );
             return;
         }
 
@@ -141,65 +162,87 @@ impl<'a> SplatVisitor<'a> {
             // Correction: expand array elements inline (remove_brackets)
             let replacement = remove_brackets_str(&expression, self.ctx.source);
             let correction = Correction::replace(loc.start_offset(), loc.end_offset(), replacement);
-            self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(),
-                ARRAY_PARAM_MSG,
-                self.cop.severity(),
-                loc.start_offset(),
-                loc.end_offset(),
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        self.cop.name(),
+                        ARRAY_PARAM_MSG,
+                        self.cop.severity(),
+                        loc.start_offset(),
+                        loc.end_offset(),
+                    )
+                    .with_correction(correction),
+            );
         } else if is_array_splat && is_when {
             // When/rescue: expand array elements
             let replacement = remove_brackets_str(&expression, self.ctx.source);
             let correction = Correction::replace(loc.start_offset(), loc.end_offset(), replacement);
-            self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(),
-                MSG,
-                self.cop.severity(),
-                loc.start_offset(),
-                loc.end_offset(),
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        self.cop.name(),
+                        MSG,
+                        self.cop.severity(),
+                        loc.start_offset(),
+                        loc.end_offset(),
+                    )
+                    .with_correction(correction),
+            );
         } else if is_array_splat && is_rescue {
             // Rescue: expand array elements
             let replacement = remove_brackets_str(&expression, self.ctx.source);
             let correction = Correction::replace(loc.start_offset(), loc.end_offset(), replacement);
-            self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(),
-                MSG,
-                self.cop.severity(),
-                loc.start_offset(),
-                loc.end_offset(),
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        self.cop.name(),
+                        MSG,
+                        self.cop.severity(),
+                        loc.start_offset(),
+                        loc.end_offset(),
+                    )
+                    .with_correction(correction),
+            );
         } else if is_array_splat {
             // Assignment context: delete `*` only (keep the `[...]`)
             // splat operator is one byte `*`
             let star_end = loc.start_offset() + 1;
             let correction = Correction::delete(loc.start_offset(), star_end);
-            self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(),
-                MSG,
-                self.cop.severity(),
-                loc.start_offset(),
-                loc.end_offset(),
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        self.cop.name(),
+                        MSG,
+                        self.cop.severity(),
+                        loc.start_offset(),
+                        loc.end_offset(),
+                    )
+                    .with_correction(correction),
+            );
         } else {
             // Non-array splat (`*'a'`, `*1`, etc.)
-            let expr_src = &self.ctx.source[expression.location().start_offset()..expression.location().end_offset()];
+            let expr_src = &self.ctx.source
+                [expression.location().start_offset()..expression.location().end_offset()];
             // wrap_in_brackets? in RuboCop = parent is an unbracketed array (i.e., assignment context)
-            let should_wrap = parent_kind == ParentKind::Assignment || parent_kind == ParentKind::UnbracketedArray;
+            let should_wrap = parent_kind == ParentKind::Assignment
+                || parent_kind == ParentKind::UnbracketedArray;
             let replacement = if should_wrap {
                 format!("[{}]", expr_src)
             } else {
                 expr_src.to_string()
             };
             let correction = Correction::replace(loc.start_offset(), loc.end_offset(), replacement);
-            self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(),
-                MSG,
-                self.cop.severity(),
-                loc.start_offset(),
-                loc.end_offset(),
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        self.cop.name(),
+                        MSG,
+                        self.cop.severity(),
+                        loc.start_offset(),
+                        loc.end_offset(),
+                    )
+                    .with_correction(correction),
+            );
         }
     }
 
@@ -297,13 +340,17 @@ impl Visit<'_> for SplatVisitor<'_> {
 fn remove_brackets_str(array_node: &Node, source: &str) -> String {
     let arr = match array_node.as_array_node() {
         Some(a) => a,
-        None => return source[array_node.location().start_offset()..array_node.location().end_offset()].to_string(),
+        None => {
+            return source[array_node.location().start_offset()..array_node.location().end_offset()]
+                .to_string()
+        }
     };
 
     // Get the opening bracket source to detect %w/%W/%i/%I
-    let opening = arr.opening_loc().map(|loc| {
-        source[loc.start_offset()..loc.end_offset()].to_string()
-    }).unwrap_or_default();
+    let opening = arr
+        .opening_loc()
+        .map(|loc| source[loc.start_offset()..loc.end_offset()].to_string())
+        .unwrap_or_default();
 
     let elements: Vec<_> = arr.elements().iter().collect();
 
@@ -312,7 +359,8 @@ fn remove_brackets_str(array_node: &Node, source: &str) -> String {
         let use_double = opening.starts_with("%W");
         let mut parts = Vec::new();
         for elem in &elements {
-            let elem_src = source[elem.location().start_offset()..elem.location().end_offset()].to_string();
+            let elem_src =
+                source[elem.location().start_offset()..elem.location().end_offset()].to_string();
             if use_double {
                 parts.push(format!("\"{}\"", elem_src));
             } else {
@@ -324,7 +372,8 @@ fn remove_brackets_str(array_node: &Node, source: &str) -> String {
         // %i: plain symbols → :word
         let mut parts = Vec::new();
         for elem in &elements {
-            let elem_src = source[elem.location().start_offset()..elem.location().end_offset()].to_string();
+            let elem_src =
+                source[elem.location().start_offset()..elem.location().end_offset()].to_string();
             parts.push(format!(":{}", elem_src));
         }
         parts.join(", ")
@@ -332,7 +381,8 @@ fn remove_brackets_str(array_node: &Node, source: &str) -> String {
         // %I: interpolated symbols → :"word"
         let mut parts = Vec::new();
         for elem in &elements {
-            let elem_src = source[elem.location().start_offset()..elem.location().end_offset()].to_string();
+            let elem_src =
+                source[elem.location().start_offset()..elem.location().end_offset()].to_string();
             let formatted = format!(":\"{}\"", elem_src);
             parts.push(formatted);
         }
@@ -341,7 +391,8 @@ fn remove_brackets_str(array_node: &Node, source: &str) -> String {
         // Regular array [a, b, c] → a, b, c
         let mut parts = Vec::new();
         for elem in &elements {
-            let elem_src = source[elem.location().start_offset()..elem.location().end_offset()].to_string();
+            let elem_src =
+                source[elem.location().start_offset()..elem.location().end_offset()].to_string();
             parts.push(elem_src);
         }
         parts.join(", ")
@@ -371,7 +422,8 @@ fn is_array_new_expr(node: &Node) -> bool {
 fn is_array_const(node: &Node) -> bool {
     match node {
         Node::ConstantReadNode { .. } => {
-            let name = String::from_utf8_lossy(node.as_constant_read_node().unwrap().name().as_slice());
+            let name =
+                String::from_utf8_lossy(node.as_constant_read_node().unwrap().name().as_slice());
             name.as_ref() == "Array"
         }
         Node::ConstantPathNode { .. } => {
@@ -394,7 +446,10 @@ fn is_array_const(node: &Node) -> bool {
 fn is_percent_literal_array(node: &Node, ctx: &CheckContext) -> bool {
     if let Some(arr) = node.as_array_node() {
         let src = &ctx.source[arr.location().start_offset()..arr.location().end_offset()];
-        src.starts_with("%w") || src.starts_with("%W") || src.starts_with("%i") || src.starts_with("%I")
+        src.starts_with("%w")
+            || src.starts_with("%W")
+            || src.starts_with("%i")
+            || src.starts_with("%I")
     } else {
         false
     }
@@ -408,11 +463,15 @@ struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Self { allow_percent_literal_array_argument: true }
+        Self {
+            allow_percent_literal_array_argument: true,
+        }
     }
 }
 
 crate::register_cop!("Lint/RedundantSplatExpansion", |cfg| {
     let c: Cfg = cfg.typed("Lint/RedundantSplatExpansion");
-    Some(Box::new(RedundantSplatExpansion::new(c.allow_percent_literal_array_argument)))
+    Some(Box::new(RedundantSplatExpansion::new(
+        c.allow_percent_literal_array_argument,
+    )))
 });

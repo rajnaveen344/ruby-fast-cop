@@ -9,15 +9,24 @@ use ruby_prism::Visit;
 pub struct DuplicateRescueException;
 
 impl DuplicateRescueException {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicateRescueException {
-    fn name(&self) -> &'static str { "Lint/DuplicateRescueException" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateRescueException"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = RescueVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = RescueVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -42,7 +51,10 @@ impl<'a> RescueVisitor<'a> {
     fn check_one_rescue(&mut self, rescue: &ruby_prism::RescueNode, seen: &mut Vec<String>) {
         for exc in rescue.exceptions().iter() {
             let loc = exc.location();
-            let src = self.ctx.src(loc.start_offset(), loc.end_offset()).to_string();
+            let src = self
+                .ctx
+                .src(loc.start_offset(), loc.end_offset())
+                .to_string();
             if seen.contains(&src) {
                 self.offenses.push(self.ctx.offense_with_range(
                     "Lint/DuplicateRescueException",

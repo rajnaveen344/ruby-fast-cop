@@ -20,7 +20,9 @@ pub struct MultilineMemoization {
 
 impl Default for MultilineMemoization {
     fn default() -> Self {
-        Self { style: Style::Keyword }
+        Self {
+            style: Style::Keyword,
+        }
     }
 }
 
@@ -42,7 +44,11 @@ impl MemoVisitor<'_> {
     }
 
     fn check_rhs(&mut self, rhs: Node, node_start: usize, node_end: usize) {
-        if !Self::is_multiline_source(rhs.location().start_offset(), rhs.location().end_offset(), self.ctx.source) {
+        if !Self::is_multiline_source(
+            rhs.location().start_offset(),
+            rhs.location().end_offset(),
+            self.ctx.source,
+        ) {
             return;
         }
 
@@ -71,7 +77,8 @@ impl MemoVisitor<'_> {
                         let close = parens.closing_loc();
                         // For multiline: check if content starts on next line (( followed by \n)
                         // or on same line ((bar ||...).
-                        let is_multiline = self.ctx.line_of(open.start_offset()) != self.ctx.line_of(close.start_offset());
+                        let is_multiline = self.ctx.line_of(open.start_offset())
+                            != self.ctx.line_of(close.start_offset());
                         let (begin_repl, end_repl) = if is_multiline {
                             let col = self.ctx.col_of(open.start_offset());
                             let indent = " ".repeat(col);
@@ -91,7 +98,8 @@ impl MemoVisitor<'_> {
                             let close_start = close.start_offset();
                             let line_start = self.ctx.line_start(close_start);
                             let before_close = &self.ctx.source[line_start..close_start];
-                            let close_on_own_line = before_close.chars().all(|c| c == ' ' || c == '\t');
+                            let close_on_own_line =
+                                before_close.chars().all(|c| c == ' ' || c == '\t');
                             let end_repl = if close_on_own_line {
                                 "end".to_string() // ) is already at the right column; just replace with end
                             } else {
@@ -103,31 +111,63 @@ impl MemoVisitor<'_> {
                         };
                         Some(Correction {
                             edits: vec![
-                                Edit { start_offset: close.start_offset(), end_offset: close.end_offset(), replacement: end_repl },
-                                Edit { start_offset: open.start_offset(), end_offset: open.end_offset(), replacement: begin_repl },
+                                Edit {
+                                    start_offset: close.start_offset(),
+                                    end_offset: close.end_offset(),
+                                    replacement: end_repl,
+                                },
+                                Edit {
+                                    start_offset: open.start_offset(),
+                                    end_offset: open.end_offset(),
+                                    replacement: begin_repl,
+                                },
                             ],
                         })
-                    } else { None }
+                    } else {
+                        None
+                    }
                 }
                 Style::Braces => {
                     // rhs is BeginNode: begin → (, end → )
                     if let Some(begin_node) = rhs.as_begin_node() {
-                        if let (Some(begin_kw), Some(end_kw)) = (begin_node.begin_keyword_loc(), begin_node.end_keyword_loc()) {
+                        if let (Some(begin_kw), Some(end_kw)) =
+                            (begin_node.begin_keyword_loc(), begin_node.end_keyword_loc())
+                        {
                             Some(Correction {
                                 edits: vec![
-                                    Edit { start_offset: end_kw.start_offset(), end_offset: end_kw.end_offset(), replacement: ")".to_string() },
-                                    Edit { start_offset: begin_kw.start_offset(), end_offset: begin_kw.end_offset(), replacement: "(".to_string() },
+                                    Edit {
+                                        start_offset: end_kw.start_offset(),
+                                        end_offset: end_kw.end_offset(),
+                                        replacement: ")".to_string(),
+                                    },
+                                    Edit {
+                                        start_offset: begin_kw.start_offset(),
+                                        end_offset: begin_kw.end_offset(),
+                                        replacement: "(".to_string(),
+                                    },
                                 ],
                             })
-                        } else { None }
-                    } else { None }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
                 }
             };
 
             let offense = self.ctx.offense_with_range(
-                "Style/MultilineMemoization", msg, Severity::Convention, node_start, node_end,
+                "Style/MultilineMemoization",
+                msg,
+                Severity::Convention,
+                node_start,
+                node_end,
             );
-            self.offenses.push(if let Some(c) = correction { offense.with_correction(c) } else { offense });
+            self.offenses.push(if let Some(c) = correction {
+                offense.with_correction(c)
+            } else {
+                offense
+            });
         }
     }
 }
@@ -141,7 +181,10 @@ impl<'a> Visit<'_> for MemoVisitor<'a> {
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
 
-    fn visit_instance_variable_or_write_node(&mut self, node: &ruby_prism::InstanceVariableOrWriteNode) {
+    fn visit_instance_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOrWriteNode,
+    ) {
         let rhs = node.value();
         let ns = node.location().start_offset();
         let ne = node.location().end_offset();

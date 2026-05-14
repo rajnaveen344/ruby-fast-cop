@@ -62,30 +62,123 @@ pub fn check(
         Style::EmptyLinesExceptNamespace => {
             if let Some(b) = body {
                 if is_namespace(b, true) {
-                    check_both(cop_name, severity, kind, Style::NoEmptyLines, first_line, last_line, &lines, source, ctx, &mut offenses);
+                    check_both(
+                        cop_name,
+                        severity,
+                        kind,
+                        Style::NoEmptyLines,
+                        first_line,
+                        last_line,
+                        &lines,
+                        source,
+                        ctx,
+                        &mut offenses,
+                    );
                 } else {
-                    check_both(cop_name, severity, kind, Style::EmptyLines, first_line, last_line, &lines, source, ctx, &mut offenses);
+                    check_both(
+                        cop_name,
+                        severity,
+                        kind,
+                        Style::EmptyLines,
+                        first_line,
+                        last_line,
+                        &lines,
+                        source,
+                        ctx,
+                        &mut offenses,
+                    );
                 }
             } else {
-                check_both(cop_name, severity, kind, Style::EmptyLines, first_line, last_line, &lines, source, ctx, &mut offenses);
+                check_both(
+                    cop_name,
+                    severity,
+                    kind,
+                    Style::EmptyLines,
+                    first_line,
+                    last_line,
+                    &lines,
+                    source,
+                    ctx,
+                    &mut offenses,
+                );
             }
         }
         Style::EmptyLinesSpecial => {
             let Some(b) = body else { return offenses };
             if is_namespace(b, true) {
-                check_both(cop_name, severity, kind, Style::NoEmptyLines, first_line, last_line, &lines, source, ctx, &mut offenses);
+                check_both(
+                    cop_name,
+                    severity,
+                    kind,
+                    Style::NoEmptyLines,
+                    first_line,
+                    last_line,
+                    &lines,
+                    source,
+                    ctx,
+                    &mut offenses,
+                );
             } else {
                 if first_child_requires_empty_line(b) {
-                    check_beginning(cop_name, severity, kind, Style::EmptyLines, first_line, &lines, source, ctx, &mut offenses);
+                    check_beginning(
+                        cop_name,
+                        severity,
+                        kind,
+                        Style::EmptyLines,
+                        first_line,
+                        &lines,
+                        source,
+                        ctx,
+                        &mut offenses,
+                    );
                 } else {
-                    check_beginning(cop_name, severity, kind, Style::NoEmptyLines, first_line, &lines, source, ctx, &mut offenses);
-                    check_deferred_empty_line(cop_name, severity, b, &lines, source, ctx, &mut offenses);
+                    check_beginning(
+                        cop_name,
+                        severity,
+                        kind,
+                        Style::NoEmptyLines,
+                        first_line,
+                        &lines,
+                        source,
+                        ctx,
+                        &mut offenses,
+                    );
+                    check_deferred_empty_line(
+                        cop_name,
+                        severity,
+                        b,
+                        &lines,
+                        source,
+                        ctx,
+                        &mut offenses,
+                    );
                 }
-                check_ending(cop_name, severity, kind, Style::EmptyLines, last_line, &lines, source, ctx, &mut offenses);
+                check_ending(
+                    cop_name,
+                    severity,
+                    kind,
+                    Style::EmptyLines,
+                    last_line,
+                    &lines,
+                    source,
+                    ctx,
+                    &mut offenses,
+                );
             }
         }
         _ => {
-            check_both(cop_name, severity, kind, style, first_line, last_line, &lines, source, ctx, &mut offenses);
+            check_both(
+                cop_name,
+                severity,
+                kind,
+                style,
+                first_line,
+                last_line,
+                &lines,
+                source,
+                ctx,
+                &mut offenses,
+            );
         }
     }
 
@@ -107,17 +200,61 @@ fn check_both(
     let before = offenses.len();
     match style {
         Style::BeginningOnly => {
-            check_beginning(cop_name, severity, kind, Style::EmptyLines, first_line, lines, source, ctx, offenses);
-            check_ending(cop_name, severity, kind, Style::NoEmptyLines, last_line, lines, source, ctx, offenses);
+            check_beginning(
+                cop_name,
+                severity,
+                kind,
+                Style::EmptyLines,
+                first_line,
+                lines,
+                source,
+                ctx,
+                offenses,
+            );
+            check_ending(
+                cop_name,
+                severity,
+                kind,
+                Style::NoEmptyLines,
+                last_line,
+                lines,
+                source,
+                ctx,
+                offenses,
+            );
         }
         Style::EndingOnly => {
-            check_beginning(cop_name, severity, kind, Style::NoEmptyLines, first_line, lines, source, ctx, offenses);
-            check_ending(cop_name, severity, kind, Style::EmptyLines, last_line, lines, source, ctx, offenses);
+            check_beginning(
+                cop_name,
+                severity,
+                kind,
+                Style::NoEmptyLines,
+                first_line,
+                lines,
+                source,
+                ctx,
+                offenses,
+            );
+            check_ending(
+                cop_name,
+                severity,
+                kind,
+                Style::EmptyLines,
+                last_line,
+                lines,
+                source,
+                ctx,
+                offenses,
+            );
         }
         _ => {
-            check_beginning(cop_name, severity, kind, style, first_line, lines, source, ctx, offenses);
+            check_beginning(
+                cop_name, severity, kind, style, first_line, lines, source, ctx, offenses,
+            );
             let after_begin = offenses.len();
-            check_ending(cop_name, severity, kind, style, last_line, lines, source, ctx, offenses);
+            check_ending(
+                cop_name, severity, kind, style, last_line, lines, source, ctx, offenses,
+            );
             // Deduplicate: if ending produced an offense at the same line as beginning, drop it.
             if after_begin > before && offenses.len() > after_begin {
                 let begin_line = offenses[after_begin - 1].location.line;
@@ -141,7 +278,18 @@ fn check_beginning(
     ctx: &CheckContext,
     offenses: &mut Vec<Offense>,
 ) {
-    check_source(cop_name, severity, kind, style, first_line, "beginning", lines, source, ctx, offenses);
+    check_source(
+        cop_name,
+        severity,
+        kind,
+        style,
+        first_line,
+        "beginning",
+        lines,
+        source,
+        ctx,
+        offenses,
+    );
 }
 
 fn check_ending(
@@ -159,7 +307,18 @@ fn check_ending(
     if last_line < 2 {
         return;
     }
-    check_source(cop_name, severity, kind, style, last_line - 2, "end", lines, source, ctx, offenses);
+    check_source(
+        cop_name,
+        severity,
+        kind,
+        style,
+        last_line - 2,
+        "end",
+        lines,
+        source,
+        ctx,
+        offenses,
+    );
 }
 
 fn check_source(
@@ -167,19 +326,27 @@ fn check_source(
     severity: Severity,
     kind: &str,
     style: Style,
-    line_no: usize,  // 0-indexed index into `lines`
+    line_no: usize, // 0-indexed index into `lines`
     desc: &str,
     lines: &[&str],
     source: &str,
     ctx: &CheckContext,
     offenses: &mut Vec<Offense>,
 ) {
-    let Some(line) = lines.get(line_no) else { return };
+    let Some(line) = lines.get(line_no) else {
+        return;
+    };
     let line_trim = line.trim_end_matches('\r'); // handle CRLF
 
     let (is_offense, msg_template) = match style {
-        Style::NoEmptyLines => (line_trim.is_empty(), "Extra empty line detected at {kind} body {desc}."),
-        Style::EmptyLines => (!line_trim.is_empty(), "Empty line missing at {kind} body {desc}."),
+        Style::NoEmptyLines => (
+            line_trim.is_empty(),
+            "Extra empty line detected at {kind} body {desc}.",
+        ),
+        Style::EmptyLines => (
+            !line_trim.is_empty(),
+            "Empty line missing at {kind} body {desc}.",
+        ),
         _ => return,
     };
     if !is_offense {
@@ -189,9 +356,13 @@ fn check_source(
     let msg = msg_template.replace("{kind}", kind).replace("{desc}", desc);
 
     // offset = 2 if empty_lines AND desc is "end" (msg includes "end."), else 1
-    let offset = if matches!(style, Style::EmptyLines) && desc == "end" { 2 } else { 1 };
+    let offset = if matches!(style, Style::EmptyLines) && desc == "end" {
+        2
+    } else {
+        1
+    };
     let target_line_1indexed = line_no + offset; // line index (1-indexed) of the reported source_range
-    // source_range(buffer, line, 0) — zero-width at col 0 of that line.
+                                                 // source_range(buffer, line, 0) — zero-width at col 0 of that line.
 
     let byte_offset = line_byte_offset(source, target_line_1indexed);
     let loc = Location::from_offsets(source, byte_offset, byte_offset);
@@ -206,12 +377,28 @@ fn check_source(
             let start = line_byte_offset(source, target_line_1indexed);
             let end = line_end_byte_offset(source, target_line_1indexed);
             // Consume the trailing newline too, if present.
-            let end_with_nl = if end < source.len() && source.as_bytes()[end] == b'\n' { end + 1 } else { end };
-            Some(Correction { edits: vec![Edit { start_offset: start, end_offset: end_with_nl, replacement: String::new() }] })
+            let end_with_nl = if end < source.len() && source.as_bytes()[end] == b'\n' {
+                end + 1
+            } else {
+                end
+            };
+            Some(Correction {
+                edits: vec![Edit {
+                    start_offset: start,
+                    end_offset: end_with_nl,
+                    replacement: String::new(),
+                }],
+            })
         }
         Style::EmptyLines => {
             // Insert a newline at column 0 of target_line.
-            Some(Correction { edits: vec![Edit { start_offset: byte_offset, end_offset: byte_offset, replacement: "\n".to_string() }] })
+            Some(Correction {
+                edits: vec![Edit {
+                    start_offset: byte_offset,
+                    end_offset: byte_offset,
+                    replacement: "\n".to_string(),
+                }],
+            })
         }
         _ => None,
     };
@@ -230,13 +417,21 @@ fn check_deferred_empty_line(
     ctx: &CheckContext,
     offenses: &mut Vec<Offense>,
 ) {
-    let Some(node) = first_empty_line_required_child(body) else { return };
+    let Some(node) = first_empty_line_required_child(body) else {
+        return;
+    };
     let node_first_line = node.location().start_offset();
-    let first_line_1idx = 1 + source.as_bytes()[..node_first_line].iter().filter(|&&b| b == b'\n').count();
+    let first_line_1idx = 1 + source.as_bytes()[..node_first_line]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count();
 
     let prev = previous_line_ignoring_comments(first_line_1idx, lines);
     // prev is 0-indexed (like Ruby); check if lines[prev].empty → no offense.
-    if lines.get(prev).map_or(true, |l| l.trim_end_matches('\r').is_empty()) {
+    if lines
+        .get(prev)
+        .map_or(true, |l| l.trim_end_matches('\r').is_empty())
+    {
         return;
     }
     let target_line = prev + 2; // 1-indexed reported line
@@ -245,7 +440,13 @@ fn check_deferred_empty_line(
 
     let node_type = node_type_name(&node);
     let msg = format!("Empty line missing before first {} definition", node_type);
-    let correction = Correction { edits: vec![Edit { start_offset: byte_offset, end_offset: byte_offset, replacement: "\n".to_string() }] };
+    let correction = Correction {
+        edits: vec![Edit {
+            start_offset: byte_offset,
+            end_offset: byte_offset,
+            replacement: "\n".to_string(),
+        }],
+    };
     offenses.push(
         Offense::new(cop_name, &msg, severity, loc, ctx.filename).with_correction(correction),
     );
@@ -321,7 +522,10 @@ fn previous_line_ignoring_comments(send_line_1idx: usize, lines: &[&str]) -> usi
     }
     let mut idx = (send_line_1idx as isize) - 2;
     while idx >= 0 {
-        let line = lines.get(idx as usize).map(|l| l.trim_start()).unwrap_or("");
+        let line = lines
+            .get(idx as usize)
+            .map(|l| l.trim_start())
+            .unwrap_or("");
         if line.starts_with('#') {
             idx -= 1;
             continue;

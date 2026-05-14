@@ -56,27 +56,25 @@ impl<'a> Visitor<'a> {
                 Severity::Convention,
                 Location::from_offsets(source, cond_start, cond_end),
                 self.ctx.filename,
-            ).with_correction(correction)
+            )
+            .with_correction(correction),
         );
     }
 }
 
 /// Build correction: delete the whitespace/newline between keyword and condition,
 /// and insert the condition right after keyword with a space.
-fn build_correction(
-    source: &str,
-    kw_end: usize,
-    cond_start: usize,
-    cond_end: usize,
-) -> Correction {
+fn build_correction(source: &str, kw_end: usize, cond_start: usize, cond_end: usize) -> Correction {
     let cond_text = source[cond_start..cond_end].to_string();
     // Delete from kw_end to cond_end (removes newline + possible indent + condition)
     // Then insert " <cond_text>" at kw_end
     use crate::offense::Edit;
     Correction {
-        edits: vec![
-            Edit { start_offset: kw_end, end_offset: cond_end, replacement: format!(" {cond_text}") },
-        ],
+        edits: vec![Edit {
+            start_offset: kw_end,
+            end_offset: cond_end,
+            replacement: format!(" {cond_text}"),
+        }],
     }
 }
 
@@ -139,7 +137,9 @@ impl<'a> Visit<'a> for Visitor<'a> {
         let kw_end = kw_loc.end_offset();
         // Non-modifier: keyword comes first (kw_start < cond_start and kw_start < body)
         // Modifier: body comes first
-        let is_modifier = body_start.map(|bs| bs < kw_loc.start_offset()).unwrap_or(false)
+        let is_modifier = body_start
+            .map(|bs| bs < kw_loc.start_offset())
+            .unwrap_or(false)
             || cond_start < kw_loc.start_offset();
         // Actually for modifier `x while y`, we have x before `while` before y.
         // For normal `while y\nx\nend`, we have `while` before y before x.
@@ -149,7 +149,9 @@ impl<'a> Visit<'a> for Visitor<'a> {
         // modifier: the keyword is NOT at start of line (has code before it)
         let kw_line_start = {
             let src = self.ctx.source;
-            src[..kw_loc.start_offset()].rfind('\n').map_or(0, |p| p + 1)
+            src[..kw_loc.start_offset()]
+                .rfind('\n')
+                .map_or(0, |p| p + 1)
         };
         let code_before_kw = self.ctx.source[kw_line_start..kw_loc.start_offset()].trim();
         let is_modifier = !code_before_kw.is_empty();
@@ -163,7 +165,9 @@ impl<'a> Visit<'a> for Visitor<'a> {
         let kw_loc = node.keyword_loc();
         let kw_line_start = {
             let src = self.ctx.source;
-            src[..kw_loc.start_offset()].rfind('\n').map_or(0, |p| p + 1)
+            src[..kw_loc.start_offset()]
+                .rfind('\n')
+                .map_or(0, |p| p + 1)
         };
         let code_before_kw = self.ctx.source[kw_line_start..kw_loc.start_offset()].trim();
         let is_modifier = !code_before_kw.is_empty();
@@ -184,7 +188,10 @@ impl Cop for ConditionPosition {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }

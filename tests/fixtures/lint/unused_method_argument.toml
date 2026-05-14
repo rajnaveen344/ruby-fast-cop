@@ -255,6 +255,26 @@ IgnoreNotImplementedMethods = false
 NotImplementedExceptions = ["NotImplementedError"]
 
 [[tests]]
+name = "registers_an_offense_for_unused_block_argument_even_when_method_yields"
+source = '''
+def configure_embed(&block)
+  yield 1
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 21
+column_end = 26
+message = "Unused method argument - `block`. If it's necessary, use `_` or `_block` as an argument name to indicate that it won't be used. If it's unnecessary, remove it. You can also write as `configure_embed(*)` if you want the method to accept any arguments but don't care about them."
+
+[tests.config]
+AllowUnusedKeywordArguments = false
+IgnoreEmptyMethods = false
+IgnoreNotImplementedMethods = false
+NotImplementedExceptions = ["NotImplementedError"]
+
+[[tests]]
 name = "rubocopcoplintunusedmethodargument_inspection_when_a_singleton_method_argument_is_unused_registers_an_offense"
 source = '''
 def self.some_method(foo)

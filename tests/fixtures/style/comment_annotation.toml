@@ -309,6 +309,21 @@ Keywords = ["TODO", "FIXME", "OPTIMIZE", "HACK", "REVIEW"]
 RequireColon = false
 
 [[tests]]
+name = "default_keywords_include_note"
+source = '''
+# Note: will lose data if two capsules process the same queue
+'''
+corrected = '''
+# NOTE: will lose data if two capsules process the same queue
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 2
+column_end = 8
+message = "Annotation keywords like `Note` should be all upper case, followed by a colon, and a space, then a note describing the problem."
+
+[[tests]]
 name = "rubocopcopstylecommentannotation_with_requirecolon_configuration_set_to_false_accepts_upper_case_keyword_alone"
 strip_trailing_newline = true
 source = '''

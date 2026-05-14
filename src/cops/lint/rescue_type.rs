@@ -43,7 +43,10 @@ impl Visit<'_> for RescueTypeVisitor<'_> {
             return;
         }
 
-        let invalid: Vec<&Node> = exceptions.iter().filter(|e| RescueType::is_invalid_type(e)).collect();
+        let invalid: Vec<&Node> = exceptions
+            .iter()
+            .filter(|e| RescueType::is_invalid_type(e))
+            .collect();
         if invalid.is_empty() {
             ruby_prism::visit_rescue_node(self, node);
             return;
@@ -111,11 +114,7 @@ impl Cop for RescueType {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = RescueTypeVisitor {
             ctx,
             offenses: Vec::new(),

@@ -100,17 +100,21 @@ impl Cop for EmptyLines {
                     // Compute byte offset for this line
                     let line_num = (blank_line_idx + 1) as u32;
                     // byte offset of this line start
-                    let line_start: usize = lines[..blank_line_idx].iter().map(|l| l.len() + 1).sum();
+                    let line_start: usize =
+                        lines[..blank_line_idx].iter().map(|l| l.len() + 1).sum();
                     let line_end = line_start + lines[blank_line_idx].len() + 1;
 
                     let correction = Correction::delete(line_start, line_end);
-                    offenses.push(Offense::new(
-                        self.name(),
-                        "Extra blank line detected.",
-                        Severity::Convention,
-                        Location::new(line_num, 0, line_num, 1),
-                        ctx.filename,
-                    ).with_correction(correction));
+                    offenses.push(
+                        Offense::new(
+                            self.name(),
+                            "Extra blank line detected.",
+                            Severity::Convention,
+                            Location::new(line_num, 0, line_num, 1),
+                            ctx.filename,
+                        )
+                        .with_correction(correction),
+                    );
                 }
             }
         }
@@ -239,20 +243,23 @@ fn find_heredoc_opener(line: &str) -> Option<(String, bool)> {
                 squiggly = false;
             }
             // Skip optional quote
-            let quote = if k < bytes.len() && (bytes[k] == b'\'' || bytes[k] == b'"' || bytes[k] == b'`') {
-                let q = bytes[k];
-                k += 1;
-                Some(q)
-            } else {
-                None
-            };
+            let quote =
+                if k < bytes.len() && (bytes[k] == b'\'' || bytes[k] == b'"' || bytes[k] == b'`') {
+                    let q = bytes[k];
+                    k += 1;
+                    Some(q)
+                } else {
+                    None
+                };
             // Collect identifier
             let start = k;
             while k < bytes.len() && (bytes[k].is_ascii_alphanumeric() || bytes[k] == b'_') {
                 k += 1;
             }
             if k > start {
-                let delim = std::str::from_utf8(&bytes[start..k]).unwrap_or("").to_string();
+                let delim = std::str::from_utf8(&bytes[start..k])
+                    .unwrap_or("")
+                    .to_string();
                 // Skip closing quote
                 if let Some(q) = quote {
                     if k < bytes.len() && bytes[k] == q {

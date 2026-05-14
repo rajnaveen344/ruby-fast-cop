@@ -11,7 +11,9 @@ use ruby_prism::{BlockNode, CallNode, Node};
 pub struct MapCompactWithConditionalBlock;
 
 impl MapCompactWithConditionalBlock {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 fn block_param_name(block: &BlockNode) -> Option<String> {
@@ -21,7 +23,9 @@ fn block_param_name(block: &BlockNode) -> Option<String> {
             let bp = params.as_block_parameters_node()?;
             let inner = bp.parameters()?;
             let reqs: Vec<_> = inner.requireds().iter().collect();
-            if reqs.len() != 1 { return None; }
+            if reqs.len() != 1 {
+                return None;
+            }
             let rp = reqs[0].as_required_parameter_node()?;
             Some(node_name!(rp).into_owned())
         }
@@ -54,8 +58,12 @@ fn is_bare_next_or_nil(node: &Node) -> bool {
             None => return true,
             Some(args) => {
                 let list: Vec<_> = args.arguments().iter().collect();
-                if list.is_empty() { return true; }
-                if list.len() == 1 && is_nil_literal(&list[0]) { return true; }
+                if list.is_empty() {
+                    return true;
+                }
+                if list.len() == 1 && is_nil_literal(&list[0]) {
+                    return true;
+                }
             }
         }
     }
@@ -64,38 +72,63 @@ fn is_bare_next_or_nil(node: &Node) -> bool {
 
 /// `next item` — next with single lvar matching pname.
 fn is_next_with_param(node: &Node, pname: &str) -> bool {
-    let n = match node.as_next_node() { Some(n) => n, None => return false };
-    let args = match n.arguments() { Some(a) => a, None => return false };
+    let n = match node.as_next_node() {
+        Some(n) => n,
+        None => return false,
+    };
+    let args = match n.arguments() {
+        Some(a) => a,
+        None => return false,
+    };
     let list: Vec<_> = args.arguments().iter().collect();
-    if list.len() != 1 { return false; }
+    if list.len() != 1 {
+        return false;
+    }
     is_lvar_ref(&list[0], pname)
 }
 
 /// Classify a branch expression as one of:
 ///   Param (returns `item`), Nil (returns nil or bare next or next nil), NextItem (next item), Other
 #[derive(Debug, PartialEq, Eq)]
-enum BranchKind { Param, Nil, NextItem, Other }
+enum BranchKind {
+    Param,
+    Nil,
+    NextItem,
+    Other,
+}
 
 fn classify(node: &Node, pname: &str) -> BranchKind {
-    if is_lvar_ref(node, pname) { return BranchKind::Param; }
-    if is_next_with_param(node, pname) { return BranchKind::NextItem; }
-    if is_bare_next_or_nil(node) { return BranchKind::Nil; }
+    if is_lvar_ref(node, pname) {
+        return BranchKind::Param;
+    }
+    if is_next_with_param(node, pname) {
+        return BranchKind::NextItem;
+    }
+    if is_bare_next_or_nil(node) {
+        return BranchKind::Nil;
+    }
     BranchKind::Other
 }
 
 /// Analyze an if/unless node inside a block body. Returns (condition_source, truthy_returns_item).
 /// `truthy_returns_item` means: when the condition is truthy, the block effectively keeps the item.
-fn analyze_if<'a>(if_node: &ruby_prism::IfNode<'a>, pname: &str, source: &'a str)
-    -> Option<(String, bool)>
-{
+fn analyze_if<'a>(
+    if_node: &ruby_prism::IfNode<'a>,
+    pname: &str,
+    source: &'a str,
+) -> Option<(String, bool)> {
     // No elsif: check consequent has no else-is-if chain
     // We'll handle both if and unless via wrapper.
     let cond = if_node.predicate();
-    let cond_src = source.get(cond.location().start_offset()..cond.location().end_offset())?.to_string();
+    let cond_src = source
+        .get(cond.location().start_offset()..cond.location().end_offset())?
+        .to_string();
 
     let if_branch = if_node.statements()?;
     let if_stmts: Vec<_> = if_branch.body().iter().collect();
-    if if_stmts.len() != 1 { return None; }
+    if if_stmts.len() != 1 {
+        return None;
+    }
     let if_cls = classify(&if_stmts[0], pname);
 
     let else_cls = if let Some(else_clause) = if_node.subsequent() {
@@ -105,7 +138,9 @@ fn analyze_if<'a>(if_node: &ruby_prism::IfNode<'a>, pname: &str, source: &'a str
                 let eln = else_clause.as_else_node().unwrap();
                 let st = eln.statements()?;
                 let lst: Vec<_> = st.body().iter().collect();
-                if lst.len() != 1 { return None; }
+                if lst.len() != 1 {
+                    return None;
+                }
                 classify(&lst[0], pname)
             }
             _ => return None, // elsif — skip
@@ -137,11 +172,17 @@ fn analyze_modifier<'a>(stmt: &Node<'a>, pname: &str, source: &'a str) -> Option
     if let Some(iff) = stmt.as_if_node() {
         let st = iff.statements()?;
         let lst: Vec<_> = st.body().iter().collect();
-        if lst.len() != 1 { return None; }
+        if lst.len() != 1 {
+            return None;
+        }
         let cls = classify(&lst[0], pname);
-        if iff.subsequent().is_some() { return None; } // not a modifier
+        if iff.subsequent().is_some() {
+            return None;
+        } // not a modifier
         let cond = iff.predicate();
-        let cond_src = source.get(cond.location().start_offset()..cond.location().end_offset())?.to_string();
+        let cond_src = source
+            .get(cond.location().start_offset()..cond.location().end_offset())?
+            .to_string();
         match cls {
             BranchKind::Param => return Some((cond_src, true)),
             BranchKind::NextItem => return Some((cond_src, true)),
@@ -151,11 +192,17 @@ fn analyze_modifier<'a>(stmt: &Node<'a>, pname: &str, source: &'a str) -> Option
     if let Some(uf) = stmt.as_unless_node() {
         let st = uf.statements()?;
         let lst: Vec<_> = st.body().iter().collect();
-        if lst.len() != 1 { return None; }
+        if lst.len() != 1 {
+            return None;
+        }
         let cls = classify(&lst[0], pname);
-        if uf.else_clause().is_some() { return None; }
+        if uf.else_clause().is_some() {
+            return None;
+        }
         let cond = uf.predicate();
-        let cond_src = source.get(cond.location().start_offset()..cond.location().end_offset())?.to_string();
+        let cond_src = source
+            .get(cond.location().start_offset()..cond.location().end_offset())?
+            .to_string();
         match cls {
             BranchKind::Param => return Some((cond_src, false)),
             BranchKind::NextItem => return Some((cond_src, false)),
@@ -169,13 +216,21 @@ fn analyze_modifier<'a>(stmt: &Node<'a>, pname: &str, source: &'a str) -> Option
 /// Body shape: StatementsNode with 2 stmts: guard (if/unless with `next`) then lvar.
 /// Whether a `next` node has any arguments (e.g. `next item`, `next nil` → true; bare `next` → false).
 fn next_has_args(node: &Node) -> bool {
-    let n = match node.as_next_node() { Some(n) => n, None => return false };
-    let args = match n.arguments() { Some(a) => a, None => return false };
+    let n = match node.as_next_node() {
+        Some(n) => n,
+        None => return false,
+    };
+    let args = match n.arguments() {
+        Some(a) => a,
+        None => return false,
+    };
     args.arguments().iter().count() > 0
 }
 
 fn analyze_guard<'a>(stmts: &[Node<'a>], pname: &str, source: &'a str) -> Option<(String, bool)> {
-    if stmts.len() != 2 { return None; }
+    if stmts.len() != 2 {
+        return None;
+    }
     let last = &stmts[1];
     let last_cls = classify(last, pname);
 
@@ -187,16 +242,24 @@ fn analyze_guard<'a>(stmts: &[Node<'a>], pname: &str, source: &'a str) -> Option
 
     let guard = &stmts[0];
     let (is_if, cond, inner_stmt) = if let Some(iff) = guard.as_if_node() {
-        if iff.subsequent().is_some() { return None; }
+        if iff.subsequent().is_some() {
+            return None;
+        }
         let st = iff.statements()?;
         let lst: Vec<_> = st.body().iter().collect();
-        if lst.len() != 1 { return None; }
+        if lst.len() != 1 {
+            return None;
+        }
         (true, iff.predicate(), lst.into_iter().next().unwrap())
     } else if let Some(uf) = guard.as_unless_node() {
-        if uf.else_clause().is_some() { return None; }
+        if uf.else_clause().is_some() {
+            return None;
+        }
         let st = uf.statements()?;
         let lst: Vec<_> = st.body().iter().collect();
-        if lst.len() != 1 { return None; }
+        if lst.len() != 1 {
+            return None;
+        }
         (false, uf.predicate(), lst.into_iter().next().unwrap())
     } else {
         return None;
@@ -205,7 +268,9 @@ fn analyze_guard<'a>(stmts: &[Node<'a>], pname: &str, source: &'a str) -> Option
     let inner_cls = classify(&inner_stmt, pname);
 
     // Validate shape: guard body must be `next`/`next nil` (Nil-type) or `next item` (NextItem)
-    if !matches!(inner_cls, BranchKind::Nil | BranchKind::NextItem) { return None; }
+    if !matches!(inner_cls, BranchKind::Nil | BranchKind::NextItem) {
+        return None;
+    }
 
     // If guard body is NextItem, last must be a bare nil literal.
     // If guard body is Nil, last must be Param.
@@ -215,7 +280,9 @@ fn analyze_guard<'a>(stmts: &[Node<'a>], pname: &str, source: &'a str) -> Option
         _ => return None,
     }
 
-    let cond_src = source.get(cond.location().start_offset()..cond.location().end_offset())?.to_string();
+    let cond_src = source
+        .get(cond.location().start_offset()..cond.location().end_offset())?
+        .to_string();
 
     // RuboCop truthy_branch_for_guard: look at the guard if-node's if_branch (the `next` stmt).
     //   if modifier `if`:     truthy = (next has args)
@@ -226,9 +293,15 @@ fn analyze_guard<'a>(stmts: &[Node<'a>], pname: &str, source: &'a str) -> Option
 }
 
 /// Analyze block body: returns (condition_source, truthy_returns_item).
-fn analyze_block<'a>(block: &BlockNode<'a>, pname: &str, source: &'a str) -> Option<(String, bool)> {
+fn analyze_block<'a>(
+    block: &BlockNode<'a>,
+    pname: &str,
+    source: &'a str,
+) -> Option<(String, bool)> {
     let body = block.body()?;
-    if let Node::BeginNode { .. } = &body { return None; }
+    if let Node::BeginNode { .. } = &body {
+        return None;
+    }
     let stmts = body.as_statements_node()?;
     let list: Vec<_> = stmts.body().iter().collect();
 
@@ -246,15 +319,21 @@ fn analyze_block<'a>(block: &BlockNode<'a>, pname: &str, source: &'a str) -> Opt
         if let Some(uf) = list[0].as_unless_node() {
             // Treat as !if: build like `if cond; else_branch; else; if_branch; end`
             let cond = uf.predicate();
-            let cond_src = source.get(cond.location().start_offset()..cond.location().end_offset())?.to_string();
+            let cond_src = source
+                .get(cond.location().start_offset()..cond.location().end_offset())?
+                .to_string();
             let st = uf.statements()?;
             let lst: Vec<_> = st.body().iter().collect();
-            if lst.len() != 1 { return None; }
+            if lst.len() != 1 {
+                return None;
+            }
             let un_cls = classify(&lst[0], pname);
             let else_cls = if let Some(ec) = uf.else_clause() {
                 let st2 = ec.statements()?;
                 let l2: Vec<_> = st2.body().iter().collect();
-                if l2.len() != 1 { return None; }
+                if l2.len() != 1 {
+                    return None;
+                }
                 classify(&l2[0], pname)
             } else {
                 BranchKind::Nil
@@ -288,37 +367,52 @@ fn call_method_is(call: &CallNode, name: &str) -> bool {
 }
 
 /// If `node.receiver` is a block whose send_node.name is `target`, return (block_any_node, block_node, send_call).
-fn block_wrapping<'a>(call: &CallNode<'a>, target: &str) -> Option<(Node<'a>, BlockNode<'a>, CallNode<'a>)> {
+fn block_wrapping<'a>(
+    call: &CallNode<'a>,
+    target: &str,
+) -> Option<(Node<'a>, BlockNode<'a>, CallNode<'a>)> {
     // For `foo.map { ... }.compact`, the compact call's receiver is foo.map CallNode
     // (whose block is attached). For `foo.map do |x| ... end`, same.
     let recv = call.receiver()?;
     let rc = recv.as_call_node()?;
-    if node_name!(rc) != target { return None; }
+    if node_name!(rc) != target {
+        return None;
+    }
     let blk = rc.block()?;
     let bn = blk.as_block_node()?;
     Some((blk, bn, rc))
 }
 
 impl Cop for MapCompactWithConditionalBlock {
-    fn name(&self) -> &'static str { "Style/MapCompactWithConditionalBlock" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/MapCompactWithConditionalBlock"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
         let m: &str = &method;
-        if !matches!(m, "compact" | "filter_map") { return vec![]; }
+        if !matches!(m, "compact" | "filter_map") {
+            return vec![];
+        }
 
         if m == "compact" {
             // compact must have no args
-            if node.arguments().is_some() { return vec![]; }
+            if node.arguments().is_some() {
+                return vec![];
+            }
             // receiver = call with block; the wrapped call is :map or :filter_map
-            let (blk_any, block, map_send) = match block_wrapping(node, "map")
-                .or_else(|| block_wrapping(node, "filter_map"))
-            {
-                Some(v) => v,
+            let (blk_any, block, map_send) =
+                match block_wrapping(node, "map").or_else(|| block_wrapping(node, "filter_map")) {
+                    Some(v) => v,
+                    None => return vec![],
+                };
+            let pname = match block_param_name(&block) {
+                Some(n) => n,
                 None => return vec![],
             };
-            let pname = match block_param_name(&block) { Some(n) => n, None => return vec![] };
             let (_, truthy) = match analyze_block(&block, &pname, ctx.source) {
                 Some(v) => v,
                 None => return vec![],
@@ -339,23 +433,34 @@ impl Cop for MapCompactWithConditionalBlock {
 
             // Correction: "select { |item| cond }"
             let (cond_src, _) = match analyze_block(&block, &pname, ctx.source) {
-                Some(v) => v, None => return vec![],
+                Some(v) => v,
+                None => return vec![],
             };
             // Range to replace = from map_send selector start to end of compact call
             // But rubocop's map_with_compact_range begins at map_send.receiver.send_node.selector — same thing we have.
             let corrected_body = format!("{} {{ |{}| {} }}", replacement, pname, cond_src);
 
             // Determine replace start — must preserve receiver. Rubocop's range starts at map's selector.
-            let mut off = ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
+            let mut off =
+                ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
             off = off.with_correction(Correction::replace(start, end, corrected_body));
             return vec![off];
         }
 
         // filter_map form: node is a filter_map call with block.
         if m == "filter_map" {
-            let blk_any = match node.block() { Some(b) => b, None => return vec![] };
-            let block = match blk_any.as_block_node() { Some(b) => b, None => return vec![] };
-            let pname = match block_param_name(&block) { Some(n) => n, None => return vec![] };
+            let blk_any = match node.block() {
+                Some(b) => b,
+                None => return vec![],
+            };
+            let block = match blk_any.as_block_node() {
+                Some(b) => b,
+                None => return vec![],
+            };
+            let pname = match block_param_name(&block) {
+                Some(n) => n,
+                None => return vec![],
+            };
             let (_, truthy) = match analyze_block(&block, &pname, ctx.source) {
                 Some(v) => v,
                 None => return vec![],
@@ -378,11 +483,13 @@ impl Cop for MapCompactWithConditionalBlock {
             let end = blk_any.location().end_offset();
 
             let (cond_src, _) = match analyze_block(&block, &pname, ctx.source) {
-                Some(v) => v, None => return vec![],
+                Some(v) => v,
+                None => return vec![],
             };
             let corrected_body = format!("{} {{ |{}| {} }}", replacement, pname, cond_src);
 
-            let mut off = ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
+            let mut off =
+                ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
             off = off.with_correction(Correction::replace(start, end, corrected_body));
             return vec![off];
         }
@@ -392,5 +499,6 @@ impl Cop for MapCompactWithConditionalBlock {
     }
 }
 
-crate::register_cop!("Style/MapCompactWithConditionalBlock",
-    |_cfg| Some(Box::new(MapCompactWithConditionalBlock::new())));
+crate::register_cop!("Style/MapCompactWithConditionalBlock", |_cfg| Some(
+    Box::new(MapCompactWithConditionalBlock::new())
+));

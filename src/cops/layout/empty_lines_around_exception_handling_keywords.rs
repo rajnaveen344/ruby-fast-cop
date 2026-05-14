@@ -17,30 +17,40 @@ impl EmptyLinesAroundExceptionHandlingKeywords {
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count()
+    1 + source.as_bytes()[..offset]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn last_line_of(source: &str, end: usize) -> usize {
     let last_byte = if end > 0 { end - 1 } else { 0 };
-    1 + source.as_bytes()[..=last_byte].iter().filter(|&&b| b == b'\n').count()
+    1 + source.as_bytes()[..=last_byte]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn line_is_blank(source: &str, line_1idx: usize) -> bool {
     let start = line_byte_offset(source, line_1idx);
     let end = line_end_byte_offset(source, line_1idx);
     let line = &source[start..end];
-    line.trim_end_matches('\n').trim_end_matches('\r').is_empty()
+    line.trim_end_matches('\n')
+        .trim_end_matches('\r')
+        .is_empty()
 }
 
 /// Keyword location captured from a rescue/ensure tree.
 struct KeywordLoc {
-    line: usize,   // 1-indexed line of the keyword
+    line: usize, // 1-indexed line of the keyword
     keyword: String,
 }
 
 /// Collect all rescue/else/ensure keyword locations from a BeginNode.
 fn collect_keywords(source: &str, body: &Node<'_>, out: &mut Vec<KeywordLoc>) {
-    let Some(begin) = body.as_begin_node() else { return };
+    let Some(begin) = body.as_begin_node() else {
+        return;
+    };
 
     // Rescue chain → each rescue keyword.
     let mut maybe_rescue = begin.rescue_clause();
@@ -153,13 +163,7 @@ impl<'a> Visitor<'a> {
         start < self.source.len()
     }
 
-    fn push_offense(
-        &mut self,
-        line_start: usize,
-        line_end: usize,
-        location: &str,
-        keyword: &str,
-    ) {
+    fn push_offense(&mut self, line_start: usize, line_end: usize, location: &str, keyword: &str) {
         let msg = format!("Extra empty line detected {} the `{}`.", location, keyword);
         let loc = Location::from_offsets(self.source, line_start, line_start);
         // Remove entire blank line including its trailing newline.

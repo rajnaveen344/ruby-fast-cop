@@ -9,7 +9,11 @@ use crate::offense::{Offense, Severity};
 use ruby_prism::Node;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Style { Gemfile, GemsRb, Gemspec }
+enum Style {
+    Gemfile,
+    GemsRb,
+    Gemspec,
+}
 
 pub struct DevelopmentDependencies {
     style: Style,
@@ -23,35 +27,54 @@ impl DevelopmentDependencies {
             "gemspec" => Style::Gemspec,
             _ => Style::Gemfile,
         };
-        Self { style, allowed_gems }
+        Self {
+            style,
+            allowed_gems,
+        }
     }
 }
 
 impl Cop for DevelopmentDependencies {
-    fn name(&self) -> &'static str { "Gemspec/DevelopmentDependencies" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Gemspec/DevelopmentDependencies"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
         let is_add_dev = method.as_ref() == "add_development_dependency";
         let is_gem = method.as_ref() == "gem";
-        if !is_add_dev && !is_gem { return vec![]; }
+        if !is_add_dev && !is_gem {
+            return vec![];
+        }
 
         // Extract first arg as string literal
-        let args = match node.arguments() { Some(a) => a, None => return vec![] };
-        let first = match args.arguments().iter().next() { Some(f) => f, None => return vec![] };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return vec![],
+        };
+        let first = match args.arguments().iter().next() {
+            Some(f) => f,
+            None => return vec![],
+        };
         let gem_name = match first.as_string_node() {
             Some(s) => String::from_utf8_lossy(s.unescaped()).to_string(),
             None => return vec![],
         };
-        if self.allowed_gems.iter().any(|g| g == &gem_name) { return vec![]; }
+        if self.allowed_gems.iter().any(|g| g == &gem_name) {
+            return vec![];
+        }
 
         let flag = match (self.style, is_add_dev, is_gem) {
             (Style::Gemfile | Style::GemsRb, true, _) => true,
             (Style::Gemspec, _, true) => true,
             _ => false,
         };
-        if !flag { return vec![]; }
+        if !flag {
+            return vec![];
+        }
 
         let preferred = match self.style {
             Style::Gemfile => "Gemfile",
@@ -60,7 +83,13 @@ impl Cop for DevelopmentDependencies {
         };
         let msg = format!("Specify development dependencies in {}.", preferred);
         let loc = node.location();
-        vec![ctx.offense_with_range(self.name(), &msg, self.severity(), loc.start_offset(), loc.end_offset())]
+        vec![ctx.offense_with_range(
+            self.name(),
+            &msg,
+            self.severity(),
+            loc.start_offset(),
+            loc.end_offset(),
+        )]
     }
 }
 

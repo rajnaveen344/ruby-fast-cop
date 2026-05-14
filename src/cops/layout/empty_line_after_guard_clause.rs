@@ -29,11 +29,7 @@ impl Cop for EmptyLineAfterGuardClause {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Build right-sibling map by walking parents and recording siblings.
         let mut visitor = Visitor {
             ctx,
@@ -105,13 +101,16 @@ impl<'a> Visitor<'a> {
                 }
                 // Offense at heredoc_end location; insert \n after that line
                 let insert_at = line_end_byte_offset(self.ctx.source, heredoc_last_line);
-                let offense = self.ctx.offense_with_range(
-                    COP_NAME,
-                    MSG,
-                    Severity::Convention,
-                    heredoc_end_loc.0,
-                    heredoc_end_loc.1,
-                ).with_correction(Correction::insert(insert_at, "\n"));
+                let offense = self
+                    .ctx
+                    .offense_with_range(
+                        COP_NAME,
+                        MSG,
+                        Severity::Convention,
+                        heredoc_end_loc.0,
+                        heredoc_end_loc.1,
+                    )
+                    .with_correction(Correction::insert(insert_at, "\n"));
                 self.offenses.push(offense);
                 return;
             }
@@ -130,7 +129,10 @@ impl<'a> Visitor<'a> {
             (info.node_start, info.node_end)
         } else {
             // Use end keyword location if present (always for non-modifier)
-            (info.end_keyword_start.unwrap(), info.end_keyword_end.unwrap())
+            (
+                info.end_keyword_start.unwrap(),
+                info.end_keyword_end.unwrap(),
+            )
         };
         // Insert \n after the last line of the offense node.
         // If next line is a rubocop:enable or :nocov: directive, insert after THAT line instead.
@@ -141,13 +143,10 @@ impl<'a> Visitor<'a> {
             last_line
         };
         let insert_at = line_end_byte_offset(self.ctx.source, insert_line);
-        let offense = self.ctx.offense_with_range(
-            COP_NAME,
-            MSG,
-            Severity::Convention,
-            off_start,
-            off_end,
-        ).with_correction(Correction::insert(insert_at, "\n"));
+        let offense = self
+            .ctx
+            .offense_with_range(COP_NAME, MSG, Severity::Convention, off_start, off_end)
+            .with_correction(Correction::insert(insert_at, "\n"));
         self.offenses.push(offense);
     }
 
@@ -261,9 +260,7 @@ impl<'a> Visitor<'a> {
         }
         // Check if the next line is an allowed directive (rubocop enable/disable, :nocov:)
         let next_line = line_num + 1;
-        if self.next_line_is_allowed_directive(next_line)
-            && self.next_line_empty(next_line)
-        {
+        if self.next_line_is_allowed_directive(next_line) && self.next_line_empty(next_line) {
             return true;
         }
         false
@@ -392,13 +389,13 @@ struct IfInfo<'a> {
     condition: Option<Node<'a>>,
 }
 
-fn build_if_info<'a>(
-    node: &ruby_prism::IfNode<'a>,
-    source: &str,
-) -> IfInfo<'a> {
+fn build_if_info<'a>(node: &ruby_prism::IfNode<'a>, source: &str) -> IfInfo<'a> {
     let kw = node
         .if_keyword_loc()
-        .map(|loc| String::from_utf8_lossy(&source.as_bytes()[loc.start_offset()..loc.end_offset()]).to_string())
+        .map(|loc| {
+            String::from_utf8_lossy(&source.as_bytes()[loc.start_offset()..loc.end_offset()])
+                .to_string()
+        })
         .unwrap_or_default();
     let is_modifier = node.end_keyword_loc().is_none();
     let stmts = node.statements();
@@ -419,10 +416,7 @@ fn build_if_info<'a>(
     }
 }
 
-fn build_unless_info<'a>(
-    node: &ruby_prism::UnlessNode<'a>,
-    source: &str,
-) -> IfInfo<'a> {
+fn build_unless_info<'a>(node: &ruby_prism::UnlessNode<'a>, source: &str) -> IfInfo<'a> {
     let is_modifier = node.end_keyword_loc().is_none();
     let stmts = node.statements();
     let has_guard_clause = stmts
@@ -454,7 +448,9 @@ fn get_line_at(source: &str, line: usize) -> Option<&str> {
     for (i, &b) in source.as_bytes().iter().enumerate() {
         if current == line {
             // Find the end of this line
-            let end = source[start..].find('\n').map_or(source.len(), |p| start + p);
+            let end = source[start..]
+                .find('\n')
+                .map_or(source.len(), |p| start + p);
             return Some(&source[start..end]);
         }
         if b == b'\n' {
@@ -470,10 +466,7 @@ fn get_line_at(source: &str, line: usize) -> Option<&str> {
 
 /// Find the last heredoc in a node; returns (start_of_heredoc_end_marker, end_of_heredoc_end_marker).
 /// This walks the node's call/argument chain to find a heredoc in a raise/call.
-fn find_last_heredoc_end<'pr>(
-    node: &Node<'pr>,
-    source: &str,
-) -> Option<(usize, usize)> {
+fn find_last_heredoc_end<'pr>(node: &Node<'pr>, source: &str) -> Option<(usize, usize)> {
     // Look for interpolated/string nodes that are heredocs (opening starts with `<<`).
     // Since we can't easily detect heredoc via Prism without `.opening_loc()` inspection,
     // we walk the tree and check any StringNode/InterpolatedStringNode/XStringNode/
@@ -524,7 +517,10 @@ fn find_last_heredoc_end<'pr>(
             }
             ruby_prism::visit_x_string_node(self, n);
         }
-        fn visit_interpolated_x_string_node(&mut self, n: &ruby_prism::InterpolatedXStringNode<'v>) {
+        fn visit_interpolated_x_string_node(
+            &mut self,
+            n: &ruby_prism::InterpolatedXStringNode<'v>,
+        ) {
             let open = n.opening_loc();
             let o_src = &self.source.as_bytes()[open.start_offset()..open.end_offset()];
             if o_src.starts_with(b"<<") {

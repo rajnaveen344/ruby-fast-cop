@@ -39,10 +39,15 @@ impl Cop for DoubleCopDisableDirective {
                 let loc = Location::from_offsets(source, start, end);
 
                 // Build correction: merge all disable/todo directives on the line
-                let correction = build_merge_correction(line, start, end, disable_count, todo_count);
+                let correction =
+                    build_merge_correction(line, start, end, disable_count, todo_count);
 
                 let offense = Offense::new(self.name(), MSG, self.severity(), loc, ctx.filename);
-                offenses.push(if let Some(c) = correction { offense.with_correction(c) } else { offense });
+                offenses.push(if let Some(c) = correction {
+                    offense.with_correction(c)
+                } else {
+                    offense
+                });
             }
             line_byte_offset += line.len() + 1; // +1 for \n
         }
@@ -50,17 +55,30 @@ impl Cop for DoubleCopDisableDirective {
     }
 }
 
-fn build_merge_correction(line: &str, start: usize, end: usize, disable_count: usize, todo_count: usize) -> Option<Correction> {
+fn build_merge_correction(
+    line: &str,
+    start: usize,
+    end: usize,
+    disable_count: usize,
+    todo_count: usize,
+) -> Option<Correction> {
     // Determine type: all disable or all todo
-    let directive = if disable_count >= todo_count { "rubocop:disable" } else { "rubocop:todo" };
+    let directive = if disable_count >= todo_count {
+        "rubocop:disable"
+    } else {
+        "rubocop:todo"
+    };
 
     // Collect all cop names from all directives on this line
     let mut cops: Vec<&str> = Vec::new();
     let mut rest = line;
     while let Some(pos) = rest.find("# rubocop:") {
         rest = &rest[pos + 2..]; // skip "# "
-        // Skip "rubocop:disable " or "rubocop:todo "
-        if let Some(after) = rest.strip_prefix("rubocop:disable ").or_else(|| rest.strip_prefix("rubocop:todo ")) {
+                                 // Skip "rubocop:disable " or "rubocop:todo "
+        if let Some(after) = rest
+            .strip_prefix("rubocop:disable ")
+            .or_else(|| rest.strip_prefix("rubocop:todo "))
+        {
             rest = after;
             // Collect cop names until end of string or next "# rubocop:"
             let next_directive = rest.find("# rubocop:").unwrap_or(rest.len());
@@ -83,7 +101,11 @@ fn build_merge_correction(line: &str, start: usize, end: usize, disable_count: u
 
     let merged = format!("# {} {}", directive, cops.join(", "));
     Some(Correction {
-        edits: vec![Edit { start_offset: start, end_offset: end, replacement: merged }],
+        edits: vec![Edit {
+            start_offset: start,
+            end_offset: end,
+            replacement: merged,
+        }],
     })
 }
 

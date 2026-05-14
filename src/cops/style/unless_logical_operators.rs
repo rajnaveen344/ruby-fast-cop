@@ -74,13 +74,19 @@ impl Cop for UnlessLogicalOperators {
 }
 
 fn mixed_logical_operator(cond: &Node, ctx: &CheckContext) -> bool {
-    or_with_and(cond) || and_with_or(cond) || mixed_precedence_and(cond, ctx) || mixed_precedence_or(cond, ctx)
+    or_with_and(cond)
+        || and_with_or(cond)
+        || mixed_precedence_and(cond, ctx)
+        || mixed_precedence_or(cond, ctx)
 }
 
 /// Top-level `or` containing an `and` descendant.
 fn or_with_and(node: &Node) -> bool {
     if matches!(node, Node::OrNode { .. }) {
-        let mut v = FindKindVisitor { wants_and: true, found: false };
+        let mut v = FindKindVisitor {
+            wants_and: true,
+            found: false,
+        };
         v.visit(node);
         // FindKindVisitor visits self too — but since the top is `or`, it won't match an `and`.
         return v.found;
@@ -91,7 +97,10 @@ fn or_with_and(node: &Node) -> bool {
 /// Top-level `and` containing an `or` descendant.
 fn and_with_or(node: &Node) -> bool {
     if matches!(node, Node::AndNode { .. }) {
-        let mut v = FindKindVisitor { wants_and: false, found: false };
+        let mut v = FindKindVisitor {
+            wants_and: false,
+            found: false,
+        };
         v.visit(node);
         return v.found;
     }
@@ -100,7 +109,10 @@ fn and_with_or(node: &Node) -> bool {
 
 /// Mix of `&&` and `and` used together — anywhere in the condition (including descendants).
 fn mixed_precedence_and(cond: &Node, ctx: &CheckContext) -> bool {
-    let mut v = CollectAndOps { source: ctx.source, ops: Vec::new() };
+    let mut v = CollectAndOps {
+        source: ctx.source,
+        ops: Vec::new(),
+    };
     v.visit(cond);
     if v.ops.is_empty() {
         return false;
@@ -110,7 +122,10 @@ fn mixed_precedence_and(cond: &Node, ctx: &CheckContext) -> bool {
 
 /// Mix of `||` and `or` used together — anywhere in the condition (including descendants).
 fn mixed_precedence_or(cond: &Node, ctx: &CheckContext) -> bool {
-    let mut v = CollectOrOps { source: ctx.source, ops: Vec::new() };
+    let mut v = CollectOrOps {
+        source: ctx.source,
+        ops: Vec::new(),
+    };
     v.visit(cond);
     if v.ops.is_empty() {
         return false;

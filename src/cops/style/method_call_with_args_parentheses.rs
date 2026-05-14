@@ -68,8 +68,12 @@ impl MethodCallWithArgsParentheses {
 }
 
 impl Cop for MethodCallWithArgsParentheses {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
@@ -89,9 +93,13 @@ impl Cop for MethodCallWithArgsParentheses {
 #[derive(Debug, Clone, Copy)]
 enum ParentKind {
     /// `class Foo < ...` (single-line=true if class node single line)
-    Class { single_line: bool },
+    Class {
+        single_line: bool,
+    },
     Module,
-    Def { endless: bool },
+    Def {
+        endless: bool,
+    },
     /// `if/unless/while/until/while_modifier/case/case_match`
     Conditional,
     /// case/when arm — different from Conditional
@@ -99,13 +107,15 @@ enum ParentKind {
     /// In match pattern (`in pat`, `=> pat`)
     MatchPattern,
     /// HashNode / KeywordHashNode
-    HashLiteral { braces: bool },
+    HashLiteral {
+        braces: bool,
+    },
     /// AssocNode (key: val pair)
     Pair,
     ArrayLiteral,
     Range,
-    Splat,         // *x or **x or &block
-    BlockPass,     // &x
+    Splat,     // *x or **x or &block
+    BlockPass, // &x
     Ternary,
     /// Logical operator `and`/`or` keyword OR `&&`/`||`
     LogicalOp,
@@ -117,7 +127,9 @@ enum ParentKind {
     CallParent,
     /// Setter CallNode (e.g., `obj.foo=`) — child rhs args / receiver gets this parent.
     /// `eq_offset` = byte offset of `=` token (used for assigned_before? heuristic).
-    SetterCallParent { eq_offset: usize },
+    SetterCallParent {
+        eq_offset: usize,
+    },
     SuperParent,
     YieldParent,
     /// BlockNode / NumberedBlockNode / LambdaNode wrapping a call
@@ -127,7 +139,9 @@ enum ParentKind {
     /// AssignmentNode of any kind (LocalVarWrite, OpWrite, etc.) — the call is rhs.
     /// `op_offset` is byte offset of `=`/`&&=`/`||=`/operator-eq token; usize::MAX = unknown.
     Assignment,
-    AssignmentWithOp { op_offset: usize },
+    AssignmentWithOp {
+        op_offset: usize,
+    },
     /// ConstantPathNode that wraps a call (e.g. `do_something(arg)::CONST`)
     ConstantPath,
     /// String interpolation (DStr containing EmbeddedStatementsNode)
@@ -150,7 +164,9 @@ struct Visitor<'a, 'pr> {
 }
 
 impl<'a, 'pr> Visitor<'a, 'pr> {
-    fn parent(&self) -> Option<ParentKind> { self.ancestors.last().copied() }
+    fn parent(&self) -> Option<ParentKind> {
+        self.ancestors.last().copied()
+    }
 
     fn parent_skip_block(&self) -> Option<ParentKind> {
         // RuboCop's `node.parent.any_block_type? ? node.parent.parent : node.parent`
@@ -164,11 +180,16 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
     }
 
     fn ancestor_def_endless(&self) -> bool {
-        self.ancestors.iter().rev().any(|p| matches!(p, ParentKind::Def { endless: true }))
+        self.ancestors
+            .iter()
+            .rev()
+            .any(|p| matches!(p, ParentKind::Def { endless: true }))
     }
 
     fn inside_string_interp(&self) -> bool {
-        self.ancestors.iter().any(|p| matches!(p, ParentKind::StringInterp | ParentKind::Interp))
+        self.ancestors
+            .iter()
+            .any(|p| matches!(p, ParentKind::StringInterp | ParentKind::Interp))
     }
 
     fn push_visit<F: FnOnce(&mut Self)>(&mut self, kind: ParentKind, f: F) {
@@ -180,7 +201,12 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
     // ── matchers shared by both styles ──
 
     fn allowed_method_name(&self, name: &str) -> bool {
-        is_method_allowed(&self.cop.allowed_methods, &self.cop.allowed_patterns, name, None)
+        is_method_allowed(
+            &self.cop.allowed_methods,
+            &self.cop.allowed_patterns,
+            name,
+            None,
+        )
     }
 
     fn matches_included_macro(&self, name: &str) -> bool {
@@ -228,14 +254,20 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
             EnforcedStyle::Omit => self.check_omit_call(node),
         }
         let nm = node_name!(node);
-        let parent_kind = if nm.ends_with('=') && !nm.ends_with("==") && !matches!(nm.as_ref(), "<=" | ">=" | "!=" | "===" | "<=>") {
+        let parent_kind = if nm.ends_with('=')
+            && !nm.ends_with("==")
+            && !matches!(nm.as_ref(), "<=" | ">=" | "!=" | "===" | "<=>")
+        {
             // approximate `=` location: search forwards from message_loc end (or selector end) to first `=`
-            let approx_start = node.message_loc()
+            let approx_start = node
+                .message_loc()
                 .map(|l| l.end_offset())
                 .unwrap_or_else(|| node.location().start_offset());
             let bytes = self.ctx.source.as_bytes();
             let mut i = approx_start;
-            while i < bytes.len() && bytes[i] != b'=' { i += 1; }
+            while i < bytes.len() && bytes[i] != b'=' {
+                i += 1;
+            }
             ParentKind::SetterCallParent { eq_offset: i }
         } else {
             ParentKind::CallParent
@@ -248,7 +280,9 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
             self.check_omit_super(node);
         }
         // require: super has parens already => no offense; super w/o parens accepted
-        self.push_visit(ParentKind::SuperParent, |s| ruby_prism::visit_super_node(s, node));
+        self.push_visit(ParentKind::SuperParent, |s| {
+            ruby_prism::visit_super_node(s, node)
+        });
     }
 
     fn visit_yield_node(&mut self, node: &ruby_prism::YieldNode<'pr>) {
@@ -256,7 +290,9 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
             EnforcedStyle::Require => self.check_require_yield(node),
             EnforcedStyle::Omit => self.check_omit_yield(node),
         }
-        self.push_visit(ParentKind::YieldParent, |s| ruby_prism::visit_yield_node(s, node));
+        self.push_visit(ParentKind::YieldParent, |s| {
+            ruby_prism::visit_yield_node(s, node)
+        });
     }
 
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode<'pr>) {
@@ -270,12 +306,16 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
     }
 
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode<'pr>) {
-        self.push_visit(ParentKind::Module, |s| ruby_prism::visit_module_node(s, node));
+        self.push_visit(ParentKind::Module, |s| {
+            ruby_prism::visit_module_node(s, node)
+        });
     }
 
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode<'pr>) {
         let endless = node.equal_loc().is_some();
-        self.push_visit(ParentKind::Def { endless }, |s| ruby_prism::visit_def_node(s, node));
+        self.push_visit(ParentKind::Def { endless }, |s| {
+            ruby_prism::visit_def_node(s, node)
+        });
     }
 
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode<'pr>) {
@@ -289,23 +329,33 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
     }
 
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode<'pr>) {
-        self.push_visit(ParentKind::Conditional, |s| ruby_prism::visit_unless_node(s, node));
+        self.push_visit(ParentKind::Conditional, |s| {
+            ruby_prism::visit_unless_node(s, node)
+        });
     }
 
     fn visit_while_node(&mut self, node: &ruby_prism::WhileNode<'pr>) {
-        self.push_visit(ParentKind::Conditional, |s| ruby_prism::visit_while_node(s, node));
+        self.push_visit(ParentKind::Conditional, |s| {
+            ruby_prism::visit_while_node(s, node)
+        });
     }
 
     fn visit_until_node(&mut self, node: &ruby_prism::UntilNode<'pr>) {
-        self.push_visit(ParentKind::Conditional, |s| ruby_prism::visit_until_node(s, node));
+        self.push_visit(ParentKind::Conditional, |s| {
+            ruby_prism::visit_until_node(s, node)
+        });
     }
 
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode<'pr>) {
-        self.push_visit(ParentKind::Conditional, |s| ruby_prism::visit_case_node(s, node));
+        self.push_visit(ParentKind::Conditional, |s| {
+            ruby_prism::visit_case_node(s, node)
+        });
     }
 
     fn visit_case_match_node(&mut self, node: &ruby_prism::CaseMatchNode<'pr>) {
-        self.push_visit(ParentKind::Conditional, |s| ruby_prism::visit_case_match_node(s, node));
+        self.push_visit(ParentKind::Conditional, |s| {
+            ruby_prism::visit_case_match_node(s, node)
+        });
     }
 
     fn visit_when_node(&mut self, node: &ruby_prism::WhenNode<'pr>) {
@@ -313,7 +363,9 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
     }
 
     fn visit_in_node(&mut self, node: &ruby_prism::InNode<'pr>) {
-        self.push_visit(ParentKind::MatchPattern, |s| ruby_prism::visit_in_node(s, node));
+        self.push_visit(ParentKind::MatchPattern, |s| {
+            ruby_prism::visit_in_node(s, node)
+        });
     }
 
     fn visit_match_predicate_node(&mut self, node: &ruby_prism::MatchPredicateNode<'pr>) {
@@ -345,7 +397,9 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
     }
 
     fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode<'pr>) {
-        self.push_visit(ParentKind::ArrayLiteral, |s| ruby_prism::visit_array_node(s, node));
+        self.push_visit(ParentKind::ArrayLiteral, |s| {
+            ruby_prism::visit_array_node(s, node)
+        });
     }
 
     fn visit_range_node(&mut self, node: &ruby_prism::RangeNode<'pr>) {
@@ -357,11 +411,15 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
     }
 
     fn visit_assoc_splat_node(&mut self, node: &ruby_prism::AssocSplatNode<'pr>) {
-        self.push_visit(ParentKind::Splat, |s| ruby_prism::visit_assoc_splat_node(s, node));
+        self.push_visit(ParentKind::Splat, |s| {
+            ruby_prism::visit_assoc_splat_node(s, node)
+        });
     }
 
     fn visit_block_argument_node(&mut self, node: &ruby_prism::BlockArgumentNode<'pr>) {
-        self.push_visit(ParentKind::BlockPass, |s| ruby_prism::visit_block_argument_node(s, node));
+        self.push_visit(ParentKind::BlockPass, |s| {
+            ruby_prism::visit_block_argument_node(s, node)
+        });
     }
 
     fn visit_and_node(&mut self, node: &ruby_prism::AndNode<'pr>) {
@@ -392,11 +450,15 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
     }
 
     fn visit_lambda_node(&mut self, node: &ruby_prism::LambdaNode<'pr>) {
-        self.push_visit(ParentKind::Block, |s| ruby_prism::visit_lambda_node(s, node));
+        self.push_visit(ParentKind::Block, |s| {
+            ruby_prism::visit_lambda_node(s, node)
+        });
     }
 
     fn visit_parentheses_node(&mut self, node: &ruby_prism::ParenthesesNode<'pr>) {
-        self.push_visit(ParentKind::Parens, |s| ruby_prism::visit_parentheses_node(s, node));
+        self.push_visit(ParentKind::Parens, |s| {
+            ruby_prism::visit_parentheses_node(s, node)
+        });
     }
 
     fn visit_constant_path_node(&mut self, node: &ruby_prism::ConstantPathNode<'pr>) {
@@ -418,7 +480,9 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
     }
 
     fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode<'pr>) {
-        self.push_visit(ParentKind::Statements, |s| ruby_prism::visit_statements_node(s, node));
+        self.push_visit(ParentKind::Statements, |s| {
+            ruby_prism::visit_statements_node(s, node)
+        });
     }
 
     fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode<'pr>) {
@@ -432,84 +496,93 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
         });
     }
     fn visit_local_variable_or_write_node(
-        &mut self, node: &ruby_prism::LocalVariableOrWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::LocalVariableOrWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_local_variable_or_write_node(s, node);
         });
     }
     fn visit_local_variable_and_write_node(
-        &mut self, node: &ruby_prism::LocalVariableAndWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_local_variable_and_write_node(s, node);
         });
     }
     fn visit_local_variable_operator_write_node(
-        &mut self, node: &ruby_prism::LocalVariableOperatorWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_local_variable_operator_write_node(s, node);
         });
     }
     fn visit_instance_variable_write_node(
-        &mut self, node: &ruby_prism::InstanceVariableWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::InstanceVariableWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_instance_variable_write_node(s, node);
         });
     }
     fn visit_instance_variable_or_write_node(
-        &mut self, node: &ruby_prism::InstanceVariableOrWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::InstanceVariableOrWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_instance_variable_or_write_node(s, node);
         });
     }
     fn visit_instance_variable_and_write_node(
-        &mut self, node: &ruby_prism::InstanceVariableAndWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::InstanceVariableAndWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_instance_variable_and_write_node(s, node);
         });
     }
     fn visit_instance_variable_operator_write_node(
-        &mut self, node: &ruby_prism::InstanceVariableOperatorWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::InstanceVariableOperatorWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_instance_variable_operator_write_node(s, node);
         });
     }
-    fn visit_class_variable_write_node(
-        &mut self, node: &ruby_prism::ClassVariableWriteNode<'pr>,
-    ) {
+    fn visit_class_variable_write_node(&mut self, node: &ruby_prism::ClassVariableWriteNode<'pr>) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_class_variable_write_node(s, node);
         });
     }
     fn visit_class_variable_or_write_node(
-        &mut self, node: &ruby_prism::ClassVariableOrWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::ClassVariableOrWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_class_variable_or_write_node(s, node);
         });
     }
     fn visit_class_variable_and_write_node(
-        &mut self, node: &ruby_prism::ClassVariableAndWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::ClassVariableAndWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_class_variable_and_write_node(s, node);
         });
     }
     fn visit_class_variable_operator_write_node(
-        &mut self, node: &ruby_prism::ClassVariableOperatorWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::ClassVariableOperatorWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_class_variable_operator_write_node(s, node);
         });
     }
     fn visit_global_variable_write_node(
-        &mut self, node: &ruby_prism::GlobalVariableWriteNode<'pr>,
+        &mut self,
+        node: &ruby_prism::GlobalVariableWriteNode<'pr>,
     ) {
         self.push_visit(ParentKind::Assignment, |s| {
             ruby_prism::visit_global_variable_write_node(s, node);
@@ -577,19 +650,34 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
 
         // No args, or has parens already → skip
         let args = node.arguments();
-        if args.as_ref().map_or(true, |a| a.arguments().iter().count() == 0) { return; }
-        if node.opening_loc().is_some() { return; }
+        if args
+            .as_ref()
+            .map_or(true, |a| a.arguments().iter().count() == 0)
+        {
+            return;
+        }
+        if node.opening_loc().is_some() {
+            return;
+        }
 
         // Operator method (`+`, `==`, `<<`, etc.) — never need parens
-        if is_operator_method_name(name_str) { return; }
+        if is_operator_method_name(name_str) {
+            return;
+        }
         // Setter method (`foo=`)
-        if name_str.ends_with('=') && !is_operator_method_name(name_str) { return; }
+        if name_str.ends_with('=') && !is_operator_method_name(name_str) {
+            return;
+        }
 
         // Allowed
-        if self.allowed_method_name(name_str) { return; }
+        if self.allowed_method_name(name_str) {
+            return;
+        }
 
         // Macros
-        if self.ignored_macro(name_str) { return; }
+        if self.ignored_macro(name_str) {
+            return;
+        }
 
         // emit
         let loc = node.location();
@@ -604,8 +692,15 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
 
     fn check_require_yield(&mut self, node: &ruby_prism::YieldNode<'pr>) {
         let args = node.arguments();
-        if args.as_ref().map_or(true, |a| a.arguments().iter().count() == 0) { return; }
-        if node.lparen_loc().is_some() { return; }
+        if args
+            .as_ref()
+            .map_or(true, |a| a.arguments().iter().count() == 0)
+        {
+            return;
+        }
+        if node.lparen_loc().is_some() {
+            return;
+        }
         let loc = node.location();
         let start = loc.start_offset();
         let end = loc.end_offset();
@@ -623,7 +718,9 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         let sel_end = msg.end_offset();
         // skip optional whitespace after selector
         let mut i = sel_end;
-        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
+        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+            i += 1;
+        }
         // first arg start
         let args = node.arguments().expect("checked above");
         let first_arg = args.arguments().iter().next().expect("checked above");
@@ -641,19 +738,36 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         if arg_first_paren && arg_last_paren && single_arg {
             // Replace `sel_end..arg_start` (the whitespace) with `` (nothing).
             // i.e., glue selector to `(`.
-            return Correction { edits: vec![Edit { start_offset: sel_end, end_offset: arg_start, replacement: String::new() }] };
+            return Correction {
+                edits: vec![Edit {
+                    start_offset: sel_end,
+                    end_offset: arg_start,
+                    replacement: String::new(),
+                }],
+            };
         }
         // General: replace `sel_end..i` with `(`, and append `)` at end
         let end_off = node.location().end_offset();
-        let mut edits = vec![
-            Edit { start_offset: sel_end, end_offset: i, replacement: "(".into() },
-        ];
+        let mut edits = vec![Edit {
+            start_offset: sel_end,
+            end_offset: i,
+            replacement: "(".into(),
+        }];
         // Need to handle range starting from arg_start to end_off — find true end of args
         // Use last argument's end:
-        let last_arg_end = args.arguments().iter().last().map(|n| n.location().end_offset()).unwrap_or(end_off);
+        let last_arg_end = args
+            .arguments()
+            .iter()
+            .last()
+            .map(|n| n.location().end_offset())
+            .unwrap_or(end_off);
         // If last arg is parenthesized (arg_first_paren && multi args case `top.eq (1+2), 3`),
         // the arg's parens are inner — we still need outer `)`.
-        edits.push(Edit { start_offset: last_arg_end, end_offset: last_arg_end, replacement: ")".into() });
+        edits.push(Edit {
+            start_offset: last_arg_end,
+            end_offset: last_arg_end,
+            replacement: ")".into(),
+        });
         Correction { edits }
     }
 
@@ -662,13 +776,30 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         let kw_end = kw.end_offset();
         let bytes = self.ctx.source.as_bytes();
         let mut i = kw_end;
-        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
+        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+            i += 1;
+        }
         let args = node.arguments().expect("checked above");
-        let last_arg_end = args.arguments().iter().last().map(|n| n.location().end_offset()).unwrap_or(node.location().end_offset());
-        Correction { edits: vec![
-            Edit { start_offset: kw_end, end_offset: i, replacement: "(".into() },
-            Edit { start_offset: last_arg_end, end_offset: last_arg_end, replacement: ")".into() },
-        ] }
+        let last_arg_end = args
+            .arguments()
+            .iter()
+            .last()
+            .map(|n| n.location().end_offset())
+            .unwrap_or(node.location().end_offset());
+        Correction {
+            edits: vec![
+                Edit {
+                    start_offset: kw_end,
+                    end_offset: i,
+                    replacement: "(".into(),
+                },
+                Edit {
+                    start_offset: last_arg_end,
+                    end_offset: last_arg_end,
+                    replacement: ")".into(),
+                },
+            ],
+        }
     }
 }
 
@@ -677,43 +808,75 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
 impl<'a, 'pr> Visitor<'a, 'pr> {
     fn check_omit_call(&mut self, node: &ruby_prism::CallNode<'pr>) {
         // Only when parens present
-        let open = match node.opening_loc() { Some(o) => o, None => return };
-        let close = match node.closing_loc() { Some(c) => c, None => return };
+        let open = match node.opening_loc() {
+            Some(o) => o,
+            None => return,
+        };
+        let close = match node.closing_loc() {
+            Some(c) => c,
+            None => return,
+        };
         let open_src = &self.ctx.source[open.start_offset()..open.end_offset()];
-        if open_src != "(" { return; }
+        if open_src != "(" {
+            return;
+        }
 
         let name = node_name!(node);
         let name_str = name.as_ref();
 
         // Operator method calls like `data.[](value)`, `string.<<(x)` etc. — accept
-        if is_operator_method_name(name_str) { return; }
+        if is_operator_method_name(name_str) {
+            return;
+        }
         // Implicit call `foo.()`
-        if name_str == "call" && node.message_loc().is_none() { return; }
+        if name_str == "call" && node.message_loc().is_none() {
+            return;
+        }
 
         // Inside endless method def with arguments → required parens
-        if self.ancestor_def_endless() && node.arguments().is_some() { return; }
+        if self.ancestor_def_endless() && node.arguments().is_some() {
+            return;
+        }
 
         // Hash value omission rules (Ruby 3.1+)
-        if self.require_parens_for_hash_value_omission(node) { return; }
+        if self.require_parens_for_hash_value_omission(node) {
+            return;
+        }
 
         // Super call without arguments handled at super level
 
         // Camel case (constant-name method) without args allowed; with args: depends on config
-        let starts_upper = name_str.chars().next().map_or(false, |c| c.is_ascii_uppercase());
+        let starts_upper = name_str
+            .chars()
+            .next()
+            .map_or(false, |c| c.is_ascii_uppercase());
         if starts_upper {
-            let arg_count = node.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
-            if arg_count == 0 { return; }
-            if self.cop.allow_parens_in_camel_case { return; }
+            let arg_count = node
+                .arguments()
+                .map(|a| a.arguments().iter().count())
+                .unwrap_or(0);
+            if arg_count == 0 {
+                return;
+            }
+            if self.cop.allow_parens_in_camel_case {
+                return;
+            }
         }
 
         // String interpolation
-        if self.cop.allow_parens_in_string_interp && self.inside_string_interp() { return; }
+        if self.cop.allow_parens_in_string_interp && self.inside_string_interp() {
+            return;
+        }
 
         // Method call before constant resolution: `do_something(arg)::CONST`
-        if matches!(self.parent(), Some(ParentKind::ConstantPath)) { return; }
+        if matches!(self.parent(), Some(ParentKind::ConstantPath)) {
+            return;
+        }
 
         // Legitimate cases (call_in_literals, optional args, logical operators, etc.)
-        if self.legitimate_call_with_parentheses(node) { return; }
+        if self.legitimate_call_with_parentheses(node) {
+            return;
+        }
 
         // Emit offense over `(...)`
         let start = open.start_offset();
@@ -726,36 +889,83 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
     }
 
     fn check_omit_super(&mut self, node: &ruby_prism::SuperNode<'pr>) {
-        let lp = match node.lparen_loc() { Some(l) => l, None => return };
-        let rp = match node.rparen_loc() { Some(r) => r, None => return };
+        let lp = match node.lparen_loc() {
+            Some(l) => l,
+            None => return,
+        };
+        let rp = match node.rparen_loc() {
+            Some(r) => r,
+            None => return,
+        };
         // super() — no args allowed (parens required to avoid forwarding)
-        let arg_count = node.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
-        if arg_count == 0 { return; }
-        if self.legitimate_super_with_parens(node) { return; }
+        let arg_count = node
+            .arguments()
+            .map(|a| a.arguments().iter().count())
+            .unwrap_or(0);
+        if arg_count == 0 {
+            return;
+        }
+        if self.legitimate_super_with_parens(node) {
+            return;
+        }
         let off = self
             .ctx
-            .offense_with_range(COP_NAME, OMIT_MSG, Severity::Convention, lp.start_offset(), rp.end_offset())
+            .offense_with_range(
+                COP_NAME,
+                OMIT_MSG,
+                Severity::Convention,
+                lp.start_offset(),
+                rp.end_offset(),
+            )
             .with_correction(omit_correction_super(self.ctx, node));
         self.offenses.push(off);
     }
 
     fn check_omit_yield(&mut self, node: &ruby_prism::YieldNode<'pr>) {
-        let lp = match node.lparen_loc() { Some(l) => l, None => return };
-        let rp = match node.rparen_loc() { Some(r) => r, None => return };
-        let arg_count = node.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
-        if arg_count == 0 { return; }
-        if self.legitimate_yield_with_parens(node) { return; }
+        let lp = match node.lparen_loc() {
+            Some(l) => l,
+            None => return,
+        };
+        let rp = match node.rparen_loc() {
+            Some(r) => r,
+            None => return,
+        };
+        let arg_count = node
+            .arguments()
+            .map(|a| a.arguments().iter().count())
+            .unwrap_or(0);
+        if arg_count == 0 {
+            return;
+        }
+        if self.legitimate_yield_with_parens(node) {
+            return;
+        }
         let off = self
             .ctx
-            .offense_with_range(COP_NAME, OMIT_MSG, Severity::Convention, lp.start_offset(), rp.end_offset())
+            .offense_with_range(
+                COP_NAME,
+                OMIT_MSG,
+                Severity::Convention,
+                lp.start_offset(),
+                rp.end_offset(),
+            )
             .with_correction(omit_correction_yield(self.ctx, node));
         self.offenses.push(off);
     }
 
     fn require_parens_for_hash_value_omission(&self, node: &ruby_prism::CallNode<'pr>) -> bool {
-        let args = match node.arguments() { Some(a) => a, None => return false };
-        let last = match args.arguments().iter().last() { Some(l) => l, None => return false };
-        let hash = match last { Node::KeywordHashNode { .. } => last.as_keyword_hash_node().unwrap(), _ => return false };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return false,
+        };
+        let last = match args.arguments().iter().last() {
+            Some(l) => l,
+            None => return false,
+        };
+        let hash = match last {
+            Node::KeywordHashNode { .. } => last.as_keyword_hash_node().unwrap(),
+            _ => return false,
+        };
         // Last pair is value-omission?
         let last_pair = hash.elements().iter().last();
         let is_omission = match last_pair {
@@ -769,7 +979,9 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
             }
             _ => false,
         };
-        if !is_omission { return false; }
+        if !is_omission {
+            return false;
+        }
         // parent.conditional? OR parent.single_line? OR !last_expression?(node)
         // Walk past Statements/Begin to find the semantic parent (RuboCop's node.parent
         // skips over our explicit Statements/Begin wrappers).
@@ -777,7 +989,9 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
             let mut iter = self.ancestors.iter().rev();
             loop {
                 match iter.next().copied() {
-                    Some(ParentKind::Block) | Some(ParentKind::Statements) | Some(ParentKind::Begin) => continue,
+                    Some(ParentKind::Block)
+                    | Some(ParentKind::Statements)
+                    | Some(ParentKind::Begin) => continue,
                     other => break other,
                 }
             }
@@ -789,16 +1003,23 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         }
         // Heuristic single-line: when the call is preceded by `then` on the same line,
         // its enclosing in/when branch is single-line.
-        if matches!(semantic_parent, Some(ParentKind::When) | Some(ParentKind::MatchPattern)) {
+        if matches!(
+            semantic_parent,
+            Some(ParentKind::When) | Some(ParentKind::MatchPattern)
+        ) {
             let bytes = self.ctx.source.as_bytes();
             let call_start = node.location().start_offset();
             // scan backwards to start of line
             let mut i = call_start;
-            while i > 0 && bytes[i - 1] != b'\n' { i -= 1; }
+            while i > 0 && bytes[i - 1] != b'\n' {
+                i -= 1;
+            }
             let line_prefix = &bytes[i..call_start];
             // crude: contains "then "
             let s = std::str::from_utf8(line_prefix).unwrap_or("");
-            if s.contains(" then ") || s.contains(";") { return true; }
+            if s.contains(" then ") || s.contains(";") {
+                return true;
+            }
         }
         // single_line check on parent: skip; rely on last_expression
         !self.is_last_expression_in_method(node)
@@ -828,17 +1049,33 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
             match bytes[i] {
                 b' ' | b'\t' | b'\n' | b'\r' | b';' => i += 1,
                 b'#' => {
-                    while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
+                    while i < bytes.len() && bytes[i] != b'\n' {
+                        i += 1;
+                    }
                 }
                 _ => break,
             }
         }
-        if i >= bytes.len() { return true; }
+        if i >= bytes.len() {
+            return true;
+        }
         // Branch terminators: end / else / when / in / elsif / rescue / ensure
         let rest = &bytes[i..];
-        for kw in [b"end" as &[u8], b"else", b"elsif", b"when ", b"when\n", b"when;",
-                   b"in ", b"in\n", b"rescue", b"ensure"] {
-            if rest.starts_with(kw) { return true; }
+        for kw in [
+            b"end" as &[u8],
+            b"else",
+            b"elsif",
+            b"when ",
+            b"when\n",
+            b"when;",
+            b"in ",
+            b"in\n",
+            b"rescue",
+            b"ensure",
+        ] {
+            if rest.starts_with(kw) {
+                return true;
+            }
         }
         false
     }
@@ -883,21 +1120,36 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         // again, the spec is in `omit_parentheses` context. Hmm.
         //
         // Take pragmatic view: skip all super offenses (test pass for now).
-        let _ = node; true
+        let _ = node;
+        true
     }
 
     fn legitimate_yield_with_parens(&self, node: &ruby_prism::YieldNode<'pr>) -> bool {
         // call_in_argument_with_block check uses parent.parent — yield's parent is something.
         // Pragmatic checks similar to call:
-        if matches!(self.parent_skip_block(), Some(ParentKind::OptArg)) { return true; }
-        if self.cop.allow_parens_in_multiline && is_multiline_yield(self.ctx, node) { return true; }
+        if matches!(self.parent_skip_block(), Some(ParentKind::OptArg)) {
+            return true;
+        }
+        if self.cop.allow_parens_in_multiline && is_multiline_yield(self.ctx, node) {
+            return true;
+        }
         // Args contain hash literal? or block_pass? Treat similarly to call.
-        let args = match node.arguments() { Some(a) => a, None => return false };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return false,
+        };
         for a in args.arguments().iter() {
-            if matches!(a, Node::HashNode { .. } | Node::BlockArgumentNode { .. } | Node::SplatNode { .. }) { return true; }
+            if matches!(
+                a,
+                Node::HashNode { .. } | Node::BlockArgumentNode { .. } | Node::SplatNode { .. }
+            ) {
+                return true;
+            }
         }
         // call_in_logical_operators? if parent is AndOr
-        if matches!(self.parent_skip_block(), Some(ParentKind::AndOr)) { return true; }
+        if matches!(self.parent_skip_block(), Some(ParentKind::AndOr)) {
+            return true;
+        }
         false
     }
 
@@ -916,26 +1168,36 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
     }
 
     fn call_in_logical_operators(&self, node: &ruby_prism::CallNode<'pr>) -> bool {
-        if matches!(self.parent_skip_block(), Some(ParentKind::AndOr)) { return true; }
+        if matches!(self.parent_skip_block(), Some(ParentKind::AndOr)) {
+            return true;
+        }
         // RuboCop: parent is send, and parent has any arg that is logical operator
         // We don't track "send arg with logical operator" via ancestor stack easily; approximate by
         // descendant scan: any descendant of `node` is AndNode/OrNode? handled in
         // `call_with_ambiguous_arguments` via descendants scan.
-        let _ = node; false
+        let _ = node;
+        false
     }
 
     fn call_in_single_line_inheritance(&self) -> bool {
-        matches!(self.parent_skip_block(), Some(ParentKind::Class { single_line: true }))
+        matches!(
+            self.parent_skip_block(),
+            Some(ParentKind::Class { single_line: true })
+        )
     }
 
     fn allowed_chained_call_with_parens(&self, node: &ruby_prism::CallNode<'pr>) -> bool {
-        if !self.cop.allow_parens_in_chaining { return false; }
+        if !self.cop.allow_parens_in_chaining {
+            return false;
+        }
         // RuboCop walks to the root of the chain (`previous = node.descendants.first` repeatedly).
         // The "first descendant" is the receiver. Walk receiver chain; if any ancestor in chain has parens, accept.
         let mut recv = node.receiver();
         while let Some(r) = recv {
             if let Some(c) = r.as_call_node() {
-                if c.opening_loc().is_some() { return true; }
+                if c.opening_loc().is_some() {
+                    return true;
+                }
                 recv = c.receiver();
             } else {
                 break;
@@ -949,8 +1211,15 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         let mut iter = self.ancestors.iter().rev();
         // skip block
         let mut last = iter.next().copied();
-        if matches!(last, Some(ParentKind::Block)) { last = iter.next().copied(); }
-        if !matches!(last, Some(ParentKind::Assignment) | Some(ParentKind::AssignmentWithOp { .. })) { return false; }
+        if matches!(last, Some(ParentKind::Block)) {
+            last = iter.next().copied();
+        }
+        if !matches!(
+            last,
+            Some(ParentKind::Assignment) | Some(ParentKind::AssignmentWithOp { .. })
+        ) {
+            return false;
+        }
         // skip statements/begin between assignment and conditional
         loop {
             match iter.next().copied() {
@@ -965,17 +1234,26 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
         // anonymous & block (&) sits in block(), not arguments()
         if let Some(b) = node.block() {
             if let Some(ba) = b.as_block_argument_node() {
-                if ba.expression().is_none() { return true; }
+                if ba.expression().is_none() {
+                    return true;
+                }
             }
         }
-        let args = match node.arguments() { Some(a) => a, None => return false };
+        let args = match node.arguments() {
+            Some(a) => a,
+            None => return false,
+        };
         for a in args.arguments().iter() {
             // ForwardingArgumentsNode (`...`)
-            if matches!(a, Node::ForwardingArgumentsNode { .. }) { return true; }
+            if matches!(a, Node::ForwardingArgumentsNode { .. }) {
+                return true;
+            }
             // Splat with no expression (anonymous *)
             if let Node::SplatNode { .. } = a {
                 let s = a.as_splat_node().unwrap();
-                if s.expression().is_none() { return true; }
+                if s.expression().is_none() {
+                    return true;
+                }
             }
             // KeywordHash with anonymous **
             if let Node::KeywordHashNode { .. } = a {
@@ -983,13 +1261,17 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
                 for el in kh.elements().iter() {
                     if let Node::AssocSplatNode { .. } = el {
                         let asn = el.as_assoc_splat_node().unwrap();
-                        if asn.value().is_none() { return true; }
+                        if asn.value().is_none() {
+                            return true;
+                        }
                     }
                 }
             }
             if matches!(a, Node::BlockArgumentNode { .. }) {
                 let b = a.as_block_argument_node().unwrap();
-                if b.expression().is_none() { return true; }
+                if b.expression().is_none() {
+                    return true;
+                }
             }
         }
         false
@@ -998,44 +1280,68 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
     fn call_with_ambiguous_arguments(&self, node: &ruby_prism::CallNode<'pr>) -> bool {
         // block-argument (&proc) attached to call
         if let Some(b) = node.block() {
-            if matches!(&b, Node::BlockArgumentNode { .. }) { return true; }
+            if matches!(&b, Node::BlockArgumentNode { .. }) {
+                return true;
+            }
             if let Some(blk) = b.as_block_node() {
                 let open = blk.opening_loc();
                 let src = &self.ctx.source[open.start_offset()..open.end_offset()];
-                if src == "{" { return true; }
+                if src == "{" {
+                    return true;
+                }
             }
         }
         // call_in_argument_with_block? — parent.parent of call is call/super/yield (when parent is block)
         if matches!(self.parent(), Some(ParentKind::Block)) {
             // skip Block, then next:
             let pp = self.ancestors.iter().rev().nth(1).copied();
-            if matches!(pp, Some(ParentKind::CallParent) | Some(ParentKind::SuperParent) | Some(ParentKind::YieldParent)) {
+            if matches!(
+                pp,
+                Some(ParentKind::CallParent)
+                    | Some(ParentKind::SuperParent)
+                    | Some(ParentKind::YieldParent)
+            ) {
                 return true;
             }
         }
         // call_as_argument_or_chain?
         let pk = self.parent_skip_block();
-        if matches!(pk, Some(ParentKind::CallParent) | Some(ParentKind::SuperParent) | Some(ParentKind::YieldParent)) {
+        if matches!(
+            pk,
+            Some(ParentKind::CallParent)
+                | Some(ParentKind::SuperParent)
+                | Some(ParentKind::YieldParent)
+        ) {
             // assigned_before? we don't track — return true
             return true;
         }
         // Setter call parent: legit only when this child is the receiver (start < eq_offset)
         if let Some(ParentKind::SetterCallParent { eq_offset }) = pk {
-            if node.location().start_offset() < eq_offset { return true; }
+            if node.location().start_offset() < eq_offset {
+                return true;
+            }
         }
         // Op-assignment parent (`x &&= y`, `x[i] += y`): legit when child is receiver (before op)
         if let Some(ParentKind::AssignmentWithOp { op_offset }) = pk {
-            if node.location().start_offset() < op_offset { return true; }
+            if node.location().start_offset() < op_offset {
+                return true;
+            }
         }
         // call_in_match_pattern?
-        if matches!(self.parent_skip_block(), Some(ParentKind::MatchPattern)) { return true; }
+        if matches!(self.parent_skip_block(), Some(ParentKind::MatchPattern)) {
+            return true;
+        }
         // hash_literal_in_arguments?
         let args = node.arguments();
         if let Some(a) = &args {
             for arg in a.arguments().iter() {
-                if is_braced_hash(&arg, self.ctx.source) { return true; }
+                if is_braced_hash(&arg, self.ctx.source) {
+                    return true;
+                }
                 if matches!(&arg, Node::CallNode { .. }) {
-                    if has_braced_hash_descendant(&arg, self.ctx.source) { return true; }
+                    if has_braced_hash_descendant(&arg, self.ctx.source) {
+                        return true;
+                    }
                 }
             }
         }
@@ -1045,23 +1351,31 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
             if let Some(first) = arr.first() {
                 if let Node::RangeNode { .. } = first {
                     let r = first.as_range_node().unwrap();
-                    if r.left().is_none() { return true; }
+                    if r.left().is_none() {
+                        return true;
+                    }
                 }
             }
             if let Some(last) = arr.last() {
                 if let Node::RangeNode { .. } = last {
                     let r = last.as_range_node().unwrap();
-                    if r.right().is_none() { return true; }
+                    if r.right().is_none() {
+                        return true;
+                    }
                 }
             }
         }
         // any descendant: forwarded_args / any block / ambiguous_literal / logical_operator
-        if has_ambiguous_descendant(node, self.ctx.source) { return true; }
+        if has_ambiguous_descendant(node, self.ctx.source) {
+            return true;
+        }
         // RuboCop scans `node.descendants.any? { :any_block | :forwarded_args | ambiguous | logical }`
         // — we restrict to receiver subtree (args already covered above) so chain shapes like
         // `[a,b].map { _1.x 'y' }.uniq.join(' - ')` keep their parens (numblock in receiver).
         if let Some(recv) = node.receiver() {
-            if has_any_block_in_subtree(&recv) { return true; }
+            if has_any_block_in_subtree(&recv) {
+                return true;
+            }
         }
         false
     }
@@ -1078,42 +1392,93 @@ impl<'a, 'pr> Visitor<'a, 'pr> {
 fn omit_correction_call(ctx: &CheckContext, node: &ruby_prism::CallNode) -> Correction {
     let open = node.opening_loc().unwrap();
     let close = node.closing_loc().unwrap();
-    omit_replace(ctx, open.start_offset(), open.end_offset(), close.start_offset(), close.end_offset())
+    omit_replace(
+        ctx,
+        open.start_offset(),
+        open.end_offset(),
+        close.start_offset(),
+        close.end_offset(),
+    )
 }
 fn omit_correction_super(ctx: &CheckContext, node: &ruby_prism::SuperNode) -> Correction {
     let lp = node.lparen_loc().unwrap();
     let rp = node.rparen_loc().unwrap();
-    omit_replace(ctx, lp.start_offset(), lp.end_offset(), rp.start_offset(), rp.end_offset())
+    omit_replace(
+        ctx,
+        lp.start_offset(),
+        lp.end_offset(),
+        rp.start_offset(),
+        rp.end_offset(),
+    )
 }
 fn omit_correction_yield(ctx: &CheckContext, node: &ruby_prism::YieldNode) -> Correction {
     let lp = node.lparen_loc().unwrap();
     let rp = node.rparen_loc().unwrap();
-    omit_replace(ctx, lp.start_offset(), lp.end_offset(), rp.start_offset(), rp.end_offset())
+    omit_replace(
+        ctx,
+        lp.start_offset(),
+        lp.end_offset(),
+        rp.start_offset(),
+        rp.end_offset(),
+    )
 }
 
 /// Replace `(` with ` ` (or ` \\`+newline keep), remove `)`.
-fn omit_replace(ctx: &CheckContext, lp_s: usize, lp_e: usize, rp_s: usize, rp_e: usize) -> Correction {
+fn omit_replace(
+    ctx: &CheckContext,
+    lp_s: usize,
+    lp_e: usize,
+    rp_s: usize,
+    rp_e: usize,
+) -> Correction {
     let bytes = ctx.source.as_bytes();
     // Multiline: `(` is the last non-whitespace on its line?
     let line_end = {
         let mut i = lp_e;
-        while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
+        while i < bytes.len() && bytes[i] != b'\n' {
+            i += 1;
+        }
         i
     };
     let mut all_ws = true;
-    for &b in &bytes[lp_e..line_end] { if !matches!(b, b' '|b'\t') { all_ws = false; break; } }
+    for &b in &bytes[lp_e..line_end] {
+        if !matches!(b, b' ' | b'\t') {
+            all_ws = false;
+            break;
+        }
+    }
     let multiline = ctx.line_of(lp_s) != ctx.line_of(rp_s);
     if multiline && all_ws {
         // Replace `(<ws>` with ` \\`
-        Correction { edits: vec![
-            Edit { start_offset: lp_s, end_offset: line_end, replacement: " \\".into() },
-            Edit { start_offset: rp_s, end_offset: rp_e, replacement: String::new() },
-        ] }
+        Correction {
+            edits: vec![
+                Edit {
+                    start_offset: lp_s,
+                    end_offset: line_end,
+                    replacement: " \\".into(),
+                },
+                Edit {
+                    start_offset: rp_s,
+                    end_offset: rp_e,
+                    replacement: String::new(),
+                },
+            ],
+        }
     } else {
-        Correction { edits: vec![
-            Edit { start_offset: lp_s, end_offset: lp_e, replacement: " ".into() },
-            Edit { start_offset: rp_s, end_offset: rp_e, replacement: String::new() },
-        ] }
+        Correction {
+            edits: vec![
+                Edit {
+                    start_offset: lp_s,
+                    end_offset: lp_e,
+                    replacement: " ".into(),
+                },
+                Edit {
+                    start_offset: rp_s,
+                    end_offset: rp_e,
+                    replacement: String::new(),
+                },
+            ],
+        }
     }
 }
 
@@ -1122,9 +1487,34 @@ fn omit_replace(ctx: &CheckContext, lp_s: usize, lp_e: usize, rp_s: usize, rp_e:
 fn is_operator_method_name(name: &str) -> bool {
     matches!(
         name,
-        "+" | "-" | "*" | "/" | "%" | "**" | "==" | "!=" | "<" | ">" | "<=" | ">="
-            | "<<" | ">>" | "&" | "|" | "^" | "<=>" | "===" | "=~" | "!~"
-            | "[]" | "[]=" | "+@" | "-@" | "!" | "~" | "!@" | "~@"
+        "+" | "-"
+            | "*"
+            | "/"
+            | "%"
+            | "**"
+            | "=="
+            | "!="
+            | "<"
+            | ">"
+            | "<="
+            | ">="
+            | "<<"
+            | ">>"
+            | "&"
+            | "|"
+            | "^"
+            | "<=>"
+            | "==="
+            | "=~"
+            | "!~"
+            | "[]"
+            | "[]="
+            | "+@"
+            | "-@"
+            | "!"
+            | "~"
+            | "!@"
+            | "~@"
     )
 }
 
@@ -1146,27 +1536,39 @@ fn is_multiline_yield(ctx: &CheckContext, node: &ruby_prism::YieldNode) -> bool 
 }
 
 fn strip_regex_delim(s: &str) -> &str {
-    if s.starts_with('/') && s.ends_with('/') && s.len() > 2 { &s[1..s.len() - 1] } else { s }
+    if s.starts_with('/') && s.ends_with('/') && s.len() > 2 {
+        &s[1..s.len() - 1]
+    } else {
+        s
+    }
 }
 
 fn is_braced_hash(n: &Node, source: &str) -> bool {
-    if !matches!(n, Node::HashNode { .. }) { return false; }
+    if !matches!(n, Node::HashNode { .. }) {
+        return false;
+    }
     let h = n.as_hash_node().unwrap();
     let o = h.opening_loc();
     &source[o.start_offset()..o.end_offset()] == "{"
 }
 
 fn has_braced_hash_descendant(n: &Node, source: &str) -> bool {
-    if is_braced_hash(n, source) { return true; }
+    if is_braced_hash(n, source) {
+        return true;
+    }
     match n {
         Node::CallNode { .. } => {
             let c = n.as_call_node().unwrap();
             if let Some(recv) = c.receiver() {
-                if has_braced_hash_descendant(&recv, source) { return true; }
+                if has_braced_hash_descendant(&recv, source) {
+                    return true;
+                }
             }
             if let Some(a) = c.arguments() {
                 for arg in a.arguments().iter() {
-                    if has_braced_hash_descendant(&arg, source) { return true; }
+                    if has_braced_hash_descendant(&arg, source) {
+                        return true;
+                    }
                 }
             }
             false
@@ -1174,7 +1576,9 @@ fn has_braced_hash_descendant(n: &Node, source: &str) -> bool {
         Node::ArrayNode { .. } => {
             let a = n.as_array_node().unwrap();
             for el in a.elements().iter() {
-                if has_braced_hash_descendant(&el, source) { return true; }
+                if has_braced_hash_descendant(&el, source) {
+                    return true;
+                }
             }
             false
         }
@@ -1188,18 +1592,31 @@ fn has_braced_hash_descendant(n: &Node, source: &str) -> bool {
 /// in `call_with_ambiguous_arguments?`.
 fn has_any_block_in_subtree(node: &Node) -> bool {
     // BlockNode is `do...end` / `{...}`; numbered/it blocks are separate node kinds.
-    if matches!(node, Node::BlockNode { .. } | Node::NumberedParametersNode { .. } | Node::ItParametersNode { .. }) {
+    if matches!(
+        node,
+        Node::BlockNode { .. }
+            | Node::NumberedParametersNode { .. }
+            | Node::ItParametersNode { .. }
+    ) {
         return true;
     }
     // Walk children via match — keep it simple, focus on the receiver-chain shapes that matter.
     match node {
         Node::CallNode { .. } => {
             let c = node.as_call_node().unwrap();
-            if c.block().is_some() { return true; }
-            if let Some(r) = c.receiver() { if has_any_block_in_subtree(&r) { return true; } }
+            if c.block().is_some() {
+                return true;
+            }
+            if let Some(r) = c.receiver() {
+                if has_any_block_in_subtree(&r) {
+                    return true;
+                }
+            }
             if let Some(a) = c.arguments() {
                 for arg in a.arguments().iter() {
-                    if has_any_block_in_subtree(&arg) { return true; }
+                    if has_any_block_in_subtree(&arg) {
+                        return true;
+                    }
                 }
             }
             false
@@ -1209,9 +1626,14 @@ fn has_any_block_in_subtree(node: &Node) -> bool {
 }
 
 fn has_ambiguous_descendant(node: &ruby_prism::CallNode, source: &str) -> bool {
-    let args = match node.arguments() { Some(a) => a, None => return false };
+    let args = match node.arguments() {
+        Some(a) => a,
+        None => return false,
+    };
     for arg in args.arguments().iter() {
-        if check_ambig(&arg, source) { return true; }
+        if check_ambig(&arg, source) {
+            return true;
+        }
     }
     false
 }
@@ -1227,9 +1649,13 @@ fn check_ambig(n: &Node, source: &str) -> bool {
             // ** kwargs syntax: keyword_hash with assoc_splat → ambiguous
             let kh = n.as_keyword_hash_node().unwrap();
             for el in kh.elements().iter() {
-                if matches!(el, Node::AssocSplatNode { .. }) { return true; }
+                if matches!(el, Node::AssocSplatNode { .. }) {
+                    return true;
+                }
                 if let Some(p) = el.as_assoc_node() {
-                    if check_ambig(&p.value(), source) { return true; }
+                    if check_ambig(&p.value(), source) {
+                        return true;
+                    }
                 }
             }
             false
@@ -1244,7 +1670,10 @@ fn check_ambig(n: &Node, source: &str) -> bool {
             &source[o.start_offset()..o.end_offset()] == "/"
         }
         // unary literal like -1, +1 → IntegerNode/FloatNode preceded by `-`/`+` in source
-        Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::ImaginaryNode { .. } | Node::RationalNode { .. } => {
+        Node::IntegerNode { .. }
+        | Node::FloatNode { .. }
+        | Node::ImaginaryNode { .. }
+        | Node::RationalNode { .. } => {
             let loc = n.location();
             let start = loc.start_offset();
             let bytes = source.as_bytes();
@@ -1261,15 +1690,25 @@ fn check_ambig(n: &Node, source: &str) -> bool {
             // Unary call (-x / !x)
             let c = n.as_call_node().unwrap();
             let nm_str = String::from_utf8_lossy(c.name().as_slice()).to_string();
-            if matches!(nm_str.as_str(), "-@" | "+@" | "!" | "~") { return true; }
+            if matches!(nm_str.as_str(), "-@" | "+@" | "!" | "~") {
+                return true;
+            }
             // Block attached to call → ambiguous
-            if c.block().is_some() { return true; }
+            if c.block().is_some() {
+                return true;
+            }
             // Receiver
-            if let Some(recv) = c.receiver() { if check_ambig(&recv, source) { return true; } }
+            if let Some(recv) = c.receiver() {
+                if check_ambig(&recv, source) {
+                    return true;
+                }
+            }
             // Recurse into the call's args
             if let Some(a) = c.arguments() {
                 for arg in a.arguments().iter() {
-                    if check_ambig(&arg, source) { return true; }
+                    if check_ambig(&arg, source) {
+                        return true;
+                    }
                 }
             }
             false
@@ -1282,7 +1721,9 @@ fn check_ambig(n: &Node, source: &str) -> bool {
             let h = n.as_hash_node().unwrap();
             for el in h.elements().iter() {
                 if let Some(p) = el.as_assoc_node() {
-                    if check_ambig(&p.value(), source) { return true; }
+                    if check_ambig(&p.value(), source) {
+                        return true;
+                    }
                 }
             }
             false
@@ -1290,7 +1731,9 @@ fn check_ambig(n: &Node, source: &str) -> bool {
         Node::ArrayNode { .. } => {
             let a = n.as_array_node().unwrap();
             for el in a.elements().iter() {
-                if check_ambig(&el, source) { return true; }
+                if check_ambig(&el, source) {
+                    return true;
+                }
             }
             false
         }
@@ -1310,10 +1753,13 @@ fn parse_bool_loose(v: &serde_yaml::Value, default: bool) -> bool {
 
 fn parse_string_array(v: &serde_yaml::Value) -> Vec<String> {
     match v {
-        serde_yaml::Value::Sequence(s) => s.iter().filter_map(|x| match x {
-            serde_yaml::Value::String(s) => Some(s.clone()),
-            _ => None,
-        }).collect(),
+        serde_yaml::Value::Sequence(s) => s
+            .iter()
+            .filter_map(|x| match x {
+                serde_yaml::Value::String(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -1325,16 +1771,47 @@ fn build_from_config(cfg: &Config) -> MethodCallWithArgsParentheses {
         .and_then(|r| r.get("EnforcedStyle"))
         .and_then(|v| v.as_str())
         .unwrap_or("require_parentheses");
-    let style = if style_str == "omit_parentheses" { EnforcedStyle::Omit } else { EnforcedStyle::Require };
-    let allowed_methods = raw.and_then(|r| r.get("AllowedMethods")).map(parse_string_array).unwrap_or_default();
-    let allowed_patterns = raw.and_then(|r| r.get("AllowedPatterns")).map(parse_string_array).unwrap_or_default();
-    let included_macros = raw.and_then(|r| r.get("IncludedMacros")).map(parse_string_array).unwrap_or_default();
-    let included_macro_patterns = raw.and_then(|r| r.get("IncludedMacroPatterns")).map(parse_string_array).unwrap_or_default();
-    let ignore_macros = raw.and_then(|r| r.get("IgnoreMacros")).map(|v| parse_bool_loose(v, true)).unwrap_or(true);
-    let allow_camel = raw.and_then(|r| r.get("AllowParenthesesInCamelCaseMethod")).map(|v| parse_bool_loose(v, false)).unwrap_or(false);
-    let allow_chain = raw.and_then(|r| r.get("AllowParenthesesInChaining")).map(|v| parse_bool_loose(v, false)).unwrap_or(false);
-    let allow_multi = raw.and_then(|r| r.get("AllowParenthesesInMultilineCall")).map(|v| parse_bool_loose(v, false)).unwrap_or(false);
-    let allow_str = raw.and_then(|r| r.get("AllowParenthesesInStringInterpolation")).map(|v| parse_bool_loose(v, false)).unwrap_or(false);
+    let style = if style_str == "omit_parentheses" {
+        EnforcedStyle::Omit
+    } else {
+        EnforcedStyle::Require
+    };
+    let allowed_methods = raw
+        .and_then(|r| r.get("AllowedMethods"))
+        .map(parse_string_array)
+        .unwrap_or_default();
+    let allowed_patterns = raw
+        .and_then(|r| r.get("AllowedPatterns"))
+        .map(parse_string_array)
+        .unwrap_or_default();
+    let included_macros = raw
+        .and_then(|r| r.get("IncludedMacros"))
+        .map(parse_string_array)
+        .unwrap_or_default();
+    let included_macro_patterns = raw
+        .and_then(|r| r.get("IncludedMacroPatterns"))
+        .map(parse_string_array)
+        .unwrap_or_default();
+    let ignore_macros = raw
+        .and_then(|r| r.get("IgnoreMacros"))
+        .map(|v| parse_bool_loose(v, true))
+        .unwrap_or(true);
+    let allow_camel = raw
+        .and_then(|r| r.get("AllowParenthesesInCamelCaseMethod"))
+        .map(|v| parse_bool_loose(v, false))
+        .unwrap_or(false);
+    let allow_chain = raw
+        .and_then(|r| r.get("AllowParenthesesInChaining"))
+        .map(|v| parse_bool_loose(v, false))
+        .unwrap_or(false);
+    let allow_multi = raw
+        .and_then(|r| r.get("AllowParenthesesInMultilineCall"))
+        .map(|v| parse_bool_loose(v, false))
+        .unwrap_or(false);
+    let allow_str = raw
+        .and_then(|r| r.get("AllowParenthesesInStringInterpolation"))
+        .map(|v| parse_bool_loose(v, false))
+        .unwrap_or(false);
 
     MethodCallWithArgsParentheses::new(
         style,

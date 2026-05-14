@@ -19,13 +19,19 @@ pub struct RaiseException {
 
 impl RaiseException {
     pub fn new(allowed_implicit_namespaces: Vec<String>) -> Self {
-        Self { allowed_implicit_namespaces }
+        Self {
+            allowed_implicit_namespaces,
+        }
     }
 }
 
 impl Cop for RaiseException {
-    fn name(&self) -> &'static str { "Lint/RaiseException" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RaiseException"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
@@ -70,7 +76,9 @@ impl<'a> Visitor<'a> {
             None => return,
         };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.is_empty() { return; }
+        if arg_list.is_empty() {
+            return;
+        }
 
         let first = &arg_list[0];
 
@@ -99,17 +107,25 @@ impl<'a> Visitor<'a> {
             Node::ConstantReadNode { .. } => {
                 let cr = node.as_constant_read_node().unwrap();
                 let name = String::from_utf8_lossy(cr.name().as_slice());
-                if name != "Exception" { return None; }
-                if self.in_allowed_implicit_namespace() { return None; }
+                if name != "Exception" {
+                    return None;
+                }
+                if self.in_allowed_implicit_namespace() {
+                    return None;
+                }
                 let loc = node.location();
                 Some((loc.start_offset(), loc.end_offset(), false))
             }
             Node::ConstantPathNode { .. } => {
                 let cp = node.as_constant_path_node().unwrap();
-                if cp.parent().is_some() { return None; } // Foo::Exception
+                if cp.parent().is_some() {
+                    return None;
+                } // Foo::Exception
                 let const_id = cp.name()?;
                 let name = String::from_utf8_lossy(const_id.as_slice());
-                if name != "Exception" { return None; }
+                if name != "Exception" {
+                    return None;
+                }
                 let loc = node.location();
                 Some((loc.start_offset(), loc.end_offset(), true))
             }
@@ -125,14 +141,14 @@ impl<'a> Visitor<'a> {
     }
 
     fn report_offense(&mut self, start: usize, end: usize, is_cbase: bool) {
-        let replacement = if is_cbase { "::StandardError" } else { "StandardError" };
-        let mut offense = self.ctx.offense_with_range(
-            "Lint/RaiseException",
-            MSG,
-            Severity::Warning,
-            start,
-            end,
-        );
+        let replacement = if is_cbase {
+            "::StandardError"
+        } else {
+            "StandardError"
+        };
+        let mut offense =
+            self.ctx
+                .offense_with_range("Lint/RaiseException", MSG, Severity::Warning, start, end);
         offense = offense.with_correction(Correction::replace(start, end, replacement.to_string()));
         self.offenses.push(offense);
     }

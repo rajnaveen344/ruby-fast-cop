@@ -51,9 +51,13 @@ fn is_false_node(node: &Node) -> bool {
 
 /// Get the single body node of statements if there's exactly one.
 /// Returns (start, end) offsets so we can check without cloning.
-fn single_body_offsets<'pr>(stmts: &ruby_prism::StatementsNode<'pr>) -> Option<(usize, usize, bool, bool)> {
+fn single_body_offsets<'pr>(
+    stmts: &ruby_prism::StatementsNode<'pr>,
+) -> Option<(usize, usize, bool, bool)> {
     let body: Vec<_> = stmts.body().iter().collect();
-    if body.len() != 1 { return None; }
+    if body.len() != 1 {
+        return None;
+    }
     let node = &body[0];
     Some((
         node.location().start_offset(),
@@ -110,7 +114,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         }
 
         // Get single else-body info
-        let else_info = match node.subsequent()
+        let else_info = match node
+            .subsequent()
             .and_then(|s| s.as_else_node())
             .and_then(|e| e.statements())
             .and_then(|s| single_body_offsets(&s))
@@ -135,7 +140,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         // cond ? true : false → cond
         if if_is_true && else_is_false {
             let replacement = cond_src.to_string();
-            let msg = format!("This conditional expression can just be replaced by `{replacement}`.");
+            let msg =
+                format!("This conditional expression can just be replaced by `{replacement}`.");
             let corr = Correction::replace(node_start, node_end, replacement);
             self.offenses.push(
                 self.ctx
@@ -148,7 +154,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         // cond ? false : true → !(cond)
         if if_is_false && else_is_true {
             let replacement = format!("!({cond_src})");
-            let msg = format!("This conditional expression can just be replaced by `{replacement}`.");
+            let msg =
+                format!("This conditional expression can just be replaced by `{replacement}`.");
             let corr = Correction::replace(node_start, node_end, replacement);
             self.offenses.push(
                 self.ctx
@@ -175,7 +182,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
             return;
         }
 
-        let else_info = match sub.as_else_node()
+        let else_info = match sub
+            .as_else_node()
             .and_then(|e| e.statements())
             .and_then(|s| single_body_offsets(&s))
         {
@@ -194,7 +202,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         if if_is_true && else_is_false {
             let inner = format!("else\n  {cond_src}");
             let msg_replacement = format!("\nelse\n  {cond_src}");
-            let msg = format!("This conditional expression can just be replaced by `{msg_replacement}`.");
+            let msg =
+                format!("This conditional expression can just be replaced by `{msg_replacement}`.");
             // Replace entire elsif..end with else\n  expr\nend
             let full_replacement = format!("{inner}\nend");
             let corr = Correction::replace(start, node_end, full_replacement);
@@ -206,7 +215,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         } else if if_is_false && else_is_true {
             let inner = format!("else\n  !({cond_src})");
             let msg_replacement = format!("\nelse\n  !({cond_src})");
-            let msg = format!("This conditional expression can just be replaced by `{msg_replacement}`.");
+            let msg =
+                format!("This conditional expression can just be replaced by `{msg_replacement}`.");
             let full_replacement = format!("{inner}\nend");
             let corr = Correction::replace(start, node_end, full_replacement);
             self.offenses.push(
@@ -228,7 +238,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         };
         let (_, _, if_is_true, if_is_false) = if_info;
 
-        let else_info = match node.else_clause()
+        let else_info = match node
+            .else_clause()
             .and_then(|e| e.statements())
             .and_then(|s| single_body_offsets(&s))
         {
@@ -247,7 +258,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         // unless cond; true; else; false → !(cond)
         if if_is_true && else_is_false {
             let replacement = format!("!({cond_src})");
-            let msg = format!("This conditional expression can just be replaced by `{replacement}`.");
+            let msg =
+                format!("This conditional expression can just be replaced by `{replacement}`.");
             let corr = Correction::replace(start, node_end, replacement);
             self.offenses.push(
                 self.ctx
@@ -258,7 +270,8 @@ impl<'a> RedundantConditionalVisitor<'a> {
         // unless cond; false; else; true → cond
         else if if_is_false && else_is_true {
             let replacement = cond_src.to_string();
-            let msg = format!("This conditional expression can just be replaced by `{replacement}`.");
+            let msg =
+                format!("This conditional expression can just be replaced by `{replacement}`.");
             let corr = Correction::replace(start, node_end, replacement);
             self.offenses.push(
                 self.ctx

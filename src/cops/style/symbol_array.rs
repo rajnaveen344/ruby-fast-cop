@@ -11,7 +11,10 @@ const PERCENT_MSG: &str = "Use `%i` or `%I` for an array of symbols.";
 const DELIMITERS: &[char] = &['[', ']', '(', ')'];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnforcedStyle { Percent, Brackets }
+pub enum EnforcedStyle {
+    Percent,
+    Brackets,
+}
 
 pub struct SymbolArray {
     style: EnforcedStyle,
@@ -21,22 +24,46 @@ pub struct SymbolArray {
 }
 
 impl Default for SymbolArray {
-    fn default() -> Self { Self { style: EnforcedStyle::Percent, min_size: 2, preferred_delimiters: "()".to_string() } }
+    fn default() -> Self {
+        Self {
+            style: EnforcedStyle::Percent,
+            min_size: 2,
+            preferred_delimiters: "()".to_string(),
+        }
+    }
 }
 
 impl SymbolArray {
-    pub fn new() -> Self { Self::default() }
-    pub fn with_config(style: EnforcedStyle, min_size: usize, preferred_delimiters: String) -> Self {
-        Self { style, min_size, preferred_delimiters }
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_config(
+        style: EnforcedStyle,
+        min_size: usize,
+        preferred_delimiters: String,
+    ) -> Self {
+        Self {
+            style,
+            min_size,
+            preferred_delimiters,
+        }
     }
 }
 
 impl Cop for SymbolArray {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { cop: self, ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -51,7 +78,8 @@ struct Visitor<'a, 'b> {
 impl<'a, 'b> Visit<'_> for Visitor<'a, 'b> {
     fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode) {
         let elements: Vec<Node> = node.elements().iter().collect();
-        self.cop.check_array(node, &elements, self.ctx, &mut self.offenses);
+        self.cop
+            .check_array(node, &elements, self.ctx, &mut self.offenses);
         ruby_prism::visit_array_node(self, node);
     }
 }
@@ -67,43 +95,76 @@ impl SymbolArray {
         let (is_percent_symbol, is_percent) = opening_kind(node, ctx.source);
 
         // bracketed array of all-symbols?
-        let all_symbols = !is_percent && !elements.is_empty()
-            && elements.iter().all(|e| matches!(e,
-                Node::SymbolNode { .. } | Node::InterpolatedSymbolNode { .. }
-            ));
+        let all_symbols = !is_percent
+            && !elements.is_empty()
+            && elements.iter().all(|e| {
+                matches!(
+                    e,
+                    Node::SymbolNode { .. } | Node::InterpolatedSymbolNode { .. }
+                )
+            });
 
         if all_symbols {
             // check_bracketed_array
-            if self.style != EnforcedStyle::Percent { return; }
-            if elements.len() < self.min_size { return; }
-            if complex_content(elements, ctx.source) { return; }
+            if self.style != EnforcedStyle::Percent {
+                return;
+            }
+            if elements.len() < self.min_size {
+                return;
+            }
+            if complex_content(elements, ctx.source) {
+                return;
+            }
             let loc = node.location();
             let src_start = loc.start_offset();
             let src_end = loc.end_offset();
-            let replacement = build_percent_array(elements, ctx.source, src_start, src_end, &self.preferred_delimiters);
+            let replacement = build_percent_array(
+                elements,
+                ctx.source,
+                src_start,
+                src_end,
+                &self.preferred_delimiters,
+            );
             let correction = Correction::replace(src_start, src_end, replacement);
-            offenses.push(ctx.offense(COP_NAME, PERCENT_MSG, Severity::Convention, &loc)
-                .with_correction(correction));
+            offenses.push(
+                ctx.offense(COP_NAME, PERCENT_MSG, Severity::Convention, &loc)
+                    .with_correction(correction),
+            );
         } else if is_percent_symbol {
             // check_percent_array
-            if self.style == EnforcedStyle::Brackets || complex_content_in_percent(elements, ctx.source) {
+            if self.style == EnforcedStyle::Brackets
+                || complex_content_in_percent(elements, ctx.source)
+            {
                 // Build bracketed rendering
                 let bracketed = build_bracketed(elements, ctx.source);
-                let has_newline = ctx.source[node.location().start_offset()..node.location().end_offset()].contains('\n');
+                let has_newline = ctx.source
+                    [node.location().start_offset()..node.location().end_offset()]
+                    .contains('\n');
                 let src_start = node.location().start_offset();
                 let src_end = node.location().end_offset();
                 if has_newline {
                     let open = node.opening_loc().unwrap();
                     let msg = "Use an array literal `[...]` for an array of symbols.".to_string();
-                    let replacement = build_bracketed_multiline(elements, ctx.source, src_start, src_end);
+                    let replacement =
+                        build_bracketed_multiline(elements, ctx.source, src_start, src_end);
                     let correction = Correction::replace(src_start, src_end, replacement);
-                    offenses.push(ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, open.start_offset(), open.end_offset())
-                        .with_correction(correction));
+                    offenses.push(
+                        ctx.offense_with_range(
+                            COP_NAME,
+                            &msg,
+                            Severity::Convention,
+                            open.start_offset(),
+                            open.end_offset(),
+                        )
+                        .with_correction(correction),
+                    );
                 } else {
                     let msg = format!("Use `{}` for an array of symbols.", bracketed);
                     let correction = Correction::replace(src_start, src_end, bracketed);
-                    offenses.push(ctx.offense(COP_NAME, &msg, Severity::Convention, &node.location())
-                        .with_correction(correction));
+                    offenses.push(
+                        ctx.offense(COP_NAME, &msg, Severity::Convention, &node.location())
+                            .with_correction(correction),
+                    );
                 }
             }
         }
@@ -140,8 +201,11 @@ fn build_percent_array(
 
     if !has_newline {
         // Single-line: %i(one two three)
-        let parts: Vec<String> = elements.iter().map(|e| symbol_percent_content(e, source)).collect();
-        format!("{}{}{}{}",  prefix, open_ch, parts.join(" "), close_ch)
+        let parts: Vec<String> = elements
+            .iter()
+            .map(|e| symbol_percent_content(e, source))
+            .collect();
+        format!("{}{}{}{}", prefix, open_ch, parts.join(" "), close_ch)
     } else {
         // Multiline: preserve line structure.
         // Find which source line each element starts on (relative to array_start).
@@ -150,22 +214,32 @@ fn build_percent_array(
 
         // Get all element start lines (absolute lines in source).
         if elements.is_empty() {
-            return format!("{}{}{}",  prefix, open_ch, close_ch);
+            return format!("{}{}{}", prefix, open_ch, close_ch);
         }
 
         // Check if opening bracket is on its own line (nothing after `[` except whitespace/newline).
         let bracket_line_src = {
-            let line_start = source[..array_start].rfind('\n').map(|p| p + 1).unwrap_or(0);
-            let line_end = source[array_start..].find('\n').map(|p| array_start + p).unwrap_or(source.len());
+            let line_start = source[..array_start]
+                .rfind('\n')
+                .map(|p| p + 1)
+                .unwrap_or(0);
+            let line_end = source[array_start..]
+                .find('\n')
+                .map(|p| array_start + p)
+                .unwrap_or(source.len());
             &source[line_start..line_end]
         };
-        let after_bracket = &bracket_line_src[bracket_line_src.find('[').map(|p| p + 1).unwrap_or(0)..];
+        let after_bracket =
+            &bracket_line_src[bracket_line_src.find('[').map(|p| p + 1).unwrap_or(0)..];
         let bracket_on_own_line = after_bracket.trim().is_empty();
 
-        let elem_lines: Vec<usize> = elements.iter().map(|e| {
-            let off = e.location().start_offset();
-            source[..off].chars().filter(|&c| c == '\n').count()
-        }).collect();
+        let elem_lines: Vec<usize> = elements
+            .iter()
+            .map(|e| {
+                let off = e.location().start_offset();
+                source[..off].chars().filter(|&c| c == '\n').count()
+            })
+            .collect();
 
         // Closing bracket line
         let close_off = array_end - 1; // last char should be `]`
@@ -313,22 +387,33 @@ fn symbol_percent_content(node: &Node, source: &str) -> String {
 }
 
 /// Check if there's a newline between elements (not within an element's own source).
-fn has_newline_between_elements(elements: &[Node], source: &str, array_start: usize, array_end: usize) -> bool {
+fn has_newline_between_elements(
+    elements: &[Node],
+    source: &str,
+    array_start: usize,
+    array_end: usize,
+) -> bool {
     if elements.is_empty() {
         return source[array_start..array_end].contains('\n');
     }
     // Between array start and first element
     let first_start = elements[0].location().start_offset();
-    if source[array_start..first_start].contains('\n') { return true; }
+    if source[array_start..first_start].contains('\n') {
+        return true;
+    }
     // Between each pair of consecutive elements
     for w in elements.windows(2) {
         let gap_start = w[0].location().end_offset();
         let gap_end = w[1].location().start_offset();
-        if source[gap_start..gap_end].contains('\n') { return true; }
+        if source[gap_start..gap_end].contains('\n') {
+            return true;
+        }
     }
     // Between last element and closing bracket
-    let last_end = elements[elements.len()-1].location().end_offset();
-    if source[last_end..array_end].contains('\n') { return true; }
+    let last_end = elements[elements.len() - 1].location().end_offset();
+    if source[last_end..array_end].contains('\n') {
+        return true;
+    }
     false
 }
 
@@ -338,7 +423,9 @@ fn strip_dsym_for_percent(s: &str) -> String {
     if s.starts_with('"') {
         s.trim_start_matches('"').trim_end_matches('"').to_string()
     } else if s.starts_with('\'') {
-        s.trim_start_matches('\'').trim_end_matches('\'').to_string()
+        s.trim_start_matches('\'')
+            .trim_end_matches('\'')
+            .to_string()
     } else {
         s.to_string()
     }
@@ -364,8 +451,12 @@ fn complex_content(elements: &[Node], source: &str) -> bool {
         // Source of the sym element (e.g. `:foo` for bracketed, `foo` for %i)
         let src = &source[e.location().start_offset()..e.location().end_offset()];
         // A symbol like `:[`, `:]`, `:(`, `:)` (or in %i: `[`, `]`, `(`, `)`) is allowed.
-        if DELIMITERS.iter().any(|d| src == &format!(":{}", d)) { return false; }
-        if src.len() == 1 && DELIMITERS.iter().any(|d| src == &d.to_string()) { return false; }
+        if DELIMITERS.iter().any(|d| src == &format!(":{}", d)) {
+            return false;
+        }
+        if src.len() == 1 && DELIMITERS.iter().any(|d| src == &d.to_string()) {
+            return false;
+        }
 
         let content = symbol_content(e, source);
         let without_balanced = strip_balanced_delims(&content);
@@ -389,7 +480,11 @@ fn symbol_content(node: &Node, source: &str) -> String {
     if let Some(dsym) = node.as_interpolated_symbol_node() {
         // Use source text between opening and closing, strip `:` if present
         let s = &source[dsym.location().start_offset()..dsym.location().end_offset()];
-        return s.trim_start_matches(':').trim_matches('"').trim_matches('\'').to_string();
+        return s
+            .trim_start_matches(':')
+            .trim_matches('"')
+            .trim_matches('\'')
+            .to_string();
     }
     String::new()
 }
@@ -403,7 +498,9 @@ fn strip_balanced_delims(s: &str) -> String {
 
 /// Build bracketed replacement from %i/%I children.
 fn build_bracketed(elements: &[Node], source: &str) -> String {
-    if elements.is_empty() { return "[]".to_string(); }
+    if elements.is_empty() {
+        return "[]".to_string();
+    }
     let mut parts = Vec::with_capacity(elements.len());
     for e in elements {
         parts.push(symbol_literal_for(e, source));
@@ -433,9 +530,14 @@ fn to_symbol_literal(content: &str) -> String {
         format!(":{}", content)
     } else {
         // Quote with single quotes, escaping as needed
-        let needs_double = content.contains('\'') || content.contains('\n') || content.contains('\t');
+        let needs_double =
+            content.contains('\'') || content.contains('\n') || content.contains('\t');
         if needs_double {
-            let escaped = content.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\t', "\\t");
+            let escaped = content
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+                .replace('\t', "\\t");
             format!(":\"{}\"", escaped)
         } else {
             format!(":'{}'", content)
@@ -445,25 +547,44 @@ fn to_symbol_literal(content: &str) -> String {
 
 fn symbol_without_quote(s: &str) -> bool {
     // method name
-    if regex::Regex::new(r"^[a-zA-Z_]\w*[!?]?$").unwrap().is_match(s) { return true; }
+    if regex::Regex::new(r"^[a-zA-Z_]\w*[!?]?$")
+        .unwrap()
+        .is_match(s)
+    {
+        return true;
+    }
     // @/@@var
-    if regex::Regex::new(r"^@@?[a-zA-Z_]\w*$").unwrap().is_match(s) { return true; }
+    if regex::Regex::new(r"^@@?[a-zA-Z_]\w*$").unwrap().is_match(s) {
+        return true;
+    }
     // $var
-    if regex::Regex::new(r"^\$[1-9]\d*$").unwrap().is_match(s) { return true; }
-    if regex::Regex::new(r"^\$[a-zA-Z_]\w*$").unwrap().is_match(s) { return true; }
+    if regex::Regex::new(r"^\$[1-9]\d*$").unwrap().is_match(s) {
+        return true;
+    }
+    if regex::Regex::new(r"^\$[a-zA-Z_]\w*$").unwrap().is_match(s) {
+        return true;
+    }
     // Redefinable operators - simpler: exact match
     const OPS: &[&str] = &[
-        "|", "^", "&", "<=>", "==", "===", "=~", ">", ">=", "<", "<=", "<<", ">>",
-        "+", "-", "*", "/", "%", "**", "~", "+@", "-@", "[]", "[]=", "`", "!", "!=", "!~",
+        "|", "^", "&", "<=>", "==", "===", "=~", ">", ">=", "<", "<=", "<<", ">>", "+", "-", "*",
+        "/", "%", "**", "~", "+@", "-@", "[]", "[]=", "`", "!", "!=", "!~",
     ];
     OPS.contains(&s)
 }
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String, min_size: usize }
+struct Cfg {
+    enforced_style: String,
+    min_size: usize,
+}
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: String::new(), min_size: 2 } }
+    fn default() -> Self {
+        Self {
+            enforced_style: String::new(),
+            min_size: 2,
+        }
+    }
 }
 
 crate::register_cop!("Style/SymbolArray", |cfg| {
@@ -479,5 +600,9 @@ crate::register_cop!("Style/SymbolArray", |cfg| {
         let v = delims.and_then(|d| d.get("%i").or_else(|| d.get("default")));
         v.and_then(|v| v.as_str()).unwrap_or("()").to_string()
     };
-    Some(Box::new(SymbolArray::with_config(style, c.min_size, preferred_delimiters)))
+    Some(Box::new(SymbolArray::with_config(
+        style,
+        c.min_size,
+        preferred_delimiters,
+    )))
 });

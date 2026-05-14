@@ -31,11 +31,7 @@ impl Cop for ScriptPermission {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        _node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Windows has no execute-bit semantics; mirror RuboCop's Platform.windows? check.
         if cfg!(windows) {
             return vec![];
@@ -55,7 +51,10 @@ impl Cop for ScriptPermission {
 
         // Offense covers the shebang line (first comment) — byte range 0..end-of-first-line.
         let bytes = ctx.source.as_bytes();
-        let end = bytes.iter().position(|&b| b == b'\n').unwrap_or(bytes.len());
+        let end = bytes
+            .iter()
+            .position(|&b| b == b'\n')
+            .unwrap_or(bytes.len());
 
         let basename = path
             .file_name()
@@ -63,13 +62,7 @@ impl Cop for ScriptPermission {
             .unwrap_or_default();
         let message = format!("Script file {} doesn't have execute permission.", basename);
 
-        vec![ctx.offense_with_range(
-            self.name(),
-            &message,
-            self.severity(),
-            0,
-            end,
-        )]
+        vec![ctx.offense_with_range(self.name(), &message, self.severity(), 0, end)]
     }
 }
 

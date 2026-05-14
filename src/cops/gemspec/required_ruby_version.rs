@@ -11,11 +11,15 @@ use ruby_prism::{Node, Visit};
 pub struct RequiredRubyVersion;
 
 impl RequiredRubyVersion {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RequiredRubyVersion {
-    fn name(&self) -> &'static str { "Gemspec/RequiredRubyVersion" }
+    fn name(&self) -> &'static str {
+        "Gemspec/RequiredRubyVersion"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Only run on .gemspec files (or when no specific file is given)
@@ -44,8 +48,11 @@ impl Cop for RequiredRubyVersion {
         if !visitor.found_assignment {
             let msg = "`required_ruby_version` should be specified.";
             visitor.offenses.push(ctx.offense_with_range(
-                "Gemspec/RequiredRubyVersion", msg, Severity::Convention,
-                0, 1,
+                "Gemspec/RequiredRubyVersion",
+                msg,
+                Severity::Convention,
+                0,
+                1,
             ));
         }
 
@@ -72,8 +79,11 @@ impl RequiredRubyVersionVisitor<'_> {
     fn emit_offense(&mut self, start: usize, end: usize) {
         let msg = self.not_equal_msg();
         self.offenses.push(self.ctx.offense_with_range(
-            "Gemspec/RequiredRubyVersion", &msg, Severity::Convention,
-            start, end,
+            "Gemspec/RequiredRubyVersion",
+            &msg,
+            Severity::Convention,
+            start,
+            end,
         ));
     }
 
@@ -167,7 +177,9 @@ impl RequiredRubyVersionVisitor<'_> {
                         }
                     }
 
-                    if !all_strings { return; }
+                    if !all_strings {
+                        return;
+                    }
 
                     // Find lower bound (>= or ~> or =)
                     let lower_bound = reqs.iter().find(|r| {
@@ -245,4 +257,6 @@ impl Visit<'_> for RequiredRubyVersionVisitor<'_> {
     }
 }
 
-crate::register_cop!("Gemspec/RequiredRubyVersion", |_cfg| Some(Box::new(RequiredRubyVersion::new())));
+crate::register_cop!("Gemspec/RequiredRubyVersion", |_cfg| Some(Box::new(
+    RequiredRubyVersion::new()
+)));

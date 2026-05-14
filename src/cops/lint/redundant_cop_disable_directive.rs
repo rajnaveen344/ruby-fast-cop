@@ -20,11 +20,24 @@ const COP_NAME: &str = "Lint/RedundantCopDisableDirective";
 
 /// Built-in departments that RuboCop ships with.
 const KNOWN_DEPARTMENTS: &[&str] = &[
-    "Bundler", "Gemspec", "Layout", "Lint", "Metrics", "Migration",
-    "Naming", "Security", "Style",
+    "Bundler",
+    "Gemspec",
+    "Layout",
+    "Lint",
+    "Metrics",
+    "Migration",
+    "Naming",
+    "Security",
+    "Style",
     // Common third-party departments referenced in fixtures.
-    "Rails", "Rake", "Minitest", "RSpec", "Performance", "Thread",
-    "Capybara", "FactoryBot",
+    "Rails",
+    "Rake",
+    "Minitest",
+    "RSpec",
+    "Performance",
+    "Thread",
+    "Capybara",
+    "FactoryBot",
 ];
 
 pub struct RedundantCopDisableDirective {
@@ -94,8 +107,11 @@ fn scan_directives(src: &str) -> Vec<Directive> {
             let comment_start_abs = line_start + rel_hash;
             let comment_text = &src[comment_start_abs..line_end];
             // True inline: actual non-whitespace code precedes `#` on the line.
-            let is_inline = line_text[..rel_hash].bytes().any(|b| b != b' ' && b != b'\t');
-            if let Some(mut dir) = parse_directive(comment_text, comment_start_abs, line, rel_hash) {
+            let is_inline = line_text[..rel_hash]
+                .bytes()
+                .any(|b| b != b' ' && b != b'\t');
+            if let Some(mut dir) = parse_directive(comment_text, comment_start_abs, line, rel_hash)
+            {
                 dir.inline = is_inline;
                 out.push(dir);
             } else {
@@ -106,7 +122,9 @@ fn scan_directives(src: &str) -> Vec<Directive> {
                 while k < cb.len() {
                     if cb[k] == b'#' {
                         let inner_rel = rel_hash + k;
-                        let inner_inline = line_text[..inner_rel].bytes().any(|b| b != b' ' && b != b'\t');
+                        let inner_inline = line_text[..inner_rel]
+                            .bytes()
+                            .any(|b| b != b' ' && b != b'\t');
                         if let Some(mut dir) = parse_directive(
                             &comment_text[k..],
                             comment_start_abs + k,
@@ -284,11 +302,7 @@ impl Cop for RedundantCopDisableDirective {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        _node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let src = ctx.source;
         if !src.contains("rubocop") {
             return vec![];
@@ -376,13 +390,12 @@ impl Cop for RedundantCopDisableDirective {
         let mut per_dir_all_redundant: HashMap<usize, bool> = HashMap::new();
 
         // Helper: does any peer offense with cop_name matching `pred` fall in [start..=end]?
-        let peer_hit_for =
-            |pred: &dyn Fn(&str) -> bool, start: u32, end: u32| -> bool {
-                ctx.peer_offenses.iter().any(|o| {
-                    let line = o.location.line;
-                    line >= start && line <= end && pred(&o.cop_name)
-                })
-            };
+        let peer_hit_for = |pred: &dyn Fn(&str) -> bool, start: u32, end: u32| -> bool {
+            ctx.peer_offenses.iter().any(|o| {
+                let line = o.location.line;
+                line >= start && line <= end && pred(&o.cop_name)
+            })
+        };
 
         // Pre-compute "active-at-or-before-directive" covering set per directive.
         // For each directive D at index i, an "umbrella" cop C is actively disabled from
@@ -400,7 +413,10 @@ impl Cop for RedundantCopDisableDirective {
             let self_silenced_by_prior = {
                 let covers_us = per_cop_ranges
                     .get(COP_NAME)
-                    .map(|v| v.iter().any(|(di, s, e)| *di < idx && *s <= dir.line && *e >= dir.line))
+                    .map(|v| {
+                        v.iter()
+                            .any(|(di, s, e)| *di < idx && *s <= dir.line && *e >= dir.line)
+                    })
                     .unwrap_or(false)
                     || all_ranges
                         .iter()
@@ -448,7 +464,9 @@ impl Cop for RedundantCopDisableDirective {
             let mut umbrella_depts: HashSet<String> = HashSet::new();
             for d in KNOWN_DEPARTMENTS.iter() {
                 if let Some(v) = per_cop_ranges.get(*d) {
-                    if v.iter().any(|(di, s, e)| *di < idx && *s <= dir.line && *e >= dir.line) {
+                    if v.iter()
+                        .any(|(di, s, e)| *di < idx && *s <= dir.line && *e >= dir.line)
+                    {
                         umbrella_depts.insert((*d).to_string());
                     }
                 }
@@ -473,8 +491,13 @@ impl Cop for RedundantCopDisableDirective {
 
                 // Determine this (idx,cop) range.
                 let range = if let Some(v) = per_cop_ranges.get(&n.name) {
-                    v.iter().find(|(di, _, _)| *di == idx).map(|(_, s, e)| (*s, *e))
-                } else { None }.unwrap_or((dir.line, u32::MAX));
+                    v.iter()
+                        .find(|(di, _, _)| *di == idx)
+                        .map(|(_, s, e)| (*s, *e))
+                } else {
+                    None
+                }
+                .unwrap_or((dir.line, u32::MAX));
 
                 let is_dept = !n.name.contains('/') && KNOWN_DEPARTMENTS.contains(&n.name.as_str());
 
@@ -490,7 +513,8 @@ impl Cop for RedundantCopDisableDirective {
                     umbrella_depts.contains(&n.name)
                 } else if let Some((dept, _)) = n.name.split_once('/') {
                     let prior_same_cop = per_cop_ranges.get(&n.name).map_or(false, |v| {
-                        v.iter().any(|(di, s, e)| *di < idx && *s <= dir.line && *e >= dir.line)
+                        v.iter()
+                            .any(|(di, s, e)| *di < idx && *s <= dir.line && *e >= dir.line)
                     });
                     let prior_dept = umbrella_depts.contains(dept);
                     let same_line_dept = depts_in_dir.contains(dept);
@@ -511,8 +535,8 @@ impl Cop for RedundantCopDisableDirective {
                     Box::new(move |c: &str| c.starts_with(&format!("{}/", d)))
                 } else {
                     // Canonicalize abbreviated bare name to `Dept/Name` if possible.
-                    let nm = canonical_cop(&n.name, &self.known_cops)
-                        .unwrap_or_else(|| n.name.clone());
+                    let nm =
+                        canonical_cop(&n.name, &self.known_cops).unwrap_or_else(|| n.name.clone());
                     Box::new(move |c: &str| c == nm)
                 };
                 if !peer_hit_for(&pred, range.0, range.1) {
@@ -536,13 +560,16 @@ impl Cop for RedundantCopDisableDirective {
             if dir.is_all {
                 if per_dir_all_redundant.get(&idx).copied().unwrap_or(false) {
                     let correction = make_whole_directive_correction(src, src_bytes, dir);
-                    offenses.push(ctx.offense_with_range(
-                        COP_NAME,
-                        "Unnecessary disabling of all cops.",
-                        Severity::Warning,
-                        dir.comment_start,
-                        dir.comment_end,
-                    ).with_correction(correction));
+                    offenses.push(
+                        ctx.offense_with_range(
+                            COP_NAME,
+                            "Unnecessary disabling of all cops.",
+                            Severity::Warning,
+                            dir.comment_start,
+                            dir.comment_end,
+                        )
+                        .with_correction(correction),
+                    );
                 }
                 continue;
             }
@@ -557,23 +584,29 @@ impl Cop for RedundantCopDisableDirective {
             if redundant.len() == dir.names.len() {
                 let mut sorted: Vec<&DirName> = redundant.iter().collect();
                 sorted.sort_by(|a, b| a.name.cmp(&b.name));
-                let parts: Vec<String> =
-                    sorted.iter().map(|n| self.format_cop_part(&n.name)).collect();
+                let parts: Vec<String> = sorted
+                    .iter()
+                    .map(|n| self.format_cop_part(&n.name))
+                    .collect();
                 let msg = format!("Unnecessary disabling of {}.", parts.join(", "));
                 let correction = make_whole_directive_correction(src, src_bytes, dir);
-                offenses.push(ctx.offense_with_range(
-                    COP_NAME,
-                    &msg,
-                    Severity::Warning,
-                    dir.comment_start,
-                    dir.comment_end,
-                ).with_correction(correction));
+                offenses.push(
+                    ctx.offense_with_range(
+                        COP_NAME,
+                        &msg,
+                        Severity::Warning,
+                        dir.comment_start,
+                        dir.comment_end,
+                    )
+                    .with_correction(correction),
+                );
             } else {
                 // Per-name offenses for just the redundant ones.
                 // Build aggregate correction (all redundant deletions as one Correction) and
                 // attach only to the first offense; other offenses have no correction to avoid
                 // overlapping edit conflicts in the single-pass applier.
-                let aggregate = make_aggregate_deletion_correction(src_bytes, &dir.names, &redundant);
+                let aggregate =
+                    make_aggregate_deletion_correction(src_bytes, &dir.names, &redundant);
                 for (i, n) in redundant.iter().enumerate() {
                     let part = self.format_cop_part(&n.name);
                     let msg = format!("Unnecessary disabling of {}.", part);
@@ -682,9 +715,11 @@ fn make_whole_directive_correction(src: &str, src_bytes: &[u8], dir: &Directive)
             // e.g. `do_something # rubocop:disable Metrics/ClassLength - note`
             //   → `do_something # - note`
             // Delete from comment_start+1 to comment_end (` rubocop:disable ...`)
-            let edits = vec![
-                Edit { start_offset: dir.comment_start + 1, end_offset: dir.comment_end, replacement: "".into() },
-            ];
+            let edits = vec![Edit {
+                start_offset: dir.comment_start + 1,
+                end_offset: dir.comment_end,
+                replacement: "".into(),
+            }];
             Correction { edits }
         } else {
             Correction::delete(ws_start, dir.comment_end)
@@ -708,7 +743,11 @@ fn make_whole_directive_correction(src: &str, src_bytes: &[u8], dir: &Directive)
             p // points at \n or src_bytes.len() if no trailing newline
         };
         // del_end = position after the \n (consumes the newline too)
-        let line_end = if newline_pos < src_bytes.len() { newline_pos + 1 } else { newline_pos };
+        let line_end = if newline_pos < src_bytes.len() {
+            newline_pos + 1
+        } else {
+            newline_pos
+        };
 
         let mut del_end = line_end;
 
@@ -723,7 +762,9 @@ fn make_whole_directive_correction(src: &str, src_bytes: &[u8], dir: &Directive)
             } else if line_end < src_bytes.len() && src_bytes[line_end] == b'\n' {
                 // Followed by blank line: check for real content after
                 let mut scan = line_end + 1;
-                while scan < src_bytes.len() && src_bytes[scan] == b'\n' { scan += 1; }
+                while scan < src_bytes.len() && src_bytes[scan] == b'\n' {
+                    scan += 1;
+                }
                 if scan < src_bytes.len() {
                     del_end = line_end + 1; // consume one extra blank line
                 }
@@ -798,10 +839,17 @@ fn make_aggregate_deletion_correction(
 
 /// Compute deletion correction for a single name within a multi-cop directive.
 /// Deletes either `name, ` (if not last) or `, name` (if last).
-fn make_name_deletion_correction(src_bytes: &[u8], all_names: &[DirName], n: &DirName) -> Correction {
+fn make_name_deletion_correction(
+    src_bytes: &[u8],
+    all_names: &[DirName],
+    n: &DirName,
+) -> Correction {
     let name_end = n.start + n.name.len();
     // Find position of this name in all_names
-    let pos = all_names.iter().position(|x| x.start == n.start).unwrap_or(0);
+    let pos = all_names
+        .iter()
+        .position(|x| x.start == n.start)
+        .unwrap_or(0);
     let is_last = pos + 1 >= all_names.len();
     if !is_last {
         // Delete: n.start .. next_name.start (name + `, `)

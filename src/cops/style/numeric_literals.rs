@@ -37,37 +37,63 @@ impl NumericLiterals {
     }
 
     fn check_integer_source(&self, source: &str) -> bool {
-        let s = source.trim().trim_start_matches('-').trim_start_matches('+').trim();
-        if s.starts_with("0x") || s.starts_with("0X") || s.starts_with("0b")
-            || s.starts_with("0B") || s.starts_with("0o") || s.starts_with("0O")
-        { return false; }
-        if s.starts_with('0') && s.len() > 1 && s.chars().nth(1).map_or(false, |c| c.is_ascii_digit()) {
+        let s = source
+            .trim()
+            .trim_start_matches('-')
+            .trim_start_matches('+')
+            .trim();
+        if s.starts_with("0x")
+            || s.starts_with("0X")
+            || s.starts_with("0b")
+            || s.starts_with("0B")
+            || s.starts_with("0o")
+            || s.starts_with("0O")
+        {
+            return false;
+        }
+        if s.starts_with('0')
+            && s.len() > 1
+            && s.chars().nth(1).map_or(false, |c| c.is_ascii_digit())
+        {
             return false;
         }
 
         let (integer_part, _) = self.split_numeric(s);
         let digit_count: usize = integer_part.chars().filter(|c| c.is_ascii_digit()).count();
-        if digit_count < self.min_digits { return false; }
+        if digit_count < self.min_digits {
+            return false;
+        }
 
         if let Ok(num) = integer_part.replace('_', "").parse::<i64>() {
-            if self.allowed_numbers.contains(&num) { return false; }
+            if self.allowed_numbers.contains(&num) {
+                return false;
+            }
         }
         for pattern in &self.allowed_patterns {
             if let Ok(re) = Regex::new(&format!("^{}$", pattern.trim_matches('/'))) {
-                if re.is_match(integer_part) { return false; }
+                if re.is_match(integer_part) {
+                    return false;
+                }
             }
         }
 
         if integer_part.contains('_') {
-            return if self.strict { !Self::has_correct_underscores(integer_part) }
-                   else { !Self::has_acceptable_underscores(integer_part) };
+            return if self.strict {
+                !Self::has_correct_underscores(integer_part)
+            } else {
+                !Self::has_acceptable_underscores(integer_part)
+            };
         }
         true
     }
 
     fn split_numeric<'a>(&self, s: &'a str) -> (&'a str, &'a str) {
-        if let Some(dot_pos) = s.find('.') { return (&s[..dot_pos], &s[dot_pos..]); }
-        if let Some(e_pos) = s.find(|c: char| c == 'e' || c == 'E') { return (&s[..e_pos], &s[e_pos..]); }
+        if let Some(dot_pos) = s.find('.') {
+            return (&s[..dot_pos], &s[dot_pos..]);
+        }
+        if let Some(e_pos) = s.find(|c: char| c == 'e' || c == 'E') {
+            return (&s[..e_pos], &s[e_pos..]);
+        }
         (s, "")
     }
 
@@ -93,7 +119,10 @@ impl NumericLiterals {
     }
 
     fn format_with_underscores(integer_part: &str) -> String {
-        let digits: String = integer_part.chars().filter(|c| c.is_ascii_digit()).collect();
+        let digits: String = integer_part
+            .chars()
+            .filter(|c| c.is_ascii_digit())
+            .collect();
         if digits.len() <= 3 {
             return digits;
         }
@@ -112,7 +141,11 @@ impl NumericLiterals {
     }
 
     fn format_number(source: &str) -> String {
-        let s = source.trim().trim_start_matches('-').trim_start_matches('+').trim();
+        let s = source
+            .trim()
+            .trim_start_matches('-')
+            .trim_start_matches('+')
+            .trim();
         let is_negative = source.trim().starts_with('-');
 
         // Find decimal point
@@ -222,9 +255,10 @@ fn find_unary_minus_offset(source: &str, node_start: usize) -> Option<usize> {
                     match bytes[check] {
                         b' ' | b'\t' => continue,
                         // Assignment or expression-start characters
-                        b'=' | b'(' | b',' | b'[' | b':' | b';' | b'|' | b'!' | b'>'
-                        | b'<' | b'+' | b'-' | b'*' | b'/' | b'%' | b'^' | b'&'
-                        | b'~' | b'?' | b'\n' => return Some(pos),
+                        b'=' | b'(' | b',' | b'[' | b':' | b';' | b'|' | b'!' | b'>' | b'<'
+                        | b'+' | b'-' | b'*' | b'/' | b'%' | b'^' | b'&' | b'~' | b'?' | b'\n' => {
+                            return Some(pos)
+                        }
                         _ => return None,
                     }
                 }
@@ -247,16 +281,23 @@ struct NumericVisitor<'a> {
 impl<'a> NumericVisitor<'a> {
     fn check_numeric(&mut self, loc: &ruby_prism::Location) {
         let node_source = &self.ctx.source[loc.start_offset()..loc.end_offset()];
-        let (check_source, offense_start, offense_end) =
-            if let Some(minus_offset) = find_unary_minus_offset(self.ctx.source, loc.start_offset()) {
-                (&self.ctx.source[minus_offset..loc.end_offset()], minus_offset, minus_offset + 1)
-            } else {
-                (node_source, loc.start_offset(), loc.end_offset())
-            };
+        let (check_source, offense_start, offense_end) = if let Some(minus_offset) =
+            find_unary_minus_offset(self.ctx.source, loc.start_offset())
+        {
+            (
+                &self.ctx.source[minus_offset..loc.end_offset()],
+                minus_offset,
+                minus_offset + 1,
+            )
+        } else {
+            (node_source, loc.start_offset(), loc.end_offset())
+        };
 
         let start_loc = Location::from_offsets(self.ctx.source, offense_start, offense_end);
         if let Some(line) = self.ctx.source.lines().nth((start_loc.line - 1) as usize) {
-            if line.contains("rubocop:disable") && line.contains("Style/NumericLiterals") { return; }
+            if line.contains("rubocop:disable") && line.contains("Style/NumericLiterals") {
+                return;
+            }
         }
 
         if self.cop.check_integer_source(check_source) {
@@ -265,8 +306,16 @@ impl<'a> NumericVisitor<'a> {
             } else {
                 self.ctx.location(loc)
             };
-            let corr_start = if offense_start != loc.start_offset() { offense_start } else { loc.start_offset() };
-            let correction = Correction::replace(corr_start, loc.end_offset(), NumericLiterals::format_number(check_source));
+            let corr_start = if offense_start != loc.start_offset() {
+                offense_start
+            } else {
+                loc.start_offset()
+            };
+            let correction = Correction::replace(
+                corr_start,
+                loc.end_offset(),
+                NumericLiterals::format_number(check_source),
+            );
             self.offenses.push(Offense::new(
                 self.cop.name(),
                 "Use underscores(_) as thousands separator and separate every 3 digits with them.",
@@ -306,9 +355,8 @@ crate::register_cop!("Style/NumericLiterals", |cfg| {
         .map(|seq| {
             seq.iter()
                 .filter_map(|v| {
-                    v.as_i64().or_else(|| {
-                        v.as_str().and_then(|s| s.parse::<i64>().ok())
-                    })
+                    v.as_i64()
+                        .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok()))
                 })
                 .collect()
         })

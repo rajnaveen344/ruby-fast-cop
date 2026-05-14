@@ -9,15 +9,24 @@ use ruby_prism::Visit;
 pub struct FloatOutOfRange;
 
 impl FloatOutOfRange {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for FloatOutOfRange {
-    fn name(&self) -> &'static str { "Lint/FloatOutOfRange" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/FloatOutOfRange"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = FloatVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = FloatVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -34,7 +43,8 @@ impl<'a> ruby_prism::Visit<'a> for FloatVisitor<'a> {
         let loc = node.location();
         let src = self.ctx.src(loc.start_offset(), loc.end_offset());
         // Flag: infinite (out of range large) or zero from non-zero source (underflow)
-        let out_of_range = val.is_infinite() || (val == 0.0 && src.bytes().any(|b| matches!(b, b'1'..=b'9')));
+        let out_of_range =
+            val.is_infinite() || (val == 0.0 && src.bytes().any(|b| matches!(b, b'1'..=b'9')));
         if out_of_range {
             self.offenses.push(self.ctx.offense_with_range(
                 "Lint/FloatOutOfRange",

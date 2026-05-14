@@ -17,10 +17,14 @@ const MSG: &str = "`it` is the default block parameter; consider another name.";
 pub struct ItAssignment;
 
 impl ItAssignment {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
-fn is_it(bytes: &[u8]) -> bool { bytes == b"it" }
+fn is_it(bytes: &[u8]) -> bool {
+    bytes == b"it"
+}
 
 struct V<'a> {
     ctx: &'a CheckContext<'a>,
@@ -30,7 +34,11 @@ struct V<'a> {
 impl<'a> V<'a> {
     fn push(&mut self, start: usize, end: usize) {
         self.offenses.push(self.ctx.offense_with_range(
-            "Style/ItAssignment", MSG, Severity::Convention, start, end,
+            "Style/ItAssignment",
+            MSG,
+            Severity::Convention,
+            start,
+            end,
         ));
     }
 }
@@ -58,7 +66,11 @@ impl<'a> Visit<'_> for V<'a> {
     }
     fn visit_required_keyword_parameter_node(&mut self, node: &RequiredKeywordParameterNode) {
         let bytes = node.name().as_slice();
-        let trimmed: &[u8] = if bytes.last() == Some(&b':') { &bytes[..bytes.len() - 1] } else { bytes };
+        let trimmed: &[u8] = if bytes.last() == Some(&b':') {
+            &bytes[..bytes.len() - 1]
+        } else {
+            bytes
+        };
         if trimmed == b"it" {
             let loc = node.name_loc();
             self.push(loc.start_offset(), loc.end_offset() - 1);
@@ -66,7 +78,11 @@ impl<'a> Visit<'_> for V<'a> {
     }
     fn visit_optional_keyword_parameter_node(&mut self, node: &OptionalKeywordParameterNode) {
         let bytes = node.name().as_slice();
-        let trimmed: &[u8] = if bytes.last() == Some(&b':') { &bytes[..bytes.len() - 1] } else { bytes };
+        let trimmed: &[u8] = if bytes.last() == Some(&b':') {
+            &bytes[..bytes.len() - 1]
+        } else {
+            bytes
+        };
         if trimmed == b"it" {
             let loc = node.name_loc();
             self.push(loc.start_offset(), loc.end_offset() - 1);
@@ -97,11 +113,18 @@ impl<'a> Visit<'_> for V<'a> {
 }
 
 impl Cop for ItAssignment {
-    fn name(&self) -> &'static str { "Style/ItAssignment" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/ItAssignment"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = V { ctx, offenses: Vec::new() };
+        let mut v = V {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }

@@ -9,11 +9,15 @@ use std::collections::HashMap;
 pub struct DuplicatedGem;
 
 impl DuplicatedGem {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicatedGem {
-    fn name(&self) -> &'static str { "Bundler/DuplicatedGem" }
+    fn name(&self) -> &'static str {
+        "Bundler/DuplicatedGem"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Only run on Gemfile-like files
@@ -25,7 +29,12 @@ impl Cop for DuplicatedGem {
         let result = ruby_prism::parse(ctx.source.as_bytes());
         let tree = result.node();
 
-        let mut collector = GemCallCollector { source: ctx.source, calls: Vec::new(), conditional_stack: Vec::new(), inside_if: false };
+        let mut collector = GemCallCollector {
+            source: ctx.source,
+            calls: Vec::new(),
+            conditional_stack: Vec::new(),
+            inside_if: false,
+        };
         collector.visit(&tree);
 
         // Group by gem name
@@ -36,7 +45,9 @@ impl Cop for DuplicatedGem {
 
         let mut offenses = Vec::new();
         for (_name, mut calls) in by_name {
-            if calls.len() < 2 { continue; }
+            if calls.len() < 2 {
+                continue;
+            }
             calls.sort_by_key(|c| c.line);
 
             if all_in_same_conditional(&calls, ctx.source) {
@@ -50,8 +61,11 @@ impl Cop for DuplicatedGem {
                     dup.name, first_line
                 );
                 offenses.push(ctx.offense_with_range(
-                    self.name(), &msg, self.severity(),
-                    dup.node_start, dup.node_end,
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    dup.node_start,
+                    dup.node_end,
                 ));
             }
         }
@@ -89,7 +103,10 @@ impl Visit<'_> for GemCallCollector<'_> {
                         let s = first.as_string_node().unwrap();
                         let gem_name = String::from_utf8_lossy(s.unescaped()).to_string();
                         let loc = node.location();
-                        let line = 1 + self.source[..loc.start_offset()].bytes().filter(|&b| b == b'\n').count();
+                        let line = 1 + self.source[..loc.start_offset()]
+                            .bytes()
+                            .filter(|&b| b == b'\n')
+                            .count();
                         self.calls.push(GemCall {
                             name: gem_name,
                             line,
@@ -130,7 +147,10 @@ fn all_in_same_conditional(calls: &[GemCall], source: &str) -> bool {
         return false;
     }
     let first_parent = calls[0].conditional_parent_start;
-    if !calls.iter().all(|c| c.conditional_parent_start == first_parent) {
+    if !calls
+        .iter()
+        .all(|c| c.conditional_parent_start == first_parent)
+    {
         return false;
     }
     let parent_start = first_parent.unwrap();
@@ -164,11 +184,16 @@ impl Visit<'_> for ConditionalBranchChecker {
 
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode) {
         if node.location().start_offset() == self.parent_start {
-            let mut branches: Vec<(usize, usize)> = node.conditions().iter().map(|c| {
-                (c.location().start_offset(), c.location().end_offset())
-            }).collect();
+            let mut branches: Vec<(usize, usize)> = node
+                .conditions()
+                .iter()
+                .map(|c| (c.location().start_offset(), c.location().end_offset()))
+                .collect();
             if let Some(else_cl) = node.else_clause() {
-                branches.push((else_cl.location().start_offset(), else_cl.location().end_offset()));
+                branches.push((
+                    else_cl.location().start_offset(),
+                    else_cl.location().end_offset(),
+                ));
             }
             self.all_in_different_branches = each_call_in_own_branch(&self.call_offsets, &branches);
             return;
@@ -205,7 +230,9 @@ fn collect_if_branches(node: &ruby_prism::IfNode) -> Vec<(usize, usize)> {
 fn each_call_in_own_branch(offsets: &[usize], branches: &[(usize, usize)]) -> bool {
     let mut used_branches: Vec<usize> = Vec::new();
     for &offset in offsets {
-        let branch_idx = branches.iter().position(|&(s, e)| offset >= s && offset < e);
+        let branch_idx = branches
+            .iter()
+            .position(|&(s, e)| offset >= s && offset < e);
         match branch_idx {
             None => return false,
             Some(idx) => {
@@ -219,4 +246,6 @@ fn each_call_in_own_branch(offsets: &[usize], branches: &[(usize, usize)]) -> bo
     true
 }
 
-crate::register_cop!("Bundler/DuplicatedGem", |_cfg| Some(Box::new(DuplicatedGem::new())));
+crate::register_cop!("Bundler/DuplicatedGem", |_cfg| Some(Box::new(
+    DuplicatedGem::new()
+)));

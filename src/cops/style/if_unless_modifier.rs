@@ -66,11 +66,7 @@ impl Cop for IfUnlessModifier {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             ctx,
             offenses: Vec::new(),
@@ -138,17 +134,33 @@ impl<'a> Visitor<'a> {
         // --- MSG_USE_MODIFIER: multiline -> modifier ---
         if !is_modifier {
             if self.should_use_modifier(
-                keyword, keyword_start, predicate, statements, &body_items,
-                has_elsif_or_else, &end_keyword_loc, node_start, node_end,
+                keyword,
+                keyword_start,
+                predicate,
+                statements,
+                &body_items,
+                has_elsif_or_else,
+                &end_keyword_loc,
+                node_start,
+                node_end,
             ) && !matches!(predicate, Node::MatchWriteNode { .. })
             {
                 let msg = MSG_USE_MODIFIER.replace("%KEYWORD%", keyword);
                 let correction = self.block_to_modifier_correction(
-                    keyword, keyword_start, predicate, &body_items, &end_keyword_loc,
-                    node_start, node_end,
+                    keyword,
+                    keyword_start,
+                    predicate,
+                    &body_items,
+                    &end_keyword_loc,
+                    node_start,
+                    node_end,
                 );
                 let mut offense = self.ctx.offense_with_range(
-                    COP_NAME, &msg, Severity::Convention, keyword_start, keyword_end,
+                    COP_NAME,
+                    &msg,
+                    Severity::Convention,
+                    keyword_start,
+                    keyword_end,
                 );
                 if let Some(c) = correction {
                     offense = offense.with_correction(c);
@@ -163,10 +175,19 @@ impl<'a> Visitor<'a> {
             if self.too_long_due_to_modifier(node_start, node_end) {
                 let msg = MSG_USE_NORMAL.replace("%KEYWORD%", keyword);
                 let correction = self.modifier_to_normal_correction(
-                    keyword, keyword_start, predicate, &body_items, node_start, node_end,
+                    keyword,
+                    keyword_start,
+                    predicate,
+                    &body_items,
+                    node_start,
+                    node_end,
                 );
                 let mut offense = self.ctx.offense_with_range(
-                    COP_NAME, &msg, Severity::Convention, keyword_start, keyword_end,
+                    COP_NAME,
+                    &msg,
+                    Severity::Convention,
+                    keyword_start,
+                    keyword_end,
                 );
                 if let Some(c) = correction {
                     offense = offense.with_correction(c);
@@ -193,16 +214,19 @@ impl<'a> Visitor<'a> {
             return None;
         }
         let body = &body_items[0];
-        let body_src_raw = &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
+        let body_src_raw =
+            &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
         let body_src = self.if_body_source(body_src_raw, body);
-        let cond_src = &self.ctx.source[predicate.location().start_offset()..predicate.location().end_offset()];
+        let cond_src = &self.ctx.source
+            [predicate.location().start_offset()..predicate.location().end_offset()];
 
         let expression = format!("{} {} {}", body_src, keyword, cond_src);
 
         // Only add parens if the node is NOT already wrapped in `(...)` at node boundaries.
         // `(if a\n  b\nend)` — outer `(` at node_start-1 means the parens are structural,
         // replacement should NOT add extra parens (they'll be preserved from source).
-        let needs_parens = self.needs_parenthesization_for_correction(keyword_start, node_start, node_end);
+        let needs_parens =
+            self.needs_parenthesization_for_correction(keyword_start, node_start, node_end);
         let expression = if needs_parens {
             format!("({})", expression)
         } else {
@@ -235,8 +259,10 @@ impl<'a> Visitor<'a> {
             return None;
         }
         let body = &body_items[0];
-        let body_src = &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
-        let cond_src = &self.ctx.source[predicate.location().start_offset()..predicate.location().end_offset()];
+        let body_src =
+            &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
+        let cond_src = &self.ctx.source
+            [predicate.location().start_offset()..predicate.location().end_offset()];
 
         // Indentation = leading whitespace of the line (NOT keyword column)
         let line_text = self.ctx.line_text(node_start);
@@ -259,7 +285,8 @@ impl<'a> Visitor<'a> {
             if len_without_comment <= self.max_line_length {
                 // Too long only due to comment → move comment above, keep modifier form
                 let new_modifier = format!("{} {} {}", body_src, keyword, cond_src);
-                let replacement = format!("{}\n{}{}", comment_text.trim_start(), indent, new_modifier);
+                let replacement =
+                    format!("{}\n{}{}", comment_text.trim_start(), indent, new_modifier);
                 let edits = vec![
                     Edit {
                         start_offset: node_start,
@@ -360,7 +387,11 @@ impl<'a> Visitor<'a> {
                     let trimmed_len = before.trim_end().len();
                     line_start + trimmed_len
                 };
-                let comment_end = line_start + line_text.trim_end_matches('\n').trim_end_matches('\r').len();
+                let comment_end = line_start
+                    + line_text
+                        .trim_end_matches('\n')
+                        .trim_end_matches('\r')
+                        .len();
                 let comment_text = line_text[hash_pos..].trim_end().to_string();
                 return Some((comment_ws_start, comment_end, comment_text));
             }
@@ -383,7 +414,8 @@ impl<'a> Visitor<'a> {
         if let Some(call) = body.as_call_node() {
             if let Some(args) = call.arguments() {
                 for arg in args.arguments().iter() {
-                    let arg_src = &self.ctx.source[arg.location().start_offset()..arg.location().end_offset()];
+                    let arg_src = &self.ctx.source
+                        [arg.location().start_offset()..arg.location().end_offset()];
                     if arg_src.starts_with("<<") {
                         return true;
                     }
@@ -400,31 +432,50 @@ impl<'a> Visitor<'a> {
         let src = self.ctx.source;
 
         let mut consider = |opening_text: &str, after: usize, max_end: &mut Option<usize>| {
-            if !opening_text.starts_with("<<") { return; }
-            let s = opening_text.trim_start_matches('<').trim_start_matches(['-', '~']);
+            if !opening_text.starts_with("<<") {
+                return;
+            }
+            let s = opening_text
+                .trim_start_matches('<')
+                .trim_start_matches(['-', '~']);
             let (s, q) = if s.starts_with('"') || s.starts_with('\'') || s.starts_with('`') {
                 (&s[1..], Some(&s[..1]))
-            } else { (s, None) };
+            } else {
+                (s, None)
+            };
             let delim: String = if let Some(qc) = q {
                 s.split(qc).next().unwrap_or("").to_string()
             } else {
-                s.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect()
+                s.chars()
+                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                    .collect()
             };
-            if delim.is_empty() { return; }
+            if delim.is_empty() {
+                return;
+            }
             // Scan from line after `after` for terminator.
             let bytes = src.as_bytes();
             let mut byte_pos = after;
             // Move to start of next line
-            while byte_pos < bytes.len() && bytes[byte_pos] != b'\n' { byte_pos += 1; }
-            if byte_pos < bytes.len() { byte_pos += 1; }
+            while byte_pos < bytes.len() && bytes[byte_pos] != b'\n' {
+                byte_pos += 1;
+            }
+            if byte_pos < bytes.len() {
+                byte_pos += 1;
+            }
             while byte_pos <= bytes.len() {
-                let line_end = src[byte_pos..].find('\n').map(|p| byte_pos + p).unwrap_or(bytes.len());
+                let line_end = src[byte_pos..]
+                    .find('\n')
+                    .map(|p| byte_pos + p)
+                    .unwrap_or(bytes.len());
                 let line = &src[byte_pos..line_end];
                 if line.trim() == delim {
                     *max_end = Some(max_end.unwrap_or(0).max(line_end));
                     return;
                 }
-                if line_end >= bytes.len() { break; }
+                if line_end >= bytes.len() {
+                    break;
+                }
                 byte_pos = line_end + 1;
             }
         };
@@ -527,7 +578,10 @@ impl<'a> Visitor<'a> {
         }
         // Body has comments (check the body's source lines)
         if let Some(stmts) = statements {
-            if self.region_contains_comment(stmts.location().start_offset(), stmts.location().end_offset()) {
+            if self.region_contains_comment(
+                stmts.location().start_offset(),
+                stmts.location().end_offset(),
+            ) {
                 return false;
             }
         }
@@ -538,7 +592,13 @@ impl<'a> Visitor<'a> {
         }
 
         // modifier_fits_on_single_line?
-        self.modifier_fits(keyword, keyword_start, predicate, body_items, end_keyword_loc)
+        self.modifier_fits(
+            keyword,
+            keyword_start,
+            predicate,
+            body_items,
+            end_keyword_loc,
+        )
     }
 
     fn modifier_fits(
@@ -552,7 +612,13 @@ impl<'a> Visitor<'a> {
         if !self.line_length_enabled {
             return true;
         }
-        let length = self.length_in_modifier_form(keyword, keyword_start, predicate, body_items, end_keyword_loc);
+        let length = self.length_in_modifier_form(
+            keyword,
+            keyword_start,
+            predicate,
+            body_items,
+            end_keyword_loc,
+        );
         length <= self.max_line_length
     }
 
@@ -573,10 +639,12 @@ impl<'a> Visitor<'a> {
         let code_before = &line_text[..keyword_col.min(line_text.len())];
 
         let body = &body_items[0];
-        let body_src = &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
+        let body_src =
+            &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
         let body_source = self.if_body_source(body_src, body);
 
-        let cond_src = &self.ctx.source[predicate.location().start_offset()..predicate.location().end_offset()];
+        let cond_src = &self.ctx.source
+            [predicate.location().start_offset()..predicate.location().end_offset()];
         let expression = format!("{} {} {}", body_source, keyword, cond_src);
 
         // Check if parenthesization is needed (assignment, operator, array, pair, call arg)
@@ -673,8 +741,10 @@ impl<'a> Visitor<'a> {
                         return true;
                     }
                     // Fallback: check key ends with `:` and val source == key name
-                    let key_src = &self.ctx.source[assoc.key().location().start_offset()..assoc.key().location().end_offset()];
-                    let val_src = &self.ctx.source[assoc.value().location().start_offset()..assoc.value().location().end_offset()];
+                    let key_src = &self.ctx.source[assoc.key().location().start_offset()
+                        ..assoc.key().location().end_offset()];
+                    let val_src = &self.ctx.source[assoc.value().location().start_offset()
+                        ..assoc.value().location().end_offset()];
                     if key_src.ends_with(':') {
                         let key_name = key_src.trim_end_matches(':');
                         if val_src == key_name {
@@ -988,24 +1058,32 @@ impl<'a> Visitor<'a> {
                 let trimmed = after_end.trim_start_matches(|c: char| {
                     c == ',' || c == ')' || c == ']' || c == '}' || c == ' ' || c == '\t'
                 });
-                if trimmed.starts_with("if ") || trimmed.starts_with("unless ")
-                    || trimmed.starts_with("(if ") || trimmed.starts_with("(unless ")
-                    || trimmed.starts_with("y:") || trimmed.starts_with("x:")
+                if trimmed.starts_with("if ")
+                    || trimmed.starts_with("unless ")
+                    || trimmed.starts_with("(if ")
+                    || trimmed.starts_with("(unless ")
+                    || trimmed.starts_with("y:")
+                    || trimmed.starts_with("x:")
                 {
                     let after_trimmed = after_end.trim();
-                    if after_trimmed.starts_with(',') || after_trimmed.starts_with(")")
-                        || after_trimmed.starts_with("]") || after_trimmed.starts_with("}")
+                    if after_trimmed.starts_with(',')
+                        || after_trimmed.starts_with(")")
+                        || after_trimmed.starts_with("]")
+                        || after_trimmed.starts_with("}")
                     {
-                        let rest = after_trimmed.trim_start_matches(|c: char| {
-                            c == ',' || c == ' ' || c == '\t'
-                        });
-                        if rest.starts_with("if ") || rest.starts_with("unless ")
-                            || rest.starts_with("(if ") || rest.starts_with("(unless ")
+                        let rest = after_trimmed
+                            .trim_start_matches(|c: char| c == ',' || c == ' ' || c == '\t');
+                        if rest.starts_with("if ")
+                            || rest.starts_with("unless ")
+                            || rest.starts_with("(if ")
+                            || rest.starts_with("(unless ")
                         {
                             return true;
                         }
-                        if rest.contains(": if ") || rest.contains(": unless ")
-                            || rest.contains(": (if ") || rest.contains(": (unless ")
+                        if rest.contains(": if ")
+                            || rest.contains(": unless ")
+                            || rest.contains(": (if ")
+                            || rest.contains(": (unless ")
                         {
                             return true;
                         }
@@ -1018,13 +1096,17 @@ impl<'a> Visitor<'a> {
                 let trimmed = after_end.trim();
                 if let Some(comma_pos) = trimmed.find(',') {
                     let after_comma = trimmed[comma_pos + 1..].trim();
-                    if after_comma.contains(": if ") || after_comma.contains(": unless ")
-                        || after_comma.contains(": (if ") || after_comma.contains(": (unless ")
+                    if after_comma.contains(": if ")
+                        || after_comma.contains(": unless ")
+                        || after_comma.contains(": (if ")
+                        || after_comma.contains(": (unless ")
                     {
                         return true;
                     }
-                    if after_comma.starts_with("if ") || after_comma.starts_with("unless ")
-                        || after_comma.starts_with("(if ") || after_comma.starts_with("(unless ")
+                    if after_comma.starts_with("if ")
+                        || after_comma.starts_with("unless ")
+                        || after_comma.starts_with("(if ")
+                        || after_comma.starts_with("(unless ")
                     {
                         return true;
                     }
@@ -1112,18 +1194,26 @@ impl Visit<'_> for Visitor<'_> {
 // ── Free functions ──
 
 fn has_lvasgn_in_condition(node: &Node) -> bool {
-    struct F { found: bool }
+    struct F {
+        found: bool,
+    }
     impl Visit<'_> for F {
         fn visit_local_variable_write_node(&mut self, _: &ruby_prism::LocalVariableWriteNode) {
             self.found = true;
         }
-        fn visit_local_variable_operator_write_node(&mut self, _: &ruby_prism::LocalVariableOperatorWriteNode) {
+        fn visit_local_variable_operator_write_node(
+            &mut self,
+            _: &ruby_prism::LocalVariableOperatorWriteNode,
+        ) {
             self.found = true;
         }
         fn visit_local_variable_or_write_node(&mut self, _: &ruby_prism::LocalVariableOrWriteNode) {
             self.found = true;
         }
-        fn visit_local_variable_and_write_node(&mut self, _: &ruby_prism::LocalVariableAndWriteNode) {
+        fn visit_local_variable_and_write_node(
+            &mut self,
+            _: &ruby_prism::LocalVariableAndWriteNode,
+        ) {
             self.found = true;
         }
     }
@@ -1133,7 +1223,9 @@ fn has_lvasgn_in_condition(node: &Node) -> bool {
 }
 
 fn has_pattern_match(node: &Node) -> bool {
-    struct F { found: bool }
+    struct F {
+        found: bool,
+    }
     impl Visit<'_> for F {
         fn visit_match_predicate_node(&mut self, _: &ruby_prism::MatchPredicateNode) {
             self.found = true;
@@ -1148,7 +1240,9 @@ fn has_pattern_match(node: &Node) -> bool {
 }
 
 fn collect_defined_nodes<'pr>(node: &Node<'pr>) -> Vec<Node<'pr>> {
-    struct C<'b> { nodes: Vec<Node<'b>> }
+    struct C<'b> {
+        nodes: Vec<Node<'b>>,
+    }
     impl<'b> Visit<'b> for C<'b> {
         fn visit_defined_node(&mut self, node: &ruby_prism::DefinedNode<'b>) {
             self.nodes.push(node.as_node());
@@ -1168,7 +1262,9 @@ fn is_cop_directive(comment: &str) -> bool {
 crate::register_cop!("Style/IfUnlessModifier", |cfg| {
     let ll_config = cfg.get_cop_config("Layout/LineLength");
     let ll_enabled = cfg.is_cop_enabled("Layout/LineLength");
-    let max_ll = ll_config.and_then(|c| c.max).unwrap_or(DEFAULT_MAX_LINE_LENGTH);
+    let max_ll = ll_config
+        .and_then(|c| c.max)
+        .unwrap_or(DEFAULT_MAX_LINE_LENGTH);
     let allow_uri = ll_config
         .and_then(|c| c.raw.get("AllowURI"))
         .and_then(|v| v.as_bool())
@@ -1177,14 +1273,21 @@ crate::register_cop!("Style/IfUnlessModifier", |cfg| {
         .and_then(|c| c.raw.get("AllowCopDirectives"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-    let tab_width = cfg.get_cop_config("Layout/IndentationStyle")
+    let tab_width = cfg
+        .get_cop_config("Layout/IndentationStyle")
         .and_then(|c| c.raw.get("IndentationWidth"))
         .and_then(|v| v.as_i64())
-        .or_else(|| cfg.get_cop_config("Layout/IndentationWidth")
-            .and_then(|c| c.raw.get("Width"))
-            .and_then(|v| v.as_i64()))
+        .or_else(|| {
+            cfg.get_cop_config("Layout/IndentationWidth")
+                .and_then(|c| c.raw.get("Width"))
+                .and_then(|v| v.as_i64())
+        })
         .map(|v| v as usize);
     Some(Box::new(IfUnlessModifier::with_config(
-        max_ll, ll_enabled, allow_uri, allow_cop_directives, tab_width,
+        max_ll,
+        ll_enabled,
+        allow_uri,
+        allow_cop_directives,
+        tab_width,
     )))
 });

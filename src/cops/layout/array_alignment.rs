@@ -3,7 +3,9 @@
 //! Port of `rubocop/cop/layout/array_alignment.rb`.
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::alignment_check::{alignment_correction, display_col_of, display_indent_of, each_bad_alignment};
+use crate::helpers::alignment_check::{
+    alignment_correction, display_col_of, display_indent_of, each_bad_alignment,
+};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Visit;
 
@@ -20,24 +22,26 @@ pub struct ArrayAlignment {
 
 impl ArrayAlignment {
     pub fn new(style: AAStyle, indentation_width: usize) -> Self {
-        Self { style, indentation_width }
+        Self {
+            style,
+            indentation_width,
+        }
     }
 }
 
-const ALIGN_MSG: &str =
-    "Align the elements of an array literal if they span more than one line.";
+const ALIGN_MSG: &str = "Align the elements of an array literal if they span more than one line.";
 const FIXED_MSG: &str =
     "Use one level of indentation for elements following the first line of a multi-line array.";
 
 impl Cop for ArrayAlignment {
-    fn name(&self) -> &'static str { "Layout/ArrayAlignment" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/ArrayAlignment"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             style: self.style,
@@ -84,7 +88,10 @@ impl<'a> Visit<'_> for Visitor<'a> {
         self.parent_offset = prev_off;
     }
 
-    fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode<'_>) {
+    fn visit_instance_variable_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableWriteNode<'_>,
+    ) {
         let prev_off = self.parent_offset;
         self.parent_offset = Some(node.location().start_offset());
         ruby_prism::visit_instance_variable_write_node(self, node);
@@ -145,7 +152,8 @@ impl<'a> Visitor<'a> {
                 let target_offset = if node.opening_loc().is_some() {
                     node.location().start_offset()
                 } else {
-                    self.parent_offset.unwrap_or_else(|| node.location().start_offset())
+                    self.parent_offset
+                        .unwrap_or_else(|| node.location().start_offset())
                 };
                 display_indent_of(self.ctx, target_offset) + self.indentation_width
             }
@@ -164,7 +172,8 @@ impl<'a> Visitor<'a> {
                 m.start_offset,
                 m.end_offset,
             );
-            let correction = alignment_correction(self.ctx, m.start_offset, m.end_offset, base_column);
+            let correction =
+                alignment_correction(self.ctx, m.start_offset, m.end_offset, base_column);
             self.offenses.push(off.with_correction(correction));
         }
     }

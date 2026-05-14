@@ -17,18 +17,34 @@ impl PerlBackrefs {
 
     /// Map backreference source text → (preferred, correction)
     fn map_backref(name: &str, has_regexp_in_scope: bool) -> Option<(&'static str, String)> {
-        let prefix = if has_regexp_in_scope { "::Regexp" } else { "Regexp" };
+        let prefix = if has_regexp_in_scope {
+            "::Regexp"
+        } else {
+            "Regexp"
+        };
         match name {
             "$&" | "$MATCH" => Some(("last_match(0)", format!("{}.last_match(0)", prefix))),
-            "$`" | "$PREMATCH" => Some(("last_match.pre_match", format!("{}.last_match.pre_match", prefix))),
-            "$'" | "$POSTMATCH" => Some(("last_match.post_match", format!("{}.last_match.post_match", prefix))),
-            "$+" | "$LAST_PAREN_MATCH" => Some(("last_match(-1)", format!("{}.last_match(-1)", prefix))),
+            "$`" | "$PREMATCH" => Some((
+                "last_match.pre_match",
+                format!("{}.last_match.pre_match", prefix),
+            )),
+            "$'" | "$POSTMATCH" => Some((
+                "last_match.post_match",
+                format!("{}.last_match.post_match", prefix),
+            )),
+            "$+" | "$LAST_PAREN_MATCH" => {
+                Some(("last_match(-1)", format!("{}.last_match(-1)", prefix)))
+            }
             _ => None,
         }
     }
 
     fn map_numbered(n: u32, has_regexp_in_scope: bool) -> String {
-        let prefix = if has_regexp_in_scope { "::Regexp" } else { "Regexp" };
+        let prefix = if has_regexp_in_scope {
+            "::Regexp"
+        } else {
+            "Regexp"
+        };
         format!("{}.last_match({})", prefix, n)
     }
 
@@ -36,7 +52,10 @@ impl PerlBackrefs {
     fn has_local_regexp(source: &str) -> bool {
         // Simple heuristic: scan for `class Regexp` not at top level
         let result = ruby_prism::parse(source.as_bytes());
-        let mut checker = RegexpScopeChecker { depth: 0, found: false };
+        let mut checker = RegexpScopeChecker {
+            depth: 0,
+            found: false,
+        };
         ruby_prism::visit_program_node(&mut checker, &result.node().as_program_node().unwrap());
         checker.found
     }
@@ -106,8 +125,9 @@ impl PerlBackrefsVisitor<'_> {
         let msg = format!("Prefer `{}` over `{}`.", replacement, name_display);
         let correction = Correction::replace(start, end, replacement);
         self.offenses.push(
-            self.ctx.offense_with_range(self.cop.name(), &msg, self.cop.severity(), start, end)
-                .with_correction(correction)
+            self.ctx
+                .offense_with_range(self.cop.name(), &msg, self.cop.severity(), start, end)
+                .with_correction(correction),
         );
     }
 }
@@ -117,7 +137,9 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
         if !self.inside_embedded_var {
             let loc = node.location();
             let name = &self.ctx.source[loc.start_offset()..loc.end_offset()];
-            if let Some((_label, replacement)) = PerlBackrefs::map_backref(name, self.has_regexp_scope) {
+            if let Some((_label, replacement)) =
+                PerlBackrefs::map_backref(name, self.has_regexp_scope)
+            {
                 self.emit_offense(loc.start_offset(), loc.end_offset(), name, replacement);
             }
         }
@@ -143,7 +165,9 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
                 Ok(s) => s,
                 Err(_) => return,
             };
-            if let Some((_label, replacement)) = PerlBackrefs::map_backref(name, self.has_regexp_scope) {
+            if let Some((_label, replacement)) =
+                PerlBackrefs::map_backref(name, self.has_regexp_scope)
+            {
                 self.emit_offense(loc.start_offset(), loc.end_offset(), name, replacement);
             }
         }
@@ -164,29 +188,44 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
                 // Replace just the var portion (not the #)
                 let msg = format!("Prefer `Regexp.last_match({})` over `{}`.", n, name);
                 let correction = Correction::replace(
-                    var_loc.start_offset(), var_loc.end_offset(),
+                    var_loc.start_offset(),
+                    var_loc.end_offset(),
                     format!("{{Regexp.last_match({})}}", n),
                 );
                 self.offenses.push(
-                    self.ctx.offense_with_range(self.cop.name(), &msg, self.cop.severity(),
-                        var_loc.start_offset(), var_loc.end_offset())
-                        .with_correction(correction)
+                    self.ctx
+                        .offense_with_range(
+                            self.cop.name(),
+                            &msg,
+                            self.cop.severity(),
+                            var_loc.start_offset(),
+                            var_loc.end_offset(),
+                        )
+                        .with_correction(correction),
                 );
             }
             ruby_prism::Node::BackReferenceReadNode { .. } => {
                 let br = var.as_back_reference_read_node().unwrap();
                 let var_loc = var.location();
                 let name = &self.ctx.source[var_loc.start_offset()..var_loc.end_offset()];
-                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.has_regexp_scope) {
+                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.has_regexp_scope)
+                {
                     let msg = format!("Prefer `{}` over `{}`.", repl, name);
                     let correction = Correction::replace(
-                        var_loc.start_offset(), var_loc.end_offset(),
+                        var_loc.start_offset(),
+                        var_loc.end_offset(),
                         format!("{{{}}}", repl),
                     );
                     self.offenses.push(
-                        self.ctx.offense_with_range(self.cop.name(), &msg, self.cop.severity(),
-                            var_loc.start_offset(), var_loc.end_offset())
-                            .with_correction(correction)
+                        self.ctx
+                            .offense_with_range(
+                                self.cop.name(),
+                                &msg,
+                                self.cop.severity(),
+                                var_loc.start_offset(),
+                                var_loc.end_offset(),
+                            )
+                            .with_correction(correction),
                     );
                 }
             }
@@ -199,16 +238,24 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
                     Err(_) => return,
                 };
                 let src_text = &self.ctx.source[var_loc.start_offset()..var_loc.end_offset()];
-                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.has_regexp_scope) {
+                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.has_regexp_scope)
+                {
                     let msg = format!("Prefer `{}` over `{}`.", repl, src_text);
                     let correction = Correction::replace(
-                        var_loc.start_offset(), var_loc.end_offset(),
+                        var_loc.start_offset(),
+                        var_loc.end_offset(),
                         format!("{{{}}}", repl),
                     );
                     self.offenses.push(
-                        self.ctx.offense_with_range(self.cop.name(), &msg, self.cop.severity(),
-                            var_loc.start_offset(), var_loc.end_offset())
-                            .with_correction(correction)
+                        self.ctx
+                            .offense_with_range(
+                                self.cop.name(),
+                                &msg,
+                                self.cop.severity(),
+                                var_loc.start_offset(),
+                                var_loc.end_offset(),
+                            )
+                            .with_correction(correction),
                     );
                 }
             }

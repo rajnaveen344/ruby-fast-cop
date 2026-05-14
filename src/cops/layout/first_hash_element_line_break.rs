@@ -16,13 +16,19 @@ pub struct FirstHashElementLineBreak {
 
 impl FirstHashElementLineBreak {
     pub fn new(allow_multiline_final_element: bool) -> Self {
-        Self { allow_multiline_final_element }
+        Self {
+            allow_multiline_final_element,
+        }
     }
 }
 
 impl Cop for FirstHashElementLineBreak {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_hash(&self, node: &ruby_prism::HashNode, ctx: &CheckContext) -> Vec<Offense> {
         // HashNode is always braced; KeywordHashNode (implicit) does not call check_hash.
@@ -47,5 +53,7 @@ struct Cfg {
 
 crate::register_cop!("Layout/FirstHashElementLineBreak", |cfg| {
     let c: Cfg = cfg.typed("Layout/FirstHashElementLineBreak");
-    Some(Box::new(FirstHashElementLineBreak::new(c.allow_multiline_final_element)))
+    Some(Box::new(FirstHashElementLineBreak::new(
+        c.allow_multiline_final_element,
+    )))
 });

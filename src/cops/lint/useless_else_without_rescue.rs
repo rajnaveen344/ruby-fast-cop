@@ -12,21 +12,30 @@ use ruby_prism::Visit;
 pub struct UselessElseWithoutRescue;
 
 impl UselessElseWithoutRescue {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const MSG: &str = "`else` without `rescue` is useless.";
 
 impl Cop for UselessElseWithoutRescue {
-    fn name(&self) -> &'static str { "Lint/UselessElseWithoutRescue" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessElseWithoutRescue"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Only applies to Ruby <= 2.5
         if ctx.target_ruby_version > 2.5 {
             return vec![];
         }
-        let mut visitor = ElseVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = ElseVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }

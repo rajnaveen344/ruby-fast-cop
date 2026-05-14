@@ -24,7 +24,13 @@ const FLAGGED_OPS: &[&str] = &[
 ];
 
 /// Check if two Prism nodes have identical source text (simple structural equality via source).
-fn nodes_identical(source: &str, a_start: usize, a_end: usize, b_start: usize, b_end: usize) -> bool {
+fn nodes_identical(
+    source: &str,
+    a_start: usize,
+    a_end: usize,
+    b_start: usize,
+    b_end: usize,
+) -> bool {
     let a = source.get(a_start..a_end).unwrap_or("");
     let b = source.get(b_start..b_end).unwrap_or("");
     !a.is_empty() && a == b
@@ -70,10 +76,17 @@ impl<'a> Visit<'_> for BinaryOpVisitor<'a> {
                         let arg_start = arg.location().start_offset();
                         let arg_end = arg.location().end_offset();
 
-                        if nodes_identical(self.ctx.source, recv_start, recv_end, arg_start, arg_end) {
+                        if nodes_identical(
+                            self.ctx.source,
+                            recv_start,
+                            recv_end,
+                            arg_start,
+                            arg_end,
+                        ) {
                             let start = node.location().start_offset();
                             let end = node.location().end_offset();
-                            let msg = format!("Binary operator `{}` has identical operands.", method);
+                            let msg =
+                                format!("Binary operator `{}` has identical operands.", method);
                             self.offenses.push(self.ctx.offense_with_range(
                                 "Lint/BinaryOperatorWithIdenticalOperands",
                                 &msg,

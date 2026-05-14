@@ -2,19 +2,25 @@
 //! https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/to_json.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
 use crate::offense::Correction;
+use crate::offense::{Offense, Severity};
 
 #[derive(Default)]
 pub struct ToJSON;
 
 impl ToJSON {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for ToJSON {
-    fn name(&self) -> &'static str { "Lint/ToJSON" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/ToJSON"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         let name = node_name!(node);
@@ -36,16 +42,16 @@ impl Cop for ToJSON {
         // Correction: insert (*_args) after the method name
         let correction = Correction::insert(offense_end, "(*_args)".to_string());
 
-        vec![ctx.offense_with_range(
-            "Lint/ToJSON",
-            "`#to_json` requires an optional argument to be parsable via JSON.generate(obj).",
-            Severity::Warning,
-            offense_start,
-            offense_end,
-        ).with_correction(correction)]
+        vec![ctx
+            .offense_with_range(
+                "Lint/ToJSON",
+                "`#to_json` requires an optional argument to be parsable via JSON.generate(obj).",
+                Severity::Warning,
+                offense_start,
+                offense_end,
+            )
+            .with_correction(correction)]
     }
 }
 
-crate::register_cop!("Lint/ToJSON", |_cfg| {
-    Some(Box::new(ToJSON::new()))
-});
+crate::register_cop!("Lint/ToJSON", |_cfg| { Some(Box::new(ToJSON::new())) });

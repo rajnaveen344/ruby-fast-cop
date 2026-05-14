@@ -21,8 +21,12 @@ impl ConstantResolution {
 }
 
 impl Cop for ConstantResolution {
-    fn name(&self) -> &'static str { COP }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        COP
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -49,7 +53,9 @@ struct V<'a, 'b> {
 
 impl<'a, 'b> V<'a, 'b> {
     fn in_skip_range(&self, start: usize, end: usize) -> bool {
-        self.skip_ranges.iter().any(|(s, e)| *s <= start && end <= *e)
+        self.skip_ranges
+            .iter()
+            .any(|(s, e)| *s <= start && end <= *e)
     }
 }
 
@@ -57,14 +63,16 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
         let cp = node.constant_path();
         let loc = cp.location();
-        self.skip_ranges.push((loc.start_offset(), loc.end_offset()));
+        self.skip_ranges
+            .push((loc.start_offset(), loc.end_offset()));
         ruby_prism::visit_module_node(self, node);
     }
 
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
         let cp = node.constant_path();
         let loc = cp.location();
-        self.skip_ranges.push((loc.start_offset(), loc.end_offset()));
+        self.skip_ranges
+            .push((loc.start_offset(), loc.end_offset()));
         ruby_prism::visit_class_node(self, node);
     }
 
@@ -85,9 +93,10 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
             return;
         }
 
-        self.out.push(self.ctx.offense_with_range(
-            COP, MSG, Severity::Warning, start, end,
-        ));
+        self.out.push(
+            self.ctx
+                .offense_with_range(COP, MSG, Severity::Warning, start, end),
+        );
     }
 }
 

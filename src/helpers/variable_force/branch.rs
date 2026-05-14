@@ -76,14 +76,12 @@ impl Branch {
 
     /// Rescue main body may jump to rescue clause on exception.
     fn may_jump_to_other_branch(&self) -> bool {
-        matches!(self.kind, BranchKind::Rescue | BranchKind::Ensure)
-            && self.child_index == 0
+        matches!(self.kind, BranchKind::Rescue | BranchKind::Ensure) && self.child_index == 0
     }
 
     /// Rescue main body may run incompletely (exception at any point).
     pub fn may_run_incompletely(&self) -> bool {
-        matches!(self.kind, BranchKind::Rescue | BranchKind::Ensure)
-            && self.child_index == 0
+        matches!(self.kind, BranchKind::Rescue | BranchKind::Ensure) && self.child_index == 0
     }
 }
 

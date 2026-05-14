@@ -65,7 +65,8 @@ impl Cop for GlobalStdStream {
         let gvar = Self::gvar_name(&name);
         let msg = format!("Use `{}` instead of `{}`.", gvar, name);
         let correction = Correction::replace(start, end, gvar.clone());
-        vec![ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+        vec![ctx
+            .offense_with_range(self.name(), &msg, self.severity(), start, end)
             .with_correction(correction)]
     }
 
@@ -99,7 +100,8 @@ impl Cop for GlobalStdStream {
         let gvar = Self::gvar_name(&name);
         let msg = format!("Use `{}` instead of `{}`.", gvar, name);
         let correction = Correction::replace(start, end, gvar.clone());
-        vec![ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+        vec![ctx
+            .offense_with_range(self.name(), &msg, self.severity(), start, end)
             .with_correction(correction)]
     }
 }

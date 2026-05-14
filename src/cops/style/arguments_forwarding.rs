@@ -52,11 +52,7 @@ impl Cop for ArgumentsForwarding {
         NAME
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if !ctx.ruby_version_at_least(2, 7) {
             return vec![];
         }
@@ -197,7 +193,9 @@ impl<'a> Visitor<'a> {
 
     fn process_def(&mut self, def_node: &DefNode<'_>) {
         let Some(body) = def_node.body() else { return };
-        let Some(params) = def_node.parameters() else { return };
+        let Some(params) = def_node.parameters() else {
+            return;
+        };
 
         let forwardable = extract_forwardable(&params);
         if forwardable.rest.is_none() && forwardable.kwrest.is_none() && forwardable.block.is_none()
@@ -226,9 +224,12 @@ impl<'a> Visitor<'a> {
             return;
         }
 
-        let only_all = classifications
-            .iter()
-            .all(|c| matches!(c.classification, Classification::All | Classification::AllAnonymous));
+        let only_all = classifications.iter().all(|c| {
+            matches!(
+                c.classification,
+                Classification::All | Classification::AllAnonymous
+            )
+        });
 
         // Compute def-side context for emitting
         let def_has_parens = def_node.lparen_loc().is_some();
@@ -274,7 +275,11 @@ impl<'a> Visitor<'a> {
         let block = fa
             .block
             .filter(|r| is_redundant(&r.source, "&", &self.cop.redundant_block_names));
-        ForwardableLite { rest, kwrest, block }
+        ForwardableLite {
+            rest,
+            kwrest,
+            block,
+        }
     }
 
     fn classify(
@@ -297,37 +302,43 @@ impl<'a> Visitor<'a> {
         // assoc-splat too — this enables `(m, *, **, &)` → `(m, ...)` shorthand
         // promotion when the def already uses Ruby 3.2 anon forwarding.
         let fwd_rest = if !referenced_rest {
-            send.args.iter().find_map(|a| match (a.kind, a.name.as_deref(), rest_name.as_deref()) {
-                (SendArgKind::NamedSplat, Some(n), Some(rn)) if n == rn => Some(a.range),
-                (SendArgKind::AnonSplat, _, None) => Some(a.range),
-                _ => None,
-            })
+            send.args.iter().find_map(
+                |a| match (a.kind, a.name.as_deref(), rest_name.as_deref()) {
+                    (SendArgKind::NamedSplat, Some(n), Some(rn)) if n == rn => Some(a.range),
+                    (SendArgKind::AnonSplat, _, None) => Some(a.range),
+                    _ => None,
+                },
+            )
         } else {
             None
         };
         let mut fwd_kwrest_extra = false;
         let fwd_kwrest = if !referenced_kwrest {
-            send.args.iter().find_map(|a| match (a.kind, a.name.as_deref(), kwrest_name.as_deref()) {
-                (SendArgKind::NamedKwSplatSole, Some(n), Some(kn)) if n == kn => Some(a.range),
-                (SendArgKind::NamedKwSplatExtra, Some(n), Some(kn)) if n == kn => {
-                    fwd_kwrest_extra = true;
-                    Some(a.range)
+            send.args.iter().find_map(|a| {
+                match (a.kind, a.name.as_deref(), kwrest_name.as_deref()) {
+                    (SendArgKind::NamedKwSplatSole, Some(n), Some(kn)) if n == kn => Some(a.range),
+                    (SendArgKind::NamedKwSplatExtra, Some(n), Some(kn)) if n == kn => {
+                        fwd_kwrest_extra = true;
+                        Some(a.range)
+                    }
+                    (SendArgKind::AnonKwSplatSole, _, None) => Some(a.range),
+                    (SendArgKind::AnonKwSplatExtra, _, None) => {
+                        fwd_kwrest_extra = true;
+                        Some(a.range)
+                    }
+                    _ => None,
                 }
-                (SendArgKind::AnonKwSplatSole, _, None) => Some(a.range),
-                (SendArgKind::AnonKwSplatExtra, _, None) => {
-                    fwd_kwrest_extra = true;
-                    Some(a.range)
-                }
-                _ => None,
             })
         } else {
             None
         };
         let fwd_block = if !referenced_block {
-            send.args.iter().find_map(|a| match (a.kind, a.name.as_deref(), block_name.as_deref()) {
-                (SendArgKind::NamedBlock, Some(n), Some(bn)) if n == bn => Some(a.range),
-                (SendArgKind::AnonBlock, _, _) => Some(a.range),
-                _ => None,
+            send.args.iter().find_map(|a| {
+                match (a.kind, a.name.as_deref(), block_name.as_deref()) {
+                    (SendArgKind::NamedBlock, Some(n), Some(bn)) if n == bn => Some(a.range),
+                    (SendArgKind::AnonBlock, _, _) => Some(a.range),
+                    _ => None,
+                }
             })
         } else {
             None
@@ -344,8 +355,7 @@ impl<'a> Visitor<'a> {
         let send_all_anon = is_send_all_anonymous(&send.args);
         let any_arg_referenced = referenced_rest || referenced_kwrest || referenced_block;
 
-        let ruby_32_only_anonymous_forwarding =
-            !send.in_block && def_all_anon && send_all_anon;
+        let ruby_32_only_anonymous_forwarding = !send.in_block && def_all_anon && send_all_anon;
 
         let any_optarg = params.optionals().iter().count() > 0;
         let target_ge_31 = self.ctx.ruby_version_at_least(3, 1);
@@ -411,13 +421,10 @@ impl<'a> Visitor<'a> {
         };
 
         let anon_first_arg_start = if matches!(classification, Classification::AllAnonymous) {
-            send.args
-                .iter()
-                .rev()
-                .find_map(|a| match a.kind {
-                    SendArgKind::AnonSplat => Some(a.range.0),
-                    _ => None,
-                })
+            send.args.iter().rev().find_map(|a| match a.kind {
+                SendArgKind::AnonSplat => Some(a.range.0),
+                _ => None,
+            })
         } else {
             None
         };
@@ -496,7 +503,13 @@ impl<'a> Visitor<'a> {
             .or(redundant.kwrest.as_ref().map(|r| r.range.0))
             .or(redundant.block.as_ref().map(|r| r.range.0));
         if let Some(s) = first_start {
-            self.emit_forward_all_def(s, def_last_arg_end, def_has_parens, params_range, def_name_end);
+            self.emit_forward_all_def(
+                s,
+                def_last_arg_end,
+                def_has_parens,
+                params_range,
+                def_name_end,
+            );
         }
     }
 
@@ -566,7 +579,13 @@ impl<'a> Visitor<'a> {
                 if !block_already_anon && allow_anon(c.in_block) {
                     let add_parens = c.fwd_rest.is_none();
                     if let Some(bp) = redundant.block.as_ref() {
-                        self.emit_block_arg_def(bp, def_has_parens, params_range, def_name_end, add_parens);
+                        self.emit_block_arg_def(
+                            bp,
+                            def_has_parens,
+                            params_range,
+                            def_name_end,
+                            add_parens,
+                        );
                     }
                     self.emit_block_arg_send(c, blk_range, add_parens);
                 }
@@ -669,7 +688,15 @@ impl<'a> Visitor<'a> {
         if self.cop.block_forwarding_explicit {
             return;
         }
-        self.emit_anon_def_replace(bp, "&", BLOCK_MSG, add_parens, def_has_parens, params_range, def_name_end);
+        self.emit_anon_def_replace(
+            bp,
+            "&",
+            BLOCK_MSG,
+            add_parens,
+            def_has_parens,
+            params_range,
+            def_name_end,
+        );
     }
 
     fn emit_block_arg_send(&mut self, c: &SendClass, range: (usize, usize), add_parens: bool) {
@@ -781,7 +808,11 @@ fn extract_forwardable(params: &ParametersNode<'_>) -> ForwardableLite {
             .map(|l| String::from_utf8_lossy(l.as_slice()).into_owned()),
         source: String::from_utf8_lossy(r.location().as_slice()).into_owned(),
     });
-    ForwardableLite { rest, kwrest, block }
+    ForwardableLite {
+        rest,
+        kwrest,
+        block,
+    }
 }
 
 fn total_param_count(params: &ParametersNode) -> usize {
@@ -833,9 +864,13 @@ fn is_send_all_anonymous(args: &[SendArgLite]) -> bool {
             SendArgKind::AnonBlock => has_anon_block = true,
             // Any non-anonymous arg (plain var, hash with extra entries, etc.)
             // means this send is NOT purely anonymous forwarding.
-            SendArgKind::Other | SendArgKind::Hash | SendArgKind::NamedSplat
-            | SendArgKind::NamedKwSplatSole | SendArgKind::NamedKwSplatExtra
-            | SendArgKind::NamedBlock | SendArgKind::AnonKwSplatExtra => return false,
+            SendArgKind::Other
+            | SendArgKind::Hash
+            | SendArgKind::NamedSplat
+            | SendArgKind::NamedKwSplatSole
+            | SendArgKind::NamedKwSplatExtra
+            | SendArgKind::NamedBlock
+            | SendArgKind::AnonKwSplatExtra => return false,
         }
     }
     has_anon_splat && has_anon_kw && has_anon_block
@@ -1080,38 +1115,63 @@ fn materialize_args(raw_args: &[Node]) -> Vec<SendArgLite> {
         let range = (l.start_offset(), l.end_offset());
         if let Some(sp) = a.as_splat_node() {
             match sp.expression() {
-                None => out.push(SendArgLite { kind: SendArgKind::AnonSplat, range, name: None }),
+                None => out.push(SendArgLite {
+                    kind: SendArgKind::AnonSplat,
+                    range,
+                    name: None,
+                }),
                 Some(expr) => {
                     let name = expr
                         .as_local_variable_read_node()
                         .map(|lvr| String::from_utf8_lossy(lvr.name().as_slice()).into_owned());
                     if name.is_some() {
-                        out.push(SendArgLite { kind: SendArgKind::NamedSplat, range, name });
+                        out.push(SendArgLite {
+                            kind: SendArgKind::NamedSplat,
+                            range,
+                            name,
+                        });
                     } else {
-                        out.push(SendArgLite { kind: SendArgKind::Other, range, name: None });
+                        out.push(SendArgLite {
+                            kind: SendArgKind::Other,
+                            range,
+                            name: None,
+                        });
                     }
                 }
             }
         } else if let Some(ba) = a.as_block_argument_node() {
             match ba.expression() {
-                None => out.push(SendArgLite { kind: SendArgKind::AnonBlock, range, name: None }),
+                None => out.push(SendArgLite {
+                    kind: SendArgKind::AnonBlock,
+                    range,
+                    name: None,
+                }),
                 Some(expr) => {
                     let name = expr
                         .as_local_variable_read_node()
                         .map(|lvr| String::from_utf8_lossy(lvr.name().as_slice()).into_owned());
                     if name.is_some() {
-                        out.push(SendArgLite { kind: SendArgKind::NamedBlock, range, name });
+                        out.push(SendArgLite {
+                            kind: SendArgKind::NamedBlock,
+                            range,
+                            name,
+                        });
                     } else {
-                        out.push(SendArgLite { kind: SendArgKind::Other, range, name: None });
+                        out.push(SendArgLite {
+                            kind: SendArgKind::Other,
+                            range,
+                            name: None,
+                        });
                     }
                 }
             }
         } else if let Some(kh) = a.as_keyword_hash_node() {
             // Look for AssocSplat inside; classify based on (sole vs extra) and named vs anon
             let elems: Vec<Node> = kh.elements().iter().collect();
-            let kwsplat = elems.iter().enumerate().find_map(|(i, e)| {
-                e.as_assoc_splat_node().map(|s| (i, s))
-            });
+            let kwsplat = elems
+                .iter()
+                .enumerate()
+                .find_map(|(i, e)| e.as_assoc_splat_node().map(|s| (i, s)));
             match kwsplat {
                 Some((_, asp)) => {
                     let asp_loc = asp.location();
@@ -1123,14 +1183,16 @@ fn materialize_args(raw_args: &[Node]) -> Vec<SendArgLite> {
                             } else {
                                 SendArgKind::AnonKwSplatExtra
                             };
-                            out.push(SendArgLite { kind, range: asp_range, name: None });
+                            out.push(SendArgLite {
+                                kind,
+                                range: asp_range,
+                                name: None,
+                            });
                         }
                         Some(expr) => {
-                            let name = expr
-                                .as_local_variable_read_node()
-                                .map(|lvr| {
-                                    String::from_utf8_lossy(lvr.name().as_slice()).into_owned()
-                                });
+                            let name = expr.as_local_variable_read_node().map(|lvr| {
+                                String::from_utf8_lossy(lvr.name().as_slice()).into_owned()
+                            });
                             if elems.len() == 1 {
                                 out.push(SendArgLite {
                                     kind: SendArgKind::NamedKwSplatSole,
@@ -1147,15 +1209,20 @@ fn materialize_args(raw_args: &[Node]) -> Vec<SendArgLite> {
                         }
                     }
                 }
-                None => out.push(SendArgLite { kind: SendArgKind::Hash, range, name: None }),
+                None => out.push(SendArgLite {
+                    kind: SendArgKind::Hash,
+                    range,
+                    name: None,
+                }),
             }
         } else if a.as_hash_node().is_some() {
             // Explicit hash (like `{**x}`) — treat similarly to keyword_hash
             let hn = a.as_hash_node().unwrap();
             let elems: Vec<Node> = hn.elements().iter().collect();
-            let kwsplat = elems.iter().enumerate().find_map(|(i, e)| {
-                e.as_assoc_splat_node().map(|s| (i, s))
-            });
+            let kwsplat = elems
+                .iter()
+                .enumerate()
+                .find_map(|(i, e)| e.as_assoc_splat_node().map(|s| (i, s)));
             match kwsplat {
                 Some((_, asp)) => {
                     let asp_loc = asp.location();
@@ -1167,14 +1234,16 @@ fn materialize_args(raw_args: &[Node]) -> Vec<SendArgLite> {
                             } else {
                                 SendArgKind::AnonKwSplatExtra
                             };
-                            out.push(SendArgLite { kind, range: asp_range, name: None });
+                            out.push(SendArgLite {
+                                kind,
+                                range: asp_range,
+                                name: None,
+                            });
                         }
                         Some(expr) => {
-                            let name = expr
-                                .as_local_variable_read_node()
-                                .map(|lvr| {
-                                    String::from_utf8_lossy(lvr.name().as_slice()).into_owned()
-                                });
+                            let name = expr.as_local_variable_read_node().map(|lvr| {
+                                String::from_utf8_lossy(lvr.name().as_slice()).into_owned()
+                            });
                             if elems.len() == 1 {
                                 out.push(SendArgLite {
                                     kind: SendArgKind::NamedKwSplatSole,
@@ -1191,10 +1260,18 @@ fn materialize_args(raw_args: &[Node]) -> Vec<SendArgLite> {
                         }
                     }
                 }
-                None => out.push(SendArgLite { kind: SendArgKind::Hash, range, name: None }),
+                None => out.push(SendArgLite {
+                    kind: SendArgKind::Hash,
+                    range,
+                    name: None,
+                }),
             }
         } else {
-            out.push(SendArgLite { kind: SendArgKind::Other, range, name: None });
+            out.push(SendArgLite {
+                kind: SendArgKind::Other,
+                range,
+                name: None,
+            });
         }
     }
     out
@@ -1216,19 +1293,39 @@ crate::register_cop!("Style/ArgumentsForwarding", |cfg| {
     let cop_cfg = cfg.get_cop_config("Style/ArgumentsForwarding");
     let mut c = ArgumentsForwarding::new();
     if let Some(entry) = cop_cfg {
-        if let Some(v) = entry.raw.get("UseAnonymousForwarding").and_then(|v| v.as_bool()) {
+        if let Some(v) = entry
+            .raw
+            .get("UseAnonymousForwarding")
+            .and_then(|v| v.as_bool())
+        {
             c.use_anonymous = v;
         }
-        if let Some(v) = entry.raw.get("AllowOnlyRestArgument").and_then(|v| v.as_bool()) {
+        if let Some(v) = entry
+            .raw
+            .get("AllowOnlyRestArgument")
+            .and_then(|v| v.as_bool())
+        {
             c.allow_only_rest = v;
         }
-        if let Some(list) = entry.raw.get("RedundantRestArgumentNames").and_then(parse_str_list) {
+        if let Some(list) = entry
+            .raw
+            .get("RedundantRestArgumentNames")
+            .and_then(parse_str_list)
+        {
             c.redundant_rest_names = list;
         }
-        if let Some(list) = entry.raw.get("RedundantKeywordRestArgumentNames").and_then(parse_str_list) {
+        if let Some(list) = entry
+            .raw
+            .get("RedundantKeywordRestArgumentNames")
+            .and_then(parse_str_list)
+        {
             c.redundant_kwrest_names = list;
         }
-        if let Some(list) = entry.raw.get("RedundantBlockArgumentNames").and_then(parse_str_list) {
+        if let Some(list) = entry
+            .raw
+            .get("RedundantBlockArgumentNames")
+            .and_then(parse_str_list)
+        {
             c.redundant_block_names = list;
         }
     }

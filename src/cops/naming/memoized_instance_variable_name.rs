@@ -7,7 +7,12 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
-const INITIALIZE_METHODS: &[&str] = &["initialize", "initialize_clone", "initialize_copy", "initialize_dup"];
+const INITIALIZE_METHODS: &[&str] = &[
+    "initialize",
+    "initialize_clone",
+    "initialize_copy",
+    "initialize_dup",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LeadingUnderscoreStyle {
@@ -22,7 +27,9 @@ pub struct MemoizedInstanceVariableName {
 
 impl MemoizedInstanceVariableName {
     pub fn new() -> Self {
-        Self { style: LeadingUnderscoreStyle::Disallowed }
+        Self {
+            style: LeadingUnderscoreStyle::Disallowed,
+        }
     }
 
     pub fn with_style(style: LeadingUnderscoreStyle) -> Self {
@@ -38,12 +45,18 @@ impl Default for MemoizedInstanceVariableName {
 
 /// Strip !?= from method name for matching
 fn strip_special(method_name: &str) -> String {
-    method_name.chars().filter(|c| *c != '!' && *c != '?' && *c != '=').collect()
+    method_name
+        .chars()
+        .filter(|c| *c != '!' && *c != '?' && *c != '=')
+        .collect()
 }
 
 /// Generate candidates that are acceptable variable names for a given method name
 fn variable_name_candidates(style: LeadingUnderscoreStyle, method_name: &str) -> Vec<String> {
-    let no_underscore = method_name.strip_prefix('_').unwrap_or(method_name).to_string();
+    let no_underscore = method_name
+        .strip_prefix('_')
+        .unwrap_or(method_name)
+        .to_string();
     let with_underscore = format!("_{}", method_name);
     match style {
         LeadingUnderscoreStyle::Required => {
@@ -83,7 +96,12 @@ fn suggested_var(style: LeadingUnderscoreStyle, method_name: &str) -> String {
 }
 
 /// Generate the message
-fn make_message(style: LeadingUnderscoreStyle, ivar_name: &str, method_name: &str, suggested_var: &str) -> String {
+fn make_message(
+    style: LeadingUnderscoreStyle,
+    ivar_name: &str,
+    method_name: &str,
+    suggested_var: &str,
+) -> String {
     let var_without_at = ivar_name.strip_prefix('@').unwrap_or(ivar_name);
     if style == LeadingUnderscoreStyle::Required && !var_without_at.starts_with('_') {
         format!(
@@ -164,13 +182,21 @@ impl<'a> MemoizedVisitor<'a> {
 
         let name_loc = node.name_loc();
         let replacement = format!("@{}", suggested);
-        self.offenses.push(self.ctx.offense_with_range(
-            "Naming/MemoizedInstanceVariableName",
-            &msg,
-            Severity::Convention,
-            name_loc.start_offset(),
-            name_loc.end_offset(),
-        ).with_correction(Correction::replace(name_loc.start_offset(), name_loc.end_offset(), &replacement)));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    "Naming/MemoizedInstanceVariableName",
+                    &msg,
+                    Severity::Convention,
+                    name_loc.start_offset(),
+                    name_loc.end_offset(),
+                )
+                .with_correction(Correction::replace(
+                    name_loc.start_offset(),
+                    name_loc.end_offset(),
+                    &replacement,
+                )),
+        );
     }
 
     /// Check `return @ivar if defined?(@ivar); @ivar = value` pattern in method body
@@ -179,11 +205,14 @@ impl<'a> MemoizedVisitor<'a> {
 
         for (i, stmt) in items.iter().enumerate() {
             if let Some(if_node) = stmt.as_if_node() {
-                if let Some((ivar_name, defined_ivar_loc, return_ivar_loc)) = self.extract_defined_pattern(&if_node) {
+                if let Some((ivar_name, defined_ivar_loc, return_ivar_loc)) =
+                    self.extract_defined_pattern(&if_node)
+                {
                     // Look for @ivar = ... assignment after this if
                     for j in (i + 1)..items.len() {
                         if let Some(ivar_write) = items[j].as_instance_variable_write_node() {
-                            let write_name = String::from_utf8_lossy(ivar_write.name().as_slice()).to_string();
+                            let write_name =
+                                String::from_utf8_lossy(ivar_write.name().as_slice()).to_string();
                             if write_name == ivar_name {
                                 // Code after assignment => not a memoization pattern
                                 if j != items.len() - 1 {
@@ -195,33 +224,58 @@ impl<'a> MemoizedVisitor<'a> {
                                 }
 
                                 let suggested = suggested_var(self.style, method_name);
-                                let msg = make_message(self.style, &ivar_name, method_name, &suggested);
+                                let msg =
+                                    make_message(self.style, &ivar_name, method_name, &suggested);
 
                                 let replacement = format!("@{}", suggested);
                                 // Report 3 offenses: return @ivar, defined?(@ivar), @ivar =
-                                self.offenses.push(self.ctx.offense_with_range(
-                                    "Naming/MemoizedInstanceVariableName",
-                                    &msg,
-                                    Severity::Convention,
-                                    return_ivar_loc.0,
-                                    return_ivar_loc.1,
-                                ).with_correction(Correction::replace(return_ivar_loc.0, return_ivar_loc.1, &replacement)));
-                                self.offenses.push(self.ctx.offense_with_range(
-                                    "Naming/MemoizedInstanceVariableName",
-                                    &msg,
-                                    Severity::Convention,
-                                    defined_ivar_loc.0,
-                                    defined_ivar_loc.1,
-                                ).with_correction(Correction::replace(defined_ivar_loc.0, defined_ivar_loc.1, &replacement)));
+                                self.offenses.push(
+                                    self.ctx
+                                        .offense_with_range(
+                                            "Naming/MemoizedInstanceVariableName",
+                                            &msg,
+                                            Severity::Convention,
+                                            return_ivar_loc.0,
+                                            return_ivar_loc.1,
+                                        )
+                                        .with_correction(Correction::replace(
+                                            return_ivar_loc.0,
+                                            return_ivar_loc.1,
+                                            &replacement,
+                                        )),
+                                );
+                                self.offenses.push(
+                                    self.ctx
+                                        .offense_with_range(
+                                            "Naming/MemoizedInstanceVariableName",
+                                            &msg,
+                                            Severity::Convention,
+                                            defined_ivar_loc.0,
+                                            defined_ivar_loc.1,
+                                        )
+                                        .with_correction(Correction::replace(
+                                            defined_ivar_loc.0,
+                                            defined_ivar_loc.1,
+                                            &replacement,
+                                        )),
+                                );
 
                                 let write_name_loc = ivar_write.name_loc();
-                                self.offenses.push(self.ctx.offense_with_range(
-                                    "Naming/MemoizedInstanceVariableName",
-                                    &msg,
-                                    Severity::Convention,
-                                    write_name_loc.start_offset(),
-                                    write_name_loc.end_offset(),
-                                ).with_correction(Correction::replace(write_name_loc.start_offset(), write_name_loc.end_offset(), &replacement)));
+                                self.offenses.push(
+                                    self.ctx
+                                        .offense_with_range(
+                                            "Naming/MemoizedInstanceVariableName",
+                                            &msg,
+                                            Severity::Convention,
+                                            write_name_loc.start_offset(),
+                                            write_name_loc.end_offset(),
+                                        )
+                                        .with_correction(Correction::replace(
+                                            write_name_loc.start_offset(),
+                                            write_name_loc.end_offset(),
+                                            &replacement,
+                                        )),
+                                );
 
                                 return;
                             }
@@ -234,7 +288,10 @@ impl<'a> MemoizedVisitor<'a> {
 
     /// Extract `return @ivar if defined?(@ivar)` pattern from an if node
     /// Returns (ivar_name, defined_ivar_location, return_ivar_location)
-    fn extract_defined_pattern(&self, if_node: &ruby_prism::IfNode) -> Option<(String, (usize, usize), (usize, usize))> {
+    fn extract_defined_pattern(
+        &self,
+        if_node: &ruby_prism::IfNode,
+    ) -> Option<(String, (usize, usize), (usize, usize))> {
         // The predicate should be a DefinedNode with an ivar argument
         let predicate = if_node.predicate();
         let defined_node = predicate.as_defined_node()?;
@@ -242,7 +299,10 @@ impl<'a> MemoizedVisitor<'a> {
         let ivar_read = defined_arg.as_instance_variable_read_node()?;
         let ivar_name = String::from_utf8_lossy(ivar_read.name().as_slice()).to_string();
 
-        let defined_ivar_loc = (ivar_read.location().start_offset(), ivar_read.location().end_offset());
+        let defined_ivar_loc = (
+            ivar_read.location().start_offset(),
+            ivar_read.location().end_offset(),
+        );
 
         // The then-branch should be a return with the same ivar
         let then_stmts = if_node.statements()?;
@@ -261,7 +321,10 @@ impl<'a> MemoizedVisitor<'a> {
         if return_ivar_name != ivar_name {
             return None;
         }
-        let return_ivar_loc = (return_ivar.location().start_offset(), return_ivar.location().end_offset());
+        let return_ivar_loc = (
+            return_ivar.location().start_offset(),
+            return_ivar.location().end_offset(),
+        );
 
         // Must have no else branch
         if if_node.subsequent().is_some() {
@@ -293,7 +356,10 @@ impl<'a> MemoizedVisitor<'a> {
 
     fn enter_method(&mut self, name: String, body: Option<Node>) {
         let last_offset = body.as_ref().and_then(|b| Self::last_stmt_offset(b));
-        self.method_stack.push(MethodContext { name: name.clone(), last_stmt_offset: last_offset });
+        self.method_stack.push(MethodContext {
+            name: name.clone(),
+            last_stmt_offset: last_offset,
+        });
 
         // Check defined? pattern
         if let Some(b) = &body {
@@ -327,7 +393,10 @@ impl Visit<'_> for MemoizedVisitor<'_> {
         ruby_prism::visit_call_node(self, node);
     }
 
-    fn visit_instance_variable_or_write_node(&mut self, node: &ruby_prism::InstanceVariableOrWriteNode) {
+    fn visit_instance_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableOrWriteNode,
+    ) {
         self.check_or_asgn(node);
         ruby_prism::visit_instance_variable_or_write_node(self, node);
     }

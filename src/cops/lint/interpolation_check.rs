@@ -11,15 +11,24 @@ const MSG: &str =
 pub struct InterpolationCheck;
 
 impl InterpolationCheck {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for InterpolationCheck {
-    fn name(&self) -> &'static str { "Lint/InterpolationCheck" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/InterpolationCheck"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -73,13 +82,21 @@ impl<'a> Visitor<'a> {
         } else {
             format!("\"{}\"", inner)
         };
-        self.offenses.push(self.ctx.offense_with_range(
-            "Lint/InterpolationCheck",
-            MSG,
-            Severity::Warning,
-            loc.start_offset(),
-            loc.end_offset(),
-        ).with_correction(Correction::replace(loc.start_offset(), loc.end_offset(), replacement)));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    "Lint/InterpolationCheck",
+                    MSG,
+                    Severity::Warning,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                )
+                .with_correction(Correction::replace(
+                    loc.start_offset(),
+                    loc.end_offset(),
+                    replacement,
+                )),
+        );
     }
 }
 
@@ -132,7 +149,7 @@ fn valid_interpolation(source: &str) -> bool {
         let bytes = source.as_bytes();
         while i < bytes.len() {
             if !in_interpolation {
-                if i + 1 < bytes.len() && bytes[i] == b'#' && bytes[i+1] == b'{' {
+                if i + 1 < bytes.len() && bytes[i] == b'#' && bytes[i + 1] == b'{' {
                     in_interpolation = true;
                     interp_depth = 0;
                     i += 2;
@@ -146,7 +163,9 @@ fn valid_interpolation(source: &str) -> bool {
                     depth += 1;
                 }
             } else {
-                if bytes[i] == b'{' { interp_depth += 1; }
+                if bytes[i] == b'{' {
+                    interp_depth += 1;
+                }
                 if bytes[i] == b'}' {
                     if interp_depth == 0 {
                         in_interpolation = false;
@@ -157,24 +176,30 @@ fn valid_interpolation(source: &str) -> bool {
             }
             i += 1;
         }
-        if has_unbalanced_brace { return false; }
+        if has_unbalanced_brace {
+            return false;
+        }
     }
 
     // Check for format specifiers like %<...>s inside interpolation that would break things
     // This is a heuristic: look for %< inside the string
     // RuboCop re-parses; we check for known-bad patterns
     let content = &source[1..source.len().saturating_sub(1)]; // strip quotes
-    // Find #{...} blocks and check their content
+                                                              // Find #{...} blocks and check their content
     let mut i = 0usize;
     let cbytes = content.as_bytes();
     while i + 1 < cbytes.len() {
-        if cbytes[i] == b'#' && cbytes[i+1] == b'{' {
+        if cbytes[i] == b'#' && cbytes[i + 1] == b'{' {
             i += 2;
             let start = i;
             let mut depth = 1i32;
             while i < cbytes.len() && depth > 0 {
-                if cbytes[i] == b'{' { depth += 1; }
-                if cbytes[i] == b'}' { depth -= 1; }
+                if cbytes[i] == b'{' {
+                    depth += 1;
+                }
+                if cbytes[i] == b'}' {
+                    depth -= 1;
+                }
                 i += 1;
             }
             let interp_content = &content[start..i.saturating_sub(1)];
@@ -190,4 +215,6 @@ fn valid_interpolation(source: &str) -> bool {
     true
 }
 
-crate::register_cop!("Lint/InterpolationCheck", |_cfg| Some(Box::new(InterpolationCheck::new())));
+crate::register_cop!("Lint/InterpolationCheck", |_cfg| Some(Box::new(
+    InterpolationCheck::new()
+)));

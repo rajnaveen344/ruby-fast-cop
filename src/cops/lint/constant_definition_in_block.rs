@@ -152,7 +152,11 @@ crate::register_cop!("Lint/ConstantDefinitionInBlock", |cfg| {
         .get_cop_config("Lint/ConstantDefinitionInBlock")
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(|| vec!["enums".to_string()]);
     Some(Box::new(ConstantDefinitionInBlock::new(allowed_methods)))
 });

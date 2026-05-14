@@ -14,17 +14,33 @@ pub struct PerceivedComplexity {
 
 impl PerceivedComplexity {
     pub fn new(max: usize) -> Self {
-        Self { max, allowed_methods: Vec::new(), allowed_patterns: Vec::new() }
+        Self {
+            max,
+            allowed_methods: Vec::new(),
+            allowed_patterns: Vec::new(),
+        }
     }
 
-    pub fn with_config(max: usize, allowed_methods: Vec<String>, allowed_patterns: Vec<String>) -> Self {
-        Self { max, allowed_methods, allowed_patterns }
+    pub fn with_config(
+        max: usize,
+        allowed_methods: Vec<String>,
+        allowed_patterns: Vec<String>,
+    ) -> Self {
+        Self {
+            max,
+            allowed_methods,
+            allowed_patterns,
+        }
     }
 }
 
 impl Cop for PerceivedComplexity {
-    fn name(&self) -> &'static str { "Metrics/PerceivedComplexity" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Metrics/PerceivedComplexity"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
@@ -72,5 +88,9 @@ crate::register_cop!("Metrics/PerceivedComplexity", |cfg| {
     allowed_methods.extend(c.excluded_methods);
     let mut allowed_patterns = c.allowed_patterns;
     allowed_patterns.extend(c.ignored_patterns);
-    Some(Box::new(PerceivedComplexity::with_config(c.max, allowed_methods, allowed_patterns)))
+    Some(Box::new(PerceivedComplexity::with_config(
+        c.max,
+        allowed_methods,
+        allowed_patterns,
+    )))
 });

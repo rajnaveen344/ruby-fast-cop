@@ -85,7 +85,13 @@ impl IdentityComparisonVisitor<'_> {
         let correction = Correction::replace(start, end, &replacement);
         let offense = self
             .ctx
-            .offense_with_range("Lint/IdentityComparison", msg, Severity::Warning, start, end)
+            .offense_with_range(
+                "Lint/IdentityComparison",
+                msg,
+                Severity::Warning,
+                start,
+                end,
+            )
             .with_correction(correction);
         self.offenses.push(offense);
     }
@@ -108,7 +114,10 @@ impl Cop for IdentityComparison {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = IdentityComparisonVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = IdentityComparisonVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }

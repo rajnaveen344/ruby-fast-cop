@@ -26,10 +26,7 @@ impl ParenthesesAroundCondition {
         Self::default()
     }
 
-    pub fn with_config(
-        allow_in_multiline_conditions: bool,
-        allow_safe_assignment: bool,
-    ) -> Self {
+    pub fn with_config(allow_in_multiline_conditions: bool, allow_safe_assignment: bool) -> Self {
         Self {
             allow_in_multiline_conditions,
             allow_safe_assignment,
@@ -159,7 +156,13 @@ fn is_safe_assignment(first: &Node) -> bool {
             let c = first.as_call_node().unwrap();
             let name = node_name!(c);
             let n: &str = name.as_ref();
-            n.ends_with('=') && n != "==" && n != "!=" && n != "<=" && n != ">=" && n != "===" && n != "=~"
+            n.ends_with('=')
+                && n != "=="
+                && n != "!="
+                && n != "<="
+                && n != ">="
+                && n != "==="
+                && n != "=~"
         }
         Node::CallOperatorWriteNode { .. }
         | Node::CallAndWriteNode { .. }
@@ -196,7 +199,9 @@ impl ParenthesesAroundCondition {
             return None;
         }
 
-        if pn_info.stmt_count >= 2 && ctx.source[pn_info.first_end..pn_info.second_start].contains(';') {
+        if pn_info.stmt_count >= 2
+            && ctx.source[pn_info.first_end..pn_info.second_start].contains(';')
+        {
             return None;
         }
 
@@ -372,9 +377,17 @@ impl Cop for ParenthesesAroundCondition {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allow_in_multiline_conditions: bool, allow_safe_assignment: bool }
+struct Cfg {
+    allow_in_multiline_conditions: bool,
+    allow_safe_assignment: bool,
+}
 impl Default for Cfg {
-    fn default() -> Self { Self { allow_in_multiline_conditions: false, allow_safe_assignment: true } }
+    fn default() -> Self {
+        Self {
+            allow_in_multiline_conditions: false,
+            allow_safe_assignment: true,
+        }
+    }
 }
 
 crate::register_cop!("Style/ParenthesesAroundCondition", |cfg| {

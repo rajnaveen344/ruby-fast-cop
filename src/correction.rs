@@ -102,7 +102,9 @@ pub fn apply_corrections_detailed(source: &str, offenses: &[Offense]) -> Correct
             // Zero-width inserts at the same offset are distinct operations
             // (e.g. nested paren wraps in Lint/AmbiguousOperatorPrecedence).
             if edit.0 != edit.1
-                && accepted.iter().any(|a| a.0 == edit.0 && a.1 == edit.1 && a.2 == edit.2)
+                && accepted
+                    .iter()
+                    .any(|a| a.0 == edit.0 && a.1 == edit.1 && a.2 == edit.2)
             {
                 continue;
             }

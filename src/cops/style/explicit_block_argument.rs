@@ -7,7 +7,8 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
-const MSG: &str = "Consider using explicit block argument in the surrounding method's signature over `yield`.";
+const MSG: &str =
+    "Consider using explicit block argument in the surrounding method's signature over `yield`.";
 
 #[derive(Default)]
 pub struct ExplicitBlockArgument;
@@ -69,18 +70,26 @@ struct ExplicitBlockArgumentVisitor<'a> {
 impl<'a> ExplicitBlockArgumentVisitor<'a> {
     fn param_name(node: &Node) -> Option<Vec<u8>> {
         match node {
-            Node::RequiredParameterNode { .. } => {
-                Some(node.as_required_parameter_node().unwrap().name().as_slice().to_vec())
-            }
+            Node::RequiredParameterNode { .. } => Some(
+                node.as_required_parameter_node()
+                    .unwrap()
+                    .name()
+                    .as_slice()
+                    .to_vec(),
+            ),
             _ => None,
         }
     }
 
     fn arg_name(node: &Node) -> Option<Vec<u8>> {
         match node {
-            Node::LocalVariableReadNode { .. } => {
-                Some(node.as_local_variable_read_node().unwrap().name().as_slice().to_vec())
-            }
+            Node::LocalVariableReadNode { .. } => Some(
+                node.as_local_variable_read_node()
+                    .unwrap()
+                    .name()
+                    .as_slice()
+                    .to_vec(),
+            ),
             _ => None,
         }
     }
@@ -110,8 +119,13 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
 
         let yield_node_raw = if let Some(stmts) = body.as_statements_node() {
             let mut iter = stmts.body().iter();
-            let first = match iter.next() { Some(n) => n, None => return false };
-            if iter.next().is_some() { return false; }
+            let first = match iter.next() {
+                Some(n) => n,
+                None => return false,
+            };
+            if iter.next().is_some() {
+                return false;
+            }
             first
         } else {
             body
@@ -161,7 +175,8 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
         if let Some(params) = node.parameters() {
             // Check for existing block param
             if let Some(bp) = params.block() {
-                let name_src = source[bp.location().start_offset()..bp.location().end_offset()].to_string();
+                let name_src =
+                    source[bp.location().start_offset()..bp.location().end_offset()].to_string();
                 // Strip leading `&`
                 existing_block_param = Some(name_src.trim_start_matches('&').to_string());
             }
@@ -176,44 +191,71 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
 
             // Build zsuper arg list (how to convert ForwardingSuperNode to explicit)
             for r in &requireds {
-                let s = source[r.location().start_offset()..r.location().end_offset()].trim().to_string();
+                let s = source[r.location().start_offset()..r.location().end_offset()]
+                    .trim()
+                    .to_string();
                 // For required params, just use the name
                 let name = param_to_arg_src(&s);
                 zsuper_args.push(name);
             }
             for o in &optionals {
-                let s = source[o.location().start_offset()..o.location().end_offset()].trim().to_string();
+                let s = source[o.location().start_offset()..o.location().end_offset()]
+                    .trim()
+                    .to_string();
                 // optional: `x = val` → just `x`
-                let name = if let Some(eq_pos) = s.find(" = ") { s[..eq_pos].to_string() } else { s };
+                let name = if let Some(eq_pos) = s.find(" = ") {
+                    s[..eq_pos].to_string()
+                } else {
+                    s
+                };
                 zsuper_args.push(name);
             }
             if let Some(r) = rest.as_ref() {
-                let s = source[r.location().start_offset()..r.location().end_offset()].trim().to_string();
+                let s = source[r.location().start_offset()..r.location().end_offset()]
+                    .trim()
+                    .to_string();
                 zsuper_args.push(s);
             }
             for p in &posts {
-                let s = source[p.location().start_offset()..p.location().end_offset()].trim().to_string();
+                let s = source[p.location().start_offset()..p.location().end_offset()]
+                    .trim()
+                    .to_string();
                 zsuper_args.push(param_to_arg_src(&s));
             }
             for k in &keywords {
-                let s = source[k.location().start_offset()..k.location().end_offset()].trim().to_string();
+                let s = source[k.location().start_offset()..k.location().end_offset()]
+                    .trim()
+                    .to_string();
                 // keyword: `foo:` or `foo: val` → just `foo:`
-                let kname = if let Some(colon_pos) = s.find(':') { s[..=colon_pos].to_string() } else { s };
+                let kname = if let Some(colon_pos) = s.find(':') {
+                    s[..=colon_pos].to_string()
+                } else {
+                    s
+                };
                 zsuper_args.push(kname);
             }
             if let Some(kr) = keyword_rest.as_ref() {
-                let s = source[kr.location().start_offset()..kr.location().end_offset()].trim().to_string();
+                let s = source[kr.location().start_offset()..kr.location().end_offset()]
+                    .trim()
+                    .to_string();
                 zsuper_args.push(s);
             }
 
             // Determine has_params and last_param_end (excluding block param)
             let all_non_block: Vec<_> = {
-                let mut v: Vec<_> = requireds.iter().map(|n| n.location().end_offset()).collect();
+                let mut v: Vec<_> = requireds
+                    .iter()
+                    .map(|n| n.location().end_offset())
+                    .collect();
                 v.extend(optionals.iter().map(|n| n.location().end_offset()));
-                if let Some(r) = rest.as_ref() { v.push(r.location().end_offset()); }
+                if let Some(r) = rest.as_ref() {
+                    v.push(r.location().end_offset());
+                }
                 v.extend(posts.iter().map(|n| n.location().end_offset()));
                 v.extend(keywords.iter().map(|n| n.location().end_offset()));
-                if let Some(kr) = keyword_rest.as_ref() { v.push(kr.location().end_offset()); }
+                if let Some(kr) = keyword_rest.as_ref() {
+                    v.push(kr.location().end_offset());
+                }
                 v
             };
             has_params = !all_non_block.is_empty();
@@ -227,7 +269,11 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
             existing_block_param,
             has_params,
             last_param_end,
-            zsuper_args: if zsuper_args.is_empty() { None } else { Some(zsuper_args) },
+            zsuper_args: if zsuper_args.is_empty() {
+                None
+            } else {
+                Some(zsuper_args)
+            },
         }
     }
 
@@ -241,30 +287,49 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
         let edit = if let Some(rparen) = info.rparen {
             if info.has_params {
                 // `def m(x, ...)` → insert `, &block` before `)`
-                Edit { start_offset: rparen, end_offset: rparen, replacement: format!(", &{}", block_name) }
+                Edit {
+                    start_offset: rparen,
+                    end_offset: rparen,
+                    replacement: format!(", &{}", block_name),
+                }
             } else {
                 // `def m()` → replace `()` with `(&block)`
                 let lparen = info.lparen.unwrap_or(info.name_end);
                 // rparen is the position of `)`
-                Edit { start_offset: lparen, end_offset: rparen + 1, replacement: format!("(&{})", block_name) }
+                Edit {
+                    start_offset: lparen,
+                    end_offset: rparen + 1,
+                    replacement: format!("(&{})", block_name),
+                }
             }
         } else {
             // `def m` with no parens → insert `(&block)` after name
-            Edit { start_offset: info.name_end, end_offset: info.name_end, replacement: format!("(&{})", block_name) }
+            Edit {
+                start_offset: info.name_end,
+                end_offset: info.name_end,
+                replacement: format!("(&{})", block_name),
+            }
         };
         Some(edit)
     }
 
     /// Build the call edit: replace `call { |params| yield args }` with `call(&block_name)`.
     /// Returns the replacement for the whole call node.
-    fn build_call_replacement(call: &ruby_prism::CallNode, block_name: &str, source: &str) -> String {
+    fn build_call_replacement(
+        call: &ruby_prism::CallNode,
+        block_name: &str,
+        source: &str,
+    ) -> String {
         // We need to keep the call's receiver + method + args but replace the block with `&block_name`.
         // Strategy: find the block start offset and remove everything from there onwards,
         // then insert `(&block_name)` or `, &block_name)` or ` &block_name`.
 
         let block = match Self::get_block_from_opt(call.block()) {
             Some(b) => b,
-            None => return source[call.location().start_offset()..call.location().end_offset()].to_string(),
+            None => {
+                return source[call.location().start_offset()..call.location().end_offset()]
+                    .to_string()
+            }
         };
 
         let block_arg_ref = format!("&{}", block_name);
@@ -301,7 +366,7 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
             // For `foo` with no args and no parens: just `foo(&block)`
             // For `foo a { yield }` — not valid Ruby for this pattern
             format!("({}{})", before_block, block_arg_ref)
-                // Actually before_block includes method name + space after it, but no - let me reconsider
+            // Actually before_block includes method name + space after it, but no - let me reconsider
         }
     }
 
@@ -322,12 +387,20 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
 
         // Build call replacement
         let call_replacement = self.build_call_replacement_for(
-            call_start, call_end, call, super_node_type, block, block_name, def_info,
+            call_start,
+            call_end,
+            call,
+            super_node_type,
+            block,
+            block_name,
+            def_info,
         );
 
-        let mut edits = vec![
-            Edit { start_offset: call_start, end_offset: call_end, replacement: call_replacement },
-        ];
+        let mut edits = vec![Edit {
+            start_offset: call_start,
+            end_offset: call_end,
+            replacement: call_replacement,
+        }];
         if let Some(de) = def_edit {
             edits.push(de);
         }
@@ -444,16 +517,17 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
         let def_name_end = def_info.name_end;
 
         // Only include def edit if we haven't already for this def
-        let include_def_edit = def_info.existing_block_param.is_none()
-            && self.def_edited.insert(def_name_end);
+        let include_def_edit =
+            def_info.existing_block_param.is_none() && self.def_edited.insert(def_name_end);
 
-        let call_replacement = self.build_call_replacement_for(
-            start, end, call, super_type, block, block_name, def_info,
-        );
+        let call_replacement = self
+            .build_call_replacement_for(start, end, call, super_type, block, block_name, def_info);
 
-        let mut edits = vec![
-            Edit { start_offset: start, end_offset: end, replacement: call_replacement },
-        ];
+        let mut edits = vec![Edit {
+            start_offset: start,
+            end_offset: end,
+            replacement: call_replacement,
+        }];
 
         if include_def_edit {
             if let Some(de) = Self::build_def_edit(def_info, block_name) {
@@ -462,13 +536,16 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
         }
 
         let correction = Correction { edits };
-        let off = self.ctx.offense_with_range(
-            "Style/ExplicitBlockArgument",
-            MSG,
-            Severity::Convention,
-            start,
-            end,
-        ).with_correction(correction);
+        let off = self
+            .ctx
+            .offense_with_range(
+                "Style/ExplicitBlockArgument",
+                MSG,
+                Severity::Convention,
+                start,
+                end,
+            )
+            .with_correction(correction);
         self.offenses.push(off);
     }
 }
@@ -515,7 +592,13 @@ impl<'a> Visit<'_> for ExplicitBlockArgumentVisitor<'a> {
             if ExplicitBlockArgumentVisitor::block_is_pure_yield(&block) {
                 let start = node.location().start_offset();
                 let end = node.location().end_offset();
-                self.add_offense_with_correction(start, end, Some(node), SuperType::NotSuper, &block);
+                self.add_offense_with_correction(
+                    start,
+                    end,
+                    Some(node),
+                    SuperType::NotSuper,
+                    &block,
+                );
             }
         }
         ruby_prism::visit_call_node(self, node);
@@ -551,7 +634,13 @@ impl<'a> Visit<'_> for ExplicitBlockArgumentVisitor<'a> {
             if ExplicitBlockArgumentVisitor::block_is_pure_yield(&block) {
                 let start = node.location().start_offset();
                 let end = node.location().end_offset();
-                self.add_offense_with_correction(start, end, None, SuperType::ForwardingSuper, &block);
+                self.add_offense_with_correction(
+                    start,
+                    end,
+                    None,
+                    SuperType::ForwardingSuper,
+                    &block,
+                );
             }
         }
         ruby_prism::visit_forwarding_super_node(self, node);

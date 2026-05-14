@@ -141,6 +141,25 @@ message = "Do not use parallel assignment."
 Width = 2
 
 [[tests]]
+name = "registers_an_offense_when_assigning_instance_variable_and_local_variable"
+source = '''
+buckets, @buckets = @buckets, []
+'''
+corrected = '''
+buckets = @buckets
+@buckets = []
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 32
+message = "Do not use parallel assignment."
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
 name = "rubocopcopstyleparallelassignment_registers_an_offense_when_right_hand_side_has_maps_with_blocks"
 source = '''
 a, b = foo.map { |e| e.id }, bar.map { |e| e.id }

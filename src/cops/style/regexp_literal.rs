@@ -64,7 +64,12 @@ impl RegexpLiteral {
         percent_r_delimiters: (char, char),
         method_call_style: MethodCallParensStyle,
     ) -> Self {
-        Self { style, allow_inner_slashes, percent_r_delimiters, method_call_style }
+        Self {
+            style,
+            allow_inner_slashes,
+            percent_r_delimiters,
+            method_call_style,
+        }
     }
 }
 
@@ -78,7 +83,12 @@ impl Cop for RegexpLiteral {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { cop: self, ctx, parent_stack: Vec::new(), offenses: Vec::new() };
+        let mut visitor = Visitor {
+            cop: self,
+            ctx,
+            parent_stack: Vec::new(),
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -181,7 +191,12 @@ impl<'a> Visitor<'a> {
         self.ctx.source[start..end].contains('\n')
     }
 
-    fn allowed_slash_literal(&self, opening_end: usize, closing_start: usize, multiline: bool) -> bool {
+    fn allowed_slash_literal(
+        &self,
+        opening_end: usize,
+        closing_start: usize,
+        multiline: bool,
+    ) -> bool {
         let has_bad_slash = self.contains_disallowed_slash(opening_end, closing_start);
         match self.cop.style {
             EnforcedStyle::Slashes => !has_bad_slash,
@@ -285,9 +300,17 @@ impl<'a> Visitor<'a> {
             // slash -> %r
             let (open_c, close_c) = self.cop.percent_r_delimiters;
             let new_open = format!("%r{}", open_c);
-            edits.push(Edit { start_offset: opening_start, end_offset: opening_end, replacement: new_open });
+            edits.push(Edit {
+                start_offset: opening_start,
+                end_offset: opening_end,
+                replacement: new_open,
+            });
             // Closing `/` (single char).
-            edits.push(Edit { start_offset: closing_start, end_offset: closing_start + 1, replacement: close_c.to_string() });
+            edits.push(Edit {
+                start_offset: closing_start,
+                end_offset: closing_start + 1,
+                replacement: close_c.to_string(),
+            });
 
             // Convert inner `\/` -> `/` unless the new opening delimiter is `/`.
             if open_c != '/' {
@@ -295,8 +318,16 @@ impl<'a> Visitor<'a> {
             }
         } else {
             // %r -> /
-            edits.push(Edit { start_offset: opening_start, end_offset: opening_end, replacement: "/".to_string() });
-            edits.push(Edit { start_offset: closing_start, end_offset: closing_start + 1, replacement: "/".to_string() });
+            edits.push(Edit {
+                start_offset: opening_start,
+                end_offset: opening_end,
+                replacement: "/".to_string(),
+            });
+            edits.push(Edit {
+                start_offset: closing_start,
+                end_offset: closing_start + 1,
+                replacement: "/".to_string(),
+            });
 
             // Inside %r the `/` is literal; after convert need to escape as `\/`.
             self.collect_escape_slashes(opening_end, closing_start, &mut edits);
@@ -475,6 +506,9 @@ crate::register_cop!("Style/RegexpLiteral", |cfg| {
         })
         .unwrap_or(MethodCallParensStyle::RequireParentheses);
     Some(Box::new(RegexpLiteral::with_config(
-        style, allow_inner_slashes, percent_r_delims, method_call_style,
+        style,
+        allow_inner_slashes,
+        percent_r_delims,
+        method_call_style,
     )))
 });

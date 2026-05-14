@@ -8,11 +8,15 @@ use crate::offense::{Correction, Offense, Severity};
 pub struct SpaceBeforeComma;
 
 impl SpaceBeforeComma {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for SpaceBeforeComma {
-    fn name(&self) -> &'static str { "Layout/SpaceBeforeComma" }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceBeforeComma"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
@@ -50,7 +54,11 @@ impl Cop for SpaceBeforeComma {
             }
 
             if in_single_quote_string {
-                if b == b'\\' { i += 2; } else { i += 1; }
+                if b == b'\\' {
+                    i += 2;
+                } else {
+                    i += 1;
+                }
                 continue;
             }
 
@@ -69,17 +77,21 @@ impl Cop for SpaceBeforeComma {
                 // Look back for spaces
                 let comma_pos = i;
                 let mut j = comma_pos;
-                while j > 0 && (bytes[j-1] == b' ' || bytes[j-1] == b'\t') {
+                while j > 0 && (bytes[j - 1] == b' ' || bytes[j - 1] == b'\t') {
                     j -= 1;
                 }
                 if j < comma_pos {
                     let space_start = j;
                     let msg = "Space found before comma.";
-                    let offense = ctx.offense_with_range(
-                        "Layout/SpaceBeforeComma", msg, Severity::Convention,
-                        space_start,
-                        comma_pos,
-                    ).with_correction(Correction::delete(space_start, comma_pos));
+                    let offense = ctx
+                        .offense_with_range(
+                            "Layout/SpaceBeforeComma",
+                            msg,
+                            Severity::Convention,
+                            space_start,
+                            comma_pos,
+                        )
+                        .with_correction(Correction::delete(space_start, comma_pos));
                     offenses.push(offense);
                 }
             }
@@ -89,7 +101,9 @@ impl Cop for SpaceBeforeComma {
 
         // Sort by line/col descending for consistent output (RuboCop reports them in reverse order)
         offenses.sort_by(|a, b| {
-            b.location.line.cmp(&a.location.line)
+            b.location
+                .line
+                .cmp(&a.location.line)
                 .then(b.location.column.cmp(&a.location.column))
         });
 
@@ -97,4 +111,6 @@ impl Cop for SpaceBeforeComma {
     }
 }
 
-crate::register_cop!("Layout/SpaceBeforeComma", |_cfg| Some(Box::new(SpaceBeforeComma::new())));
+crate::register_cop!("Layout/SpaceBeforeComma", |_cfg| Some(Box::new(
+    SpaceBeforeComma::new()
+)));

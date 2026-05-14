@@ -14,14 +14,22 @@ const MERGE_METHODS: &[&str] = &["merge", "merge!"];
 pub struct RedundantDoubleSplatHashBraces;
 
 impl RedundantDoubleSplatHashBraces {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RedundantDoubleSplatHashBraces {
-    fn name(&self) -> &'static str { "Style/RedundantDoubleSplatHashBraces" }
+    fn name(&self) -> &'static str {
+        "Style/RedundantDoubleSplatHashBraces"
+    }
 
     fn check_program(&self, node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Finder { ctx, cop_name: self.name(), offenses: Vec::new() };
+        let mut v = Finder {
+            ctx,
+            cop_name: self.name(),
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -70,11 +78,19 @@ impl<'a, 'b> Finder<'a, 'b> {
         if !self.is_flaggable_splat_target(value) {
             return;
         }
-        let Some(replacement) = self.build_replacement(splat_start, splat_end) else { return };
+        let Some(replacement) = self.build_replacement(splat_start, splat_end) else {
+            return;
+        };
         let correction = Correction::replace(splat_start, splat_end, replacement);
         self.offenses.push(
             self.ctx
-                .offense_with_range(self.cop_name, MSG, Severity::Convention, splat_start, splat_end)
+                .offense_with_range(
+                    self.cop_name,
+                    MSG,
+                    Severity::Convention,
+                    splat_start,
+                    splat_end,
+                )
                 .with_correction(correction),
         );
     }
@@ -87,12 +103,18 @@ impl<'a, 'b> Finder<'a, 'b> {
             Node::HashNode { .. } => {
                 let h = expr.as_hash_node().unwrap();
                 let op = h.opening_loc();
-                if op.as_slice() != b"{" { return false; }
+                if op.as_slice() != b"{" {
+                    return false;
+                }
                 let pairs: Vec<_> = h.elements().iter().collect();
-                if pairs.is_empty() { return false; }
+                if pairs.is_empty() {
+                    return false;
+                }
                 for p in &pairs {
                     if let Some(assoc) = p.as_assoc_node() {
-                        if assoc.operator_loc().is_some() { return false; }
+                        if assoc.operator_loc().is_some() {
+                            return false;
+                        }
                     }
                 }
                 true
@@ -100,8 +122,12 @@ impl<'a, 'b> Finder<'a, 'b> {
             Node::CallNode { .. } => {
                 let c = expr.as_call_node().unwrap();
                 let name = node_name!(c);
-                if !MERGE_METHODS.contains(&name.as_ref()) { return false; }
-                let Some(recv) = c.receiver() else { return false };
+                if !MERGE_METHODS.contains(&name.as_ref()) {
+                    return false;
+                }
+                let Some(recv) = c.receiver() else {
+                    return false;
+                };
                 self.is_flaggable_splat_target(&recv)
             }
             _ => false,
@@ -121,11 +147,20 @@ impl<'a, 'b> Finder<'a, 'b> {
         let mut cursor = after_hash;
         loop {
             let t = cursor.trim_start();
-            let after = if let Some(r) = t.strip_prefix("&.") { r }
-                else if let Some(r) = t.strip_prefix('.') { r }
-                else { break };
-            let (mname, after_name) = match take_ident(after) { Some(x) => x, None => break };
-            if !MERGE_METHODS.contains(&mname.as_str()) { break; }
+            let after = if let Some(r) = t.strip_prefix("&.") {
+                r
+            } else if let Some(r) = t.strip_prefix('.') {
+                r
+            } else {
+                break;
+            };
+            let (mname, after_name) = match take_ident(after) {
+                Some(x) => x,
+                None => break,
+            };
+            if !MERGE_METHODS.contains(&mname.as_str()) {
+                break;
+            }
             let after_name = after_name.trim_start().strip_prefix('(')?;
             let close = find_matching_close_paren(after_name.as_bytes())?;
             let args_src = &after_name[..close];
@@ -144,7 +179,9 @@ impl<'a, 'b> Finder<'a, 'b> {
         }
 
         let mut parts: Vec<String> = Vec::new();
-        if !hash_inner.is_empty() { parts.push(hash_inner); }
+        if !hash_inner.is_empty() {
+            parts.push(hash_inner);
+        }
         parts.extend(merge_args);
         Some(parts.join(", "))
     }
@@ -156,7 +193,12 @@ fn find_matching_close(bytes: &[u8], open_idx: usize) -> Option<usize> {
     while i < bytes.len() {
         match bytes[i] {
             b'{' => depth += 1,
-            b'}' => { depth -= 1; if depth == 0 { return Some(i); } }
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
             _ => {}
         }
         i += 1;
@@ -171,12 +213,22 @@ fn find_matching_close_paren(bytes: &[u8]) -> Option<usize> {
     while i < bytes.len() {
         let c = bytes[i];
         if let Some(q) = in_str {
-            if c == b'\\' { i += 2; continue; }
-            if c == q { in_str = None; }
+            if c == b'\\' {
+                i += 2;
+                continue;
+            }
+            if c == q {
+                in_str = None;
+            }
         } else {
             match c {
                 b'(' | b'{' | b'[' => depth += 1,
-                b')' | b'}' | b']' => { depth -= 1; if depth == 0 && c == b')' { return Some(i); } }
+                b')' | b'}' | b']' => {
+                    depth -= 1;
+                    if depth == 0 && c == b')' {
+                        return Some(i);
+                    }
+                }
                 b'"' | b'\'' => in_str = Some(c),
                 _ => {}
             }
@@ -189,9 +241,15 @@ fn find_matching_close_paren(bytes: &[u8]) -> Option<usize> {
 fn take_ident(s: &str) -> Option<(String, &str)> {
     let bytes = s.as_bytes();
     let mut i = 0;
-    while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') { i += 1; }
-    if i < bytes.len() && bytes[i] == b'!' { i += 1; }
-    if i == 0 { return None; }
+    while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+        i += 1;
+    }
+    if i < bytes.len() && bytes[i] == b'!' {
+        i += 1;
+    }
+    if i == 0 {
+        return None;
+    }
     Some((s[..i].to_string(), &s[i..]))
 }
 
@@ -205,30 +263,44 @@ fn split_top_level(s: &str) -> Vec<&str> {
     while i < bytes.len() {
         let c = bytes[i];
         if let Some(q) = in_str {
-            if c == b'\\' { i += 2; continue; }
-            if c == q { in_str = None; }
+            if c == b'\\' {
+                i += 2;
+                continue;
+            }
+            if c == q {
+                in_str = None;
+            }
         } else {
             match c {
                 b'(' | b'{' | b'[' => depth += 1,
                 b')' | b'}' | b']' => depth -= 1,
                 b'"' | b'\'' => in_str = Some(c),
-                b',' if depth == 0 => { out.push(&s[start..i]); start = i + 1; }
+                b',' if depth == 0 => {
+                    out.push(&s[start..i]);
+                    start = i + 1;
+                }
                 _ => {}
             }
         }
         i += 1;
     }
-    if start < bytes.len() { out.push(&s[start..]); }
+    if start < bytes.len() {
+        out.push(&s[start..]);
+    }
     out
 }
 
 fn flatten_nested_splat_braces(s: &str) -> String {
     let mut out = s.to_string();
     loop {
-        let Some(pos) = find_splat_brace(&out) else { break };
+        let Some(pos) = find_splat_brace(&out) else {
+            break;
+        };
         let bytes = out.as_bytes();
         let open = pos + 2;
-        let Some(close) = find_matching_close(bytes, open) else { break };
+        let Some(close) = find_matching_close(bytes, open) else {
+            break;
+        };
         let inner = out[open + 1..close].trim().to_string();
         out.replace_range(pos..=close, &inner);
     }
@@ -248,11 +320,17 @@ fn find_splat_brace(s: &str) -> Option<usize> {
 }
 
 fn is_bare_keyword_hash(s: &str) -> bool {
-    if s.starts_with('{') || s.starts_with('[') || s.starts_with('(') { return false; }
+    if s.starts_with('{') || s.starts_with('[') || s.starts_with('(') {
+        return false;
+    }
     let bytes = s.as_bytes();
     let mut i = 0;
-    while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') { i += 1; }
+    while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+        i += 1;
+    }
     i < bytes.len() && bytes[i] == b':'
 }
 
-crate::register_cop!("Style/RedundantDoubleSplatHashBraces", |_cfg| Some(Box::new(RedundantDoubleSplatHashBraces::new())));
+crate::register_cop!("Style/RedundantDoubleSplatHashBraces", |_cfg| Some(
+    Box::new(RedundantDoubleSplatHashBraces::new())
+));

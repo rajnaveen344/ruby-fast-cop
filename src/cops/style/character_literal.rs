@@ -70,9 +70,18 @@ impl Cop for CharacterLiteral {
                 b'%' if i + 1 < len => {
                     // Skip %w, %W, %i, %I, %q, %Q, %r, %x literals
                     let next = bytes[i + 1];
-                    if next.is_ascii_alphabetic() || next == b'{' || next == b'(' || next == b'[' || next == b'|' {
+                    if next.is_ascii_alphabetic()
+                        || next == b'{'
+                        || next == b'('
+                        || next == b'['
+                        || next == b'|'
+                    {
                         // Find the delimiter
-                        let delim_idx = if next.is_ascii_alphabetic() { i + 2 } else { i + 1 };
+                        let delim_idx = if next.is_ascii_alphabetic() {
+                            i + 2
+                        } else {
+                            i + 1
+                        };
                         if delim_idx < len {
                             let open = bytes[delim_idx];
                             let close = match open {
@@ -136,9 +145,13 @@ impl Cop for CharacterLiteral {
                         match bytes[i] {
                             b'C' | b'M' => {
                                 // Control/meta: ?\C-x ?\M-x — not an offense, skip
-                                while i < len && bytes[i] != b' ' && bytes[i] != b'\n'
-                                    && bytes[i] != b')' && bytes[i] != b','
-                                    && bytes[i] != b';' && bytes[i] != b'\t'
+                                while i < len
+                                    && bytes[i] != b' '
+                                    && bytes[i] != b'\n'
+                                    && bytes[i] != b')'
+                                    && bytes[i] != b','
+                                    && bytes[i] != b';'
+                                    && bytes[i] != b'\t'
                                 {
                                     i += 1;
                                 }
@@ -146,7 +159,7 @@ impl Cop for CharacterLiteral {
                             }
                             _ => {
                                 i += 1; // skip the escaped char
-                                // ?\n = 3 chars, qualifies
+                                        // ?\n = 3 chars, qualifies
                                 let literal_len = i - start;
                                 if literal_len >= 2 && literal_len <= 3 {
                                     let loc = Location::from_offsets(source, start, i);
@@ -154,9 +167,16 @@ impl Cop for CharacterLiteral {
                                     let esc_char = bytes[i - 1] as char;
                                     let replacement = format!("\"\\{}\"", esc_char);
                                     let correction = Correction::replace(start, i, replacement);
-                                    offenses.push(Offense::new(
-                                        self.name(), MSG, self.severity(), loc, ctx.filename,
-                                    ).with_correction(correction));
+                                    offenses.push(
+                                        Offense::new(
+                                            self.name(),
+                                            MSG,
+                                            self.severity(),
+                                            loc,
+                                            ctx.filename,
+                                        )
+                                        .with_correction(correction),
+                                    );
                                 }
                             }
                         }
@@ -174,9 +194,10 @@ impl Cop for CharacterLiteral {
                                 format!("'{}'", ch)
                             };
                             let correction = Correction::replace(start, i, replacement);
-                            offenses.push(Offense::new(
-                                self.name(), MSG, self.severity(), loc, ctx.filename,
-                            ).with_correction(correction));
+                            offenses.push(
+                                Offense::new(self.name(), MSG, self.severity(), loc, ctx.filename)
+                                    .with_correction(correction),
+                            );
                         }
                     }
                 }
@@ -218,4 +239,6 @@ impl Visit<'_> for IgnoredRangeVisitor {
     }
 }
 
-crate::register_cop!("Style/CharacterLiteral", |_cfg| Some(Box::new(CharacterLiteral::new())));
+crate::register_cop!("Style/CharacterLiteral", |_cfg| Some(Box::new(
+    CharacterLiteral::new()
+)));

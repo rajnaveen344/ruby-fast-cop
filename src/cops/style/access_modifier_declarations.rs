@@ -128,10 +128,15 @@ impl ModifierCollector {
         }
     }
 
-    fn classify_arguments(node: &ruby_prism::CallNode, source: &str) -> (bool, ModifierArgKind, usize, usize, Vec<String>) {
+    fn classify_arguments(
+        node: &ruby_prism::CallNode,
+        source: &str,
+    ) -> (bool, ModifierArgKind, usize, usize, Vec<String>) {
         if let Some(args) = node.arguments() {
             let args_list: Vec<_> = args.arguments().iter().collect();
-            if args_list.is_empty() { return (false, ModifierArgKind::None, 0, 0, vec![]); }
+            if args_list.is_empty() {
+                return (false, ModifierArgKind::None, 0, 0, vec![]);
+            }
 
             let first_arg = &args_list[0];
             let arg_start = first_arg.location().start_offset();
@@ -139,7 +144,9 @@ impl ModifierCollector {
             let last_arg = &args_list[args_list.len() - 1];
             let arg_end = last_arg.location().end_offset();
 
-            if first_arg.as_def_node().is_some() { return (true, ModifierArgKind::DefNode, arg_start, arg_end, vec![]); }
+            if first_arg.as_def_node().is_some() {
+                return (true, ModifierArgKind::DefNode, arg_start, arg_end, vec![]);
+            }
 
             // Collect symbol names
             let mut symbol_names = Vec::new();
@@ -151,19 +158,47 @@ impl ModifierCollector {
                 }
             }
 
-            if first_arg.as_symbol_node().is_some() { return (true, ModifierArgKind::Symbol, arg_start, arg_end, symbol_names); }
-            if first_arg.as_splat_node().is_some() { return (true, ModifierArgKind::Splat, arg_start, arg_end, vec![]); }
+            if first_arg.as_symbol_node().is_some() {
+                return (
+                    true,
+                    ModifierArgKind::Symbol,
+                    arg_start,
+                    arg_end,
+                    symbol_names,
+                );
+            }
+            if first_arg.as_splat_node().is_some() {
+                return (true, ModifierArgKind::Splat, arg_start, arg_end, vec![]);
+            }
             if let Some(call) = first_arg.as_call_node() {
                 let call_name = node_name!(call);
-                if ATTR_METHODS.contains(&call_name.as_ref()) { return (true, ModifierArgKind::AttrMethod, arg_start, arg_end, vec![]); }
-                if call_name == "alias_method" { return (true, ModifierArgKind::AliasMethod, arg_start, arg_end, vec![]); }
+                if ATTR_METHODS.contains(&call_name.as_ref()) {
+                    return (
+                        true,
+                        ModifierArgKind::AttrMethod,
+                        arg_start,
+                        arg_end,
+                        vec![],
+                    );
+                }
+                if call_name == "alias_method" {
+                    return (
+                        true,
+                        ModifierArgKind::AliasMethod,
+                        arg_start,
+                        arg_end,
+                        vec![],
+                    );
+                }
                 return (true, ModifierArgKind::Other, arg_start, arg_end, vec![]);
             }
             return (true, ModifierArgKind::Other, arg_start, arg_end, vec![]);
         }
 
         let loc = node.location();
-        if loc.end_offset() <= source.len() && source[loc.start_offset()..loc.end_offset()].contains('(') {
+        if loc.end_offset() <= source.len()
+            && source[loc.start_offset()..loc.end_offset()].contains('(')
+        {
             return (true, ModifierArgKind::Other, 0, 0, vec![]);
         }
         (false, ModifierArgKind::None, 0, 0, vec![])
@@ -282,7 +317,8 @@ impl Visit<'_> for ModifierCollector {
             let end_offset = msg_loc.end_offset();
             let loc = Location::from_offsets(&self.source, start_offset, end_offset);
 
-            let (has_arguments, arg_kind, arg_start, arg_end, symbol_names) = Self::classify_arguments(node, &self.source);
+            let (has_arguments, arg_kind, arg_start, arg_end, symbol_names) =
+                Self::classify_arguments(node, &self.source);
 
             let inside_block = self.block_depth > 0;
             let is_hash_value = self.check_is_hash_value(node);
@@ -345,11 +381,7 @@ impl Cop for AccessModifierDeclarations {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut collector = ModifierCollector::new(ctx.source);
         collector.visit_program_node(node);
 
@@ -382,11 +414,21 @@ impl AccessModifierDeclarations {
         offenses: &mut Vec<Offense>,
     ) {
         for (i, info) in modifiers.iter().enumerate() {
-            if info.inside_block || info.is_hash_value || info.inside_if { continue; }
-            if !info.has_arguments { continue; }
-            if info.scope_depth == 0 && is_symbol_like_arg(&info.arg_kind) { continue; }
-            if self.should_allow_for_group(info) { continue; }
-            if self.has_right_sibling_same_modifier_in_scope(modifiers, i) { continue; }
+            if info.inside_block || info.is_hash_value || info.inside_if {
+                continue;
+            }
+            if !info.has_arguments {
+                continue;
+            }
+            if info.scope_depth == 0 && is_symbol_like_arg(&info.arg_kind) {
+                continue;
+            }
+            if self.should_allow_for_group(info) {
+                continue;
+            }
+            if self.has_right_sibling_same_modifier_in_scope(modifiers, i) {
+                continue;
+            }
 
             let message = format!(
                 "`{}` should not be inlined in method definitions.",
@@ -395,7 +437,8 @@ impl AccessModifierDeclarations {
 
             // Collect ALL sibling inline modifiers of same name in this scope (including self)
             let siblings = self.collect_all_siblings(modifiers, i);
-            let correction = self.build_group_correction(info, &siblings, def_nodes, bare_modifiers, ctx.source);
+            let correction =
+                self.build_group_correction(info, &siblings, def_nodes, bare_modifiers, ctx.source);
 
             let mut offense = Offense::new(
                 self.name(),
@@ -412,17 +455,33 @@ impl AccessModifierDeclarations {
     }
 
     /// Collect all sibling inline modifiers (same name, scope, not skipped) including self.
-    fn collect_all_siblings<'a>(&self, modifiers: &'a [ModifierInfo], current_idx: usize) -> Vec<&'a ModifierInfo> {
+    fn collect_all_siblings<'a>(
+        &self,
+        modifiers: &'a [ModifierInfo],
+        current_idx: usize,
+    ) -> Vec<&'a ModifierInfo> {
         let current = &modifiers[current_idx];
         let mut result = Vec::new();
 
         for (i, m) in modifiers.iter().enumerate() {
-            if m.scope_id != current.scope_id { continue; }
-            if m.modifier_name != current.modifier_name { continue; }
-            if m.inside_block || m.is_hash_value || m.inside_if { continue; }
-            if !m.has_arguments { continue; }
-            if m.scope_depth == 0 && is_symbol_like_arg(&m.arg_kind) { continue; }
-            if self.should_allow_for_group(m) { continue; }
+            if m.scope_id != current.scope_id {
+                continue;
+            }
+            if m.modifier_name != current.modifier_name {
+                continue;
+            }
+            if m.inside_block || m.is_hash_value || m.inside_if {
+                continue;
+            }
+            if !m.has_arguments {
+                continue;
+            }
+            if m.scope_depth == 0 && is_symbol_like_arg(&m.arg_kind) {
+                continue;
+            }
+            if self.should_allow_for_group(m) {
+                continue;
+            }
             // Include this sibling only if it comes before or IS current (i.e. was suppressed or is current)
             // Actually: collect all in scope with same name; the "last" one is current_idx
             let _ = i;
@@ -443,8 +502,11 @@ impl AccessModifierDeclarations {
             ModifierArgKind::DefNode => {
                 self.correct_inline_def_all(info, siblings, bare_modifiers, source)
             }
-            ModifierArgKind::Symbol | ModifierArgKind::Splat | ModifierArgKind::Other |
-            ModifierArgKind::AttrMethod | ModifierArgKind::AliasMethod => {
+            ModifierArgKind::Symbol
+            | ModifierArgKind::Splat
+            | ModifierArgKind::Other
+            | ModifierArgKind::AttrMethod
+            | ModifierArgKind::AliasMethod => {
                 self.correct_inline_non_def(info, def_nodes, bare_modifiers, source)
             }
             ModifierArgKind::None => None,
@@ -476,22 +538,20 @@ impl AccessModifierDeclarations {
             }
         }
 
-        let bare = bare_modifiers.iter().find(|b| {
-            b.name == info.modifier_name && b.scope_id == info.scope_id
-        });
+        let bare = bare_modifiers
+            .iter()
+            .find(|b| b.name == info.modifier_name && b.scope_id == info.scope_id);
 
         if let Some(bare_mod) = bare {
             // Insert all defs after the bare modifier; delete all inline sibling nodes
             let defs_text: Vec<String> = def_blocks.iter().map(|d| format!("\n\n{}", d)).collect();
             let insert_text = defs_text.join("");
 
-            let mut edits = vec![
-                Edit {
-                    start_offset: bare_mod.node_end,
-                    end_offset: bare_mod.node_end,
-                    replacement: insert_text,
-                },
-            ];
+            let mut edits = vec![Edit {
+                start_offset: bare_mod.node_end,
+                end_offset: bare_mod.node_end,
+                replacement: insert_text,
+            }];
 
             // Delete all sibling inline nodes
             for sib in &sorted_siblings {
@@ -524,13 +584,11 @@ impl AccessModifierDeclarations {
             let all_defs = def_blocks.join("\n\n");
             let insert_text = format!("{}\n\n{}\n", info.modifier_name, all_defs);
 
-            let mut edits = vec![
-                Edit {
-                    start_offset: end_keyword_start,
-                    end_offset: end_keyword_start,
-                    replacement: insert_text,
-                },
-            ];
+            let mut edits = vec![Edit {
+                start_offset: end_keyword_start,
+                end_offset: end_keyword_start,
+                replacement: insert_text,
+            }];
 
             // Delete all sibling inline nodes
             for sib in &sorted_siblings {
@@ -552,7 +610,9 @@ impl AccessModifierDeclarations {
         } else {
             // Top-level (no class) → replace the only sibling
             // `corrector.replace(node, "modifier\n\ndef_source")`
-            if sorted_siblings.is_empty() { return None; }
+            if sorted_siblings.is_empty() {
+                return None;
+            }
 
             // Only one sibling at top level
             let first = sorted_siblings[0];
@@ -567,13 +627,11 @@ impl AccessModifierDeclarations {
 
             let replacement = format!("{}\n\n{}\n", info.modifier_name, def_blocks.join("\n\n"));
 
-            let mut edits = vec![
-                Edit {
-                    start_offset: first_line_start,
-                    end_offset: first_line_end,
-                    replacement,
-                },
-            ];
+            let mut edits = vec![Edit {
+                start_offset: first_line_start,
+                end_offset: first_line_end,
+                replacement,
+            }];
 
             // Delete remaining siblings (2nd onwards) if any
             for sib in sorted_siblings.iter().skip(1) {
@@ -608,9 +666,13 @@ impl AccessModifierDeclarations {
 
         if info.arg_kind == ModifierArgKind::Symbol && !info.symbol_names.is_empty() {
             // `private :foo, :bar` → find defs named foo, bar; move to group
-            let found_defs: Vec<&DefInfo> = info.symbol_names.iter()
+            let found_defs: Vec<&DefInfo> = info
+                .symbol_names
+                .iter()
                 .filter_map(|name| {
-                    def_nodes.iter().find(|d| d.name == *name && d.scope_id == info.scope_id)
+                    def_nodes
+                        .iter()
+                        .find(|d| d.name == *name && d.scope_id == info.scope_id)
                 })
                 .collect();
 
@@ -619,13 +681,19 @@ impl AccessModifierDeclarations {
                 return None;
             }
 
-            return self.correct_symbol_list(info, &found_defs, bare_modifiers, source, preceding_comment);
+            return self.correct_symbol_list(
+                info,
+                &found_defs,
+                bare_modifiers,
+                source,
+                preceding_comment,
+            );
         }
 
         // For AttrMethod / AliasMethod / Other: split modifier from arg
-        let bare = bare_modifiers.iter().find(|b| {
-            b.name == info.modifier_name && b.scope_id == info.scope_id
-        });
+        let bare = bare_modifiers
+            .iter()
+            .find(|b| b.name == info.modifier_name && b.scope_id == info.scope_id);
 
         if let Some(bare_mod) = bare {
             // Insert after bare modifier, delete inline call
@@ -720,11 +788,14 @@ impl AccessModifierDeclarations {
         let mut sorted_defs = found_defs.to_vec();
         sorted_defs.sort_by_key(|d| d.start);
 
-        let def_sources: Vec<&str> = sorted_defs.iter().map(|d| &source[d.start..d.end]).collect();
+        let def_sources: Vec<&str> = sorted_defs
+            .iter()
+            .map(|d| &source[d.start..d.end])
+            .collect();
 
-        let bare = bare_modifiers.iter().find(|b| {
-            b.name == info.modifier_name && b.scope_id == info.scope_id
-        });
+        let bare = bare_modifiers
+            .iter()
+            .find(|b| b.name == info.modifier_name && b.scope_id == info.scope_id);
 
         // Build the def block text (preceded by optional comment)
         let defs_joined = def_sources.join("\n");
@@ -738,13 +809,11 @@ impl AccessModifierDeclarations {
                 format!("\n\n{}", defs_joined)
             };
 
-            let mut edits = vec![
-                Edit {
-                    start_offset: bare_mod.node_end,
-                    end_offset: bare_mod.node_end,
-                    replacement: insert_text,
-                },
-            ];
+            let mut edits = vec![Edit {
+                start_offset: bare_mod.node_end,
+                end_offset: bare_mod.node_end,
+                replacement: insert_text,
+            }];
 
             // Delete inline modifier node
             let del_start = if let Some((cmt_start, _)) = preceding_comment {
@@ -832,13 +901,11 @@ impl AccessModifierDeclarations {
             };
             let line_end = self.line_end_inc(info.node_end, source);
 
-            let mut edits = vec![
-                Edit {
-                    start_offset: line_start,
-                    end_offset: line_end,
-                    replacement,
-                },
-            ];
+            let mut edits = vec![Edit {
+                start_offset: line_start,
+                end_offset: line_end,
+                replacement,
+            }];
 
             // Delete original def nodes
             for def in &sorted_defs {
@@ -862,9 +929,15 @@ impl AccessModifierDeclarations {
         offenses: &mut Vec<Offense>,
     ) {
         for info in modifiers {
-            if info.inside_block || info.is_hash_value { continue; }
-            if info.has_arguments { continue; }
-            if !self.has_following_def_for_inline(info, ctx.source) { continue; }
+            if info.inside_block || info.is_hash_value {
+                continue;
+            }
+            if info.has_arguments {
+                continue;
+            }
+            if !self.has_following_def_for_inline(info, ctx.source) {
+                continue;
+            }
 
             let message = format!(
                 "`{}` should be inlined in method definitions.",
@@ -892,7 +965,9 @@ impl AccessModifierDeclarations {
         // Then: delete the modifier line; prefix each def with `modifier_indent modifier_name `.
         let lines: Vec<&str> = source.lines().collect();
         let modifier_line_idx = (info.line as usize).saturating_sub(1);
-        if modifier_line_idx >= lines.len() { return None; }
+        if modifier_line_idx >= lines.len() {
+            return None;
+        }
 
         let modifier_line = lines[modifier_line_idx];
         let modifier_indent = {
@@ -927,7 +1002,11 @@ impl AccessModifierDeclarations {
             if rest.starts_with("def ") || rest.starts_with("def\t") {
                 // Same-line: `private; def foo...` → `private def foo...`
                 // Delete from end of modifier keyword to start of `def`
-                let mod_line_start: usize = source.lines().take(modifier_line_idx).map(|l| l.len() + 1).sum();
+                let mod_line_start: usize = source
+                    .lines()
+                    .take(modifier_line_idx)
+                    .map(|l| l.len() + 1)
+                    .sum();
                 // The part after `private` is `; def foo...`
                 // Find the start of `def` in the original line
                 let after_modifier_start = mod_line_start + info.column_end as usize;
@@ -936,15 +1015,15 @@ impl AccessModifierDeclarations {
                 // del_start = after modifier keyword, del_end = start of `def`
                 let del_start = after_modifier_start; // position of `;`
                 let del_end = after_modifier_start + chars_to_def; // position of `d` in `def`
-                // Insert space + find all following defs on same line and prefix them too
-                // For now, handle the simple case: delete `; ` between modifier and each def
-                // Also handle multiple defs: `private; def foo; end; def bar; end`
-                // → `private def foo; end; private def bar; end`
-                // Strategy: replace `;` separators before each `def` with `; private `
+                                                                   // Insert space + find all following defs on same line and prefix them too
+                                                                   // For now, handle the simple case: delete `; ` between modifier and each def
+                                                                   // Also handle multiple defs: `private; def foo; end; def bar; end`
+                                                                   // → `private def foo; end; private def bar; end`
+                                                                   // Strategy: replace `;` separators before each `def` with `; private `
                 let full_line = modifier_line;
                 let col_end = info.column_end as usize;
                 let rest_of_line = &full_line[col_end..]; // `; def foo; end; def bar; end`
-                // Build corrected rest: for each `; def` → `; private def`, first `; def` → ` def`
+                                                          // Build corrected rest: for each `; def` → `; private def`, first `; def` → ` def`
                 let mut corrected_rest = String::new();
                 let mut remaining = rest_of_line;
                 let mut first = true;
@@ -993,7 +1072,9 @@ impl AccessModifierDeclarations {
                     // Single-line def: `def foo; end` or `def foo(...) = expr`
                     let is_single_line = trimmed.contains("; end")
                         || trimmed.ends_with("; end")
-                        || (trimmed.starts_with("def ") && trimmed.contains(" = ") && !trimmed.contains("\n"));
+                        || (trimmed.starts_with("def ")
+                            && trimmed.contains(" = ")
+                            && !trimmed.contains("\n"));
                     if !is_single_line {
                         depth += 1; // entering def body
                     }
@@ -1010,7 +1091,9 @@ impl AccessModifierDeclarations {
             i += 1;
         }
 
-        if def_line_indices.is_empty() { return None; }
+        if def_line_indices.is_empty() {
+            return None;
+        }
 
         // Compute byte offsets for line starts
         let line_starts: Vec<usize> = {
@@ -1030,13 +1113,11 @@ impl AccessModifierDeclarations {
         // Delete from start of modifier line to start of first def line
         let del_end = first_def_line_start;
 
-        let mut edits = vec![
-            Edit {
-                start_offset: mod_line_start,
-                end_offset: del_end,
-                replacement: String::new(),
-            },
-        ];
+        let mut edits = vec![Edit {
+            start_offset: mod_line_start,
+            end_offset: del_end,
+            replacement: String::new(),
+        }];
 
         for def_idx in &def_line_indices {
             let def_line_start = line_starts[*def_idx];
@@ -1071,12 +1152,24 @@ impl AccessModifierDeclarations {
 
         for j in (current_idx + 1)..modifiers.len() {
             let sibling = &modifiers[j];
-            if sibling.scope_id != current.scope_id { continue; }
-            if sibling.modifier_name != current.modifier_name { continue; }
-            if sibling.inside_block || sibling.is_hash_value || sibling.inside_if { continue; }
-            if !sibling.has_arguments { continue; }
-            if sibling.scope_depth == 0 && is_symbol_like_arg(&sibling.arg_kind) { continue; }
-            if self.should_allow_for_group(sibling) { continue; }
+            if sibling.scope_id != current.scope_id {
+                continue;
+            }
+            if sibling.modifier_name != current.modifier_name {
+                continue;
+            }
+            if sibling.inside_block || sibling.is_hash_value || sibling.inside_if {
+                continue;
+            }
+            if !sibling.has_arguments {
+                continue;
+            }
+            if sibling.scope_depth == 0 && is_symbol_like_arg(&sibling.arg_kind) {
+                continue;
+            }
+            if self.should_allow_for_group(sibling) {
+                continue;
+            }
             return true;
         }
         false
@@ -1086,14 +1179,18 @@ impl AccessModifierDeclarations {
         let lines: Vec<&str> = source.lines().collect();
         let modifier_line_idx = (info.line as usize).saturating_sub(1);
 
-        if modifier_line_idx >= lines.len() { return false; }
+        if modifier_line_idx >= lines.len() {
+            return false;
+        }
 
         let modifier_line = lines[modifier_line_idx];
         let col_end = info.column_end as usize;
         if col_end < modifier_line.len() {
             let rest = &modifier_line[col_end..];
             for part in rest.split(';') {
-                if part.trim().starts_with("def ") { return true; }
+                if part.trim().starts_with("def ") {
+                    return true;
+                }
             }
         }
 
@@ -1108,9 +1205,9 @@ impl AccessModifierDeclarations {
             }
 
             // If we find another bare access modifier, stop
-            let is_bare_modifier = ACCESS_MODIFIERS.iter().any(|m| {
-                trimmed == *m || trimmed.starts_with(&format!("{} #", m))
-            });
+            let is_bare_modifier = ACCESS_MODIFIERS
+                .iter()
+                .any(|m| trimmed == *m || trimmed.starts_with(&format!("{} #", m)));
             if is_bare_modifier {
                 return false;
             }
@@ -1128,7 +1225,9 @@ impl AccessModifierDeclarations {
     // Find a preceding comment line immediately before the node_start
     fn find_preceding_comment(&self, node_start: usize, source: &str) -> Option<(usize, usize)> {
         let line_start = self.line_start(node_start, source);
-        if line_start == 0 { return None; }
+        if line_start == 0 {
+            return None;
+        }
         // Look at line before
         let prev_line_end = line_start.saturating_sub(1); // skip the \n
         let prev_line_start = self.line_start(prev_line_end.saturating_sub(1), source);
@@ -1141,7 +1240,9 @@ impl AccessModifierDeclarations {
     }
 
     fn line_start(&self, offset: usize, source: &str) -> usize {
-        if offset == 0 { return 0; }
+        if offset == 0 {
+            return 0;
+        }
         let before = &source[..offset];
         match before.rfind('\n') {
             Some(nl) => nl + 1,
@@ -1160,7 +1261,10 @@ impl AccessModifierDeclarations {
 
     fn line_source_at<'s>(&self, offset: usize, source: &'s str) -> &'s str {
         let start = self.line_start(offset, source);
-        let end_nl = source[offset..].find('\n').map(|n| offset + n).unwrap_or(source.len());
+        let end_nl = source[offset..]
+            .find('\n')
+            .map(|n| offset + n)
+            .unwrap_or(source.len());
         source[start..end_nl].trim_end()
     }
 

@@ -16,7 +16,9 @@ use ruby_prism::Node;
 pub struct RedundantFormat;
 
 impl RedundantFormat {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 // ─── Receiver detection ───────────────────────────────────────────────────
@@ -31,7 +33,9 @@ fn is_kernel_receiver(recv: &Node) -> bool {
         Node::ConstantPathNode { .. } => {
             let p = recv.as_constant_path_node().unwrap();
             // Must be root-rooted (::Kernel) with no parent namespace.
-            if p.parent().is_some() { return false; }
+            if p.parent().is_some() {
+                return false;
+            }
             match p.name() {
                 Some(n) => String::from_utf8_lossy(n.as_slice()) == "Kernel",
                 None => false,
@@ -52,8 +56,10 @@ fn valid_receiver(recv: Option<Node>) -> bool {
 
 fn has_splat_or_dsplat(args: &[Node]) -> bool {
     args.iter().any(|a| {
-        matches!(a, Node::SplatNode { .. } | Node::ForwardingArgumentsNode { .. })
-        || is_hash_with_kwsplat(a)
+        matches!(
+            a,
+            Node::SplatNode { .. } | Node::ForwardingArgumentsNode { .. }
+        ) || is_hash_with_kwsplat(a)
     })
 }
 
@@ -61,11 +67,15 @@ fn is_hash_with_kwsplat(n: &Node) -> bool {
     match n {
         Node::KeywordHashNode { .. } => {
             let h = n.as_keyword_hash_node().unwrap();
-            h.elements().iter().any(|e| matches!(e, Node::AssocSplatNode { .. }))
+            h.elements()
+                .iter()
+                .any(|e| matches!(e, Node::AssocSplatNode { .. }))
         }
         Node::HashNode { .. } => {
             let h = n.as_hash_node().unwrap();
-            h.elements().iter().any(|e| matches!(e, Node::AssocSplatNode { .. }))
+            h.elements()
+                .iter()
+                .any(|e| matches!(e, Node::AssocSplatNode { .. }))
         }
         _ => false,
     }
@@ -77,7 +87,11 @@ fn unwrap_parens<'a>(n: &'a Node<'a>) -> Option<Node<'a>> {
     let body = p.body()?;
     let stmts = body.as_statements_node()?;
     let list: Vec<Node> = stmts.body().iter().collect();
-    if list.len() == 1 { Some(list.into_iter().next().unwrap()) } else { None }
+    if list.len() == 1 {
+        Some(list.into_iter().next().unwrap())
+    } else {
+        None
+    }
 }
 
 // ─── Form 1: single-arg (str / dstr / constant) ──────────────────────────
@@ -94,9 +108,7 @@ fn form1_replacement_source<'a>(arg: &Node, src: &'a str) -> Option<String> {
             // We escape control bytes appearing in the raw source text.
             Some(escape_control_chars(raw))
         }
-        Node::InterpolatedStringNode { .. } => {
-            Some(node_source(arg, src).to_string())
-        }
+        Node::InterpolatedStringNode { .. } => Some(node_source(arg, src).to_string()),
         Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. } => {
             Some(node_source(arg, src).to_string())
         }
@@ -117,11 +129,11 @@ fn escape_control_chars(s: &str) -> String {
         match ch {
             '\x07' => out.push_str("\\a"),
             '\x08' => out.push_str("\\b"),
-            '\t'   => out.push_str("\\t"),
-            '\n'   => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
             '\x0b' => out.push_str("\\v"),
             '\x0c' => out.push_str("\\f"),
-            '\r'   => out.push_str("\\r"),
+            '\r' => out.push_str("\\r"),
             '\x1b' => out.push_str("\\e"),
             c if (c as u32) < 0x20 || c as u32 == 0x7f => {
                 out.push_str(&format!("\\x{:02X}", c as u32));
@@ -165,33 +177,47 @@ fn string_value(s: &ruby_prism::StringNode) -> String {
 // Format sequence parsed from the template.
 #[derive(Debug, Clone)]
 struct FormatSeq {
-    source: String,              // exact substring matched
-    begin_pos: usize,            // byte-offset into template content
-    end_pos: usize,              // exclusive end
+    source: String,   // exact substring matched
+    begin_pos: usize, // byte-offset into template content
+    end_pos: usize,   // exclusive end
     flags: String,
-    width: Option<String>,       // literal digits, "*", or "*N$"
-    precision: Option<String>,   // "" means precision specified but empty; None means absent
+    width: Option<String>,     // literal digits, "*", or "*N$"
+    precision: Option<String>, // "" means precision specified but empty; None means absent
     name: Option<String>,
-    type_char: char,             // 's' 'd' 'i' 'u' 'f' 'b' 'B' ... or '%' for escaped
-    arg_number: Option<usize>,   // N in %N$... (outer, not star)
-    is_template: bool,           // %{name}
+    type_char: char,           // 's' 'd' 'i' 'u' 'f' 'b' 'B' ... or '%' for escaped
+    arg_number: Option<usize>, // N in %N$... (outer, not star)
+    is_template: bool,         // %{name}
 }
 
 impl FormatSeq {
-    fn is_percent(&self) -> bool { self.type_char == '%' }
-    fn is_annotated(&self) -> bool { self.name.is_some() && !self.is_template }
+    fn is_percent(&self) -> bool {
+        self.type_char == '%'
+    }
+    fn is_annotated(&self) -> bool {
+        self.name.is_some() && !self.is_template
+    }
     fn variable_width(&self) -> bool {
         self.width.as_deref().map_or(false, |w| w.starts_with('*'))
     }
     fn variable_precision(&self) -> bool {
-        self.precision.as_deref().map_or(false, |p| p.starts_with('*'))
+        self.precision
+            .as_deref()
+            .map_or(false, |p| p.starts_with('*'))
     }
     fn variable_width_arg_number(&self) -> Option<usize> {
         let w = self.width.as_deref()?;
-        if !w.starts_with('*') { return None; }
-        if w == "*" { return Some(1); }
+        if !w.starts_with('*') {
+            return None;
+        }
+        if w == "*" {
+            return Some(1);
+        }
         // "*N$"
-        let num: String = w.chars().skip(1).take_while(|c| c.is_ascii_digit()).collect();
+        let num: String = w
+            .chars()
+            .skip(1)
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
         num.parse().ok()
     }
 }
@@ -204,15 +230,27 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
     let mut i = 0;
     let mut out = Vec::new();
     while i < bytes.len() {
-        if bytes[i] != b'%' { i += 1; continue; }
+        if bytes[i] != b'%' {
+            i += 1;
+            continue;
+        }
         let start = i;
         i += 1;
-        if i >= bytes.len() { return None; /* trailing % — invalid */ }
+        if i >= bytes.len() {
+            return None; /* trailing % — invalid */
+        }
         if bytes[i] == b'%' {
             out.push(FormatSeq {
-                source: "%%".into(), begin_pos: start, end_pos: i + 1,
-                flags: String::new(), width: None, precision: None, name: None,
-                type_char: '%', arg_number: None, is_template: false,
+                source: "%%".into(),
+                begin_pos: start,
+                end_pos: i + 1,
+                flags: String::new(),
+                width: None,
+                precision: None,
+                name: None,
+                type_char: '%',
+                arg_number: None,
+                is_template: false,
             });
             i += 1;
             continue;
@@ -223,7 +261,9 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
         {
             let saved = i;
             let mut j = i;
-            while j < bytes.len() && bytes[j].is_ascii_digit() { j += 1; }
+            while j < bytes.len() && bytes[j].is_ascii_digit() {
+                j += 1;
+            }
             if j > saved && j < bytes.len() && bytes[j] == b'$' {
                 let n: usize = std::str::from_utf8(&bytes[saved..j]).ok()?.parse().ok()?;
                 arg_number = Some(n);
@@ -242,16 +282,25 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
         if i < bytes.len() && bytes[i] == b'{' {
             let name_start = i + 1;
             let mut j = name_start;
-            while j < bytes.len() && bytes[j] != b'}' { j += 1; }
-            if j >= bytes.len() { return None; }
+            while j < bytes.len() && bytes[j] != b'}' {
+                j += 1;
+            }
+            if j >= bytes.len() {
+                return None;
+            }
             let name = std::str::from_utf8(&bytes[name_start..j]).ok()?.to_string();
             i = j + 1;
             out.push(FormatSeq {
                 source: std::str::from_utf8(&bytes[start..i]).ok()?.to_string(),
-                begin_pos: start, end_pos: i,
-                flags, width: None, precision: None, name: Some(name),
+                begin_pos: start,
+                end_pos: i,
+                flags,
+                width: None,
+                precision: None,
+                name: Some(name),
                 type_char: 's', // template types are implicit %s-ish (RuboCop treats the literal differently)
-                arg_number, is_template: true,
+                arg_number,
+                is_template: true,
             });
             continue;
         }
@@ -262,19 +311,27 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
             let ws = i;
             i += 1;
             let digs_start = i;
-            while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
             if i > digs_start && i < bytes.len() && bytes[i] == b'$' {
                 i += 1;
                 width = Some(std::str::from_utf8(&bytes[ws..i]).ok()?.to_string());
             } else {
                 width = Some("*".to_string());
                 i = digs_start; // back up — keep the digits for nothing (no $)
-                if digs_start != ws + 1 { i = digs_start; }
+                if digs_start != ws + 1 {
+                    i = digs_start;
+                }
             }
         } else {
             let ws = i;
-            while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
-            if i > ws { width = Some(std::str::from_utf8(&bytes[ws..i]).ok()?.to_string()); }
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i > ws {
+                width = Some(std::str::from_utf8(&bytes[ws..i]).ok()?.to_string());
+            }
         }
 
         // Precision
@@ -285,7 +342,9 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
                 let ps = i;
                 i += 1;
                 let digs_start = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+                while i < bytes.len() && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
                 if i > digs_start && i < bytes.len() && bytes[i] == b'$' {
                     i += 1;
                     precision = Some(std::str::from_utf8(&bytes[ps..i]).ok()?.to_string());
@@ -294,7 +353,9 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
                 }
             } else {
                 let ps = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+                while i < bytes.len() && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
                 precision = Some(std::str::from_utf8(&bytes[ps..i]).ok()?.to_string());
             }
         }
@@ -304,8 +365,12 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
         if i < bytes.len() && bytes[i] == b'<' {
             let name_start = i + 1;
             let mut j = name_start;
-            while j < bytes.len() && bytes[j] != b'>' { j += 1; }
-            if j >= bytes.len() { return None; }
+            while j < bytes.len() && bytes[j] != b'>' {
+                j += 1;
+            }
+            if j >= bytes.len() {
+                return None;
+            }
             name = Some(std::str::from_utf8(&bytes[name_start..j]).ok()?.to_string());
             i = j + 1;
         }
@@ -322,7 +387,9 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
                 let ws = i;
                 i += 1;
                 let digs_start = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+                while i < bytes.len() && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
                 if i > digs_start && i < bytes.len() && bytes[i] == b'$' {
                     i += 1;
                     width = Some(std::str::from_utf8(&bytes[ws..i]).ok()?.to_string());
@@ -331,8 +398,12 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
                 }
             } else {
                 let ws = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
-                if i > ws { width = Some(std::str::from_utf8(&bytes[ws..i]).ok()?.to_string()); }
+                while i < bytes.len() && bytes[i].is_ascii_digit() {
+                    i += 1;
+                }
+                if i > ws {
+                    width = Some(std::str::from_utf8(&bytes[ws..i]).ok()?.to_string());
+                }
             }
         }
         if precision.is_none() {
@@ -342,7 +413,9 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
                     let ps = i;
                     i += 1;
                     let digs_start = i;
-                    while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+                    while i < bytes.len() && bytes[i].is_ascii_digit() {
+                        i += 1;
+                    }
                     if i > digs_start && i < bytes.len() && bytes[i] == b'$' {
                         i += 1;
                         precision = Some(std::str::from_utf8(&bytes[ps..i]).ok()?.to_string());
@@ -351,24 +424,53 @@ fn parse_format_sequences(template: &str) -> Option<Vec<FormatSeq>> {
                     }
                 } else {
                     let ps = i;
-                    while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+                    while i < bytes.len() && bytes[i].is_ascii_digit() {
+                        i += 1;
+                    }
                     precision = Some(std::str::from_utf8(&bytes[ps..i]).ok()?.to_string());
                 }
             }
         }
 
         // Type char
-        if i >= bytes.len() { return None; }
+        if i >= bytes.len() {
+            return None;
+        }
         let tc = bytes[i] as char;
-        if !matches!(tc, 'b'|'B'|'d'|'i'|'o'|'u'|'x'|'X'|'e'|'E'|'f'|'g'|'G'|'a'|'A'|'c'|'p'|'s') {
+        if !matches!(
+            tc,
+            'b' | 'B'
+                | 'd'
+                | 'i'
+                | 'o'
+                | 'u'
+                | 'x'
+                | 'X'
+                | 'e'
+                | 'E'
+                | 'f'
+                | 'g'
+                | 'G'
+                | 'a'
+                | 'A'
+                | 'c'
+                | 'p'
+                | 's'
+        ) {
             return None;
         }
         i += 1;
         out.push(FormatSeq {
             source: std::str::from_utf8(&bytes[start..i]).ok()?.to_string(),
-            begin_pos: start, end_pos: i,
-            flags, width, precision, name,
-            type_char: tc, arg_number, is_template: false,
+            begin_pos: start,
+            end_pos: i,
+            flags,
+            width,
+            precision,
+            name,
+            type_char: tc,
+            arg_number,
+            is_template: false,
         });
     }
     Some(out)
@@ -380,7 +482,9 @@ fn has_interpolation_literal(s: &str) -> bool {
     let b = s.as_bytes();
     let mut i = 0;
     while i + 1 < b.len() {
-        if b[i] == b'#' && b[i + 1] == b'{' { return true; }
+        if b[i] == b'#' && b[i + 1] == b'{' {
+            return true;
+        }
         i += 1;
     }
     false
@@ -390,7 +494,7 @@ fn has_interpolation_literal(s: &str) -> bool {
 
 #[derive(Debug, Clone)]
 enum LitVal {
-    Str(String),   // decoded value
+    Str(String), // decoded value
     Int(i64),
     Float(f64),
     Bool(bool),
@@ -427,14 +531,26 @@ impl LitVal {
 
 // Format a float the way Ruby does for %s on a Float: "5.5", "5.0", "0.375"
 fn ruby_float_to_s(f: f64) -> String {
-    if f.is_nan() { return "NaN".into(); }
-    if f.is_infinite() { return if f > 0.0 { "Infinity".into() } else { "-Infinity".into() }; }
+    if f.is_nan() {
+        return "NaN".into();
+    }
+    if f.is_infinite() {
+        return if f > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        };
+    }
     if f == f.trunc() && f.abs() < 1e16 {
         return format!("{:.1}", f);
     }
     // Use shortest representation via default fmt.
     let s = format!("{}", f);
-    if s.contains('.') || s.contains('e') { s } else { format!("{}.0", f) }
+    if s.contains('.') || s.contains('e') {
+        s
+    } else {
+        format!("{}.0", f)
+    }
 }
 
 fn ruby_num_simple(f: f64) -> String {
@@ -470,16 +586,24 @@ fn parse_rational(node: &Node, src: &str) -> Option<(i128, i128)> {
         Node::CallNode { .. } => {
             // int / rational
             let c = node.as_call_node().unwrap();
-            if node_name!(c) != "/" { return None; }
+            if node_name!(c) != "/" {
+                return None;
+            }
             let recv = c.receiver()?;
-            if !matches!(recv, Node::IntegerNode { .. }) { return None; }
+            if !matches!(recv, Node::IntegerNode { .. }) {
+                return None;
+            }
             let arg = c.arguments()?.arguments().iter().next()?;
-            if !matches!(arg, Node::RationalNode { .. }) { return None; }
+            if !matches!(arg, Node::RationalNode { .. }) {
+                return None;
+            }
             let num_s = node_source(&recv, src);
             let n: i128 = num_s.parse().ok()?;
             let den_s = node_source(&arg, src).trim_end_matches('r').to_string();
             let d: i128 = den_s.parse().ok()?;
-            if d == 0 { return None; }
+            if d == 0 {
+                return None;
+            }
             Some((n, d))
         }
         _ => None,
@@ -497,11 +621,17 @@ fn parse_complex(node: &Node, src: &str) -> Option<(f64, f64)> {
         Node::CallNode { .. } => {
             // int '+' imaginary
             let c = node.as_call_node().unwrap();
-            if node_name!(c) != "+" { return None; }
+            if node_name!(c) != "+" {
+                return None;
+            }
             let recv = c.receiver()?;
-            if !matches!(recv, Node::IntegerNode { .. } | Node::FloatNode { .. }) { return None; }
+            if !matches!(recv, Node::IntegerNode { .. } | Node::FloatNode { .. }) {
+                return None;
+            }
             let arg = c.arguments()?.arguments().iter().next()?;
-            if !matches!(arg, Node::ImaginaryNode { .. }) { return None; }
+            if !matches!(arg, Node::ImaginaryNode { .. }) {
+                return None;
+            }
             let r: f64 = node_source(&recv, src).parse().ok()?;
             let im_s = node_source(&arg, src).trim_end_matches('i');
             let im: f64 = im_s.parse().ok()?;
@@ -520,27 +650,47 @@ fn extract_literal<'a>(node: &Node<'a>, src: &str) -> Option<LitArg> {
     match node {
         Node::StringNode { .. } => {
             let s = node.as_string_node().unwrap();
-            Some(LitArg { val: LitVal::Str(string_value(&s)), source, is_dstr: false,
-                          rational_num_den: None, complex_real_imag: None })
+            Some(LitArg {
+                val: LitVal::Str(string_value(&s)),
+                source,
+                is_dstr: false,
+                rational_num_den: None,
+                complex_real_imag: None,
+            })
         }
         Node::InterpolatedStringNode { .. } => {
             // We don't know the runtime value — but RuboCop treats dstr as acceptable
             // for %s with no width/precision constraints. Use LitVal::Str with the
             // RAW source minus delimiters; output path needs special handling.
-            Some(LitArg { val: LitVal::Str(String::new()), source, is_dstr: true,
-                          rational_num_den: None, complex_real_imag: None })
+            Some(LitArg {
+                val: LitVal::Str(String::new()),
+                source,
+                is_dstr: true,
+                rational_num_den: None,
+                complex_real_imag: None,
+            })
         }
         Node::SymbolNode { .. } => {
             let s = node.as_symbol_node().unwrap();
             let bytes = s.unescaped();
             let v = String::from_utf8_lossy(bytes.as_ref()).to_string();
-            Some(LitArg { val: LitVal::Str(v), source, is_dstr: false,
-                          rational_num_den: None, complex_real_imag: None })
+            Some(LitArg {
+                val: LitVal::Str(v),
+                source,
+                is_dstr: false,
+                rational_num_den: None,
+                complex_real_imag: None,
+            })
         }
         Node::InterpolatedSymbolNode { .. } => {
             // dsym — treat like dstr.
-            Some(LitArg { val: LitVal::Str(String::new()), source, is_dstr: true,
-                          rational_num_den: None, complex_real_imag: None })
+            Some(LitArg {
+                val: LitVal::Str(String::new()),
+                source,
+                is_dstr: true,
+                rational_num_den: None,
+                complex_real_imag: None,
+            })
         }
         Node::IntegerNode { .. } => {
             // Parse the integer value from its source slice (handles decimal/hex/oct/bin).
@@ -554,34 +704,64 @@ fn extract_literal<'a>(node: &Node<'a>, src: &str) -> Option<LitArg> {
             } else {
                 s.parse::<i64>().ok()?
             };
-            Some(LitArg { val: LitVal::Int(v), source, is_dstr: false,
-                          rational_num_den: None, complex_real_imag: None })
+            Some(LitArg {
+                val: LitVal::Int(v),
+                source,
+                is_dstr: false,
+                rational_num_den: None,
+                complex_real_imag: None,
+            })
         }
         Node::FloatNode { .. } => {
             let v: f64 = source.parse().ok()?;
-            Some(LitArg { val: LitVal::Float(v), source, is_dstr: false,
-                          rational_num_den: None, complex_real_imag: None })
+            Some(LitArg {
+                val: LitVal::Float(v),
+                source,
+                is_dstr: false,
+                rational_num_den: None,
+                complex_real_imag: None,
+            })
         }
         Node::TrueNode { .. } => Some(LitArg {
-            val: LitVal::Bool(true), source, is_dstr: false,
-            rational_num_den: None, complex_real_imag: None }),
+            val: LitVal::Bool(true),
+            source,
+            is_dstr: false,
+            rational_num_den: None,
+            complex_real_imag: None,
+        }),
         Node::FalseNode { .. } => Some(LitArg {
-            val: LitVal::Bool(false), source, is_dstr: false,
-            rational_num_den: None, complex_real_imag: None }),
+            val: LitVal::Bool(false),
+            source,
+            is_dstr: false,
+            rational_num_den: None,
+            complex_real_imag: None,
+        }),
         Node::NilNode { .. } => Some(LitArg {
-            val: LitVal::Nil, source, is_dstr: false,
-            rational_num_den: None, complex_real_imag: None }),
+            val: LitVal::Nil,
+            source,
+            is_dstr: false,
+            rational_num_den: None,
+            complex_real_imag: None,
+        }),
         Node::RationalNode { .. } | Node::ImaginaryNode { .. } | Node::CallNode { .. } => {
             if let Some((n, d)) = parse_rational(node, src) {
                 let f = n as f64 / d as f64;
                 return Some(LitArg {
-                    val: LitVal::Rational(f), source, is_dstr: false,
-                    rational_num_den: Some((n, d)), complex_real_imag: None });
+                    val: LitVal::Rational(f),
+                    source,
+                    is_dstr: false,
+                    rational_num_den: Some((n, d)),
+                    complex_real_imag: None,
+                });
             }
             if let Some((r, im)) = parse_complex(node, src) {
                 return Some(LitArg {
-                    val: LitVal::Complex(r, im), source, is_dstr: false,
-                    rational_num_den: None, complex_real_imag: Some((r, im)) });
+                    val: LitVal::Complex(r, im),
+                    source,
+                    is_dstr: false,
+                    rational_num_den: None,
+                    complex_real_imag: Some((r, im)),
+                });
             }
             None
         }
@@ -590,10 +770,16 @@ fn extract_literal<'a>(node: &Node<'a>, src: &str) -> Option<LitArg> {
 }
 
 fn is_acceptable_for_s(v: &LitVal) -> bool {
-    matches!(v,
-        LitVal::Str(_) | LitVal::Int(_) | LitVal::Float(_)
-        | LitVal::Bool(_) | LitVal::Nil
-        | LitVal::Rational(_) | LitVal::Complex(_, _))
+    matches!(
+        v,
+        LitVal::Str(_)
+            | LitVal::Int(_)
+            | LitVal::Float(_)
+            | LitVal::Bool(_)
+            | LitVal::Nil
+            | LitVal::Rational(_)
+            | LitVal::Complex(_, _)
+    )
 }
 
 // For %d/%i/%u — integer-ish
@@ -627,22 +813,26 @@ struct ArgCursor<'a> {
 }
 
 impl<'a> ArgCursor<'a> {
-    fn new(args: &'a [LitArg]) -> Self { Self { args, positional: 0 } }
+    fn new(args: &'a [LitArg]) -> Self {
+        Self {
+            args,
+            positional: 0,
+        }
+    }
     fn next(&mut self) -> Option<&'a LitArg> {
         let a = self.args.get(self.positional)?;
         self.positional += 1;
         Some(a)
     }
     fn at(&self, i: usize /* 1-based */) -> Option<&'a LitArg> {
-        if i == 0 { return None; }
+        if i == 0 {
+            return None;
+        }
         self.args.get(i - 1)
     }
 }
 
-fn resolve_star_value(
-    val: &str,
-    cursor: &mut ArgCursor,
-) -> Option<i64> {
+fn resolve_star_value(val: &str, cursor: &mut ArgCursor) -> Option<i64> {
     if val == "*" {
         let a = cursor.next()?;
         match &a.val {
@@ -678,17 +868,22 @@ fn stringify_for_s(arg: &LitArg) -> Option<String> {
             let (n, d) = arg.rational_num_den?;
             Some(format!("{}/{}", n, d))
         }
-        LitVal::Complex(r, i) => {
-            Some(format!("{}{}{}i",
-                ruby_num_simple(*r),
-                if *i >= 0.0 { "+" } else { "-" },
-                ruby_num_simple(i.abs())))
-        }
+        LitVal::Complex(r, i) => Some(format!(
+            "{}{}{}i",
+            ruby_num_simple(*r),
+            if *i >= 0.0 { "+" } else { "-" },
+            ruby_num_simple(i.abs())
+        )),
     }
 }
 
 // Render an integer value with flags/width/precision.
-fn render_integer(v: i64, flags: &str, width: Option<i64>, precision: Option<Option<i64>>) -> String {
+fn render_integer(
+    v: i64,
+    flags: &str,
+    width: Option<i64>,
+    precision: Option<Option<i64>>,
+) -> String {
     // precision: Some(None) == ".", Some(Some(n)) == ".n", None == absent
     let abs = v.unsigned_abs();
     let sign_str = if v < 0 {
@@ -712,7 +907,11 @@ fn render_integer(v: i64, flags: &str, width: Option<i64>, precision: Option<Opt
         }
         Some(None) => {
             // bare `.` — Ruby treats equivalent to .0
-            if v == 0 { String::new() } else { abs.to_string() }
+            if v == 0 {
+                String::new()
+            } else {
+                abs.to_string()
+            }
         }
         None => abs.to_string(),
     };
@@ -720,7 +919,9 @@ fn render_integer(v: i64, flags: &str, width: Option<i64>, precision: Option<Opt
     let body = format!("{}{}", sign_str, digits);
     if let Some(w) = width {
         let w = w as usize;
-        if body.len() >= w { return body; }
+        if body.len() >= w {
+            return body;
+        }
         let pad = w - body.len();
         if flags.contains('-') {
             format!("{}{}", body, " ".repeat(pad))
@@ -754,7 +955,9 @@ fn render_float(v: f64, flags: &str, width: Option<i64>, precision: Option<Optio
     let body = format!("{}{}", sign_str, body_num);
     if let Some(w) = width {
         let w = w as usize;
-        if body.len() >= w { return body; }
+        if body.len() >= w {
+            return body;
+        }
         let pad = w - body.len();
         if flags.contains('-') {
             format!("{}{}", body, " ".repeat(pad))
@@ -768,7 +971,12 @@ fn render_float(v: f64, flags: &str, width: Option<i64>, precision: Option<Optio
     }
 }
 
-fn render_string(s: &str, flags: &str, width: Option<i64>, precision: Option<Option<i64>>) -> String {
+fn render_string(
+    s: &str,
+    flags: &str,
+    width: Option<i64>,
+    precision: Option<Option<i64>>,
+) -> String {
     let truncated: String = match precision {
         Some(Some(p)) => s.chars().take(p as usize).collect(),
         Some(None) => String::new(),
@@ -776,7 +984,9 @@ fn render_string(s: &str, flags: &str, width: Option<i64>, precision: Option<Opt
     };
     if let Some(w) = width {
         let w = w as usize;
-        if truncated.chars().count() >= w { return truncated; }
+        if truncated.chars().count() >= w {
+            return truncated;
+        }
         let pad = w - truncated.chars().count();
         if flags.contains('-') {
             format!("{}{}", truncated, " ".repeat(pad))
@@ -805,12 +1015,17 @@ fn execute_format(
         }
         last = seq.end_pos;
 
-        if seq.is_percent() { out.push('%'); continue; }
+        if seq.is_percent() {
+            out.push('%');
+            continue;
+        }
 
         // Resolve width
         let width_val: Option<i64> = if let Some(w) = &seq.width {
             Some(resolve_star_value(w, &mut cursor)?)
-        } else { None };
+        } else {
+            None
+        };
         // Resolve precision: keep distinction between None (absent) and Some(Some(n)) / Some(None).
         let precision_val: Option<Option<i64>> = match &seq.precision {
             None => None,
@@ -836,11 +1051,15 @@ fn execute_format(
         } else if let Some(n) = seq.arg_number {
             arg_ref = cursor.at(n);
             arg_owned = None;
-            if arg_ref.is_none() { return None; }
+            if arg_ref.is_none() {
+                return None;
+            }
         } else {
             arg_ref = cursor.next();
             arg_owned = None;
-            if arg_ref.is_none() { return None; }
+            if arg_ref.is_none() {
+                return None;
+            }
         }
         let arg = arg_ref.unwrap_or_else(|| arg_owned.as_ref().unwrap());
 
@@ -868,7 +1087,9 @@ fn execute_format(
             _ => return None,
         }
     }
-    if last < template.len() { out.push_str(&template[last..]); }
+    if last < template.len() {
+        out.push_str(&template[last..]);
+    }
     Some(out)
 }
 
@@ -878,60 +1099,99 @@ fn all_fields_resolvable(
     args: &[LitArg],
     hash: Option<&[(String, LitArg)]>,
 ) -> bool {
-    if seqs.is_empty() { return false; }
-    if seqs.iter().all(|s| s.is_percent()) { return false; }
+    if seqs.is_empty() {
+        return false;
+    }
+    if seqs.iter().all(|s| s.is_percent()) {
+        return false;
+    }
 
     // Walk through sequences tracking cursor state; ensure each non-percent seq
     // maps to an acceptable literal.
     let mut positional = 0usize;
     for seq in seqs {
-        if seq.is_percent() { continue; }
+        if seq.is_percent() {
+            continue;
+        }
 
         // Variable width via *: require the width arg to be numeric literal.
         if seq.variable_width() {
             let wnum = match seq.variable_width_arg_number() {
-                Some(n) => n, None => return false,
+                Some(n) => n,
+                None => return false,
             };
             // If width is "*" (no $), it consumes a positional arg.
             if seq.width.as_deref() == Some("*") {
                 let idx = positional;
-                let a = match args.get(idx) { Some(a) => a, None => return false };
-                if !matches!(a.val, LitVal::Int(_) | LitVal::Float(_) | LitVal::Str(_)) { return false; }
+                let a = match args.get(idx) {
+                    Some(a) => a,
+                    None => return false,
+                };
+                if !matches!(a.val, LitVal::Int(_) | LitVal::Float(_) | LitVal::Str(_)) {
+                    return false;
+                }
                 if matches!(a.val, LitVal::Str(_)) {
                     // needs to parse as number
-                    if as_integer(a).is_none() { return false; }
+                    if as_integer(a).is_none() {
+                        return false;
+                    }
                 }
                 positional += 1;
             } else {
-                let a = match args.get(wnum - 1) { Some(a) => a, None => return false };
-                if as_integer(a).is_none() { return false; }
+                let a = match args.get(wnum - 1) {
+                    Some(a) => a,
+                    None => return false,
+                };
+                if as_integer(a).is_none() {
+                    return false;
+                }
             }
         }
         // Variable precision via .*
         if seq.variable_precision() {
             if seq.precision.as_deref() == Some("*") {
                 let idx = positional;
-                let a = match args.get(idx) { Some(a) => a, None => return false };
-                if as_integer(a).is_none() { return false; }
+                let a = match args.get(idx) {
+                    Some(a) => a,
+                    None => return false,
+                };
+                if as_integer(a).is_none() {
+                    return false;
+                }
                 positional += 1;
             } else if let Some(p) = &seq.precision {
                 if let Some(rest) = p.strip_prefix('*') {
                     let num: usize = match rest.trim_end_matches('$').parse() {
-                        Ok(n) => n, Err(_) => return false,
+                        Ok(n) => n,
+                        Err(_) => return false,
                     };
-                    let a = match args.get(num - 1) { Some(a) => a, None => return false };
-                    if as_integer(a).is_none() { return false; }
+                    let a = match args.get(num - 1) {
+                        Some(a) => a,
+                        None => return false,
+                    };
+                    if as_integer(a).is_none() {
+                        return false;
+                    }
                 }
             }
         }
 
         // Now the value arg
         let arg_opt: Option<&LitArg> = if seq.is_template {
-            let name = match &seq.name { Some(n) => n, None => return false };
-            let pairs = match hash { Some(p) => p, None => return false };
+            let name = match &seq.name {
+                Some(n) => n,
+                None => return false,
+            };
+            let pairs = match hash {
+                Some(p) => p,
+                None => return false,
+            };
             pairs.iter().find(|(k, _)| k == name).map(|(_, v)| v)
         } else if let Some(name) = &seq.name {
-            let pairs = match hash { Some(p) => p, None => return false };
+            let pairs = match hash {
+                Some(p) => p,
+                None => return false,
+            };
             pairs.iter().find(|(k, _)| k == name).map(|(_, v)| v)
         } else if let Some(n) = seq.arg_number {
             args.get(n - 1)
@@ -940,7 +1200,10 @@ fn all_fields_resolvable(
             positional += 1;
             a
         };
-        let arg = match arg_opt { Some(a) => a, None => return false };
+        let arg = match arg_opt {
+            Some(a) => a,
+            None => return false,
+        };
 
         // dstr in value disallowed if width or precision set (RuboCop skips).
         let width_set = seq.width.is_some();
@@ -951,21 +1214,47 @@ fn all_fields_resolvable(
 
         // Template seqs accept any literal type (RuboCop: any acceptable literal).
         if seq.is_template {
-            if !is_acceptable_for_s(&arg.val) && !arg.is_dstr { return false; }
+            if !is_acceptable_for_s(&arg.val) && !arg.is_dstr {
+                return false;
+            }
             continue;
         }
 
         match seq.type_char {
             's' => {
-                if !is_acceptable_for_s(&arg.val) && !arg.is_dstr { return false; }
+                if !is_acceptable_for_s(&arg.val) && !arg.is_dstr {
+                    return false;
+                }
             }
             'd' | 'i' | 'u' => {
-                if !matches!(arg.val, LitVal::Int(_)|LitVal::Float(_)|LitVal::Str(_)|LitVal::Rational(_)|LitVal::Complex(_, _)) { return false; }
-                if as_integer(arg).is_none() { return false; }
+                if !matches!(
+                    arg.val,
+                    LitVal::Int(_)
+                        | LitVal::Float(_)
+                        | LitVal::Str(_)
+                        | LitVal::Rational(_)
+                        | LitVal::Complex(_, _)
+                ) {
+                    return false;
+                }
+                if as_integer(arg).is_none() {
+                    return false;
+                }
             }
             'f' => {
-                if !matches!(arg.val, LitVal::Int(_)|LitVal::Float(_)|LitVal::Str(_)|LitVal::Rational(_)|LitVal::Complex(_, _)) { return false; }
-                if as_float(arg).is_none() { return false; }
+                if !matches!(
+                    arg.val,
+                    LitVal::Int(_)
+                        | LitVal::Float(_)
+                        | LitVal::Str(_)
+                        | LitVal::Rational(_)
+                        | LitVal::Complex(_, _)
+                ) {
+                    return false;
+                }
+                if as_float(arg).is_none() {
+                    return false;
+                }
             }
             _ => return false,
         }
@@ -985,7 +1274,9 @@ fn quote_for_replacement(
         Some(d) => d,
         None => return ("\"".into(), "\"".into()),
     };
-    if !any_dstr { return (open.to_string(), close.to_string()); }
+    if !any_dstr {
+        return (open.to_string(), close.to_string());
+    }
 
     // Needs interpolation-capable delimiters.
     if open == "'" {
@@ -1002,22 +1293,37 @@ fn quote_for_replacement(
 // ─── Main check ───────────────────────────────────────────────────────────
 
 impl Cop for RedundantFormat {
-    fn name(&self) -> &'static str { "Style/RedundantFormat" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/RedundantFormat"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
         let m: &str = &method;
-        if m != "format" && m != "sprintf" { return vec![]; }
+        if m != "format" && m != "sprintf" {
+            return vec![];
+        }
 
-        if !valid_receiver(node.receiver()) { return vec![]; }
+        if !valid_receiver(node.receiver()) {
+            return vec![];
+        }
 
-        let args_node = match node.arguments() { Some(a) => a, None => return vec![] };
+        let args_node = match node.arguments() {
+            Some(a) => a,
+            None => return vec![],
+        };
         let all_args: Vec<Node> = args_node.arguments().iter().collect();
-        if all_args.is_empty() { return vec![]; }
+        if all_args.is_empty() {
+            return vec![];
+        }
 
         // Reject if any splat/dsplat appears anywhere.
-        if has_splat_or_dsplat(&all_args) { return vec![]; }
+        if has_splat_or_dsplat(&all_args) {
+            return vec![];
+        }
 
         // Form 1: single arg that's str / dstr / const.
         if all_args.len() == 1 {
@@ -1030,7 +1336,10 @@ impl Cop for RedundantFormat {
 
         // Form 2: first arg must be a plain StringNode (not dstr/const).
         let first = &all_args[0];
-        let tmpl_node = match first.as_string_node() { Some(s) => s, None => return vec![] };
+        let tmpl_node = match first.as_string_node() {
+            Some(s) => s,
+            None => return vec![],
+        };
         let rest_args = &all_args[1..];
 
         // Extract literals for each remaining arg.
@@ -1040,15 +1349,19 @@ impl Cop for RedundantFormat {
             match a {
                 Node::HashNode { .. } | Node::KeywordHashNode { .. } => {
                     // Must be the LAST argument (Ruby kwargs).
-                    if idx != rest_args.len() - 1 { return vec![]; }
+                    if idx != rest_args.len() - 1 {
+                        return vec![];
+                    }
                     let pairs = match extract_hash_pairs(a, ctx.source) {
-                        Some(p) => p, None => return vec![],
+                        Some(p) => p,
+                        None => return vec![],
                     };
                     hash_pairs = Some(pairs);
                 }
                 _ => {
                     let lit = match extract_literal(a, ctx.source) {
-                        Some(l) => l, None => return vec![],
+                        Some(l) => l,
+                        None => return vec![],
                     };
                     lit_args.push(lit);
                 }
@@ -1062,24 +1375,37 @@ impl Cop for RedundantFormat {
         // If there's an interpolation in the raw source (can't happen — Prism
         // would have made this a dstr), bail.
         let raw_content = string_content(&tmpl_node, ctx.source);
-        if has_interpolation_literal(raw_content) { return vec![]; }
+        if has_interpolation_literal(raw_content) {
+            return vec![];
+        }
 
-        let seqs = match parse_format_sequences(&tmpl_value) { Some(s) => s, None => return vec![] };
-        if seqs.is_empty() || seqs.iter().all(|s| s.is_percent()) { return vec![]; }
+        let seqs = match parse_format_sequences(&tmpl_value) {
+            Some(s) => s,
+            None => return vec![],
+        };
+        if seqs.is_empty() || seqs.iter().all(|s| s.is_percent()) {
+            return vec![];
+        }
 
         // If we got a hash but no sequence consumes it (or vice-versa), invalid.
         let has_named = seqs.iter().any(|s| s.name.is_some());
-        if hash_pairs.is_some() && !has_named { return vec![]; }
+        if hash_pairs.is_some() && !has_named {
+            return vec![];
+        }
         if has_named && hash_pairs.is_none() {
             // Some templates (%{...}) need hash args; missing hash → not autocorrectable.
             return vec![];
         }
 
-        if !all_fields_resolvable(&seqs, &lit_args, hash_pairs.as_deref()) { return vec![]; }
+        if !all_fields_resolvable(&seqs, &lit_args, hash_pairs.as_deref()) {
+            return vec![];
+        }
 
         // Execute format.
-        let result_str = match execute_format(&tmpl_value, &seqs, &lit_args, hash_pairs.as_deref()) {
-            Some(r) => r, None => return vec![],
+        let result_str = match execute_format(&tmpl_value, &seqs, &lit_args, hash_pairs.as_deref())
+        {
+            Some(r) => r,
+            None => return vec![],
         };
 
         // Determine whether any arg referenced via these seqs is a dstr (requires
@@ -1098,9 +1424,9 @@ impl Cop for RedundantFormat {
         // Our execute_format produces "" for dstr args (LitVal::Str("")). Instead, we
         // need a second pass that substitutes dstr-arg contents into the result.
 
-        let final_content = substitute_dstr_into_result(
-            &tmpl_value, &seqs, &lit_args, hash_pairs.as_deref(),
-        ).unwrap_or(escaped);
+        let final_content =
+            substitute_dstr_into_result(&tmpl_value, &seqs, &lit_args, hash_pairs.as_deref())
+                .unwrap_or(escaped);
 
         let replacement = format!("{}{}{}", open, final_content, close);
         vec![build_offense(self, node, ctx, &replacement, m)]
@@ -1114,25 +1440,40 @@ fn arg_is_dstr_referenced(
 ) -> bool {
     let mut positional = 0usize;
     for seq in seqs {
-        if seq.is_percent() { continue; }
+        if seq.is_percent() {
+            continue;
+        }
         // Skip over width/precision star consumptions
-        if seq.width.as_deref() == Some("*") { positional += 1; }
-        if seq.precision.as_deref() == Some("*") { positional += 1; }
+        if seq.width.as_deref() == Some("*") {
+            positional += 1;
+        }
+        if seq.precision.as_deref() == Some("*") {
+            positional += 1;
+        }
 
         if seq.is_template || seq.name.is_some() {
-            let name = match &seq.name { Some(n) => n, None => continue };
+            let name = match &seq.name {
+                Some(n) => n,
+                None => continue,
+            };
             if let Some(pairs) = hash {
                 if let Some((_, v)) = pairs.iter().find(|(k, _)| k == name) {
-                    if v.is_dstr { return true; }
+                    if v.is_dstr {
+                        return true;
+                    }
                 }
             }
         } else if let Some(n) = seq.arg_number {
             if let Some(a) = args.get(n - 1) {
-                if a.is_dstr { return true; }
+                if a.is_dstr {
+                    return true;
+                }
             }
         } else {
             if let Some(a) = args.get(positional) {
-                if a.is_dstr { return true; }
+                if a.is_dstr {
+                    return true;
+                }
             }
             positional += 1;
         }
@@ -1154,9 +1495,14 @@ fn substitute_dstr_into_result(
     let mut positional = 0usize;
 
     for seq in seqs {
-        if seq.begin_pos > last { out.push_str(&template[last..seq.begin_pos]); }
+        if seq.begin_pos > last {
+            out.push_str(&template[last..seq.begin_pos]);
+        }
         last = seq.end_pos;
-        if seq.is_percent() { out.push('%'); continue; }
+        if seq.is_percent() {
+            out.push('%');
+            continue;
+        }
 
         // Handle * width/precision consumption
         let mut width_val: Option<i64> = None;
@@ -1234,22 +1580,38 @@ fn substitute_dstr_into_result(
             match seq.type_char {
                 's' => {
                     let s = stringify_for_s(arg)?;
-                    let rendered = if seq.is_template { s } else { render_string(&s, &seq.flags, width_val, precision_val) };
+                    let rendered = if seq.is_template {
+                        s
+                    } else {
+                        render_string(&s, &seq.flags, width_val, precision_val)
+                    };
                     out.push_str(&escape_control_chars(&rendered));
                 }
                 'd' | 'i' | 'u' => {
                     let v = as_integer(arg)?;
-                    out.push_str(&escape_control_chars(&render_integer(v, &seq.flags, width_val, precision_val)));
+                    out.push_str(&escape_control_chars(&render_integer(
+                        v,
+                        &seq.flags,
+                        width_val,
+                        precision_val,
+                    )));
                 }
                 'f' => {
                     let v = as_float(arg)?;
-                    out.push_str(&escape_control_chars(&render_float(v, &seq.flags, width_val, precision_val)));
+                    out.push_str(&escape_control_chars(&render_float(
+                        v,
+                        &seq.flags,
+                        width_val,
+                        precision_val,
+                    )));
                 }
                 _ => return None,
             }
         }
     }
-    if last < template.len() { out.push_str(&escape_control_chars(&template[last..])); }
+    if last < template.len() {
+        out.push_str(&escape_control_chars(&template[last..]));
+    }
     Some(out)
 }
 
@@ -1260,10 +1622,20 @@ fn strip_string_like_delims(src: &str) -> String {
     // Symbol prefix
     let s = s.strip_prefix(':').unwrap_or(s);
     // %q / %Q / % forms
-    if let Some(rest) = s.strip_prefix("%q").or_else(|| s.strip_prefix("%Q")).or_else(|| s.strip_prefix("%")) {
+    if let Some(rest) = s
+        .strip_prefix("%q")
+        .or_else(|| s.strip_prefix("%Q"))
+        .or_else(|| s.strip_prefix("%"))
+    {
         // rest starts with delimiter char
         if let Some(first) = rest.chars().next() {
-            let close = match first { '{' => '}', '[' => ']', '(' => ')', '<' => '>', c => c };
+            let close = match first {
+                '{' => '}',
+                '[' => ']',
+                '(' => ')',
+                '<' => '>',
+                c => c,
+            };
             let rest = &rest[first.len_utf8()..];
             return rest.strip_suffix(close).unwrap_or(rest).to_string();
         }
@@ -1281,7 +1653,12 @@ fn strip_string_like_delims(src: &str) -> String {
 fn extract_hash_pairs(node: &Node, src: &str) -> Option<Vec<(String, LitArg)>> {
     let elements: Vec<Node> = match node {
         Node::HashNode { .. } => node.as_hash_node().unwrap().elements().iter().collect(),
-        Node::KeywordHashNode { .. } => node.as_keyword_hash_node().unwrap().elements().iter().collect(),
+        Node::KeywordHashNode { .. } => node
+            .as_keyword_hash_node()
+            .unwrap()
+            .elements()
+            .iter()
+            .collect(),
         _ => return None,
     };
     let mut pairs = Vec::with_capacity(elements.len());
@@ -1310,16 +1687,21 @@ fn build_offense(
     method_name: &str,
 ) -> Offense {
     let loc = node.location();
-    let msg = format!(
-        "Use `{}` directly instead of `{}`.",
-        prefer, method_name
-    );
+    let msg = format!("Use `{}` directly instead of `{}`.", prefer, method_name);
     ctx.offense_with_range(
-        cop.name(), &msg, cop.severity(),
-        loc.start_offset(), loc.end_offset(),
-    ).with_correction(Correction::replace(
-        loc.start_offset(), loc.end_offset(), prefer.to_string(),
+        cop.name(),
+        &msg,
+        cop.severity(),
+        loc.start_offset(),
+        loc.end_offset(),
+    )
+    .with_correction(Correction::replace(
+        loc.start_offset(),
+        loc.end_offset(),
+        prefer.to_string(),
     ))
 }
 
-crate::register_cop!("Style/RedundantFormat", |_cfg| Some(Box::new(RedundantFormat::new())));
+crate::register_cop!("Style/RedundantFormat", |_cfg| Some(Box::new(
+    RedundantFormat::new()
+)));

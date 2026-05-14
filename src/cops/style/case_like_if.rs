@@ -15,17 +15,29 @@ pub struct CaseLikeIf {
 }
 
 impl Default for CaseLikeIf {
-    fn default() -> Self { Self { min_branches_count: 3 } }
+    fn default() -> Self {
+        Self {
+            min_branches_count: 3,
+        }
+    }
 }
 
 impl CaseLikeIf {
-    pub fn new() -> Self { Self::default() }
-    pub fn with_config(min_branches_count: usize) -> Self { Self { min_branches_count } }
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_config(min_branches_count: usize) -> Self {
+        Self { min_branches_count }
+    }
 }
 
 impl Cop for CaseLikeIf {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_if(&self, node: &ruby_prism::IfNode, ctx: &CheckContext) -> Vec<Offense> {
         // Skip elsif (handled when visiting the parent if)
@@ -34,10 +46,14 @@ impl Cop for CaseLikeIf {
             None => return vec![],
         };
         let kw_text = &ctx.source[if_kw.start_offset()..if_kw.end_offset()];
-        if kw_text == "elsif" { return vec![]; }
+        if kw_text == "elsif" {
+            return vec![];
+        }
 
         // Skip modifier / ternary (no end keyword)
-        if node.end_keyword_loc().is_none() { return vec![]; }
+        if node.end_keyword_loc().is_none() {
+            return vec![];
+        }
 
         // Gather if/elsif branch conditions
         let predicate = node.predicate();
@@ -45,7 +61,9 @@ impl Cop for CaseLikeIf {
         let mut next = node.subsequent();
         while let Some(n) = next {
             if let Some(ifn) = n.as_if_node() {
-                if ifn.end_keyword_loc().is_none() { break; }
+                if ifn.end_keyword_loc().is_none() {
+                    break;
+                }
                 branch_preds.push(ifn.predicate());
                 next = ifn.subsequent();
             } else {
@@ -54,8 +72,12 @@ impl Cop for CaseLikeIf {
         }
 
         // Must have elsif_conditional (>= 2 branches) AND >= min_branches_count
-        if branch_preds.len() < 2 { return vec![]; }
-        if branch_preds.len() < self.min_branches_count { return vec![]; }
+        if branch_preds.len() < 2 {
+            return vec![];
+        }
+        if branch_preds.len() < self.min_branches_count {
+            return vec![];
+        }
 
         // Determine target from first branch
         let target_src = match find_target(&branch_preds[0], ctx.source) {
@@ -72,7 +94,9 @@ impl Cop for CaseLikeIf {
             if !collect_conditions(bc, &target_src, &mut conditions, ctx.source) {
                 return vec![];
             }
-            if conditions.is_empty() { return vec![]; }
+            if conditions.is_empty() {
+                return vec![];
+            }
         }
 
         // Emit offense on whole if node + correction
@@ -148,7 +172,10 @@ fn stmts_with_leading_indent<'a>(source: &str, stmts: &Node<'a>) -> String {
     let stmts_start = loc.start_offset();
     let stmts_end = loc.end_offset();
     // Find start of the line containing stmts_start
-    let line_start = source[..stmts_start].rfind('\n').map(|p| p + 1).unwrap_or(0);
+    let line_start = source[..stmts_start]
+        .rfind('\n')
+        .map(|p| p + 1)
+        .unwrap_or(0);
     source[line_start..stmts_end].to_string()
 }
 
@@ -189,18 +216,32 @@ fn sources_equal<'a>(node: &Node<'a>, target_src: &str, source: &str) -> bool {
 fn is_literal<'a>(node: &Node<'a>) -> bool {
     matches!(
         node,
-        Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::RationalNode { .. }
-        | Node::ImaginaryNode { .. } | Node::StringNode { .. } | Node::SymbolNode { .. }
-        | Node::RegularExpressionNode { .. } | Node::TrueNode { .. } | Node::FalseNode { .. }
-        | Node::NilNode { .. } | Node::RangeNode { .. } | Node::ArrayNode { .. }
-        | Node::HashNode { .. } | Node::SourceFileNode { .. } | Node::SourceLineNode { .. }
-        | Node::SourceEncodingNode { .. } | Node::InterpolatedStringNode { .. }
-        | Node::InterpolatedSymbolNode { .. }
+        Node::IntegerNode { .. }
+            | Node::FloatNode { .. }
+            | Node::RationalNode { .. }
+            | Node::ImaginaryNode { .. }
+            | Node::StringNode { .. }
+            | Node::SymbolNode { .. }
+            | Node::RegularExpressionNode { .. }
+            | Node::TrueNode { .. }
+            | Node::FalseNode { .. }
+            | Node::NilNode { .. }
+            | Node::RangeNode { .. }
+            | Node::ArrayNode { .. }
+            | Node::HashNode { .. }
+            | Node::SourceFileNode { .. }
+            | Node::SourceLineNode { .. }
+            | Node::SourceEncodingNode { .. }
+            | Node::InterpolatedStringNode { .. }
+            | Node::InterpolatedSymbolNode { .. }
     )
 }
 
 fn is_regexp<'a>(node: &Node<'a>) -> bool {
-    matches!(node, Node::RegularExpressionNode { .. } | Node::InterpolatedRegularExpressionNode { .. })
+    matches!(
+        node,
+        Node::RegularExpressionNode { .. } | Node::InterpolatedRegularExpressionNode { .. }
+    )
 }
 
 fn const_reference<'a>(node: &Node<'a>) -> bool {
@@ -220,7 +261,9 @@ fn class_reference<'a>(node: &Node<'a>) -> bool {
 }
 
 fn deparen_node_is_range<'a>(node: &Node<'a>) -> bool {
-    if node.as_range_node().is_some() { return true; }
+    if node.as_range_node().is_some() {
+        return true;
+    }
     if let Some(paren) = node.as_parentheses_node() {
         if let Some(body) = paren.body() {
             if let Some(stmts) = body.as_statements_node() {
@@ -269,12 +312,12 @@ fn find_target_in_send<'a>(call: &ruby_prism::CallNode<'a>, source: &str) -> Opt
     let method = node_name!(call);
     let method = method.as_ref();
     match method {
-        "is_a?" => {
-            call.receiver().map(|r| deparen_src(&r, source))
-        }
+        "is_a?" => call.receiver().map(|r| deparen_src(&r, source)),
         "==" | "eql?" | "equal?" => find_target_in_equality(call, source),
-        "===" => call.arguments().and_then(|a| a.arguments().iter().next())
-                    .map(|n| deparen_src(&n, source)),
+        "===" => call
+            .arguments()
+            .and_then(|a| a.arguments().iter().next())
+            .map(|n| deparen_src(&n, source)),
         "include?" | "cover?" => find_target_in_include_or_cover(call, source),
         "match" | "match?" | "=~" => find_target_in_match(call, source),
         _ => None,
@@ -285,7 +328,9 @@ fn find_target_in_equality<'a>(call: &ruby_prism::CallNode<'a>, source: &str) ->
     let method = node_name!(call);
     if method == "equal?" {
         let count = call.arguments().map_or(0, |a| a.arguments().iter().count());
-        if count != 1 { return None; }
+        if count != 1 {
+            return None;
+        }
     }
     let arg = call.arguments().and_then(|a| a.arguments().iter().next())?;
     let recv = call.receiver()?;
@@ -298,12 +343,17 @@ fn find_target_in_equality<'a>(call: &ruby_prism::CallNode<'a>, source: &str) ->
     }
 }
 
-fn find_target_in_include_or_cover<'a>(call: &ruby_prism::CallNode<'a>, source: &str) -> Option<String> {
+fn find_target_in_include_or_cover<'a>(
+    call: &ruby_prism::CallNode<'a>,
+    source: &str,
+) -> Option<String> {
     let recv = call.receiver()?;
     if deparen_node_is_range(&recv) {
         let arg = call.arguments().and_then(|a| a.arguments().iter().next())?;
         Some(deparen_src(&arg, source))
-    } else { None }
+    } else {
+        None
+    }
 }
 
 fn find_target_in_match<'a>(call: &ruby_prism::CallNode<'a>, source: &str) -> Option<String> {
@@ -312,14 +362,23 @@ fn find_target_in_match<'a>(call: &ruby_prism::CallNode<'a>, source: &str) -> Op
     if is_regexp(&recv) {
         arg.map(|a| deparen_src(&a, source))
     } else if let Some(a) = arg {
-        if is_regexp(&a) { Some(deparen_src(&recv, source)) } else { None }
-    } else { None }
+        if is_regexp(&a) {
+            Some(deparen_src(&recv, source))
+        } else {
+            None
+        }
+    } else {
+        None
+    }
 }
 
 // ──────────────── collect_conditions ────────────────
 
 fn collect_conditions<'a>(
-    node: &Node<'a>, target_src: &str, out: &mut Vec<String>, source: &str,
+    node: &Node<'a>,
+    target_src: &str,
+    out: &mut Vec<String>,
+    source: &str,
 ) -> bool {
     if let Some(paren) = node.as_parentheses_node() {
         if let Some(body) = paren.body() {
@@ -348,72 +407,112 @@ fn collect_conditions<'a>(
 }
 
 fn collect_send_cond<'a>(
-    call: &ruby_prism::CallNode<'a>, target_src: &str,
-    out: &mut Vec<String>, source: &str,
+    call: &ruby_prism::CallNode<'a>,
+    target_src: &str,
+    out: &mut Vec<String>,
+    source: &str,
 ) -> bool {
     let method = node_name!(call);
     let method = method.as_ref();
     let cond: Option<String> = match method {
         "is_a?" => {
-            let recv = match call.receiver() { Some(r) => r, None => return false };
+            let recv = match call.receiver() {
+                Some(r) => r,
+                None => return false,
+            };
             if sources_equal(&recv, target_src, source) {
-                call.arguments().and_then(|a| a.arguments().iter().next())
+                call.arguments()
+                    .and_then(|a| a.arguments().iter().next())
                     .map(|n| node_src(&n, source))
-            } else { None }
+            } else {
+                None
+            }
         }
         "==" | "eql?" | "equal?" => {
             if method == "equal?" {
                 let count = call.arguments().map_or(0, |a| a.arguments().iter().count());
-                if count != 1 { return false; }
+                if count != 1 {
+                    return false;
+                }
             }
-            let recv = match call.receiver() { Some(r) => r, None => return false };
+            let recv = match call.receiver() {
+                Some(r) => r,
+                None => return false,
+            };
             let arg = match call.arguments().and_then(|a| a.arguments().iter().next()) {
-                Some(a) => a, None => return false,
+                Some(a) => a,
+                None => return false,
             };
             // condition_from_binary, then exclude class_reference
             let chosen = if sources_equal(&recv, target_src, source) {
                 Some(&arg)
             } else if sources_equal(&arg, target_src, source) {
                 Some(&recv)
-            } else { None };
+            } else {
+                None
+            };
             chosen.and_then(|n| {
-                if class_reference(n) { None } else { Some(deparen_src(n, source)) }
+                if class_reference(n) {
+                    None
+                } else {
+                    Some(deparen_src(n, source))
+                }
             })
         }
         "=~" | "match" | "match?" => {
-            let recv = match call.receiver() { Some(r) => r, None => return false };
+            let recv = match call.receiver() {
+                Some(r) => r,
+                None => return false,
+            };
             let arg = match call.arguments().and_then(|a| a.arguments().iter().next()) {
-                Some(a) => a, None => return false,
+                Some(a) => a,
+                None => return false,
             };
             if sources_equal(&recv, target_src, source) {
                 Some(deparen_src(&arg, source))
             } else if sources_equal(&arg, target_src, source) {
                 Some(deparen_src(&recv, source))
-            } else { None }
+            } else {
+                None
+            }
         }
         "===" => {
             let arg = match call.arguments().and_then(|a| a.arguments().iter().next()) {
-                Some(a) => a, None => return false,
+                Some(a) => a,
+                None => return false,
             };
             if sources_equal(&arg, target_src, source) {
                 call.receiver().map(|r| node_src(&r, source))
-            } else { None }
+            } else {
+                None
+            }
         }
         "include?" | "cover?" => {
-            let recv = match call.receiver() { Some(r) => r, None => return false };
-            if !deparen_node_is_range(&recv) { return false; }
+            let recv = match call.receiver() {
+                Some(r) => r,
+                None => return false,
+            };
+            if !deparen_node_is_range(&recv) {
+                return false;
+            }
             let arg = match call.arguments().and_then(|a| a.arguments().iter().next()) {
-                Some(a) => a, None => return false,
+                Some(a) => a,
+                None => return false,
             };
             if sources_equal(&arg, target_src, source) {
                 Some(deparen_src(&recv, source))
-            } else { None }
+            } else {
+                None
+            }
         }
         _ => None,
     };
 
     match cond {
-        Some(c) => { out.push(c); true }
+        Some(c) => {
+            out.push(c);
+            true
+        }
         None => false,
     }
 }
@@ -426,14 +525,20 @@ fn regexp_with_working_captures<'a>(node: &Node<'a>, source: &str) -> bool {
         let method = method.as_ref();
         if method == "=~" {
             if let Some(recv) = call.receiver() {
-                if regexp_has_named_captures(&recv, source) { return true; }
+                if regexp_has_named_captures(&recv, source) {
+                    return true;
+                }
             }
         } else if method == "match" {
             if let Some(recv) = call.receiver() {
-                if regexp_has_named_captures(&recv, source) { return true; }
+                if regexp_has_named_captures(&recv, source) {
+                    return true;
+                }
             }
             if let Some(arg) = call.arguments().and_then(|a| a.arguments().iter().next()) {
-                if regexp_has_named_captures(&arg, source) { return true; }
+                if regexp_has_named_captures(&arg, source) {
+                    return true;
+                }
             }
         }
     }
@@ -460,10 +565,17 @@ fn has_named_capture_pattern(s: &str) -> bool {
             i += 2;
             continue;
         }
-        if bytes[i] == b'(' && bytes[i+1] == b'?' && (bytes[i+2] == b'<' || bytes[i+2] == b'\'') {
+        if bytes[i] == b'('
+            && bytes[i + 1] == b'?'
+            && (bytes[i + 2] == b'<' || bytes[i + 2] == b'\'')
+        {
             // Distinguish `(?<=` (lookbehind) from `(?<name>`
-            if bytes[i+2] == b'<' && i + 3 < bytes.len() && (bytes[i+3] == b'=' || bytes[i+3] == b'!') {
-                i += 1; continue;
+            if bytes[i + 2] == b'<'
+                && i + 3 < bytes.len()
+                && (bytes[i + 3] == b'=' || bytes[i + 3] == b'!')
+            {
+                i += 1;
+                continue;
             }
             return true;
         }
@@ -474,9 +586,15 @@ fn has_named_capture_pattern(s: &str) -> bool {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { min_branches_count: usize }
+struct Cfg {
+    min_branches_count: usize,
+}
 impl Default for Cfg {
-    fn default() -> Self { Self { min_branches_count: 3 } }
+    fn default() -> Self {
+        Self {
+            min_branches_count: 3,
+        }
+    }
 }
 
 crate::register_cop!("Style/CaseLikeIf", |cfg| {

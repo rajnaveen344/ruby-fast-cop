@@ -138,10 +138,18 @@ impl Cop for RedundantArrayFlatten {
 
         let _ = dot_start;
         let offense = ctx
-            .offense_with_range(self.name(), MSG, self.severity(), offense_start, offense_end)
+            .offense_with_range(
+                self.name(),
+                MSG,
+                self.severity(),
+                offense_start,
+                offense_end,
+            )
             .with_correction(Correction::delete(offense_start, offense_end));
         vec![offense]
     }
 }
 
-crate::register_cop!("Style/RedundantArrayFlatten", |_cfg| Some(Box::new(RedundantArrayFlatten::new())));
+crate::register_cop!("Style/RedundantArrayFlatten", |_cfg| Some(Box::new(
+    RedundantArrayFlatten::new()
+)));

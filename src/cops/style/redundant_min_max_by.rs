@@ -90,9 +90,7 @@ impl Cop for RedundantMinMaxBy {
                     }
                     ("_1".to_string(), Some("_1".to_string()))
                 }
-                Node::ItParametersNode { .. } => {
-                    ("it".to_string(), Some("it".to_string()))
-                }
+                Node::ItParametersNode { .. } => ("it".to_string(), Some("it".to_string())),
                 _ => return vec![],
             },
             None => return vec![],
@@ -131,20 +129,21 @@ impl Cop for RedundantMinMaxBy {
         let block_end = block.location().end_offset();
 
         let block_src_for_msg = format!("{} {{ {} }}", method.as_ref(), param_display);
-        let msg = format!(
-            "Use `{}` instead of `{}`.",
-            replacement, block_src_for_msg
-        );
+        let msg = format!("Use `{}` instead of `{}`.", replacement, block_src_for_msg);
 
         let offense = ctx
-            .offense_with_range(self.name(), &msg, self.severity(), selector_start, block_end)
-            .with_correction(Correction::replace(
+            .offense_with_range(
+                self.name(),
+                &msg,
+                self.severity(),
                 selector_start,
                 block_end,
-                replacement,
-            ));
+            )
+            .with_correction(Correction::replace(selector_start, block_end, replacement));
         vec![offense]
     }
 }
 
-crate::register_cop!("Style/RedundantMinMaxBy", |_cfg| Some(Box::new(RedundantMinMaxBy::new())));
+crate::register_cop!("Style/RedundantMinMaxBy", |_cfg| Some(Box::new(
+    RedundantMinMaxBy::new()
+)));

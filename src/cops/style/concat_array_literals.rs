@@ -9,10 +9,14 @@ use ruby_prism::Node;
 pub struct ConcatArrayLiterals;
 
 impl ConcatArrayLiterals {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
-fn is_array(n: &Node) -> bool { n.as_array_node().is_some() }
+fn is_array(n: &Node) -> bool {
+    n.as_array_node().is_some()
+}
 
 fn is_percent_literal(arr: &ruby_prism::ArrayNode, source: &str) -> bool {
     if let Some(op) = arr.opening_loc() {
@@ -23,9 +27,9 @@ fn is_percent_literal(arr: &ruby_prism::ArrayNode, source: &str) -> bool {
 }
 
 fn percent_only_basic(arr: &ruby_prism::ArrayNode) -> bool {
-    arr.elements().iter().all(|el| {
-        matches!(el, Node::StringNode { .. } | Node::SymbolNode { .. })
-    })
+    arr.elements()
+        .iter()
+        .all(|el| matches!(el, Node::StringNode { .. } | Node::SymbolNode { .. }))
 }
 
 fn element_source(el: &Node, source: &str) -> String {
@@ -47,24 +51,41 @@ fn element_as_quoted(el: &Node, source: &str) -> Option<String> {
 }
 
 impl Cop for ConcatArrayLiterals {
-    fn name(&self) -> &'static str { "Style/ConcatArrayLiterals" }
+    fn name(&self) -> &'static str {
+        "Style/ConcatArrayLiterals"
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
-        if node_name!(node) != "concat" { return vec![]; }
-        let args_node = match node.arguments() { Some(a) => a, None => return vec![] };
+        if node_name!(node) != "concat" {
+            return vec![];
+        }
+        let args_node = match node.arguments() {
+            Some(a) => a,
+            None => return vec![],
+        };
         let args: Vec<_> = args_node.arguments().iter().collect();
-        if args.is_empty() { return vec![]; }
-        if !args.iter().all(is_array) { return vec![]; }
+        if args.is_empty() {
+            return vec![];
+        }
+        if !args.iter().all(is_array) {
+            return vec![];
+        }
 
-        let msg_loc = match node.message_loc() { Some(l) => l, None => return vec![] };
+        let msg_loc = match node.message_loc() {
+            Some(l) => l,
+            None => return vec![],
+        };
         let start = msg_loc.start_offset();
         let end = node.location().end_offset();
         let current = &ctx.source[start..end];
 
         // Determine if any percent literal arg, and whether basic
-        let arr_nodes: Vec<ruby_prism::ArrayNode> = args.iter().map(|a| a.as_array_node().unwrap()).collect();
+        let arr_nodes: Vec<ruby_prism::ArrayNode> =
+            args.iter().map(|a| a.as_array_node().unwrap()).collect();
         let any_percent = arr_nodes.iter().any(|a| is_percent_literal(a, ctx.source));
-        let percent_basic = arr_nodes.iter().filter(|a| is_percent_literal(a, ctx.source))
+        let percent_basic = arr_nodes
+            .iter()
+            .filter(|a| is_percent_literal(a, ctx.source))
             .all(|a| percent_only_basic(a));
 
         // Build preferred if possible
@@ -79,19 +100,31 @@ impl Cop for ConcatArrayLiterals {
                     if is_pct {
                         match element_as_quoted(&el, ctx.source) {
                             Some(q) => parts.push(q),
-                            None => { ok = false; break; }
+                            None => {
+                                ok = false;
+                                break;
+                            }
                         }
                     } else {
                         parts.push(element_source(&el, ctx.source));
                     }
                 }
-                if !ok { break; }
+                if !ok {
+                    break;
+                }
             }
-            if ok { Some(format!("push({})", parts.join(", "))) } else { None }
+            if ok {
+                Some(format!("push({})", parts.join(", ")))
+            } else {
+                None
+            }
         };
 
         let msg = if any_percent && !percent_basic {
-            format!("Use `push` with elements as arguments without array brackets instead of `{}`.", current)
+            format!(
+                "Use `push` with elements as arguments without array brackets instead of `{}`.",
+                current
+            )
         } else {
             let p = preferred.clone().unwrap_or_else(|| "push(...)".to_string());
             format!("Use `{}` instead of `{}`.", p, current)
@@ -107,13 +140,25 @@ impl Cop for ConcatArrayLiterals {
         } else {
             // Replace selector "concat" with "push", strip brackets from each array arg.
             let mut edits: Vec<Edit> = Vec::new();
-            edits.push(Edit { start_offset: msg_loc.start_offset(), end_offset: msg_loc.end_offset(), replacement: "push".to_string() });
+            edits.push(Edit {
+                start_offset: msg_loc.start_offset(),
+                end_offset: msg_loc.end_offset(),
+                replacement: "push".to_string(),
+            });
             for a in &arr_nodes {
                 if let Some(open) = a.opening_loc() {
-                    edits.push(Edit { start_offset: open.start_offset(), end_offset: open.end_offset(), replacement: String::new() });
+                    edits.push(Edit {
+                        start_offset: open.start_offset(),
+                        end_offset: open.end_offset(),
+                        replacement: String::new(),
+                    });
                 }
                 if let Some(close) = a.closing_loc() {
-                    edits.push(Edit { start_offset: close.start_offset(), end_offset: close.end_offset(), replacement: String::new() });
+                    edits.push(Edit {
+                        start_offset: close.start_offset(),
+                        end_offset: close.end_offset(),
+                        replacement: String::new(),
+                    });
                 }
             }
             off = off.with_correction(Correction { edits });
@@ -122,4 +167,6 @@ impl Cop for ConcatArrayLiterals {
     }
 }
 
-crate::register_cop!("Style/ConcatArrayLiterals", |_cfg| Some(Box::new(ConcatArrayLiterals::new())));
+crate::register_cop!("Style/ConcatArrayLiterals", |_cfg| Some(Box::new(
+    ConcatArrayLiterals::new()
+)));

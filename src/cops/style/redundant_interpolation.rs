@@ -27,11 +27,7 @@ impl Cop for RedundantInterpolation {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             offenses: Vec::new(),
@@ -93,13 +89,11 @@ impl<'a> Visitor<'a> {
         let start = node.location().start_offset();
         let end = node.location().end_offset();
         let correction = build_interpolation_correction(first, node, self.ctx.source);
-        self.offenses.push(self.ctx.offense_with_range(
-            COP_NAME,
-            MSG,
-            Severity::Convention,
-            start,
-            end,
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(COP_NAME, MSG, Severity::Convention, start, end)
+                .with_correction(correction),
+        );
     }
 }
 
@@ -108,7 +102,9 @@ impl<'a> Visitor<'a> {
 /// `foo.do_something 42` → `foo.do_something(42)`
 /// `foo.bar` → `foo.bar` (no change)
 fn add_parens_if_needed(call: &ruby_prism::CallNode, source: &str) -> String {
-    let has_args = call.arguments().map_or(false, |a| a.arguments().iter().count() > 0);
+    let has_args = call
+        .arguments()
+        .map_or(false, |a| a.arguments().iter().count() > 0);
     let already_parens = call.closing_loc().is_some();
 
     if !has_args || already_parens {
@@ -118,13 +114,15 @@ fn add_parens_if_needed(call: &ruby_prism::CallNode, source: &str) -> String {
     // Build: receiver.selector(args)
     let args = call.arguments().unwrap();
     let arg_nodes: Vec<_> = args.arguments().iter().collect();
-    let args_src = arg_nodes.iter()
+    let args_src = arg_nodes
+        .iter()
         .map(|a| source[a.location().start_offset()..a.location().end_offset()].to_string())
         .collect::<Vec<_>>()
         .join(", ");
 
     // From start to end of selector (message_loc), then add `(args)`
-    let selector_end = call.message_loc()
+    let selector_end = call
+        .message_loc()
         .map(|l| l.end_offset())
         .unwrap_or(call.location().end_offset());
     let prefix = &source[call.location().start_offset()..selector_end];
@@ -184,7 +182,8 @@ fn build_interpolation_correction(
         Node::EmbeddedVariableNode { .. } => {
             // `"#@var"` → variable source + `.to_s`
             let ev = embedded.as_embedded_variable_node().unwrap();
-            let var_src = &source[ev.variable().location().start_offset()..ev.variable().location().end_offset()];
+            let var_src = &source
+                [ev.variable().location().start_offset()..ev.variable().location().end_offset()];
             let replacement = format!("{}.to_s", var_src);
             Correction::replace(node_start, node_end, replacement)
         }
@@ -192,14 +191,13 @@ fn build_interpolation_correction(
             let es = embedded.as_embedded_statements_node().unwrap();
             let stmts_opt = es.statements();
             match stmts_opt {
-                None => {
-                    Correction::replace(node_start, node_end, "nil.to_s".to_string())
-                }
+                None => Correction::replace(node_start, node_end, "nil.to_s".to_string()),
                 Some(stmts) => {
                     let stmt_list: Vec<_> = stmts.body().iter().collect();
                     if stmt_list.len() == 1 {
                         let inner = &stmt_list[0];
-                        let inner_src = &source[inner.location().start_offset()..inner.location().end_offset()];
+                        let inner_src =
+                            &source[inner.location().start_offset()..inner.location().end_offset()];
                         // Check if inner is a "simple" expression (variable, method call, constant)
                         // that doesn't need parens. Complex expressions need `(expr).to_s`.
                         if is_simple_expression(inner) {
@@ -218,7 +216,8 @@ fn build_interpolation_correction(
                         }
                     } else {
                         // Multi-statement: `(stmts_src).to_s`
-                        let stmts_src = &source[stmts.location().start_offset()..stmts.location().end_offset()];
+                        let stmts_src =
+                            &source[stmts.location().start_offset()..stmts.location().end_offset()];
                         let replacement = format!("({}).to_s", stmts_src);
                         Correction::replace(node_start, node_end, replacement)
                     }
@@ -227,7 +226,8 @@ fn build_interpolation_correction(
         }
         _ => {
             // Fallback: replace whole node with source of embedded + `.to_s`
-            let embedded_src = &source[embedded.location().start_offset()..embedded.location().end_offset()];
+            let embedded_src =
+                &source[embedded.location().start_offset()..embedded.location().end_offset()];
             Correction::replace(node_start, node_end, format!("{}.to_s", embedded_src))
         }
     }

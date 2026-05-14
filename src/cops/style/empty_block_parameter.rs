@@ -68,8 +68,10 @@ impl Cop for EmptyBlockParameter {
 
         // Check if preceded by a space AND the char before the space is not `{`
         // (for brace blocks, eat trailing space instead)
-        if delete_start > 0 && source_bytes[delete_start - 1] == b' '
-            && delete_start >= 2 && source_bytes[delete_start - 2] != b'{'
+        if delete_start > 0
+            && source_bytes[delete_start - 1] == b' '
+            && delete_start >= 2
+            && source_bytes[delete_start - 2] != b'{'
         {
             delete_start -= 1;
         } else {
@@ -82,4 +84,6 @@ impl Cop for EmptyBlockParameter {
     }
 }
 
-crate::register_cop!("Style/EmptyBlockParameter", |_cfg| Some(Box::new(EmptyBlockParameter::new())));
+crate::register_cop!("Style/EmptyBlockParameter", |_cfg| Some(Box::new(
+    EmptyBlockParameter::new()
+)));

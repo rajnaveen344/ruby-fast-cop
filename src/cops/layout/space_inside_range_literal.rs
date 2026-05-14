@@ -9,11 +9,15 @@ use ruby_prism::Visit;
 pub struct SpaceInsideRangeLiteral;
 
 impl SpaceInsideRangeLiteral {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for SpaceInsideRangeLiteral {
-    fn name(&self) -> &'static str { "Layout/SpaceInsideRangeLiteral" }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceInsideRangeLiteral"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = RangeLiteralVisitor {
@@ -34,8 +38,13 @@ struct RangeLiteralVisitor<'a> {
 }
 
 impl RangeLiteralVisitor<'_> {
-    fn check_range(&mut self, loc: ruby_prism::Location, op_loc: ruby_prism::Location,
-                   left_end: Option<usize>, right_start: Option<usize>) {
+    fn check_range(
+        &mut self,
+        loc: ruby_prism::Location,
+        op_loc: ruby_prism::Location,
+        left_end: Option<usize>,
+        right_start: Option<usize>,
+    ) {
         let src = self.source;
         let range_start = loc.start_offset();
         let range_end = loc.end_offset();
@@ -82,11 +91,20 @@ impl RangeLiteralVisitor<'_> {
         let right_src = right_start.map(|rs| &src[rs..range_end]).unwrap_or("");
         let replacement = format!("{}{}{}", left_src, op_src, right_src);
 
-        let offense = self.ctx.offense_with_range(
-            "Layout/SpaceInsideRangeLiteral", msg, Severity::Convention,
-            range_start,
-            if range_line_start != range_line_end { range_end } else { range_end },
-        ).with_correction(Correction::replace(range_start, range_end, replacement));
+        let offense = self
+            .ctx
+            .offense_with_range(
+                "Layout/SpaceInsideRangeLiteral",
+                msg,
+                Severity::Convention,
+                range_start,
+                if range_line_start != range_line_end {
+                    range_end
+                } else {
+                    range_end
+                },
+            )
+            .with_correction(Correction::replace(range_start, range_end, replacement));
 
         self.offenses.push(offense);
     }
@@ -105,4 +123,6 @@ impl Visit<'_> for RangeLiteralVisitor<'_> {
     }
 }
 
-crate::register_cop!("Layout/SpaceInsideRangeLiteral", |_cfg| Some(Box::new(SpaceInsideRangeLiteral::new())));
+crate::register_cop!("Layout/SpaceInsideRangeLiteral", |_cfg| Some(Box::new(
+    SpaceInsideRangeLiteral::new()
+)));

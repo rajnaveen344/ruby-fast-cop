@@ -4,7 +4,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
-use ruby_prism::{Visit, WhileNode, UntilNode};
+use ruby_prism::{UntilNode, Visit, WhileNode};
 
 #[derive(Default)]
 pub struct WhileUntilDo;
@@ -40,7 +40,14 @@ struct WhileUntilDoVisitor<'a> {
 }
 
 impl<'a> WhileUntilDoVisitor<'a> {
-    fn check_while_like(&mut self, node_start: usize, cond_end: usize, do_loc: Option<ruby_prism::Location>, body_end: usize, keyword: &str) {
+    fn check_while_like(
+        &mut self,
+        node_start: usize,
+        cond_end: usize,
+        do_loc: Option<ruby_prism::Location>,
+        body_end: usize,
+        keyword: &str,
+    ) {
         let do_loc = match do_loc {
             Some(d) => d,
             None => return,
@@ -58,11 +65,12 @@ impl<'a> WhileUntilDoVisitor<'a> {
         let do_start = do_loc.start_offset();
         let do_end = do_loc.end_offset();
         // Delete ` do` — include the preceding space
-        let del_start = if do_start > 0 && self.ctx.source.as_bytes().get(do_start - 1) == Some(&b' ') {
-            do_start - 1
-        } else {
-            do_start
-        };
+        let del_start =
+            if do_start > 0 && self.ctx.source.as_bytes().get(do_start - 1) == Some(&b' ') {
+                do_start - 1
+            } else {
+                do_start
+            };
         let correction = crate::offense::Correction::delete(del_start, do_end);
         let mut offense = self.ctx.offense_with_range(
             "Style/WhileUntilDo",
@@ -79,7 +87,8 @@ impl<'a> WhileUntilDoVisitor<'a> {
 impl Visit<'_> for WhileUntilDoVisitor<'_> {
     fn visit_while_node(&mut self, node: &WhileNode) {
         let do_loc = node.do_keyword_loc();
-        let body_end = node.closing_loc()
+        let body_end = node
+            .closing_loc()
             .map(|l| l.start_offset())
             .unwrap_or_else(|| node.location().end_offset());
         self.check_while_like(
@@ -94,7 +103,8 @@ impl Visit<'_> for WhileUntilDoVisitor<'_> {
 
     fn visit_until_node(&mut self, node: &UntilNode) {
         let do_loc = node.do_keyword_loc();
-        let body_end = node.closing_loc()
+        let body_end = node
+            .closing_loc()
             .map(|l| l.start_offset())
             .unwrap_or_else(|| node.location().end_offset());
         self.check_while_like(

@@ -80,9 +80,11 @@ impl Cop for ClosingHeredocIndentation {
             };
 
             // Find closing delimiter line: must be on its own line, possibly indented
-            let closing_re = Regex::new(
-                &format!(r"(?m)^([ \t]*)({})[ \t]*$", regex::escape(delimiter))
-            ).unwrap();
+            let closing_re = Regex::new(&format!(
+                r"(?m)^([ \t]*)({})[ \t]*$",
+                regex::escape(delimiter)
+            ))
+            .unwrap();
 
             let search_body = &source[body_start..];
             let closing_caps = match closing_re.captures(search_body) {
@@ -103,7 +105,8 @@ impl Cop for ClosingHeredocIndentation {
             // Also compute: column of start of the statement containing the heredoc.
             // If the heredoc is an argument (code before << on same line),
             // the closing may be aligned with the outermost statement start.
-            let line_containing_opening_start = source[..opening_start].rfind('\n').map_or(0, |p| p + 1);
+            let line_containing_opening_start =
+                source[..opening_start].rfind('\n').map_or(0, |p| p + 1);
             let code_before_heredoc = source[line_containing_opening_start..opening_start].trim();
             // is_argument: heredoc is an arg if there's code before it on the same line,
             // OR if the previous line ends with a continuation char (comma/open-paren/backslash)
@@ -136,12 +139,17 @@ impl Cop for ClosingHeredocIndentation {
                         min_indent = indent;
                     }
                     // Check if previous line ends with comma (continuation)
-                    if scan == 0 { break; }
+                    if scan == 0 {
+                        break;
+                    }
                     let prev_line_end = scan - 1; // the '\n'
                     let prev_line_start = source[..prev_line_end].rfind('\n').map_or(0, |p| p + 1);
                     let prev_line = source[prev_line_start..prev_line_end].trim_end();
                     let prev_line_trimmed = prev_line.trim_end_matches(|c: char| c.is_whitespace());
-                    if prev_line_trimmed.ends_with(',') || prev_line_trimmed.ends_with('(') || prev_line_trimmed.ends_with('\\') {
+                    if prev_line_trimmed.ends_with(',')
+                        || prev_line_trimmed.ends_with('(')
+                        || prev_line_trimmed.ends_with('\\')
+                    {
                         scan = prev_line_start;
                     } else {
                         break;
@@ -153,16 +161,30 @@ impl Cop for ClosingHeredocIndentation {
             };
 
             // Offense: closing doesn't match expected, AND (if argument) doesn't match stmt start
-            let closing_ok = closing_indent == expected_indent
-                || (is_argument && closing_indent == stmt_indent);
+            let closing_ok =
+                closing_indent == expected_indent || (is_argument && closing_indent == stmt_indent);
             if !closing_ok {
                 let msg = format!("`{}` is not aligned with `<<-{}`.", delimiter, delimiter)
-                    .replace("<<-", if source[opening_start..opening_end].contains("<<~") { "<<~" } else { "<<-" });
+                    .replace(
+                        "<<-",
+                        if source[opening_start..opening_end].contains("<<~") {
+                            "<<~"
+                        } else {
+                            "<<-"
+                        },
+                    );
                 // Rebuild with correct prefix
-                let op_indicator = &source[opening_start..opening_start+3];
-                let msg = format!("`{}` is not aligned with `{}{}`.", delimiter,
-                    if op_indicator.starts_with("<<~") { "<<~" } else { "<<-" },
-                    delimiter);
+                let op_indicator = &source[opening_start..opening_start + 3];
+                let msg = format!(
+                    "`{}` is not aligned with `{}{}`.",
+                    delimiter,
+                    if op_indicator.starts_with("<<~") {
+                        "<<~"
+                    } else {
+                        "<<-"
+                    },
+                    delimiter
+                );
 
                 // Correction: replace leading whitespace of closing line
                 let new_indent = " ".repeat(expected_indent);
@@ -181,7 +203,8 @@ impl Cop for ClosingHeredocIndentation {
                         Severity::Convention,
                         Location::from_offsets(source, closing_abs_start, closing_abs_end),
                         ctx.filename,
-                    ).with_correction(correction)
+                    )
+                    .with_correction(correction),
                 );
             }
 

@@ -4,7 +4,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Edit, Offense, Severity};
-use ruby_prism::{Visit, ProgramNode};
+use ruby_prism::{ProgramNode, Visit};
 
 pub struct NumericLiteralPrefix {
     octal_style: OctalStyle,
@@ -18,7 +18,9 @@ enum OctalStyle {
 
 impl Default for NumericLiteralPrefix {
     fn default() -> Self {
-        Self { octal_style: OctalStyle::ZeroWithO }
+        Self {
+            octal_style: OctalStyle::ZeroWithO,
+        }
     }
 }
 
@@ -72,7 +74,9 @@ impl<'a, 'b> PrefixVisitor<'a, 'b> {
             format!("0b{}", &src[2..])
         } else if src.starts_with("0d") || src.starts_with("0D") {
             src[2..].to_string()
-        } else if src.len() > 1 && src.starts_with('0') && src.as_bytes()[1].is_ascii_digit()
+        } else if src.len() > 1
+            && src.starts_with('0')
+            && src.as_bytes()[1].is_ascii_digit()
             && self.cop.octal_style == OctalStyle::ZeroWithO
         {
             format!("0o{}", &src[1..])
@@ -80,7 +84,11 @@ impl<'a, 'b> PrefixVisitor<'a, 'b> {
             return None;
         };
         Some(Correction {
-            edits: vec![Edit { start_offset: start, end_offset: end, replacement }],
+            edits: vec![Edit {
+                start_offset: start,
+                end_offset: end,
+                replacement,
+            }],
         })
     }
 }
@@ -94,7 +102,9 @@ impl<'a, 'b> Visit<'_> for PrefixVisitor<'a, 'b> {
             return;
         }
 
-        let msg = if src.starts_with("0O") || (src.starts_with("0o") && self.cop.octal_style == OctalStyle::ZeroOnly) {
+        let msg = if src.starts_with("0O")
+            || (src.starts_with("0o") && self.cop.octal_style == OctalStyle::ZeroOnly)
+        {
             if self.cop.octal_style == OctalStyle::ZeroOnly {
                 Some("Use 0 for octal literals.")
             } else {
@@ -114,7 +124,9 @@ impl<'a, 'b> Visit<'_> for PrefixVisitor<'a, 'b> {
             Some("Use 0b for binary literals.")
         } else if src.starts_with("0d") || src.starts_with("0D") {
             Some("Do not use prefixes for decimal literals.")
-        } else if src.len() > 1 && src.starts_with('0') && src.as_bytes()[1].is_ascii_digit()
+        } else if src.len() > 1
+            && src.starts_with('0')
+            && src.as_bytes()[1].is_ascii_digit()
             && self.cop.octal_style == OctalStyle::ZeroWithO
         {
             // Legacy octal `01234` and we want 0o
@@ -125,7 +137,9 @@ impl<'a, 'b> Visit<'_> for PrefixVisitor<'a, 'b> {
 
         if let Some(m) = msg {
             let correction = self.build_correction(src, loc.start_offset(), loc.end_offset());
-            let offense = self.ctx.offense(self.cop.name(), m, self.cop.severity(), &loc);
+            let offense = self
+                .ctx
+                .offense(self.cop.name(), m, self.cop.severity(), &loc);
             self.offenses.push(if let Some(c) = correction {
                 offense.with_correction(c)
             } else {

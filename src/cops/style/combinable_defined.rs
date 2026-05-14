@@ -13,15 +13,24 @@ const MSG: &str = "Combine nested `defined?` calls.";
 pub struct CombinableDefined;
 
 impl CombinableDefined {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for CombinableDefined {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = AndVisitor { ctx, offenses: Vec::new() };
+        let mut v = AndVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -62,7 +71,8 @@ impl<'a> AndVisitor<'a> {
         }
 
         // Compute namespace texts (a leaf contributes its namespace, if any).
-        let namespace_texts: Vec<&str> = leaves.iter()
+        let namespace_texts: Vec<&str> = leaves
+            .iter()
             .filter_map(|l| l.namespace_range.map(|(s, e)| self.ctx.src(s, e)))
             .collect();
 
@@ -86,7 +96,8 @@ impl<'a> AndVisitor<'a> {
 
         let n_start = node.location().start_offset();
         let n_end = node.location().end_offset();
-        let offense = self.ctx
+        let offense = self
+            .ctx
             .offense_with_range(COP_NAME, MSG, Severity::Convention, n_start, n_end)
             .with_correction(Correction { edits });
 
@@ -134,7 +145,10 @@ fn namespace_offsets(node: &Node) -> Option<(usize, usize)> {
         Node::ConstantPathNode { .. } => {
             let cp = node.as_constant_path_node().unwrap();
             let parent = cp.parent()?;
-            Some((parent.location().start_offset(), parent.location().end_offset()))
+            Some((
+                parent.location().start_offset(),
+                parent.location().end_offset(),
+            ))
         }
         Node::CallNode { .. } => {
             let c = node.as_call_node().unwrap();
@@ -151,7 +165,9 @@ fn remove_term_edit(ctx: &CheckContext, leaf: &Leaf) -> Option<Edit> {
         // RHS: scan backwards from leaf.start to find preceding `&&`/`and`.
         let mut pos = leaf.leaf_start;
         loop {
-            if pos == 0 { return None; }
+            if pos == 0 {
+                return None;
+            }
             pos -= 1;
             let after = &ctx.source[pos..];
             if after.starts_with("&&") || after.starts_with("and ") || after.starts_with("and\t") {
@@ -162,12 +178,18 @@ fn remove_term_edit(ctx: &CheckContext, leaf: &Leaf) -> Option<Edit> {
         let begin_pos = pos.saturating_sub(1);
         let end_pos = leaf.leaf_end;
         let (_lo, hi) = trim_right_space(bytes, end_pos);
-        Some(Edit { start_offset: begin_pos, end_offset: hi, replacement: String::new() })
+        Some(Edit {
+            start_offset: begin_pos,
+            end_offset: hi,
+            replacement: String::new(),
+        })
     } else {
         // LHS: scan forwards from leaf.end to find following `&&`/`and`.
         let mut pos = leaf.leaf_end;
         loop {
-            if pos >= ctx.source.len() { return None; }
+            if pos >= ctx.source.len() {
+                return None;
+            }
             let after = &ctx.source[pos..];
             if after.starts_with("&&") {
                 pos += 2;
@@ -181,7 +203,11 @@ fn remove_term_edit(ctx: &CheckContext, leaf: &Leaf) -> Option<Edit> {
         }
         let begin_pos = leaf.leaf_start;
         let (_lo, hi) = trim_right_space(bytes, pos);
-        Some(Edit { start_offset: begin_pos, end_offset: hi, replacement: String::new() })
+        Some(Edit {
+            start_offset: begin_pos,
+            end_offset: hi,
+            replacement: String::new(),
+        })
     }
 }
 
@@ -193,4 +219,6 @@ fn trim_right_space(bytes: &[u8], hi: usize) -> (usize, usize) {
     (0, h)
 }
 
-crate::register_cop!("Style/CombinableDefined", |_cfg| Some(Box::new(CombinableDefined::new())));
+crate::register_cop!("Style/CombinableDefined", |_cfg| Some(Box::new(
+    CombinableDefined::new()
+)));

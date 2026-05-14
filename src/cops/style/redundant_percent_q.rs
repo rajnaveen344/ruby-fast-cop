@@ -14,7 +14,9 @@ const MSG_BIG_Q: &str = "Use `%Q` only for strings that contain both single quot
 pub struct RedundantPercentQ;
 
 impl RedundantPercentQ {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     /// Check whether string body contains both ' and "
     fn has_both_quotes(body: &str) -> bool {
@@ -38,7 +40,9 @@ impl RedundantPercentQ {
     fn q_correction(body: &str) -> Option<String> {
         let has_single = body.contains('\'');
         let has_double = body.contains('"');
-        if has_single && has_double { return None; } // keep %q
+        if has_single && has_double {
+            return None;
+        } // keep %q
         if has_single {
             // Has single quotes, no double → use double quotes
             Some(format!("\"{}\"", body))
@@ -52,7 +56,9 @@ impl RedundantPercentQ {
     fn big_q_correction_static(body: &str) -> Option<String> {
         let has_single = body.contains('\'');
         let has_double = body.contains('"');
-        if has_single && has_double { return None; }
+        if has_single && has_double {
+            return None;
+        }
         if has_double {
             // Use single quotes
             Some(format!("'{}'", body))
@@ -89,29 +95,45 @@ struct RedundantPercentQVisitor<'a> {
 impl<'a> RedundantPercentQVisitor<'a> {
     fn check_static_string(&mut self, open_start: usize, open_end: usize, node_end: usize) {
         let open_src = &self.ctx.source[open_start..open_end];
-        let Some(ty) = percent_literal::percent_type(open_src) else { return };
-        if ty != "%q" && ty != "%Q" { return; }
+        let Some(ty) = percent_literal::percent_type(open_src) else {
+            return;
+        };
+        if ty != "%q" && ty != "%Q" {
+            return;
+        }
 
         // Get body: between opening delimiter end and closing delimiter (last char)
-        if node_end < open_end + 1 { return; }
+        if node_end < open_end + 1 {
+            return;
+        }
         let body = &self.ctx.source[open_end..node_end - 1];
 
         // Skip if body has string interpolation start (for %q only — %Q is dynamic)
         if ty == "%q" {
             // %q: only flag if no escaped non-backslash chars (those need %q to work)
             // Escaped backslash `\\` is fine — flag those. Only skip if \x (x != \).
-            if has_non_backslash_escape(body) { return; }
+            if has_non_backslash_escape(body) {
+                return;
+            }
 
             // Skip if body has interpolation literal `#{`
-            if body.contains("#{") { return; }
+            if body.contains("#{") {
+                return;
+            }
 
             let has_both = body.contains('\'') && body.contains('"');
-            if has_both { return; }
+            if has_both {
+                return;
+            }
 
             // Flag
             let correction = RedundantPercentQ::q_correction(body);
             let offense = self.ctx.offense_with_range(
-                "Style/RedundantPercentQ", MSG_Q, Severity::Convention, open_start, node_end,
+                "Style/RedundantPercentQ",
+                MSG_Q,
+                Severity::Convention,
+                open_start,
+                node_end,
             );
             let offense = if let Some(corr) = correction {
                 offense.with_correction(Correction::replace(open_start, node_end, corr))
@@ -123,19 +145,27 @@ impl<'a> RedundantPercentQVisitor<'a> {
             // %Q static (no interpolation)
             // Has both quotes → keep
             let has_both = body.contains('\'') && body.contains('"');
-            if has_both { return; }
+            if has_both {
+                return;
+            }
 
             // Has escaped special char (not backslash) → keep
             // e.g. \t, \n → keep
             let has_escape_seq = has_special_escape(body);
-            if has_escape_seq { return; }
+            if has_escape_seq {
+                return;
+            }
 
             // Has double quotes? → use single-quote wrapping
             let has_double = body.contains('"');
 
             let correction = RedundantPercentQ::big_q_correction_static(body);
             let offense = self.ctx.offense_with_range(
-                "Style/RedundantPercentQ", MSG_BIG_Q, Severity::Convention, open_start, node_end,
+                "Style/RedundantPercentQ",
+                MSG_BIG_Q,
+                Severity::Convention,
+                open_start,
+                node_end,
             );
             let offense = if let Some(corr) = correction {
                 offense.with_correction(Correction::replace(open_start, node_end, corr))
@@ -148,22 +178,37 @@ impl<'a> RedundantPercentQVisitor<'a> {
 
     fn check_dynamic_string(&mut self, open_start: usize, open_end: usize, node_end: usize) {
         let open_src = &self.ctx.source[open_start..open_end];
-        let Some(ty) = percent_literal::percent_type(open_src) else { return };
-        if ty != "%Q" { return; }
+        let Some(ty) = percent_literal::percent_type(open_src) else {
+            return;
+        };
+        if ty != "%Q" {
+            return;
+        }
 
         let body = &self.ctx.source[open_end..node_end - 1];
 
         // Has both quotes → keep
-        if body.contains('\'') && body.contains('"') { return; }
+        if body.contains('\'') && body.contains('"') {
+            return;
+        }
 
         // Has double quotes → keep
-        if body.contains('"') { return; }
+        if body.contains('"') {
+            return;
+        }
 
         // Flag: use "..."
         let correction = format!("\"{}\"", body);
-        let offense = self.ctx.offense_with_range(
-            "Style/RedundantPercentQ", MSG_BIG_Q, Severity::Convention, open_start, node_end,
-        ).with_correction(Correction::replace(open_start, node_end, correction));
+        let offense = self
+            .ctx
+            .offense_with_range(
+                "Style/RedundantPercentQ",
+                MSG_BIG_Q,
+                Severity::Convention,
+                open_start,
+                node_end,
+            )
+            .with_correction(Correction::replace(open_start, node_end, correction));
         self.offenses.push(offense);
     }
 }

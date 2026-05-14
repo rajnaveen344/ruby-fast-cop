@@ -17,7 +17,9 @@ pub struct RedundantFilterChain {
 
 impl RedundantFilterChain {
     pub fn new() -> Self {
-        Self { active_support: false }
+        Self {
+            active_support: false,
+        }
     }
 
     pub fn with_config(active_support: bool) -> Self {
@@ -148,7 +150,13 @@ impl Cop for RedundantFilterChain {
         ];
 
         let offense = ctx
-            .offense_with_range(self.name(), &msg, self.severity(), filter_sel_start, pred_end)
+            .offense_with_range(
+                self.name(),
+                &msg,
+                self.severity(),
+                filter_sel_start,
+                pred_end,
+            )
             .with_correction(Correction { edits });
         vec![offense]
     }
@@ -159,7 +167,11 @@ crate::register_cop!("Style/RedundantFilterChain", |cfg| {
     let active_support = cop_config
         .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
         .and_then(|v| v.as_bool())
-        .or_else(|| cop_config.and_then(|c| c.raw.get("ActiveSupportExtensionsEnabled")).and_then(|v| v.as_bool()))
+        .or_else(|| {
+            cop_config
+                .and_then(|c| c.raw.get("ActiveSupportExtensionsEnabled"))
+                .and_then(|v| v.as_bool())
+        })
         .unwrap_or(false);
     Some(Box::new(RedundantFilterChain::with_config(active_support)))
 });

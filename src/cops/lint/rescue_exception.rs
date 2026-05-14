@@ -83,7 +83,10 @@ impl Cop for RescueException {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = RescueExceptionVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = RescueExceptionVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }

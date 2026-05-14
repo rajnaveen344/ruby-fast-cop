@@ -157,10 +157,8 @@ impl HeredocIndentation {
             }
 
             // Find closing delimiter (alone on its line, possibly indented)
-            let closing_re = Regex::new(
-                &format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter)),
-            )
-            .unwrap();
+            let closing_re =
+                Regex::new(&format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter))).unwrap();
             let body_end_match = match closing_re.find(&source[body_start..]) {
                 Some(m) => m,
                 None => continue,
@@ -258,7 +256,11 @@ impl HeredocIndentation {
                 if let Some(e) = closing_indent_edit(base_indent) {
                     edits.push(e);
                 }
-                if edits.is_empty() { None } else { Some(Correction { edits }) }
+                if edits.is_empty() {
+                    None
+                } else {
+                    Some(Correction { edits })
+                }
             } else {
                 // Non-squiggly: convert opening marker to <<~ and re-indent body + closing.
                 // Edit 1: replace <<- or << with <<~
@@ -306,11 +308,7 @@ impl Cop for HeredocIndentation {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        _node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         self.check_heredocs(ctx.source, ctx)
     }
 }
@@ -320,9 +318,11 @@ crate::register_cop!("Layout/HeredocIndentation", |cfg| {
     let active_support = cop_config
         .and_then(|c| c.raw.get("ActiveSupportExtensionsEnabled"))
         .and_then(|v| v.as_bool())
-        .or_else(|| cop_config
-            .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
-            .and_then(|v| v.as_bool()))
+        .or_else(|| {
+            cop_config
+                .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
+                .and_then(|v| v.as_bool())
+        })
         .unwrap_or(false);
     let ll_config = cfg.get_cop_config("Layout/LineLength");
     let max_line_length = cop_config
@@ -333,9 +333,16 @@ crate::register_cop!("Layout/HeredocIndentation", |cfg| {
     let allow_heredoc = cop_config
         .and_then(|c| c.raw.get("AllowHeredoc"))
         .and_then(|v| v.as_bool())
-        .or_else(|| ll_config
-            .and_then(|c| c.raw.get("AllowHeredoc"))
-            .and_then(|v| v.as_bool()))
+        .or_else(|| {
+            ll_config
+                .and_then(|c| c.raw.get("AllowHeredoc"))
+                .and_then(|v| v.as_bool())
+        })
         .unwrap_or(true);
-    Some(Box::new(HeredocIndentation::with_config(2, active_support, max_line_length, allow_heredoc)))
+    Some(Box::new(HeredocIndentation::with_config(
+        2,
+        active_support,
+        max_line_length,
+        allow_heredoc,
+    )))
 });

@@ -21,8 +21,12 @@ impl Default for EmptyFile {
 }
 
 impl Cop for EmptyFile {
-    fn name(&self) -> &'static str { "Lint/EmptyFile" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EmptyFile"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if ctx.source.is_empty() {
@@ -57,7 +61,8 @@ impl Cop for EmptyFile {
 }
 
 crate::register_cop!("Lint/EmptyFile", |cfg| {
-    let allow = cfg.get_cop_config("Lint/EmptyFile")
+    let allow = cfg
+        .get_cop_config("Lint/EmptyFile")
         .and_then(|c| c.raw.get("AllowComments"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);

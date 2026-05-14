@@ -9,11 +9,15 @@ use ruby_prism::Visit;
 pub struct SpaceAfterMethodName;
 
 impl SpaceAfterMethodName {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for SpaceAfterMethodName {
-    fn name(&self) -> &'static str { "Layout/SpaceAfterMethodName" }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceAfterMethodName"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = SpaceAfterMethodNameVisitor {
@@ -46,12 +50,18 @@ impl Visit<'_> for SpaceAfterMethodNameVisitor<'_> {
 
                 if lparen_start > name_end {
                     // There's space between name and (
-                    let msg = "Do not put a space between a method name and the opening parenthesis.";
-                    let offense = self.ctx.offense_with_range(
-                        "Layout/SpaceAfterMethodName", msg, Severity::Convention,
-                        name_end,
-                        lparen_start,
-                    ).with_correction(Correction::delete(name_end, lparen_start));
+                    let msg =
+                        "Do not put a space between a method name and the opening parenthesis.";
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Layout/SpaceAfterMethodName",
+                            msg,
+                            Severity::Convention,
+                            name_end,
+                            lparen_start,
+                        )
+                        .with_correction(Correction::delete(name_end, lparen_start));
                     self.offenses.push(offense);
                 }
                 let _ = params; // suppress warning
@@ -61,4 +71,6 @@ impl Visit<'_> for SpaceAfterMethodNameVisitor<'_> {
     }
 }
 
-crate::register_cop!("Layout/SpaceAfterMethodName", |_cfg| Some(Box::new(SpaceAfterMethodName::new())));
+crate::register_cop!("Layout/SpaceAfterMethodName", |_cfg| Some(Box::new(
+    SpaceAfterMethodName::new()
+)));

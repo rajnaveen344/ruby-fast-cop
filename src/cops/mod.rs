@@ -82,7 +82,13 @@ impl<'a> CheckContext<'a> {
         severity: Severity,
         loc: &ruby_prism::Location,
     ) -> Offense {
-        Offense::new(cop_name, message, severity, self.location(loc), self.filename)
+        Offense::new(
+            cop_name,
+            message,
+            severity,
+            self.location(loc),
+            self.filename,
+        )
     }
 
     /// Create an offense with custom byte range
@@ -109,7 +115,10 @@ impl<'a> CheckContext<'a> {
     /// 1-indexed line number at byte offset.
     #[inline]
     pub fn line_of(&self, offset: usize) -> usize {
-        1 + self.source.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count()
+        1 + self.source.as_bytes()[..offset]
+            .iter()
+            .filter(|&&b| b == b'\n')
+            .count()
     }
 
     /// 0-indexed column (byte-based) at byte offset.
@@ -134,8 +143,12 @@ impl<'a> CheckContext<'a> {
         let mut i = offset;
         while i > 0 {
             i -= 1;
-            if s[i] == b'\n' { return true; }
-            if s[i] != b' ' && s[i] != b'\t' { return false; }
+            if s[i] == b'\n' {
+                return true;
+            }
+            if s[i] != b' ' && s[i] != b'\t' {
+                return false;
+            }
         }
         true // start of file
     }
@@ -160,7 +173,9 @@ impl<'a> CheckContext<'a> {
     /// Extract the text of the line containing `offset` (without trailing newline).
     pub fn line_text(&self, offset: usize) -> &str {
         let start = self.line_start(offset);
-        let end = self.source[start..].find('\n').map_or(self.source.len(), |p| start + p);
+        let end = self.source[start..]
+            .find('\n')
+            .map_or(self.source.len(), |p| start + p);
         &self.source[start..end]
     }
 
@@ -283,11 +298,7 @@ pub trait Cop: Send + Sync {
     }
 
     /// Check the entire program (for file-level checks like frozen string literal)
-    fn check_program(
-        &self,
-        _node: &ruby_prism::ProgramNode,
-        _ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, _node: &ruby_prism::ProgramNode, _ctx: &CheckContext) -> Vec<Offense> {
         vec![]
     }
 
@@ -310,11 +321,7 @@ pub trait Cop: Send + Sync {
     }
 
     /// Check a WhenNode (case/when branch)
-    fn check_when(
-        &self,
-        _node: &ruby_prism::WhenNode,
-        _ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_when(&self, _node: &ruby_prism::WhenNode, _ctx: &CheckContext) -> Vec<Offense> {
         vec![]
     }
 
@@ -364,11 +371,7 @@ pub trait Cop: Send + Sync {
     }
 
     /// Check a LambdaNode (-> { ... })
-    fn check_lambda(
-        &self,
-        _node: &ruby_prism::LambdaNode,
-        _ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_lambda(&self, _node: &ruby_prism::LambdaNode, _ctx: &CheckContext) -> Vec<Offense> {
         vec![]
     }
 
@@ -516,28 +519,32 @@ impl Visit<'_> for CopRunner<'_> {
 
     fn visit_array_pattern_node(&mut self, node: &ruby_prism::ArrayPatternNode) {
         for cop in self.cops {
-            self.offenses.extend(cop.check_array_pattern(node, &self.ctx));
+            self.offenses
+                .extend(cop.check_array_pattern(node, &self.ctx));
         }
         ruby_prism::visit_array_pattern_node(self, node);
     }
 
     fn visit_hash_pattern_node(&mut self, node: &ruby_prism::HashPatternNode) {
         for cop in self.cops {
-            self.offenses.extend(cop.check_hash_pattern(node, &self.ctx));
+            self.offenses
+                .extend(cop.check_hash_pattern(node, &self.ctx));
         }
         ruby_prism::visit_hash_pattern_node(self, node);
     }
 
     fn visit_pre_execution_node(&mut self, node: &ruby_prism::PreExecutionNode) {
         for cop in self.cops {
-            self.offenses.extend(cop.check_pre_execution(node, &self.ctx));
+            self.offenses
+                .extend(cop.check_pre_execution(node, &self.ctx));
         }
         ruby_prism::visit_pre_execution_node(self, node);
     }
 
     fn visit_post_execution_node(&mut self, node: &ruby_prism::PostExecutionNode) {
         for cop in self.cops {
-            self.offenses.extend(cop.check_post_execution(node, &self.ctx));
+            self.offenses
+                .extend(cop.check_post_execution(node, &self.ctx));
         }
         ruby_prism::visit_post_execution_node(self, node);
     }
@@ -551,7 +558,8 @@ impl Visit<'_> for CopRunner<'_> {
 
     fn visit_class_variable_write_node(&mut self, node: &ruby_prism::ClassVariableWriteNode) {
         for cop in self.cops {
-            self.offenses.extend(cop.check_class_variable_write(node, &self.ctx));
+            self.offenses
+                .extend(cop.check_class_variable_write(node, &self.ctx));
         }
         ruby_prism::visit_class_variable_write_node(self, node);
     }
@@ -564,7 +572,10 @@ impl Visit<'_> for CopRunner<'_> {
         ruby_prism::visit_class_variable_or_write_node(self, node);
     }
 
-    fn visit_class_variable_and_write_node(&mut self, node: &ruby_prism::ClassVariableAndWriteNode) {
+    fn visit_class_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableAndWriteNode,
+    ) {
         for cop in self.cops {
             self.offenses
                 .extend(cop.check_class_variable_and_write(node, &self.ctx));
@@ -585,7 +596,8 @@ impl Visit<'_> for CopRunner<'_> {
 
     fn visit_constant_read_node(&mut self, node: &ruby_prism::ConstantReadNode) {
         for cop in self.cops {
-            self.offenses.extend(cop.check_constant_read(node, &self.ctx));
+            self.offenses
+                .extend(cop.check_constant_read(node, &self.ctx));
         }
         ruby_prism::visit_constant_read_node(self, node);
     }
@@ -599,7 +611,8 @@ impl Visit<'_> for CopRunner<'_> {
 
     fn visit_constant_path_node(&mut self, node: &ruby_prism::ConstantPathNode) {
         for cop in self.cops {
-            self.offenses.extend(cop.check_constant_path(node, &self.ctx));
+            self.offenses
+                .extend(cop.check_constant_path(node, &self.ctx));
         }
         ruby_prism::visit_constant_path_node(self, node);
     }
@@ -635,7 +648,15 @@ pub fn run_cops_full<'a>(
     target_ruby_version: f64,
     file_path: Option<&'a Path>,
 ) -> Vec<Offense> {
-    run_cops_with_peers(cops, result, source, filename, target_ruby_version, file_path, &[])
+    run_cops_with_peers(
+        cops,
+        result,
+        source,
+        filename,
+        target_ruby_version,
+        file_path,
+        &[],
+    )
 }
 
 /// Run cops with pre-computed peer offenses exposed via `CheckContext::peer_offenses`.

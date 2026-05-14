@@ -16,24 +16,94 @@ use std::collections::HashMap;
 /// `lib/rubocop/cop/mixin/utils/iterating_block.rb`.
 pub const KNOWN_ITERATING_METHODS: &[&str] = &[
     // Enumerable
-    "all?", "any?", "chain", "chunk", "chunk_while", "collect", "collect_concat",
-    "count", "cycle", "detect", "drop", "drop_while", "each", "each_cons",
-    "each_entry", "each_slice", "each_with_index", "each_with_object", "entries",
-    "filter", "filter_map", "find", "find_all", "find_index", "flat_map", "grep",
-    "grep_v", "group_by", "inject", "lazy", "map", "max", "max_by", "min",
-    "min_by", "minmax", "minmax_by", "none?", "one?", "partition", "reduce",
-    "reject", "reverse_each", "select", "slice_after", "slice_before",
-    "slice_when", "sort", "sort_by", "sum", "take", "take_while", "tally",
-    "to_h", "uniq", "zip",
+    "all?",
+    "any?",
+    "chain",
+    "chunk",
+    "chunk_while",
+    "collect",
+    "collect_concat",
+    "count",
+    "cycle",
+    "detect",
+    "drop",
+    "drop_while",
+    "each",
+    "each_cons",
+    "each_entry",
+    "each_slice",
+    "each_with_index",
+    "each_with_object",
+    "entries",
+    "filter",
+    "filter_map",
+    "find",
+    "find_all",
+    "find_index",
+    "flat_map",
+    "grep",
+    "grep_v",
+    "group_by",
+    "inject",
+    "lazy",
+    "map",
+    "max",
+    "max_by",
+    "min",
+    "min_by",
+    "minmax",
+    "minmax_by",
+    "none?",
+    "one?",
+    "partition",
+    "reduce",
+    "reject",
+    "reverse_each",
+    "select",
+    "slice_after",
+    "slice_before",
+    "slice_when",
+    "sort",
+    "sort_by",
+    "sum",
+    "take",
+    "take_while",
+    "tally",
+    "to_h",
+    "uniq",
+    "zip",
     // Enumerator
-    "with_index", "with_object",
+    "with_index",
+    "with_object",
     // Array
-    "bsearch", "bsearch_index", "collect!", "combination", "d_permutation",
-    "delete_if", "each_index", "keep_if", "map!", "permutation", "product",
-    "reject!", "repeat", "repeated_combination", "select!", "sort!",
+    "bsearch",
+    "bsearch_index",
+    "collect!",
+    "combination",
+    "d_permutation",
+    "delete_if",
+    "each_index",
+    "keep_if",
+    "map!",
+    "permutation",
+    "product",
+    "reject!",
+    "repeat",
+    "repeated_combination",
+    "select!",
+    "sort!",
     // Hash
-    "each_key", "each_pair", "each_value", "fetch", "fetch_values", "has_key?",
-    "merge", "merge!", "transform_keys", "transform_keys!", "transform_values",
+    "each_key",
+    "each_pair",
+    "each_value",
+    "fetch",
+    "fetch_values",
+    "has_key?",
+    "merge",
+    "merge!",
+    "transform_keys",
+    "transform_keys!",
+    "transform_values",
     "transform_values!",
 ];
 
@@ -58,7 +128,11 @@ pub struct MethodComplexityConfig {
 }
 
 /// Run the complexity analysis and append offenses.
-pub fn check_program(ctx: &CheckContext, cfg: &MethodComplexityConfig, offenses: &mut Vec<Offense>) {
+pub fn check_program(
+    ctx: &CheckContext,
+    cfg: &MethodComplexityConfig,
+    offenses: &mut Vec<Offense>,
+) {
     let result = ruby_prism::parse(ctx.source.as_bytes());
     let mut v = ComplexityVisitor { ctx, cfg, offenses };
     v.visit(&result.node());
@@ -71,22 +145,52 @@ struct ComplexityVisitor<'a> {
 }
 
 impl ComplexityVisitor<'_> {
-    fn maybe_check(&mut self, name: &str, body: Option<Node>, header_start: usize, header_end: usize) {
-        if is_method_allowed(&self.cfg.allowed_methods, &self.cfg.allowed_patterns, name, None) { return; }
-        let body = match body { Some(b) => b, None => return };
+    fn maybe_check(
+        &mut self,
+        name: &str,
+        body: Option<Node>,
+        header_start: usize,
+        header_end: usize,
+    ) {
+        if is_method_allowed(
+            &self.cfg.allowed_methods,
+            &self.cfg.allowed_patterns,
+            name,
+            None,
+        ) {
+            return;
+        }
+        let body = match body {
+            Some(b) => b,
+            None => return,
+        };
         let score = self.score_body(&body);
         // RuboCop compares complexity.ceil-style — scores are integers here.
-        if score <= self.cfg.max { return; }
-        let msg = self.cfg.msg_template
+        if score <= self.cfg.max {
+            return;
+        }
+        let msg = self
+            .cfg
+            .msg_template
             .replace("{method}", name)
             .replace("{complexity}", &score.to_string())
             .replace("{max}", &self.cfg.max.to_string());
         let loc = Location::from_offsets(self.ctx.source, header_start, header_end);
-        self.offenses.push(Offense::new(self.cfg.cop_name, msg, Severity::Convention, loc, self.ctx.filename));
+        self.offenses.push(Offense::new(
+            self.cfg.cop_name,
+            msg,
+            Severity::Convention,
+            loc,
+            self.ctx.filename,
+        ));
     }
 
     fn score_body(&self, body: &Node) -> usize {
-        let mut scorer = ScoreVisitor { kind: self.cfg.kind, score: 1, csend_seen: HashMap::new() };
+        let mut scorer = ScoreVisitor {
+            kind: self.cfg.kind,
+            score: 1,
+            csend_seen: HashMap::new(),
+        };
         scorer.visit(body);
         scorer.score
     }
@@ -115,14 +219,21 @@ impl Visit<'_> for ComplexityVisitor<'_> {
                                 Some(String::from_utf8_lossy(sym.unescaped().as_ref()).to_string())
                             } else if let Some(s) = a.as_string_node() {
                                 Some(String::from_utf8_lossy(s.unescaped().as_ref()).to_string())
-                            } else { None }
+                            } else {
+                                None
+                            }
                         })
                     });
                     if let Some(name) = arg_name {
                         let body = block_node.body();
                         let call_loc = node.location();
                         // Whole `define_method :name do ... end` range; Location clamps to first line.
-                        self.maybe_check(&name, body, call_loc.start_offset(), call_loc.end_offset());
+                        self.maybe_check(
+                            &name,
+                            body,
+                            call_loc.start_offset(),
+                            call_loc.end_offset(),
+                        );
                     }
                 }
             }
@@ -139,7 +250,9 @@ struct ScoreVisitor {
 }
 
 impl ScoreVisitor {
-    fn add(&mut self, n: usize) { self.score += n; }
+    fn add(&mut self, n: usize) {
+        self.score += n;
+    }
 }
 
 impl Visit<'_> for ScoreVisitor {
@@ -149,7 +262,10 @@ impl Visit<'_> for ScoreVisitor {
         self.csend_seen.remove(&name);
         ruby_prism::visit_local_variable_write_node(self, node);
     }
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
         let name = node_name!(node).to_string();
         self.csend_seen.remove(&name);
         self.add(1); // `foo &&= x` counts like `&&`
@@ -161,7 +277,10 @@ impl Visit<'_> for ScoreVisitor {
         self.add(1); // `foo ||= x` counts like `||`
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         let name = node_name!(node).to_string();
         self.csend_seen.remove(&name);
         ruby_prism::visit_local_variable_operator_write_node(self, node);
@@ -183,7 +302,11 @@ impl Visit<'_> for ScoreVisitor {
                     _ => false,
                 };
                 let is_elsif_follow = matches!(&sub, Some(Node::IfNode { .. }));
-                if has_real_else && !is_elsif_follow { self.add(2); } else { self.add(1); }
+                if has_real_else && !is_elsif_follow {
+                    self.add(2);
+                } else {
+                    self.add(1);
+                }
             }
         }
         ruby_prism::visit_if_node(self, node);
@@ -210,9 +333,20 @@ impl Visit<'_> for ScoreVisitor {
         ruby_prism::visit_for_node(self, node);
     }
 
+    fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode) {
+        if node.rescue_clause().is_some() {
+            self.add(1);
+        }
+        ruby_prism::visit_begin_node(self, node);
+    }
+
     fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode) {
-        self.add(1);
         ruby_prism::visit_rescue_node(self, node);
+    }
+
+    fn visit_rescue_modifier_node(&mut self, node: &ruby_prism::RescueModifierNode) {
+        self.add(1);
+        ruby_prism::visit_rescue_modifier_node(self, node);
     }
 
     fn visit_when_node(&mut self, node: &ruby_prism::WhenNode) {
@@ -261,47 +395,67 @@ impl Visit<'_> for ScoreVisitor {
     }
 
     // Instance/class/global/constant/call/index ||= and &&= — count like ||/&&.
-    fn visit_instance_variable_or_write_node(&mut self, n: &ruby_prism::InstanceVariableOrWriteNode) {
-        self.add(1); ruby_prism::visit_instance_variable_or_write_node(self, n);
+    fn visit_instance_variable_or_write_node(
+        &mut self,
+        n: &ruby_prism::InstanceVariableOrWriteNode,
+    ) {
+        self.add(1);
+        ruby_prism::visit_instance_variable_or_write_node(self, n);
     }
-    fn visit_instance_variable_and_write_node(&mut self, n: &ruby_prism::InstanceVariableAndWriteNode) {
-        self.add(1); ruby_prism::visit_instance_variable_and_write_node(self, n);
+    fn visit_instance_variable_and_write_node(
+        &mut self,
+        n: &ruby_prism::InstanceVariableAndWriteNode,
+    ) {
+        self.add(1);
+        ruby_prism::visit_instance_variable_and_write_node(self, n);
     }
     fn visit_class_variable_or_write_node(&mut self, n: &ruby_prism::ClassVariableOrWriteNode) {
-        self.add(1); ruby_prism::visit_class_variable_or_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_class_variable_or_write_node(self, n);
     }
     fn visit_class_variable_and_write_node(&mut self, n: &ruby_prism::ClassVariableAndWriteNode) {
-        self.add(1); ruby_prism::visit_class_variable_and_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_class_variable_and_write_node(self, n);
     }
     fn visit_global_variable_or_write_node(&mut self, n: &ruby_prism::GlobalVariableOrWriteNode) {
-        self.add(1); ruby_prism::visit_global_variable_or_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_global_variable_or_write_node(self, n);
     }
     fn visit_global_variable_and_write_node(&mut self, n: &ruby_prism::GlobalVariableAndWriteNode) {
-        self.add(1); ruby_prism::visit_global_variable_and_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_global_variable_and_write_node(self, n);
     }
     fn visit_constant_or_write_node(&mut self, n: &ruby_prism::ConstantOrWriteNode) {
-        self.add(1); ruby_prism::visit_constant_or_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_constant_or_write_node(self, n);
     }
     fn visit_constant_and_write_node(&mut self, n: &ruby_prism::ConstantAndWriteNode) {
-        self.add(1); ruby_prism::visit_constant_and_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_constant_and_write_node(self, n);
     }
     fn visit_constant_path_or_write_node(&mut self, n: &ruby_prism::ConstantPathOrWriteNode) {
-        self.add(1); ruby_prism::visit_constant_path_or_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_constant_path_or_write_node(self, n);
     }
     fn visit_constant_path_and_write_node(&mut self, n: &ruby_prism::ConstantPathAndWriteNode) {
-        self.add(1); ruby_prism::visit_constant_path_and_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_constant_path_and_write_node(self, n);
     }
     fn visit_call_or_write_node(&mut self, n: &ruby_prism::CallOrWriteNode) {
-        self.add(1); ruby_prism::visit_call_or_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_call_or_write_node(self, n);
     }
     fn visit_call_and_write_node(&mut self, n: &ruby_prism::CallAndWriteNode) {
-        self.add(1); ruby_prism::visit_call_and_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_call_and_write_node(self, n);
     }
     fn visit_index_or_write_node(&mut self, n: &ruby_prism::IndexOrWriteNode) {
-        self.add(1); ruby_prism::visit_index_or_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_index_or_write_node(self, n);
     }
     fn visit_index_and_write_node(&mut self, n: &ruby_prism::IndexAndWriteNode) {
-        self.add(1); ruby_prism::visit_index_and_write_node(self, n);
+        self.add(1);
+        ruby_prism::visit_index_and_write_node(self, n);
     }
 
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
@@ -334,8 +488,8 @@ impl Visit<'_> for ScoreVisitor {
                     // Recurse into block body
                 }
                 Node::BlockArgumentNode { .. } => {
-                    // `.map(&:to_s)` — block_pass. Cyclomatic counts this as +1 always.
-                    if matches!(self.kind, ComplexityKind::Cyclomatic) {
+                    // `.map(&:to_s)` — block_pass counts only for known iterating methods.
+                    if is_iterating_method(&node_name!(node)) {
                         self.add(1);
                     }
                 }

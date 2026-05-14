@@ -23,7 +23,9 @@ pub struct MixinGrouping {
 
 impl Default for MixinGrouping {
     fn default() -> Self {
-        Self { style: Style::Separated }
+        Self {
+            style: Style::Separated,
+        }
     }
 }
 
@@ -75,9 +77,13 @@ impl MixinGrouping {
     fn node_args_sources<'a>(node: &'a Node<'a>, source: &str) -> Vec<String> {
         if let Some(call) = node.as_call_node() {
             if let Some(args) = call.arguments() {
-                return args.arguments().iter().map(|a| {
-                    source[a.location().start_offset()..a.location().end_offset()].to_string()
-                }).collect();
+                return args
+                    .arguments()
+                    .iter()
+                    .map(|a| {
+                        source[a.location().start_offset()..a.location().end_offset()].to_string()
+                    })
+                    .collect();
             }
         }
         vec![]
@@ -107,10 +113,7 @@ impl MixinGrouping {
                     if argc > 1 {
                         let start = node.location().start_offset();
                         let end = node.location().end_offset();
-                        let msg = format!(
-                            "Put `{}` mixins in separate statements.",
-                            mixin_name
-                        );
+                        let msg = format!("Put `{}` mixins in separate statements.", mixin_name);
                         // Build correction: replace node with N separate lines (reversed)
                         let args = Self::node_args_sources(node, ctx.source);
                         let indent = Self::get_indent(ctx.source, start);
@@ -118,14 +121,20 @@ impl MixinGrouping {
                         let mut lines: Vec<String> = Vec::new();
                         // First line (no indent prefix added - it's already in place)
                         lines.push(format!("{} {}", mixin_name, args.last().unwrap()));
-                        for arg in args[..args.len()-1].iter().rev() {
+                        for arg in args[..args.len() - 1].iter().rev() {
                             lines.push(format!("{}{} {}", indent, mixin_name, arg));
                         }
                         let replacement = lines.join("\n");
                         let correction = Correction::replace(start, end, replacement);
                         offenses.push(
-                            ctx.offense_with_range(cop_name, &msg, Severity::Convention, start, end)
-                                .with_correction(correction)
+                            ctx.offense_with_range(
+                                cop_name,
+                                &msg,
+                                Severity::Convention,
+                                start,
+                                end,
+                            )
+                            .with_correction(correction),
                         );
                     }
                 }
@@ -134,17 +143,23 @@ impl MixinGrouping {
                 // Group by mixin method name
                 // For each method with >1 sibling: first gets grouped replacement, rest get removed
                 let source = ctx.source;
-                let mut processed: std::collections::HashSet<String> = std::collections::HashSet::new();
+                let mut processed: std::collections::HashSet<String> =
+                    std::collections::HashSet::new();
 
                 for (idx, mixin_name) in &mixin_calls {
-                    if processed.contains(mixin_name) { continue; }
+                    if processed.contains(mixin_name) {
+                        continue;
+                    }
 
-                    let siblings: Vec<usize> = mixin_calls.iter()
+                    let siblings: Vec<usize> = mixin_calls
+                        .iter()
                         .filter(|(_, n)| n == mixin_name)
                         .map(|(i, _)| *i)
                         .collect();
 
-                    if siblings.len() <= 1 { continue; }
+                    if siblings.len() <= 1 {
+                        continue;
+                    }
                     processed.insert(mixin_name.clone());
 
                     // Collect all args from all siblings (reversed order like RuboCop)
@@ -191,8 +206,14 @@ impl MixinGrouping {
                         };
 
                         offenses.push(
-                            ctx.offense_with_range(cop_name, &msg, Severity::Convention, sib_start, sib_end)
-                                .with_correction(correction)
+                            ctx.offense_with_range(
+                                cop_name,
+                                &msg,
+                                Severity::Convention,
+                                sib_start,
+                                sib_end,
+                            )
+                            .with_correction(correction),
                         );
                     }
                 }

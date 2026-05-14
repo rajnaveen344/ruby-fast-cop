@@ -8,15 +8,24 @@ use ruby_prism::{Node, Visit};
 pub struct EnsureReturn;
 
 impl EnsureReturn {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for EnsureReturn {
-    fn name(&self) -> &'static str { "Lint/EnsureReturn" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EnsureReturn"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -46,18 +55,24 @@ impl<'a> Visitor<'a> {
             Node::DefNode { .. } | Node::SingletonClassNode { .. } | Node::LambdaNode { .. } => {}
             Node::StatementsNode { .. } => {
                 let n = node.as_statements_node().unwrap();
-                for child in n.body().iter() { self.find_bare_returns(&child); }
+                for child in n.body().iter() {
+                    self.find_bare_returns(&child);
+                }
             }
             Node::BeginNode { .. } => {
                 let n = node.as_begin_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for child in s.body().iter() { self.find_bare_returns(&child); }
+                    for child in s.body().iter() {
+                        self.find_bare_returns(&child);
+                    }
                 }
             }
             Node::IfNode { .. } => {
                 let n = node.as_if_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for child in s.body().iter() { self.find_bare_returns(&child); }
+                    for child in s.body().iter() {
+                        self.find_bare_returns(&child);
+                    }
                 }
                 if let Some(sub) = n.subsequent() {
                     self.find_bare_returns(&sub);
@@ -66,18 +81,24 @@ impl<'a> Visitor<'a> {
             Node::UnlessNode { .. } => {
                 let n = node.as_unless_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for child in s.body().iter() { self.find_bare_returns(&child); }
+                    for child in s.body().iter() {
+                        self.find_bare_returns(&child);
+                    }
                 }
                 if let Some(else_branch) = n.else_clause() {
                     if let Some(s) = else_branch.statements() {
-                        for child in s.body().iter() { self.find_bare_returns(&child); }
+                        for child in s.body().iter() {
+                            self.find_bare_returns(&child);
+                        }
                     }
                 }
             }
             Node::ElseNode { .. } => {
                 let n = node.as_else_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for child in s.body().iter() { self.find_bare_returns(&child); }
+                    for child in s.body().iter() {
+                        self.find_bare_returns(&child);
+                    }
                 }
             }
             _ => {}
@@ -96,4 +117,6 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 }
 
-crate::register_cop!("Lint/EnsureReturn", |_cfg| Some(Box::new(EnsureReturn::new())));
+crate::register_cop!("Lint/EnsureReturn", |_cfg| Some(Box::new(
+    EnsureReturn::new()
+)));

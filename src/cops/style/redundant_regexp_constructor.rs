@@ -91,4 +91,6 @@ impl Cop for RedundantRegexpConstructor {
     }
 }
 
-crate::register_cop!("Style/RedundantRegexpConstructor", |_cfg| Some(Box::new(RedundantRegexpConstructor::new())));
+crate::register_cop!("Style/RedundantRegexpConstructor", |_cfg| Some(Box::new(
+    RedundantRegexpConstructor::new()
+)));

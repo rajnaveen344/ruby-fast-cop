@@ -16,28 +16,45 @@ pub struct CollectionLiteralLength {
 }
 
 impl CollectionLiteralLength {
-    pub fn new() -> Self { Self { length_threshold: 250 } }
-    pub fn with_config(length_threshold: usize) -> Self { Self { length_threshold } }
+    pub fn new() -> Self {
+        Self {
+            length_threshold: 250,
+        }
+    }
+    pub fn with_config(length_threshold: usize) -> Self {
+        Self { length_threshold }
+    }
 }
 
 impl Default for CollectionLiteralLength {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CollectionLiteralLength {
     fn report_first_line_range(&self, source: &str, start: usize, end: usize) -> (usize, usize) {
-        let line_end = source[start..end].find('\n').map(|p| start + p).unwrap_or(end);
+        let line_end = source[start..end]
+            .find('\n')
+            .map(|p| start + p)
+            .unwrap_or(end);
         (start, line_end)
     }
 }
 
 impl Cop for CollectionLiteralLength {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_array(&self, node: &ruby_prism::ArrayNode, ctx: &CheckContext) -> Vec<Offense> {
         let count = node.elements().iter().count();
-        if count < self.length_threshold { return vec![]; }
+        if count < self.length_threshold {
+            return vec![];
+        }
         let loc = node.location();
         let (s, e) = self.report_first_line_range(ctx.source, loc.start_offset(), loc.end_offset());
         vec![ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, s, e)]
@@ -45,7 +62,9 @@ impl Cop for CollectionLiteralLength {
 
     fn check_hash(&self, node: &ruby_prism::HashNode, ctx: &CheckContext) -> Vec<Offense> {
         let count = node.elements().iter().count();
-        if count < self.length_threshold { return vec![]; }
+        if count < self.length_threshold {
+            return vec![];
+        }
         let loc = node.location();
         let (s, e) = self.report_first_line_range(ctx.source, loc.start_offset(), loc.end_offset());
         vec![ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, s, e)]
@@ -54,15 +73,25 @@ impl Cop for CollectionLiteralLength {
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Set[...] — method `[]`, receiver is ConstantRead `Set`.
         let method = node_name!(node);
-        if method != "[]" { return vec![]; }
-        let recv = match node.receiver() { Some(r) => r, None => return vec![] };
-        if !matches!(&recv, Node::ConstantReadNode { .. }) { return vec![]; }
-        let cname = String::from_utf8_lossy(
-            recv.as_constant_read_node().unwrap().name().as_slice()
-        );
-        if cname != "Set" { return vec![]; }
+        if method != "[]" {
+            return vec![];
+        }
+        let recv = match node.receiver() {
+            Some(r) => r,
+            None => return vec![],
+        };
+        if !matches!(&recv, Node::ConstantReadNode { .. }) {
+            return vec![];
+        }
+        let cname =
+            String::from_utf8_lossy(recv.as_constant_read_node().unwrap().name().as_slice());
+        if cname != "Set" {
+            return vec![];
+        }
         let count = node.arguments().map_or(0, |a| a.arguments().iter().count());
-        if count < self.length_threshold { return vec![]; }
+        if count < self.length_threshold {
+            return vec![];
+        }
         let loc = node.location();
         let (s, e) = self.report_first_line_range(ctx.source, loc.start_offset(), loc.end_offset());
         vec![ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, s, e)]

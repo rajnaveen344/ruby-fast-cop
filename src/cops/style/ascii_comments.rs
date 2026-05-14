@@ -20,9 +20,11 @@ impl AsciiComments {
     }
 
     fn only_allowed_non_ascii(&self, text: &str) -> bool {
-        text.chars()
-            .filter(|c| !c.is_ascii())
-            .all(|c| self.allowed_chars.iter().any(|a| a.chars().any(|ac| ac == c)))
+        text.chars().filter(|c| !c.is_ascii()).all(|c| {
+            self.allowed_chars
+                .iter()
+                .any(|a| a.chars().any(|ac| ac == c))
+        })
     }
 }
 
@@ -71,7 +73,13 @@ impl Cop for AsciiComments {
 
             let off_start = cstart + start_byte;
             let off_end = cstart + end_byte;
-            offenses.push(ctx.offense_with_range(self.name(), MSG, self.severity(), off_start, off_end));
+            offenses.push(ctx.offense_with_range(
+                self.name(),
+                MSG,
+                self.severity(),
+                off_start,
+                off_end,
+            ));
         }
 
         offenses

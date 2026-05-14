@@ -21,8 +21,18 @@ pub struct PredicatePrefix {
 impl Default for PredicatePrefix {
     fn default() -> Self {
         Self {
-            forbidden_prefixes: vec!["is_".to_string(), "has_".to_string()],
-            name_prefix: vec!["is_".to_string(), "has_".to_string()],
+            forbidden_prefixes: vec![
+                "is_".to_string(),
+                "has_".to_string(),
+                "have_".to_string(),
+                "does_".to_string(),
+            ],
+            name_prefix: vec![
+                "is_".to_string(),
+                "has_".to_string(),
+                "have_".to_string(),
+                "does_".to_string(),
+            ],
             allowed_methods: vec!["is_a?".to_string()],
             method_definition_macros: vec![
                 "define_method".to_string(),
@@ -69,10 +79,16 @@ impl PredicatePrefix {
     /// If ForbiddenPrefixes is non-empty AND contains the prefix → strip prefix, add ?
     /// Otherwise → just add ? (keep prefix)
     fn corrected_name(&self, name: &str, prefix: &str) -> String {
-        if !self.forbidden_prefixes.is_empty() && self.forbidden_prefixes.contains(&prefix.to_string()) {
+        if !self.forbidden_prefixes.is_empty()
+            && self.forbidden_prefixes.contains(&prefix.to_string())
+        {
             // Strip prefix, add ?
             let base = &name[prefix.len()..];
-            format!("{}?", base)
+            if base.ends_with('?') {
+                base.to_string()
+            } else {
+                format!("{}?", base)
+            }
         } else {
             // Just add ?
             format!("{}?", name)
@@ -110,17 +126,12 @@ impl PredicatePrefix {
             return vec![];
         }
 
-        // Skip methods already ending with ?
-        if name.ends_with('?') {
-            return vec![];
-        }
-
         // If use_sorbet_sigs: only flag if preceding sig returns T::Boolean
         if self.use_sorbet_sigs {
             match preceding_sig {
-                None => return vec![], // No sig, skip
+                None => return vec![],        // No sig, skip
                 Some(false) => return vec![], // Non-boolean sig, skip
-                Some(true) => {} // Boolean sig, continue
+                Some(true) => {}              // Boolean sig, continue
             }
         }
 
@@ -132,6 +143,10 @@ impl PredicatePrefix {
             Some(p) => p,
             None => return vec![],
         };
+
+        if name.ends_with('?') && !self.forbidden_prefixes.contains(&prefix.to_string()) {
+            return vec![];
+        }
 
         if !self.corrected_name_is_valid(name, prefix) {
             return vec![];
@@ -158,7 +173,9 @@ struct PredicatePrefixVisitor<'a> {
 
 impl<'a> PredicatePrefixVisitor<'a> {
     fn is_macro(&self, name: &str) -> bool {
-        self.cop.method_definition_macros.contains(&name.to_string())
+        self.cop
+            .method_definition_macros
+            .contains(&name.to_string())
     }
 
     fn applicable_sig(&self, def_line: usize) -> Option<bool> {
@@ -230,7 +247,9 @@ impl<'a> PredicatePrefixVisitor<'a> {
             None => return false,
         };
         let parent_name = String::from_utf8_lossy(parent_const.name().as_slice());
-        let name = cp.name().map(|n| String::from_utf8_lossy(n.as_slice()).to_string());
+        let name = cp
+            .name()
+            .map(|n| String::from_utf8_lossy(n.as_slice()).to_string());
         parent_name == "T" && name.as_deref() == Some("Boolean")
     }
 }
@@ -352,14 +371,31 @@ struct Cfg {
 crate::register_cop!("Naming/PredicatePrefix", |cfg| {
     let c: Cfg = cfg.typed("Naming/PredicatePrefix");
     // Use configured value if present (even empty), else use default
-    let forbidden_prefixes = c.forbidden_prefixes
-        .unwrap_or_else(|| vec!["is_".to_string(), "has_".to_string()]);
-    let name_prefix = c.name_prefix
-        .unwrap_or_else(|| vec!["is_".to_string(), "has_".to_string()]);
-    let allowed_methods = c.allowed_methods
+    let forbidden_prefixes = c.forbidden_prefixes.unwrap_or_else(|| {
+        vec![
+            "is_".to_string(),
+            "has_".to_string(),
+            "have_".to_string(),
+            "does_".to_string(),
+        ]
+    });
+    let name_prefix = c.name_prefix.unwrap_or_else(|| {
+        vec![
+            "is_".to_string(),
+            "has_".to_string(),
+            "have_".to_string(),
+            "does_".to_string(),
+        ]
+    });
+    let allowed_methods = c
+        .allowed_methods
         .unwrap_or_else(|| vec!["is_a?".to_string()]);
-    let method_definition_macros = c.method_definition_macros
-        .unwrap_or_else(|| vec!["define_method".to_string(), "define_singleton_method".to_string()]);
+    let method_definition_macros = c.method_definition_macros.unwrap_or_else(|| {
+        vec![
+            "define_method".to_string(),
+            "define_singleton_method".to_string(),
+        ]
+    });
     // UseSorbetSigs can be bool or string "true"/"false"
     let use_sorbet_sigs = match &c.use_sorbet_sigs {
         serde_yaml::Value::Bool(b) => *b,

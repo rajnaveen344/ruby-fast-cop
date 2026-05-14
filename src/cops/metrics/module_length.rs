@@ -13,26 +13,45 @@ pub struct ModuleLength {
 
 impl ModuleLength {
     pub fn new(max: usize) -> Self {
-        Self { max, count_comments: false, count_as_one: Vec::new() }
+        Self {
+            max,
+            count_comments: false,
+            count_as_one: Vec::new(),
+        }
     }
 
     pub fn with_config(max: usize, count_comments: bool, count_as_one: Vec<String>) -> Self {
-        Self { max, count_comments, count_as_one }
+        Self {
+            max,
+            count_comments,
+            count_as_one,
+        }
     }
 
     fn is_module_receiver(source: &str, receiver: &ruby_prism::Node) -> bool {
         let loc = match receiver {
-            ruby_prism::Node::ConstantReadNode { .. } => receiver.as_constant_read_node().unwrap().location(),
-            ruby_prism::Node::ConstantPathNode { .. } => receiver.as_constant_path_node().unwrap().location(),
+            ruby_prism::Node::ConstantReadNode { .. } => {
+                receiver.as_constant_read_node().unwrap().location()
+            }
+            ruby_prism::Node::ConstantPathNode { .. } => {
+                receiver.as_constant_path_node().unwrap().location()
+            }
             _ => return false,
         };
-        matches!(&source[loc.start_offset()..loc.end_offset()], "Module" | "::Module")
+        matches!(
+            &source[loc.start_offset()..loc.end_offset()],
+            "Module" | "::Module"
+        )
     }
 }
 
 impl Cop for ModuleLength {
-    fn name(&self) -> &'static str { "Metrics/ModuleLength" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Metrics/ModuleLength"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
@@ -61,36 +80,70 @@ impl ModuleLengthVisitor<'_> {
             ruby_prism::Node::StatementsNode { .. } => body.as_statements_node().unwrap(),
             _ => return vec![],
         };
-        stmts.body().iter().filter_map(|stmt| {
-            if matches!(&stmt, ruby_prism::Node::ClassNode { .. } | ruby_prism::Node::ModuleNode { .. }) {
-                let loc = stmt.location();
-                Some((line_number_at(self.ctx.source, loc.start_offset()),
-                      line_number_at(self.ctx.source, loc.end_offset()) + 1))
-            } else { None }
-        }).collect()
+        stmts
+            .body()
+            .iter()
+            .filter_map(|stmt| {
+                if matches!(
+                    &stmt,
+                    ruby_prism::Node::ClassNode { .. } | ruby_prism::Node::ModuleNode { .. }
+                ) {
+                    let loc = stmt.location();
+                    Some((
+                        line_number_at(self.ctx.source, loc.start_offset()),
+                        line_number_at(self.ctx.source, loc.end_offset()) + 1,
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     fn check_body(&mut self, start_offset: usize, end_offset: usize, excluded: &[(usize, usize)]) {
         let start_line = line_number_at(self.ctx.source, start_offset);
         let end_line = line_number_at(self.ctx.source, end_offset);
-        if end_line <= start_line { return; }
+        if end_line <= start_line {
+            return;
+        }
 
         let lines: Vec<&str> = self.ctx.source.lines().collect();
-        let line_count = count_body_lines(&lines, start_line + 1, end_line, self.cop.count_comments, &self.cop.count_as_one, excluded);
-        if line_count <= self.cop.max { return; }
+        let line_count = count_body_lines(
+            &lines,
+            start_line + 1,
+            end_line,
+            self.cop.count_comments,
+            &self.cop.count_as_one,
+            excluded,
+        );
+        if line_count <= self.cop.max {
+            return;
+        }
 
         self.offenses.push(self.ctx.offense_with_range(
             self.cop.name(),
-            &format!("Module has too many lines. [{}/{}]", line_count, self.cop.max),
-            self.cop.severity(), start_offset, find_end_of_first_line(self.ctx.source, start_offset),
+            &format!(
+                "Module has too many lines. [{}/{}]",
+                line_count, self.cop.max
+            ),
+            self.cop.severity(),
+            start_offset,
+            find_end_of_first_line(self.ctx.source, start_offset),
         ));
     }
 }
 
 impl Visit<'_> for ModuleLengthVisitor<'_> {
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
-        let excluded = node.body().map(|b| self.collect_inner_ranges(&b)).unwrap_or_default();
-        self.check_body(node.location().start_offset(), node.location().end_offset(), &excluded);
+        let excluded = node
+            .body()
+            .map(|b| self.collect_inner_ranges(&b))
+            .unwrap_or_default();
+        self.check_body(
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &excluded,
+        );
         self.depth += 1;
         ruby_prism::visit_module_node(self, node);
         self.depth -= 1;
@@ -120,15 +173,27 @@ impl Visit<'_> for ModuleLengthVisitor<'_> {
                             let block_node = call.block().unwrap().as_block_node().unwrap();
                             let name_loc = node.name_loc();
                             // Check line count using the whole span but offense on just the name
-                            let start_line = line_number_at(self.ctx.source, name_loc.start_offset());
-                            let end_line = line_number_at(self.ctx.source, block_node.location().end_offset());
+                            let start_line =
+                                line_number_at(self.ctx.source, name_loc.start_offset());
+                            let end_line =
+                                line_number_at(self.ctx.source, block_node.location().end_offset());
                             if end_line > start_line {
                                 let lines: Vec<&str> = self.ctx.source.lines().collect();
-                                let line_count = count_body_lines(&lines, start_line + 1, end_line, self.cop.count_comments, &self.cop.count_as_one, &[]);
+                                let line_count = count_body_lines(
+                                    &lines,
+                                    start_line + 1,
+                                    end_line,
+                                    self.cop.count_comments,
+                                    &self.cop.count_as_one,
+                                    &[],
+                                );
                                 if line_count > self.cop.max {
                                     self.offenses.push(self.ctx.offense_with_range(
                                         self.cop.name(),
-                                        &format!("Module has too many lines. [{}/{}]", line_count, self.cop.max),
+                                        &format!(
+                                            "Module has too many lines. [{}/{}]",
+                                            line_count, self.cop.max
+                                        ),
                                         self.cop.severity(),
                                         name_loc.start_offset(),
                                         name_loc.end_offset(),
@@ -160,11 +225,19 @@ struct ModuleLengthCfg {
 
 impl Default for ModuleLengthCfg {
     fn default() -> Self {
-        Self { max: 100, count_comments: false, count_as_one: Vec::new() }
+        Self {
+            max: 100,
+            count_comments: false,
+            count_as_one: Vec::new(),
+        }
     }
 }
 
 crate::register_cop!("Metrics/ModuleLength", |cfg| {
     let c: ModuleLengthCfg = cfg.typed("Metrics/ModuleLength");
-    Some(Box::new(ModuleLength::with_config(c.max, c.count_comments, c.count_as_one)))
+    Some(Box::new(ModuleLength::with_config(
+        c.max,
+        c.count_comments,
+        c.count_as_one,
+    )))
 });

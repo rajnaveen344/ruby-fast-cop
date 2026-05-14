@@ -8,7 +8,9 @@ use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 fn is_endless_def(n: &Node) -> bool {
-    n.as_def_node().map(|d| d.equal_loc().is_some()).unwrap_or(false)
+    n.as_def_node()
+        .map(|d| d.equal_loc().is_some())
+        .unwrap_or(false)
 }
 
 /// Build correction: replace `def foo = body` with `def foo\n  body\nend`
@@ -53,12 +55,21 @@ struct V<'a> {
 }
 
 impl<'a> V<'a> {
-    fn flag_with_def(&mut self, op_start: usize, op_end: usize, keyword: &str, def_node: &ruby_prism::DefNode) {
+    fn flag_with_def(
+        &mut self,
+        op_start: usize,
+        op_end: usize,
+        keyword: &str,
+        def_node: &ruby_prism::DefNode,
+    ) {
         let msg = format!("Avoid using `{}` statements with endless methods.", keyword);
         let correction = build_correction(def_node, self.ctx.source);
         let offense = self.ctx.offense_with_range(
             "Style/AmbiguousEndlessMethodDefinition",
-            &msg, Severity::Convention, op_start, op_end,
+            &msg,
+            Severity::Convention,
+            op_start,
+            op_end,
         );
         self.offenses.push(if let Some(c) = correction {
             offense.with_correction(c)
@@ -77,7 +88,12 @@ impl<'a> Visit<'_> for V<'a> {
                     if let Some(def_node) = stmt.as_def_node() {
                         if def_node.equal_loc().is_some() {
                             let loc = node.location();
-                            self.flag_with_def(loc.start_offset(), loc.end_offset(), "if", &def_node);
+                            self.flag_with_def(
+                                loc.start_offset(),
+                                loc.end_offset(),
+                                "if",
+                                &def_node,
+                            );
                             break;
                         }
                     }
@@ -94,7 +110,12 @@ impl<'a> Visit<'_> for V<'a> {
                     if let Some(def_node) = stmt.as_def_node() {
                         if def_node.equal_loc().is_some() {
                             let loc = node.location();
-                            self.flag_with_def(loc.start_offset(), loc.end_offset(), "unless", &def_node);
+                            self.flag_with_def(
+                                loc.start_offset(),
+                                loc.end_offset(),
+                                "unless",
+                                &def_node,
+                            );
                             break;
                         }
                     }
@@ -111,7 +132,12 @@ impl<'a> Visit<'_> for V<'a> {
                     if let Some(def_node) = stmt.as_def_node() {
                         if def_node.equal_loc().is_some() {
                             let loc = node.location();
-                            self.flag_with_def(loc.start_offset(), loc.end_offset(), "while", &def_node);
+                            self.flag_with_def(
+                                loc.start_offset(),
+                                loc.end_offset(),
+                                "while",
+                                &def_node,
+                            );
                             break;
                         }
                     }
@@ -128,7 +154,12 @@ impl<'a> Visit<'_> for V<'a> {
                     if let Some(def_node) = stmt.as_def_node() {
                         if def_node.equal_loc().is_some() {
                             let loc = node.location();
-                            self.flag_with_def(loc.start_offset(), loc.end_offset(), "until", &def_node);
+                            self.flag_with_def(
+                                loc.start_offset(),
+                                loc.end_offset(),
+                                "until",
+                                &def_node,
+                            );
                             break;
                         }
                     }
@@ -165,16 +196,27 @@ impl<'a> Visit<'_> for V<'a> {
 pub struct AmbiguousEndlessMethodDefinition;
 
 impl AmbiguousEndlessMethodDefinition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for AmbiguousEndlessMethodDefinition {
-    fn name(&self) -> &'static str { "Style/AmbiguousEndlessMethodDefinition" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/AmbiguousEndlessMethodDefinition"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        if !ctx.ruby_version_at_least(3, 0) { return vec![] }
-        let mut v = V { ctx, offenses: Vec::new() };
+        if !ctx.ruby_version_at_least(3, 0) {
+            return vec![];
+        }
+        let mut v = V {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }

@@ -37,7 +37,8 @@ impl<'a> Visitor<'a> {
                 Severity::Convention,
                 Location::from_offsets(source, colon_start, colon_end),
                 self.ctx.filename,
-            ).with_correction(Correction::insert(colon_end, " "));
+            )
+            .with_correction(Correction::insert(colon_end, " "));
             self.offenses.push(offense);
         }
     }
@@ -77,7 +78,10 @@ impl<'a> Visit<'a> for Visitor<'a> {
     }
 
     /// Optional keyword argument: def m(var:1)
-    fn visit_optional_keyword_parameter_node(&mut self, node: &ruby_prism::OptionalKeywordParameterNode<'a>) {
+    fn visit_optional_keyword_parameter_node(
+        &mut self,
+        node: &ruby_prism::OptionalKeywordParameterNode<'a>,
+    ) {
         // name_loc includes the trailing ':' — e.g. for `var:1`, name_loc spans `var:` (end_offset points past ':')
         let name_loc = node.name_loc();
         let source = self.ctx.source;
@@ -101,7 +105,10 @@ impl Cop for SpaceAfterColon {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }

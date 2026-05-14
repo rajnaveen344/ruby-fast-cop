@@ -20,10 +20,16 @@ impl RedundantCurrentDirectoryInPath {
 
 /// Return the length of the leading `\./+` match (bytes) in `s`, or 0.
 fn single_prefix_len(s: &[u8]) -> usize {
-    if s.first() != Some(&b'.') { return 0; }
-    if s.get(1) != Some(&b'/') { return 0; }
+    if s.first() != Some(&b'.') {
+        return 0;
+    }
+    if s.get(1) != Some(&b'/') {
+        return 0;
+    }
     let mut i = 2;
-    while s.get(i) == Some(&b'/') { i += 1; }
+    while s.get(i) == Some(&b'/') {
+        i += 1;
+    }
     i
 }
 
@@ -32,7 +38,9 @@ fn total_prefix_len(s: &[u8]) -> usize {
     let mut total = 0;
     loop {
         let n = single_prefix_len(&s[total..]);
-        if n == 0 { break; }
+        if n == 0 {
+            break;
+        }
         total += n;
     }
     total
@@ -124,4 +132,6 @@ impl Cop for RedundantCurrentDirectoryInPath {
     }
 }
 
-crate::register_cop!("Style/RedundantCurrentDirectoryInPath", |_cfg| Some(Box::new(RedundantCurrentDirectoryInPath::new())));
+crate::register_cop!("Style/RedundantCurrentDirectoryInPath", |_cfg| Some(
+    Box::new(RedundantCurrentDirectoryInPath::new())
+));

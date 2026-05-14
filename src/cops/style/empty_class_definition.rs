@@ -20,7 +20,9 @@ pub struct EmptyClassDefinition {
 
 impl Default for EmptyClassDefinition {
     fn default() -> Self {
-        Self { style: EnforcedStyle::ClassKeyword }
+        Self {
+            style: EnforcedStyle::ClassKeyword,
+        }
     }
 }
 
@@ -103,8 +105,10 @@ impl<'a> EmptyClassDefinitionVisitor<'a> {
 
         // Build class name from constant_path (the class name node)
         let name_node = node.constant_path();
-        let name_src = &source[name_node.location().start_offset()..name_node.location().end_offset()];
-        let parent_src = &source[superclass.location().start_offset()..superclass.location().end_offset()];
+        let name_src =
+            &source[name_node.location().start_offset()..name_node.location().end_offset()];
+        let parent_src =
+            &source[superclass.location().start_offset()..superclass.location().end_offset()];
 
         let corrected = format!("{} = Class.new({})", name_src, parent_src);
         let msg = "Use `Class.new` instead of the `class` keyword to define an empty class.";
@@ -121,7 +125,8 @@ impl<'a> EmptyClassDefinitionVisitor<'a> {
             let src_from_start = &source[off_start..];
             let line_end = src_from_start.find('\n').unwrap_or(src_from_start.len());
             // Trim trailing whitespace/semicolons
-            let line = src_from_start[..line_end].trim_end_matches(|c: char| c == ';' || c.is_whitespace());
+            let line = src_from_start[..line_end]
+                .trim_end_matches(|c: char| c == ';' || c.is_whitespace());
             off_start + line.len()
         };
 

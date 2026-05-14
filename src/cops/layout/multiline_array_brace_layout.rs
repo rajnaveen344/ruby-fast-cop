@@ -109,7 +109,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "symmetrical".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "symmetrical".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/MultilineArrayBraceLayout", |cfg| {

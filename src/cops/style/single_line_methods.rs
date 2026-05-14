@@ -2,8 +2,10 @@
 //!
 //! Checks for single-line method definitions that contain a body.
 
+use crate::cops::style::trailing_body_on_method_definition::{
+    find_comment_on_line, find_semicolon_before_body,
+};
 use crate::cops::{CheckContext, Cop};
-use crate::cops::style::trailing_body_on_method_definition::{find_comment_on_line, find_semicolon_before_body};
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{DefNode, Node};
 
@@ -14,13 +16,19 @@ pub struct SingleLineMethods {
 
 impl Default for SingleLineMethods {
     fn default() -> Self {
-        Self { allow_if_method_is_empty: true, indent_width: 2 }
+        Self {
+            allow_if_method_is_empty: true,
+            indent_width: 2,
+        }
     }
 }
 
 impl SingleLineMethods {
     pub fn new(allow_if_method_is_empty: bool, indent_width: usize) -> Self {
-        Self { allow_if_method_is_empty, indent_width }
+        Self {
+            allow_if_method_is_empty,
+            indent_width,
+        }
     }
 
     fn is_single_line(node: &DefNode, source: &str) -> bool {
@@ -33,11 +41,7 @@ impl SingleLineMethods {
         node.equal_loc().is_some()
     }
 
-    fn correct_to_multiline(
-        &self,
-        node: &DefNode,
-        ctx: &CheckContext,
-    ) -> Correction {
+    fn correct_to_multiline(&self, node: &DefNode, ctx: &CheckContext) -> Correction {
         let def_start = node.location().start_offset();
         let def_col = ctx.col_of(def_start);
         let indent_body = " ".repeat(def_col + self.indent_width);
@@ -46,7 +50,9 @@ impl SingleLineMethods {
         let bytes = source.as_bytes();
 
         // Get end keyword location
-        let end_loc = node.end_keyword_loc().expect("single-line non-endless method has end");
+        let end_loc = node
+            .end_keyword_loc()
+            .expect("single-line non-endless method has end");
         let end_start = end_loc.start_offset();
 
         // Collect body parts
@@ -57,7 +63,8 @@ impl SingleLineMethods {
         };
 
         let def_line_start = ctx.line_start(def_start);
-        let def_line_end = source[def_line_start..].find('\n')
+        let def_line_end = source[def_line_start..]
+            .find('\n')
             .map(|p| def_line_start + p)
             .unwrap_or(source.len());
 
@@ -123,7 +130,11 @@ fn collect_body_parts(body: &Node) -> Vec<(usize, usize)> {
     match body {
         Node::StatementsNode { .. } => {
             if let Some(stmts) = body.as_statements_node() {
-                stmts.body().iter().map(|n| (n.location().start_offset(), n.location().end_offset())).collect()
+                stmts
+                    .body()
+                    .iter()
+                    .map(|n| (n.location().start_offset(), n.location().end_offset()))
+                    .collect()
             } else {
                 vec![]
             }

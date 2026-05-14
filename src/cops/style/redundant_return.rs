@@ -17,7 +17,9 @@ pub struct RedundantReturn {
 
 impl Default for RedundantReturn {
     fn default() -> Self {
-        Self { allow_multiple_return_values: false }
+        Self {
+            allow_multiple_return_values: false,
+        }
     }
 }
 
@@ -26,16 +28,26 @@ impl RedundantReturn {
         Self::default()
     }
     pub fn with_config(allow_multiple_return_values: bool) -> Self {
-        Self { allow_multiple_return_values }
+        Self {
+            allow_multiple_return_values,
+        }
     }
 }
 
 impl Cop for RedundantReturn {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = RRVisitor { cop: self, ctx, offenses: Vec::new() };
+        let mut v = RRVisitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -182,9 +194,15 @@ impl<'a> RRVisitor<'a> {
         let kw = node.keyword_loc();
         let correction = self.build_correction(node, arg_count);
         self.offenses.push(
-            self.ctx.offense_with_range(
-                COP_NAME, &msg, Severity::Convention, kw.start_offset(), kw.end_offset(),
-            ).with_correction(correction)
+            self.ctx
+                .offense_with_range(
+                    COP_NAME,
+                    &msg,
+                    Severity::Convention,
+                    kw.start_offset(),
+                    kw.end_offset(),
+                )
+                .with_correction(correction),
         );
     }
 
@@ -199,7 +217,11 @@ impl<'a> RRVisitor<'a> {
                 if let Some(first) = arg_nodes.first() {
                     if let Node::ParenthesesNode { .. } = first {
                         let paren = first.as_parentheses_node().unwrap();
-                        if paren.body().is_none() { 0 } else { arg_count }
+                        if paren.body().is_none() {
+                            0
+                        } else {
+                            arg_count
+                        }
                     } else {
                         arg_count
                     }
@@ -215,7 +237,11 @@ impl<'a> RRVisitor<'a> {
 
         if effective_arg_count == 0 {
             // `return` or `return()` with no args → `nil`
-            return Correction::replace(node.location().start_offset(), node.location().end_offset(), "nil");
+            return Correction::replace(
+                node.location().start_offset(),
+                node.location().end_offset(),
+                "nil",
+            );
         }
 
         let args = node.arguments().unwrap();
@@ -224,15 +250,22 @@ impl<'a> RRVisitor<'a> {
         if arg_count > 1 {
             let first = arg_nodes.first().unwrap();
             let last = arg_nodes.last().unwrap();
-            let inner_src = &self.ctx.source[first.location().start_offset()..last.location().end_offset()];
+            let inner_src =
+                &self.ctx.source[first.location().start_offset()..last.location().end_offset()];
             // Check if all args are hash pairs (implicit hash) → wrap in {}
-            let all_assoc = arg_nodes.iter().all(|a| matches!(a, Node::AssocNode { .. }));
+            let all_assoc = arg_nodes
+                .iter()
+                .all(|a| matches!(a, Node::AssocNode { .. }));
             let replacement = if all_assoc {
                 format!("{{{}}}", inner_src)
             } else {
                 format!("[{}]", inner_src)
             };
-            return Correction::replace(node.location().start_offset(), node.location().end_offset(), replacement);
+            return Correction::replace(
+                node.location().start_offset(),
+                node.location().end_offset(),
+                replacement,
+            );
         }
 
         // Single arg: delete `return ` keyword + space after it
@@ -247,15 +280,25 @@ impl<'a> RRVisitor<'a> {
         if let Node::SplatNode { .. } = first_arg {
             let splat = first_arg.as_splat_node().unwrap();
             if let Some(inner) = splat.expression() {
-                let inner_src = &self.ctx.source[inner.location().start_offset()..inner.location().end_offset()];
-                return Correction::replace(node.location().start_offset(), node.location().end_offset(), inner_src);
+                let inner_src = &self.ctx.source
+                    [inner.location().start_offset()..inner.location().end_offset()];
+                return Correction::replace(
+                    node.location().start_offset(),
+                    node.location().end_offset(),
+                    inner_src,
+                );
             }
         }
         // Check for implicit hash without braces: `return :a => 1, :b => 2` → `{:a => 1, :b => 2}`
         if let Node::KeywordHashNode { .. } = first_arg {
-            let hash_src = &self.ctx.source[first_arg.location().start_offset()..first_arg.location().end_offset()];
+            let hash_src = &self.ctx.source
+                [first_arg.location().start_offset()..first_arg.location().end_offset()];
             let replacement = format!("{{{}}}", hash_src);
-            return Correction::replace(node.location().start_offset(), node.location().end_offset(), replacement);
+            return Correction::replace(
+                node.location().start_offset(),
+                node.location().end_offset(),
+                replacement,
+            );
         }
         Correction::delete(kw.start_offset(), space_end)
     }
@@ -278,7 +321,10 @@ impl<'a> Visit<'_> for RRVisitor<'a> {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         // define_method / define_singleton_method / lambda with block literal
         let method = node_name!(node);
-        if matches!(method.as_ref(), "define_method" | "define_singleton_method" | "lambda") {
+        if matches!(
+            method.as_ref(),
+            "define_method" | "define_singleton_method" | "lambda"
+        ) {
             if let Some(block) = node.block() {
                 if let Some(bn) = block.as_block_node() {
                     if let Some(body) = bn.body() {
@@ -293,9 +339,13 @@ impl<'a> Visit<'_> for RRVisitor<'a> {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allow_multiple_return_values: bool }
+struct Cfg {
+    allow_multiple_return_values: bool,
+}
 
 crate::register_cop!("Style/RedundantReturn", |cfg| {
     let c: Cfg = cfg.typed("Style/RedundantReturn");
-    Some(Box::new(RedundantReturn::with_config(c.allow_multiple_return_values)))
+    Some(Box::new(RedundantReturn::with_config(
+        c.allow_multiple_return_values,
+    )))
 });

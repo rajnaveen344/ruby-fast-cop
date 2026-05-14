@@ -79,7 +79,12 @@ impl<'a> Visitor<'a> {
     }
 
     /// Column of left paren. elements: flat list of child elements (each Node<'_>).
-    fn expected_column(&self, lparen_col: usize, lparen_line: usize, elements: &[Node<'_>]) -> usize {
+    fn expected_column(
+        &self,
+        lparen_col: usize,
+        lparen_line: usize,
+        elements: &[Node<'_>],
+    ) -> usize {
         if let Some(first) = elements.first() {
             let first_off = first.location().start_offset();
             let first_line = self.ctx.line_of(first_off);
@@ -123,7 +128,12 @@ impl<'a> Visitor<'a> {
         cols.iter().all(|c| *c == first)
     }
 
-    fn check_elements(&mut self, lparen_loc: &ruby_prism::Location, rparen_loc: &ruby_prism::Location, elements: Vec<Node<'_>>) {
+    fn check_elements(
+        &mut self,
+        lparen_loc: &ruby_prism::Location,
+        rparen_loc: &ruby_prism::Location,
+        elements: Vec<Node<'_>>,
+    ) {
         let rp_off = rparen_loc.start_offset();
         if !self.begins_its_line(rp_off) {
             return;
@@ -148,16 +158,24 @@ impl<'a> Visitor<'a> {
         let loc = Location::from_offsets(self.ctx.source, rp_off, rparen_loc.end_offset());
         let rp_line_start = self.ctx.line_start(rp_off);
         let correction = Correction::replace(rp_line_start, rp_off, " ".repeat(expected));
-        self.offenses.push(Offense::new(
-            "Layout/ClosingParenthesisIndentation",
-            msg,
-            Severity::Convention,
-            loc,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/ClosingParenthesisIndentation",
+                msg,
+                Severity::Convention,
+                loc,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 
-    fn check_no_elements(&mut self, node_start_off: usize, lparen_loc: &ruby_prism::Location, rparen_loc: &ruby_prism::Location) {
+    fn check_no_elements(
+        &mut self,
+        node_start_off: usize,
+        lparen_loc: &ruby_prism::Location,
+        rparen_loc: &ruby_prism::Location,
+    ) {
         let rp_off = rparen_loc.start_offset();
         if !self.begins_its_line(rp_off) {
             return;
@@ -184,13 +202,16 @@ impl<'a> Visitor<'a> {
         let loc = Location::from_offsets(self.ctx.source, rp_off, rparen_loc.end_offset());
         let rp_line_start = self.ctx.line_start(rp_off);
         let correction = Correction::replace(rp_line_start, rp_off, " ".repeat(expected));
-        self.offenses.push(Offense::new(
-            "Layout/ClosingParenthesisIndentation",
-            msg,
-            Severity::Convention,
-            loc,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/ClosingParenthesisIndentation",
+                msg,
+                Severity::Convention,
+                loc,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 
     fn check_call(&mut self, node: &ruby_prism::CallNode) {

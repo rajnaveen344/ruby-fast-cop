@@ -204,5 +204,8 @@ crate::register_cop!("Layout/SpaceInsideReferenceBrackets", |cfg| {
         "space" => ReferenceEmptyBracketsStyle::Space,
         _ => ReferenceEmptyBracketsStyle::NoSpace,
     };
-    Some(Box::new(SpaceInsideReferenceBrackets::new(style, empty_style)))
+    Some(Box::new(SpaceInsideReferenceBrackets::new(
+        style,
+        empty_style,
+    )))
 });

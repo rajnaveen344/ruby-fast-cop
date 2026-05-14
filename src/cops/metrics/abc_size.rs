@@ -33,13 +33,21 @@ impl AbcSize {
 }
 
 impl Cop for AbcSize {
-    fn name(&self) -> &'static str { "Metrics/AbcSize" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Metrics/AbcSize"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
         let result = ruby_prism::parse(ctx.source.as_bytes());
-        let mut v = Visitor { cop: self, ctx, offenses: &mut offenses };
+        let mut v = Visitor {
+            cop: self,
+            ctx,
+            offenses: &mut offenses,
+        };
         v.visit(&result.node());
         offenses
     }
@@ -52,13 +60,29 @@ struct Visitor<'a> {
 }
 
 impl Visitor<'_> {
-    fn check(&mut self, method_name: &str, body: Option<Node>, header_start: usize, header_end: usize) {
-        if is_method_allowed(&self.cop.allowed_methods, &self.cop.allowed_patterns, method_name, None) {
+    fn check(
+        &mut self,
+        method_name: &str,
+        body: Option<Node>,
+        header_start: usize,
+        header_end: usize,
+    ) {
+        if is_method_allowed(
+            &self.cop.allowed_methods,
+            &self.cop.allowed_patterns,
+            method_name,
+            None,
+        ) {
             return;
         }
-        let body = match body { Some(b) => b, None => return };
+        let body = match body {
+            Some(b) => b,
+            None => return,
+        };
         let result: AbcResult = calculate(&body, self.cop.discount_repeated_attributes);
-        if result.score <= self.cop.max { return; }
+        if result.score <= self.cop.max {
+            return;
+        }
         let msg = format!(
             "Assignment Branch Condition size for `{}` is too high. [{} {}/{}]",
             method_name,
@@ -66,15 +90,13 @@ impl Visitor<'_> {
             format_g(result.score),
             format_g(self.cop.max),
         );
-        self.offenses.push(
-            self.ctx.offense_with_range(
-                "Metrics/AbcSize",
-                &msg,
-                Severity::Convention,
-                header_start,
-                header_end,
-            ),
-        );
+        self.offenses.push(self.ctx.offense_with_range(
+            "Metrics/AbcSize",
+            &msg,
+            Severity::Convention,
+            header_start,
+            header_end,
+        ));
     }
 }
 
@@ -82,7 +104,12 @@ impl<'a> Visit<'a> for Visitor<'_> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
         let name = node_name!(node).to_string();
         let loc = node.location();
-        self.check(&name, node.body().map(Into::into), loc.start_offset(), loc.end_offset());
+        self.check(
+            &name,
+            node.body().map(Into::into),
+            loc.start_offset(),
+            loc.end_offset(),
+        );
         ruby_prism::visit_def_node(self, node);
     }
 
@@ -96,7 +123,9 @@ impl<'a> Visit<'a> for Visitor<'_> {
                                 Some(String::from_utf8_lossy(sym.unescaped().as_ref()).to_string())
                             } else if let Some(s) = a.as_string_node() {
                                 Some(String::from_utf8_lossy(s.unescaped().as_ref()).to_string())
-                            } else { None }
+                            } else {
+                                None
+                            }
                         })
                     });
                     if let Some(name) = arg_name {
@@ -115,10 +144,14 @@ fn format_g(v: f64) -> String {
     // Integer fast path.
     if v.fract() == 0.0 && v.abs() < 1e16 {
         let i = v as i64;
-        if (i as f64) == v { return i.to_string(); }
+        if (i as f64) == v {
+            return i.to_string();
+        }
     }
     // Compute 4-sig-digit representation.
-    if v == 0.0 { return "0".to_string(); }
+    if v == 0.0 {
+        return "0".to_string();
+    }
     let abs = v.abs();
     let exp = abs.log10().floor() as i32;
     let digits_after = (3 - exp).max(0) as usize;

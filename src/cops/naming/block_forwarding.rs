@@ -12,7 +12,10 @@ const MSG_ANON: &str = "Use anonymous block forwarding.";
 const MSG_EXPL: &str = "Use explicit block forwarding.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BlockForwardingStyle { Anonymous, Explicit }
+pub enum BlockForwardingStyle {
+    Anonymous,
+    Explicit,
+}
 
 pub struct BlockForwarding {
     style: BlockForwardingStyle,
@@ -21,15 +24,23 @@ pub struct BlockForwarding {
 
 impl BlockForwarding {
     pub fn new() -> Self {
-        Self { style: BlockForwardingStyle::Anonymous, forwarding_name: "block".into() }
+        Self {
+            style: BlockForwardingStyle::Anonymous,
+            forwarding_name: "block".into(),
+        }
     }
     pub fn with_config(style: BlockForwardingStyle, name: String) -> Self {
-        Self { style, forwarding_name: name }
+        Self {
+            style,
+            forwarding_name: name,
+        }
     }
 }
 
 impl Default for BlockForwarding {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 fn def_block_param<'a>(node: &'a DefNode<'a>) -> Option<BlockParameterNode<'a>> {
@@ -38,7 +49,8 @@ fn def_block_param<'a>(node: &'a DefNode<'a>) -> Option<BlockParameterNode<'a>> 
 }
 
 fn name_of_block_param(bp: &BlockParameterNode) -> Option<String> {
-    bp.name_loc().map(|l| String::from_utf8_lossy(l.as_slice()).into_owned())
+    bp.name_loc()
+        .map(|l| String::from_utf8_lossy(l.as_slice()).into_owned())
 }
 
 /// Info about a forwarding site (a `&var` in a call).
@@ -95,7 +107,8 @@ impl<'a> Visit<'_> for UsageScan<'a> {
                             let call_message_end = node.message_loc().map(|l| l.end_offset());
                             let args_end = node.arguments().map(|a| a.location().end_offset());
                             // Record the range to skip when visiting local_variable_read
-                            self.skip_ranges.push((loc.start_offset(), loc.end_offset()));
+                            self.skip_ranges
+                                .push((loc.start_offset(), loc.end_offset()));
                             self.sites.push(ForwardingSite {
                                 start: loc.start_offset(),
                                 end: loc.end_offset(),
@@ -116,7 +129,10 @@ impl<'a> Visit<'_> for UsageScan<'a> {
         if self.is_name(node.name().as_slice()) {
             // Don't flag as value-use if this read is inside a `&var` site we already captured
             let offset = node.location().start_offset();
-            let inside_block_arg = self.skip_ranges.iter().any(|(s, e)| offset >= *s && offset < *e);
+            let inside_block_arg = self
+                .skip_ranges
+                .iter()
+                .any(|(s, e)| offset >= *s && offset < *e);
             if !inside_block_arg {
                 self.used_as_value = true;
             }
@@ -134,7 +150,9 @@ impl<'a> Visit<'_> for UsageScan<'a> {
         &mut self,
         node: &ruby_prism::LocalVariableOperatorWriteNode,
     ) {
-        if self.is_name(node.name().as_slice()) { self.used_as_value = true; }
+        if self.is_name(node.name().as_slice()) {
+            self.used_as_value = true;
+        }
         ruby_prism::visit_local_variable_operator_write_node(self, node);
     }
 
@@ -142,15 +160,16 @@ impl<'a> Visit<'_> for UsageScan<'a> {
         &mut self,
         node: &ruby_prism::LocalVariableAndWriteNode,
     ) {
-        if self.is_name(node.name().as_slice()) { self.used_as_value = true; }
+        if self.is_name(node.name().as_slice()) {
+            self.used_as_value = true;
+        }
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
 
-    fn visit_local_variable_or_write_node(
-        &mut self,
-        node: &ruby_prism::LocalVariableOrWriteNode,
-    ) {
-        if self.is_name(node.name().as_slice()) { self.used_as_value = true; }
+    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
+        if self.is_name(node.name().as_slice()) {
+            self.used_as_value = true;
+        }
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
 }
@@ -167,15 +186,27 @@ fn anon_correction_edits(
 ) -> Vec<Edit> {
     let mut edits = Vec::new();
     // Replace `&name` with `&`
-    edits.push(Edit { start_offset: site_start, end_offset: site_end, replacement: "&".into() });
+    edits.push(Edit {
+        start_offset: site_start,
+        end_offset: site_end,
+        replacement: "&".into(),
+    });
     // Add parens if needed
     if !call_has_parens {
         if let Some(msg_end) = call_message_end {
             // Replace single space at msg_end with `(` (preserves positional args between)
             // e.g. `bar &block` → `bar(&)`, `baz qux, &block` → `baz(qux, &)`
-            edits.push(Edit { start_offset: msg_end, end_offset: msg_end + 1, replacement: "(".into() });
+            edits.push(Edit {
+                start_offset: msg_end,
+                end_offset: msg_end + 1,
+                replacement: "(".into(),
+            });
             // Insert `)` after the block arg end
-            edits.push(Edit { start_offset: site_end, end_offset: site_end, replacement: ")".into() });
+            edits.push(Edit {
+                start_offset: site_end,
+                end_offset: site_end,
+                replacement: ")".into(),
+            });
         }
     }
     edits
@@ -191,11 +222,23 @@ fn explicit_correction_edits(
     _args_end: Option<usize>,
 ) -> Vec<Edit> {
     let mut edits = Vec::new();
-    edits.push(Edit { start_offset: site_start, end_offset: site_end, replacement: format!("&{}", name) });
+    edits.push(Edit {
+        start_offset: site_start,
+        end_offset: site_end,
+        replacement: format!("&{}", name),
+    });
     if !call_has_parens {
         if let Some(msg_end) = call_message_end {
-            edits.push(Edit { start_offset: msg_end, end_offset: msg_end + 1, replacement: "(".into() });
-            edits.push(Edit { start_offset: site_end, end_offset: site_end, replacement: ")".into() });
+            edits.push(Edit {
+                start_offset: msg_end,
+                end_offset: msg_end + 1,
+                replacement: "(".into(),
+            });
+            edits.push(Edit {
+                start_offset: site_end,
+                end_offset: site_end,
+                replacement: ")".into(),
+            });
         }
     }
     edits
@@ -208,16 +251,33 @@ struct V<'a> {
 }
 
 impl<'a> V<'a> {
-    fn push_with_correction(&mut self, start: usize, end: usize, msg: &'static str, correction: Correction) {
-        let o = self.ctx.offense_with_range(
-            "Naming/BlockForwarding", msg, Severity::Convention, start, end,
-        ).with_correction(correction);
+    fn push_with_correction(
+        &mut self,
+        start: usize,
+        end: usize,
+        msg: &'static str,
+        correction: Correction,
+    ) {
+        let o = self
+            .ctx
+            .offense_with_range(
+                "Naming/BlockForwarding",
+                msg,
+                Severity::Convention,
+                start,
+                end,
+            )
+            .with_correction(correction);
         self.offenses.push(o);
     }
 
     fn push_no_correction(&mut self, start: usize, end: usize, msg: &'static str) {
         self.offenses.push(self.ctx.offense_with_range(
-            "Naming/BlockForwarding", msg, Severity::Convention, start, end,
+            "Naming/BlockForwarding",
+            msg,
+            Severity::Convention,
+            start,
+            end,
         ));
     }
 }
@@ -231,7 +291,9 @@ impl<'a> Visit<'_> for V<'a> {
 
 impl<'a> V<'a> {
     fn process(&mut self, node: &DefNode) {
-        let Some(bp) = def_block_param(node) else { return };
+        let Some(bp) = def_block_param(node) else {
+            return;
+        };
         let bp_loc = bp.location();
         let name_opt = name_of_block_param(&bp);
 
@@ -242,9 +304,11 @@ impl<'a> V<'a> {
                 // Pre-Ruby 3.2: anonymous `&` cannot coexist with keyword params
                 if !self.ctx.ruby_version_at_least(3, 2) {
                     if let Some(params) = node.parameters() {
-                        let has_kw = params.keywords().iter().count() > 0
-                            || params.keyword_rest().is_some();
-                        if has_kw { return }
+                        let has_kw =
+                            params.keywords().iter().count() > 0 || params.keyword_rest().is_some();
+                        if has_kw {
+                            return;
+                        }
                     }
                 }
                 // Scan body: if `name` used as value or written, skip.
@@ -259,7 +323,9 @@ impl<'a> V<'a> {
                 if let Some(body) = node.body() {
                     scan.visit(&body);
                 }
-                if scan.used_as_value { return }
+                if scan.used_as_value {
+                    return;
+                }
 
                 let has_nested = scan.sites.iter().any(|s| s.in_nested);
                 // Pre-3.4: nested forwarding would be a syntax error → skip entirely
@@ -273,7 +339,11 @@ impl<'a> V<'a> {
                 // Def param correction: replace `&block` with `&`, add parens to def if needed
                 {
                     let mut edits = Vec::new();
-                    edits.push(Edit { start_offset: bp_loc.start_offset(), end_offset: bp_loc.end_offset(), replacement: "&".into() });
+                    edits.push(Edit {
+                        start_offset: bp_loc.start_offset(),
+                        end_offset: bp_loc.end_offset(),
+                        replacement: "&".into(),
+                    });
                     if !def_has_parens {
                         // Insert `(` after method name, `)` after the block param
                         // method name end = node.name_loc().end_offset()
@@ -287,19 +357,33 @@ impl<'a> V<'a> {
                             bp_loc.start_offset()
                         };
                         // Replace from name_end to params_start with `(`
-                        edits.push(Edit { start_offset: name_end, end_offset: params_start, replacement: "(".into() });
+                        edits.push(Edit {
+                            start_offset: name_end,
+                            end_offset: params_start,
+                            replacement: "(".into(),
+                        });
                         // Insert `)` after block param (which becomes `&`)
-                        edits.push(Edit { start_offset: bp_loc.end_offset(), end_offset: bp_loc.end_offset(), replacement: ")".into() });
+                        edits.push(Edit {
+                            start_offset: bp_loc.end_offset(),
+                            end_offset: bp_loc.end_offset(),
+                            replacement: ")".into(),
+                        });
                     }
                     let correction = Correction { edits };
-                    self.push_with_correction(bp_loc.start_offset(), bp_loc.end_offset(), MSG_ANON, correction);
+                    self.push_with_correction(
+                        bp_loc.start_offset(),
+                        bp_loc.end_offset(),
+                        MSG_ANON,
+                        correction,
+                    );
                 }
 
                 // Flag each forwarding site
                 for site in &scan.sites {
                     let edits = anon_correction_edits(
                         self.ctx.source,
-                        site.start, site.end,
+                        site.start,
+                        site.end,
                         site.call_has_parens,
                         site.call_message_end,
                         site.args_end,
@@ -310,7 +394,9 @@ impl<'a> V<'a> {
             }
             BlockForwardingStyle::Explicit => {
                 // Anonymous `&` in def → if name_loc is None, this is anonymous.
-                if name_opt.is_some() { return }
+                if name_opt.is_some() {
+                    return;
+                }
                 // Flag def's `&`
                 // Correction: replace `&` with `&name`
                 let name = &self.cop.forwarding_name;
@@ -324,8 +410,17 @@ impl<'a> V<'a> {
                     // No correction (RuboCop also registers offense but doesn't autocorrect)
                     self.push_no_correction(bp_loc.start_offset(), bp_loc.end_offset(), MSG_EXPL);
                 } else {
-                    let correction = Correction::replace(bp_loc.start_offset(), bp_loc.end_offset(), format!("&{}", name));
-                    self.push_with_correction(bp_loc.start_offset(), bp_loc.end_offset(), MSG_EXPL, correction);
+                    let correction = Correction::replace(
+                        bp_loc.start_offset(),
+                        bp_loc.end_offset(),
+                        format!("&{}", name),
+                    );
+                    self.push_with_correction(
+                        bp_loc.start_offset(),
+                        bp_loc.end_offset(),
+                        MSG_EXPL,
+                        correction,
+                    );
                 }
 
                 // Walk body for `&` block argument w/ no expression (anonymous forwards).
@@ -341,8 +436,15 @@ impl<'a> V<'a> {
                                     let loc = ba.location();
                                     let has_parens = node.opening_loc().is_some();
                                     let msg_end = node.message_loc().map(|l| l.end_offset());
-                                    let args_end = node.arguments().map(|a| a.location().end_offset());
-                                    self.hits.push((loc.start_offset(), loc.end_offset(), has_parens, msg_end, args_end));
+                                    let args_end =
+                                        node.arguments().map(|a| a.location().end_offset());
+                                    self.hits.push((
+                                        loc.start_offset(),
+                                        loc.end_offset(),
+                                        has_parens,
+                                        msg_end,
+                                        args_end,
+                                    ));
                                 }
                             }
                         }
@@ -357,7 +459,8 @@ impl<'a> V<'a> {
                     if already_in_use {
                         self.push_no_correction(s, e, MSG_EXPL);
                     } else {
-                        let edits = explicit_correction_edits(s, e, name, has_parens, msg_end, args_end);
+                        let edits =
+                            explicit_correction_edits(s, e, name, has_parens, msg_end, args_end);
                         let correction = Correction { edits };
                         self.push_with_correction(s, e, MSG_EXPL, correction);
                     }
@@ -368,16 +471,25 @@ impl<'a> V<'a> {
 
     fn is_name_in_use(&self, node: &DefNode, name: &str) -> bool {
         // Check if `name` appears as a local variable (not as block forward) in the method
-        struct LVScan<'c> { name: &'c str, found: bool }
+        struct LVScan<'c> {
+            name: &'c str,
+            found: bool,
+        }
         impl<'c> Visit<'_> for LVScan<'c> {
             fn visit_local_variable_read_node(&mut self, n: &ruby_prism::LocalVariableReadNode) {
-                if n.name().as_slice() == self.name.as_bytes() { self.found = true; }
+                if n.name().as_slice() == self.name.as_bytes() {
+                    self.found = true;
+                }
             }
             fn visit_required_parameter_node(&mut self, n: &ruby_prism::RequiredParameterNode) {
-                if n.name().as_slice() == self.name.as_bytes() { self.found = true; }
+                if n.name().as_slice() == self.name.as_bytes() {
+                    self.found = true;
+                }
             }
             fn visit_optional_parameter_node(&mut self, n: &ruby_prism::OptionalParameterNode) {
-                if n.name().as_slice() == self.name.as_bytes() { self.found = true; }
+                if n.name().as_slice() == self.name.as_bytes() {
+                    self.found = true;
+                }
             }
         }
         let mut scan = LVScan { name, found: false };
@@ -392,12 +504,22 @@ impl<'a> V<'a> {
 }
 
 impl Cop for BlockForwarding {
-    fn name(&self) -> &'static str { "Naming/BlockForwarding" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Naming/BlockForwarding"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        if !ctx.ruby_version_at_least(3, 1) { return vec![] }
-        let mut v = V { ctx, cop: self, offenses: Vec::new() };
+        if !ctx.ruby_version_at_least(3, 1) {
+            return vec![];
+        }
+        let mut v = V {
+            ctx,
+            cop: self,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }

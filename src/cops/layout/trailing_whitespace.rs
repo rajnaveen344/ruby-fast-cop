@@ -89,7 +89,11 @@ impl TrailingWhitespace {
                 let close_q = cap.get(4).map_or("", |m| m.as_str());
                 let id = cap.get(3).map_or("", |m| m.as_str()).to_string();
                 let is_static = open_q == "'" && close_q == "'";
-                queue.push_back(Opener { id, is_static, body_lines: Vec::new() });
+                queue.push_back(Opener {
+                    id,
+                    is_static,
+                    body_lines: Vec::new(),
+                });
             }
         };
 
@@ -105,7 +109,11 @@ impl TrailingWhitespace {
                         .iter()
                         .filter_map(|&l| {
                             let s = lines[l];
-                            if s.trim().is_empty() { None } else { Some(leading_ws_cols(s)) }
+                            if s.trim().is_empty() {
+                                None
+                            } else {
+                                Some(leading_ws_cols(s))
+                            }
                         })
                         .min()
                         .unwrap_or(0);
@@ -190,7 +198,9 @@ impl Cop for TrailingWhitespace {
                 continue;
             }
 
-            let Some(ws_start) = Self::trailing_ws_start(line) else { continue; };
+            let Some(ws_start) = Self::trailing_ws_start(line) else {
+                continue;
+            };
             let line_char_len = line.chars().count();
             let line_num = (line_index + 1) as u32;
             let ws_byte_start = line
@@ -213,7 +223,9 @@ impl Cop for TrailingWhitespace {
                     line_byte_offset + ws_byte_start,
                     line_byte_offset + ws_byte_end,
                 )),
-                Some(info) => heredoc_correction(line, line_byte_offset, ws_byte_start, ws_byte_end, info),
+                Some(info) => {
+                    heredoc_correction(line, line_byte_offset, ws_byte_start, ws_byte_end, info)
+                }
             };
             if let Some(c) = correction {
                 offense = offense.with_correction(c);
@@ -264,7 +276,11 @@ fn heredoc_correction(
     let original_ws = &line[wrap_start - line_byte_offset..ws_byte_end];
     let replacement = format!("#{{'{}'}}", original_ws);
     Some(Correction {
-        edits: vec![Edit { start_offset: wrap_start, end_offset: abs_end, replacement }],
+        edits: vec![Edit {
+            start_offset: wrap_start,
+            end_offset: abs_end,
+            replacement,
+        }],
     })
 }
 
@@ -276,5 +292,7 @@ struct Cfg {
 
 crate::register_cop!("Layout/TrailingWhitespace", |cfg| {
     let c: Cfg = cfg.typed("Layout/TrailingWhitespace");
-    Some(Box::new(TrailingWhitespace::with_config(c.allow_in_heredoc)))
+    Some(Box::new(TrailingWhitespace::with_config(
+        c.allow_in_heredoc,
+    )))
 });

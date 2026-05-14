@@ -31,11 +31,7 @@ impl Cop for RedundantBegin {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = RedundantBeginVisitor {
             ctx,
             offenses: Vec::new(),
@@ -65,7 +61,12 @@ impl<'a> RedundantBeginVisitor<'a> {
         ));
     }
 
-    fn register_offense_with_node(&mut self, begin_node: &ruby_prism::BeginNode, is_assignment: bool, is_endless_def: bool) {
+    fn register_offense_with_node(
+        &mut self,
+        begin_node: &ruby_prism::BeginNode,
+        is_assignment: bool,
+        is_endless_def: bool,
+    ) {
         let kw_loc = match begin_node.begin_keyword_loc() {
             Some(l) => l,
             None => return,
@@ -94,7 +95,12 @@ impl<'a> RedundantBeginVisitor<'a> {
     }
 
     /// Build correction for a redundant begin block.
-    fn build_correction(&self, begin_node: &ruby_prism::BeginNode, is_assignment: bool, is_endless_def: bool) -> Option<Correction> {
+    fn build_correction(
+        &self,
+        begin_node: &ruby_prism::BeginNode,
+        is_assignment: bool,
+        is_endless_def: bool,
+    ) -> Option<Correction> {
         let kw_loc = begin_node.begin_keyword_loc()?;
         let end_kw_loc = begin_node.end_keyword_loc()?;
 
@@ -120,12 +126,23 @@ impl<'a> RedundantBeginVisitor<'a> {
         };
 
         if is_assignment {
-            return self.build_assignment_correction(begin_node, &kw_loc, &end_kw_loc, modifier_condition);
+            return self.build_assignment_correction(
+                begin_node,
+                &kw_loc,
+                &end_kw_loc,
+                modifier_condition,
+            );
         }
 
         // Simple non-assignment: delete begin keyword, delete end keyword
         // Also handle modifier condition if present
-        self.build_simple_correction(&kw_loc, &end_kw_loc, begin_node, modifier_condition, is_endless_def)
+        self.build_simple_correction(
+            &kw_loc,
+            &end_kw_loc,
+            begin_node,
+            modifier_condition,
+            is_endless_def,
+        )
     }
 
     /// Simple correction: delete `begin` keyword + delete `end` keyword.
@@ -151,7 +168,8 @@ impl<'a> RedundantBeginVisitor<'a> {
 
             // Check if single-line (`begin foo end unless`) vs multiline
             let begin_kw_end = kw_loc.end_offset();
-            let is_single_line = !source[begin_kw_end..first_child.location().start_offset()].contains('\n');
+            let is_single_line =
+                !source[begin_kw_end..first_child.location().start_offset()].contains('\n');
 
             if is_single_line {
                 // Single-line: just delete begin keyword and end keyword.
@@ -159,8 +177,16 @@ impl<'a> RedundantBeginVisitor<'a> {
                 // `begin foo end unless cond` → ` foo  unless cond` (the surrounding spaces stay).
                 Some(Correction {
                     edits: vec![
-                        Edit { start_offset: kw_loc.start_offset(), end_offset: kw_loc.end_offset(), replacement: String::new() },
-                        Edit { start_offset: end_kw_loc.start_offset(), end_offset: end_kw_loc.end_offset(), replacement: String::new() },
+                        Edit {
+                            start_offset: kw_loc.start_offset(),
+                            end_offset: kw_loc.end_offset(),
+                            replacement: String::new(),
+                        },
+                        Edit {
+                            start_offset: end_kw_loc.start_offset(),
+                            end_offset: end_kw_loc.end_offset(),
+                            replacement: String::new(),
+                        },
                     ],
                 })
             } else {
@@ -168,8 +194,16 @@ impl<'a> RedundantBeginVisitor<'a> {
                 // `\nend unless condition` starts at first_child_end (the newline before `end`)
                 Some(Correction {
                     edits: vec![
-                        Edit { start_offset: kw_loc.start_offset(), end_offset: kw_loc.end_offset(), replacement: String::new() },
-                        Edit { start_offset: first_child_end, end_offset: cond_end, replacement: format!("{}", cond_text) },
+                        Edit {
+                            start_offset: kw_loc.start_offset(),
+                            end_offset: kw_loc.end_offset(),
+                            replacement: String::new(),
+                        },
+                        Edit {
+                            start_offset: first_child_end,
+                            end_offset: cond_end,
+                            replacement: format!("{}", cond_text),
+                        },
                     ],
                 })
             }
@@ -185,8 +219,16 @@ impl<'a> RedundantBeginVisitor<'a> {
             };
             Some(Correction {
                 edits: vec![
-                    Edit { start_offset: begin_start, end_offset: begin_end, replacement: String::new() },
-                    Edit { start_offset: end_kw_loc.start_offset(), end_offset: end_kw_loc.end_offset(), replacement: String::new() },
+                    Edit {
+                        start_offset: begin_start,
+                        end_offset: begin_end,
+                        replacement: String::new(),
+                    },
+                    Edit {
+                        start_offset: end_kw_loc.start_offset(),
+                        end_offset: end_kw_loc.end_offset(),
+                        replacement: String::new(),
+                    },
                 ],
             })
         }
@@ -203,7 +245,8 @@ impl<'a> RedundantBeginVisitor<'a> {
         let source = self.ctx.source;
         let first_child = self.first_statement(begin_node)?;
 
-        let first_child_src = &source[first_child.location().start_offset()..first_child.location().end_offset()];
+        let first_child_src =
+            &source[first_child.location().start_offset()..first_child.location().end_offset()];
 
         // Check if first_child is modifier-if (IfNode with no if_keyword_loc or with modifier form)
         let is_modifier_if = match &first_child {
@@ -234,7 +277,8 @@ impl<'a> RedundantBeginVisitor<'a> {
         // Restore the raw source between `begin` and the first child verbatim
         // (mirrors RuboCop's `restore_removed_comments` which inserts the substring,
         // including trailing whitespace, before the parent assignment node).
-        let between_begin_and_child = &source[kw_loc.end_offset()..first_child.location().start_offset()];
+        let between_begin_and_child =
+            &source[kw_loc.end_offset()..first_child.location().start_offset()];
         let comments_to_restore = if between_begin_and_child.chars().any(|c| !c.is_whitespace()) {
             between_begin_and_child.to_string()
         } else {
@@ -245,16 +289,32 @@ impl<'a> RedundantBeginVisitor<'a> {
 
         let mut edits = vec![
             // Replace begin keyword with first_child source
-            Edit { start_offset: kw_loc.start_offset(), end_offset: kw_loc.end_offset(), replacement },
+            Edit {
+                start_offset: kw_loc.start_offset(),
+                end_offset: kw_loc.end_offset(),
+                replacement,
+            },
             // Delete from begin.end to first_child.end (removes whitespace + newlines + first_child bytes)
-            Edit { start_offset: kw_loc.end_offset(), end_offset: first_child.location().end_offset(), replacement: String::new() },
+            Edit {
+                start_offset: kw_loc.end_offset(),
+                end_offset: first_child.location().end_offset(),
+                replacement: String::new(),
+            },
             // Delete end keyword
-            Edit { start_offset: end_kw_loc.start_offset(), end_offset: end_kw_loc.end_offset(), replacement: String::new() },
+            Edit {
+                start_offset: end_kw_loc.start_offset(),
+                end_offset: end_kw_loc.end_offset(),
+                replacement: String::new(),
+            },
         ];
 
         // Restore comments to before parent line
         if !comments_to_restore.is_empty() {
-            edits.push(Edit { start_offset: parent_start, end_offset: parent_start, replacement: comments_to_restore });
+            edits.push(Edit {
+                start_offset: parent_start,
+                end_offset: parent_start,
+                replacement: comments_to_restore,
+            });
         }
 
         let _ = modifier_condition; // assignment + modifier: not handled (skip for safety)
@@ -323,8 +383,11 @@ impl<'a> RedundantBeginVisitor<'a> {
                 // Endless methods only flag a begin without rescue/ensure (RuboCop's
                 // `valid_context_using_only_begin?` returns false for endless defs).
                 if is_endless {
-                    let has_rescue_or_ensure = begin_node.rescue_clause().is_some() || begin_node.ensure_clause().is_some();
-                    let stmt_count = begin_node.statements().map_or(0, |s| s.body().iter().count());
+                    let has_rescue_or_ensure = begin_node.rescue_clause().is_some()
+                        || begin_node.ensure_clause().is_some();
+                    let stmt_count = begin_node
+                        .statements()
+                        .map_or(0, |s| s.body().iter().count());
                     if has_rescue_or_ensure || stmt_count != 1 {
                         // Skip this endless-body begin in standalone check too.
                         if let Some(loc) = begin_node.begin_keyword_loc() {
@@ -347,8 +410,11 @@ impl<'a> RedundantBeginVisitor<'a> {
                     let begin_node = items[0].as_begin_node().unwrap();
                     if begin_node.begin_keyword_loc().is_some() {
                         if is_endless {
-                            let has_rescue_or_ensure = begin_node.rescue_clause().is_some() || begin_node.ensure_clause().is_some();
-                            let stmt_count = begin_node.statements().map_or(0, |s| s.body().iter().count());
+                            let has_rescue_or_ensure = begin_node.rescue_clause().is_some()
+                                || begin_node.ensure_clause().is_some();
+                            let stmt_count = begin_node
+                                .statements()
+                                .map_or(0, |s| s.body().iter().count());
                             if has_rescue_or_ensure || stmt_count != 1 {
                                 if let Some(loc) = begin_node.begin_keyword_loc() {
                                     self.handled_begin_starts.insert(loc.start_offset());
@@ -750,14 +816,29 @@ impl<'a> RedundantBeginVisitor<'a> {
         }
 
         // Check if begin is a method argument: `do_something begin ... end`
-        if trimmed_before.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '?' || c == '!') {
+        if trimmed_before
+            .ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '?' || c == '!')
+        {
             // Check it's not a keyword like `if` or `unless`
             let last_word = get_last_word(trimmed_before);
             if !matches!(
                 last_word,
-                "if" | "unless" | "while" | "until" | "case" | "begin"
-                    | "else" | "elsif" | "when" | "in" | "do" | "def" | "class"
-                    | "module" | "return" | "yield" | "raise"
+                "if" | "unless"
+                    | "while"
+                    | "until"
+                    | "case"
+                    | "begin"
+                    | "else"
+                    | "elsif"
+                    | "when"
+                    | "in"
+                    | "do"
+                    | "def"
+                    | "class"
+                    | "module"
+                    | "return"
+                    | "yield"
+                    | "raise"
             ) {
                 return true;
             }
@@ -822,7 +903,12 @@ fn get_last_word(s: &str) -> &str {
     let bytes = s.as_bytes();
     let end = bytes.len();
     let mut start = end;
-    while start > 0 && (bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_' || bytes[start - 1] == b'?' || bytes[start - 1] == b'!') {
+    while start > 0
+        && (bytes[start - 1].is_ascii_alphanumeric()
+            || bytes[start - 1] == b'_'
+            || bytes[start - 1] == b'?'
+            || bytes[start - 1] == b'!')
+    {
         start -= 1;
     }
     &s[start..end]

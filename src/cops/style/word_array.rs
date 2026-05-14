@@ -127,10 +127,7 @@ fn matrix_of_complex_content(elements: &[Node], source: &str, regex: &str) -> bo
     if elements.is_empty() {
         return false;
     }
-    if !elements
-        .iter()
-        .all(|e| matches!(e, Node::ArrayNode { .. }))
-    {
+    if !elements.iter().all(|e| matches!(e, Node::ArrayNode { .. })) {
         return false;
     }
     // Any subarray has complex content
@@ -184,9 +181,12 @@ impl WordArray {
         };
 
         let bracketed_of_str = !is_percent
-            && elements
-                .iter()
-                .all(|e| matches!(e, Node::StringNode { .. } | Node::InterpolatedStringNode { .. }))
+            && elements.iter().all(|e| {
+                matches!(
+                    e,
+                    Node::StringNode { .. } | Node::InterpolatedStringNode { .. }
+                )
+            })
             && !elements.is_empty();
 
         if bracketed_of_str {
@@ -251,8 +251,8 @@ impl WordArray {
 
         // Build bracketed replacement for message and correction
         let bracketed_single = build_bracketed_replacement_single_line(elements, ctx.source);
-        let has_newline = ctx.source[node.location().start_offset()..node.location().end_offset()]
-            .contains('\n');
+        let has_newline =
+            ctx.source[node.location().start_offset()..node.location().end_offset()].contains('\n');
 
         if has_newline {
             let open = node.opening_loc().unwrap();
@@ -621,8 +621,13 @@ fn build_percent_body_line_preserving(
             None => continue,
         };
 
-        let rendered =
-            render_for_percent(&content, open_delim, close_delim, needs_w_capital, escape_non_ascii);
+        let rendered = render_for_percent(
+            &content,
+            open_delim,
+            close_delim,
+            needs_w_capital,
+            escape_non_ascii,
+        );
 
         if line_num != current_line_num && current_line_num != usize::MAX {
             lines.push(current_group.clone());
@@ -772,10 +777,7 @@ impl WordArray {
 
 fn normalize_ruby_regex_local(pat: &str) -> String {
     let mut s = pat.to_string();
-    if let Some(inner) = s
-        .strip_prefix("(?-mix:")
-        .and_then(|x| x.strip_suffix(")"))
-    {
+    if let Some(inner) = s.strip_prefix("(?-mix:").and_then(|x| x.strip_suffix(")")) {
         s = inner.to_string();
     }
     s = s.replace(r"\p{Word}", r"\w");

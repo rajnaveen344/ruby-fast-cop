@@ -41,15 +41,15 @@ impl Cop for NestedFileDirname {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if !ctx.ruby_version_at_least(3, 1) {
             return vec![];
         }
-        let mut v = Visitor { ctx, inside_file_dirname: false, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            inside_file_dirname: false,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -94,11 +94,10 @@ impl<'a> Visitor<'a> {
 
         // Walk inner File.dirname chain by location-lookup via the outer node.
         // Use recursive helper that carries level and returns (path byte range, level).
-        let (path_start, path_end, level) =
-            match unwrap_dirname_chain(&arg_list[0], 2) {
-                Some(v) => v,
-                None => return,
-            };
+        let (path_start, path_end, level) = match unwrap_dirname_chain(&arg_list[0], 2) {
+            Some(v) => v,
+            None => return,
+        };
         if level < 2 {
             return;
         }
@@ -165,4 +164,6 @@ impl<'src, 'a> Visit<'src> for Visitor<'a> {
     }
 }
 
-crate::register_cop!("Style/NestedFileDirname", |_cfg| Some(Box::new(NestedFileDirname::new())));
+crate::register_cop!("Style/NestedFileDirname", |_cfg| Some(Box::new(
+    NestedFileDirname::new()
+)));

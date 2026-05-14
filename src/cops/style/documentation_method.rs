@@ -19,7 +19,11 @@ pub struct DocumentationMethod {
 }
 
 impl DocumentationMethod {
-    pub fn new(require_for_non_public_methods: bool, allowed_methods: Vec<String>, annotation_keywords: Vec<String>) -> Self {
+    pub fn new(
+        require_for_non_public_methods: bool,
+        allowed_methods: Vec<String>,
+        annotation_keywords: Vec<String>,
+    ) -> Self {
         Self {
             require_for_non_public_methods,
             allowed_methods: allowed_methods.into_iter().collect(),
@@ -29,8 +33,12 @@ impl DocumentationMethod {
 }
 
 impl Cop for DocumentationMethod {
-    fn name(&self) -> &'static str { "Style/DocumentationMethod" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/DocumentationMethod"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -39,7 +47,11 @@ impl Cop for DocumentationMethod {
             let loc = c.location();
             let text = ctx.source[loc.start_offset()..loc.end_offset()].to_string();
             let line = line_at_offset(ctx.source, loc.start_offset());
-            comments.push(CommentInfo { text, line, start_offset: loc.start_offset() });
+            comments.push(CommentInfo {
+                text,
+                line,
+                start_offset: loc.start_offset(),
+            });
         }
         let mut visitor = Visitor {
             cop: self,
@@ -72,8 +84,12 @@ struct CommentInfo {
 fn line_at_offset(source: &str, offset: usize) -> usize {
     let mut line = 1usize;
     for (i, b) in source.as_bytes().iter().enumerate() {
-        if i >= offset { break; }
-        if *b == b'\n' { line += 1; }
+        if i >= offset {
+            break;
+        }
+        if *b == b'\n' {
+            line += 1;
+        }
     }
     line
 }
@@ -100,7 +116,9 @@ impl<'a> Visitor<'a> {
                 }
             }
         };
-        self.scope_stack.push(Scope { visibility: "public".to_string() });
+        self.scope_stack.push(Scope {
+            visibility: "public".to_string(),
+        });
         for el in &elements {
             self.process_sibling(el);
         }
@@ -110,15 +128,21 @@ impl<'a> Visitor<'a> {
     fn process_sibling(&mut self, node: &Node<'a>) {
         // Detect bare access modifier → update visibility for following siblings.
         if let Some(call) = node.as_call_node() {
-            if call.receiver().is_none()
-                && call.arguments().is_none()
-                && call.block().is_none()
-            {
+            if call.receiver().is_none() && call.arguments().is_none() && call.block().is_none() {
                 let m = node_name!(call);
                 match m.as_ref() {
-                    "private" => { self.set_visibility("private"); return; }
-                    "protected" => { self.set_visibility("protected"); return; }
-                    "public" => { self.set_visibility("public"); return; }
+                    "private" => {
+                        self.set_visibility("private");
+                        return;
+                    }
+                    "protected" => {
+                        self.set_visibility("protected");
+                        return;
+                    }
+                    "public" => {
+                        self.set_visibility("public");
+                        return;
+                    }
                     _ => {}
                 }
             }
@@ -168,7 +192,9 @@ impl<'a> Visitor<'a> {
     fn visit_def_body(&mut self, def: &ruby_prism::DefNode<'a>) {
         // Walk into method body to find nested classes/modules/methods.
         if let Some(body) = def.body() {
-            self.scope_stack.push(Scope { visibility: "public".to_string() });
+            self.scope_stack.push(Scope {
+                visibility: "public".to_string(),
+            });
             // body may be a StatementsNode
             let elements: Vec<Node> = if let Some(stmts) = body.as_statements_node() {
                 stmts.body().iter().collect()
@@ -183,7 +209,10 @@ impl<'a> Visitor<'a> {
     }
 
     fn current_visibility(&self) -> &str {
-        self.scope_stack.last().map(|s| s.visibility.as_str()).unwrap_or("public")
+        self.scope_stack
+            .last()
+            .map(|s| s.visibility.as_str())
+            .unwrap_or("public")
     }
 
     fn set_visibility(&mut self, v: &str) {
@@ -216,7 +245,10 @@ impl<'a> Visitor<'a> {
 
         let _ = range_node;
         let (off_start, off_end) = if is_modifier_kind {
-            (send_node.location().start_offset(), send_node.location().end_offset())
+            (
+                send_node.location().start_offset(),
+                send_node.location().end_offset(),
+            )
         } else {
             (def.location().start_offset(), def.location().end_offset())
         };
@@ -287,20 +319,30 @@ impl<'a> Visitor<'a> {
         let node_line = line_at_offset(self.source, keyword_start);
         let mut preceding: Vec<&CommentInfo> = Vec::new();
         for comment in self.comments.iter().rev() {
-            if comment.line >= node_line { continue; }
-            if !self.is_comment_line(comment) { continue; }
+            if comment.line >= node_line {
+                continue;
+            }
+            if !self.is_comment_line(comment) {
+                continue;
+            }
             if preceding.is_empty() {
                 if comment.line + 1 == node_line {
                     preceding.push(comment);
-                } else { break; }
+                } else {
+                    break;
+                }
             } else {
                 let last_line = preceding.last().unwrap().line;
                 if comment.line + 1 == last_line {
                     preceding.push(comment);
-                } else { break; }
+                } else {
+                    break;
+                }
             }
         }
-        if preceding.is_empty() { return false; }
+        if preceding.is_empty() {
+            return false;
+        }
         preceding.iter().any(|c| {
             !is_annotation_comment(&c.text, &self.cop.annotation_keywords)
                 && !is_interpreter_directive(&c.text)
@@ -312,7 +354,10 @@ impl<'a> Visitor<'a> {
 fn is_annotation_comment(text: &str, keywords: &[String]) -> bool {
     let content = text.trim_start_matches('#').trim_start();
     let kw_iter = if keywords.is_empty() {
-        ANNOTATION_KEYWORDS.iter().map(|s| s.to_string()).collect::<Vec<_>>()
+        ANNOTATION_KEYWORDS
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
     } else {
         keywords.iter().cloned().collect::<Vec<_>>()
     };
@@ -338,7 +383,9 @@ impl<'a> Visit<'a> for Visitor<'a> {
     fn visit_program_node(&mut self, node: &ruby_prism::ProgramNode<'a>) {
         let stmts = node.statements();
         let elements: Vec<Node<'a>> = stmts.body().iter().collect();
-        self.scope_stack.push(Scope { visibility: "public".to_string() });
+        self.scope_stack.push(Scope {
+            visibility: "public".to_string(),
+        });
         for el in &elements {
             self.process_sibling(el);
         }

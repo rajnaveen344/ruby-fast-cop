@@ -176,14 +176,14 @@ impl<'a> DocVisitor<'a> {
         }
 
         // Build fully qualified identifier
-        let identifier = self.build_identifier(&info.short_name, info.is_compact, keyword_start, name_end);
+        let identifier =
+            self.build_identifier(&info.short_name, info.is_compact, keyword_start, name_end);
 
         let message = MSG
             .replace("%TYPE%", info.kind)
             .replace("%ID%", &identifier);
 
-        let location =
-            crate::offense::Location::from_offsets(self.source, keyword_start, name_end);
+        let location = crate::offense::Location::from_offsets(self.source, keyword_start, name_end);
         self.offenses.push(Offense::new(
             "Style/Documentation",
             message,
@@ -193,7 +193,13 @@ impl<'a> DocVisitor<'a> {
         ));
     }
 
-    fn build_identifier(&self, short_name: &str, is_compact: bool, keyword_start: usize, name_end: usize) -> String {
+    fn build_identifier(
+        &self,
+        short_name: &str,
+        is_compact: bool,
+        keyword_start: usize,
+        name_end: usize,
+    ) -> String {
         let mut parts: Vec<String> = self.ancestor_names.clone();
         if is_compact {
             // For compact style, the name source already includes `::`
@@ -214,9 +220,9 @@ impl<'a> DocVisitor<'a> {
     /// Check if there's a `:nodoc:` comment on the same line as the keyword.
     fn has_nodoc(&self, keyword_start: usize) -> bool {
         let node_line = line_at_offset(self.source, keyword_start);
-        self.comments.iter().any(|c| {
-            c.line == node_line && is_nodoc(&c.text, false)
-        })
+        self.comments
+            .iter()
+            .any(|c| c.line == node_line && is_nodoc(&c.text, false))
     }
 
     /// Check if there's a `:nodoc:` on a compact parent module.
@@ -230,9 +236,9 @@ impl<'a> DocVisitor<'a> {
     /// Check if there's a `:nodoc: all` comment on the same line.
     fn has_nodoc_all(&self, keyword_start: usize) -> bool {
         let node_line = line_at_offset(self.source, keyword_start);
-        self.comments.iter().any(|c| {
-            c.line == node_line && is_nodoc(&c.text, true)
-        })
+        self.comments
+            .iter()
+            .any(|c| c.line == node_line && is_nodoc(&c.text, true))
     }
 
     /// Check if a comment is on its own line (not an inline comment after code).
@@ -327,7 +333,10 @@ fn is_namespace(body: Option<&Node>) -> bool {
     match body {
         Node::StatementsNode { .. } => {
             let stmts = body.as_statements_node().unwrap();
-            stmts.body().iter().all(|child| is_constant_declaration(&child))
+            stmts
+                .body()
+                .iter()
+                .all(|child| is_constant_declaration(&child))
         }
         _ => is_constant_definition(body),
     }
@@ -342,7 +351,10 @@ fn is_constant_declaration(node: &Node) -> bool {
 fn is_constant_definition(node: &Node) -> bool {
     matches!(
         node,
-        Node::ClassNode { .. } | Node::ModuleNode { .. } | Node::ConstantWriteNode { .. } | Node::ConstantPathWriteNode { .. }
+        Node::ClassNode { .. }
+            | Node::ModuleNode { .. }
+            | Node::ConstantWriteNode { .. }
+            | Node::ConstantPathWriteNode { .. }
     )
 }
 
@@ -378,7 +390,10 @@ fn is_include_only(body: Option<&Node>) -> bool {
     match body {
         Node::StatementsNode { .. } => {
             let stmts = body.as_statements_node().unwrap();
-            stmts.body().iter().all(|child| is_include_statement(&child))
+            stmts
+                .body()
+                .iter()
+                .all(|child| is_include_statement(&child))
         }
         _ => is_include_statement(body),
     }
@@ -530,9 +545,13 @@ impl Visit<'_> for DocVisitor<'_> {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allowed_constants: Vec<String> }
+struct Cfg {
+    allowed_constants: Vec<String>,
+}
 
 crate::register_cop!("Style/Documentation", |cfg| {
     let c: Cfg = cfg.typed("Style/Documentation");
-    Some(Box::new(Documentation::with_allowed_constants(c.allowed_constants)))
+    Some(Box::new(Documentation::with_allowed_constants(
+        c.allowed_constants,
+    )))
 });

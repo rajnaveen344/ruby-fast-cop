@@ -22,7 +22,9 @@ impl RedundantSortBy {
         let stmts_list = stmts.body();
         let mut iter = stmts_list.iter();
         let first = iter.next()?;
-        if iter.next().is_some() { return None; } // more than 1 statement
+        if iter.next().is_some() {
+            return None;
+        } // more than 1 statement
 
         let params = block.parameters();
 
@@ -51,11 +53,21 @@ impl RedundantSortBy {
                 let inner = bp.parameters()?;
 
                 let reqs: Vec<_> = inner.requireds().iter().collect();
-                if reqs.len() != 1 { return None; }
-                if inner.optionals().len() > 0 { return None; }
-                if inner.rest().is_some() { return None; }
-                if inner.keywords().len() > 0 { return None; }
-                if inner.posts().len() > 0 { return None; }
+                if reqs.len() != 1 {
+                    return None;
+                }
+                if inner.optionals().len() > 0 {
+                    return None;
+                }
+                if inner.rest().is_some() {
+                    return None;
+                }
+                if inner.keywords().len() > 0 {
+                    return None;
+                }
+                if inner.posts().len() > 0 {
+                    return None;
+                }
 
                 let param_name = {
                     let req = &reqs[0];
@@ -113,16 +125,22 @@ impl Cop for RedundantSortBy {
         let msg = format!("Use `sort` instead of `{}`.", block_repr);
 
         // Range: from sort_by to end of block
-        let start = node.message_loc().unwrap_or_else(|| node.location()).start_offset();
+        let start = node
+            .message_loc()
+            .unwrap_or_else(|| node.location())
+            .start_offset();
         let end = block.location().end_offset();
 
         // Correction: replace `sort_by { ... }` with `sort`
         // Delete from start of sort_by message_loc to end of block, replace with "sort"
         let correction = Correction::replace(start, end, "sort");
 
-        vec![ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+        vec![ctx
+            .offense_with_range(self.name(), &msg, self.severity(), start, end)
             .with_correction(correction)]
     }
 }
 
-crate::register_cop!("Style/RedundantSortBy", |_cfg| Some(Box::new(RedundantSortBy::new())));
+crate::register_cop!("Style/RedundantSortBy", |_cfg| Some(Box::new(
+    RedundantSortBy::new()
+)));

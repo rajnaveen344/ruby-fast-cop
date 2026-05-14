@@ -31,7 +31,10 @@ impl Cop for NonDeterministicRequireOrder {
             return vec![];
         }
 
-        let mut visitor = NdroVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = NdroVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -176,7 +179,10 @@ impl Visit<'_> for RequireFinder {
 }
 
 fn body_has_require(body: &Node, var_name: Option<&str>) -> bool {
-    let mut f = RequireFinder { var_name: var_name.map(String::from), found: false };
+    let mut f = RequireFinder {
+        var_name: var_name.map(String::from),
+        found: false,
+    };
     f.visit(body);
     f.found
 }
@@ -216,11 +222,23 @@ impl<'a> NdroVisitor<'a> {
 
                 let correction = if call.name().as_slice() == b"glob" {
                     // Dir.glob(..., &method(:require)) → Dir.glob(...).sort.each(&method(:require))
-                    let bp_src = &src[bp_node.location().start_offset()..bp_node.location().end_offset()];
-                    let args: Vec<Node> = call.arguments().map_or_else(Vec::new, |a| a.arguments().iter().collect());
-                    let prior_end = args.last().map(|a| a.location().end_offset())
-                        .unwrap_or_else(|| call.message_loc().map(|m| m.end_offset()).unwrap_or(call_start));
-                    let close_end = call.closing_loc().map(|l| l.end_offset()).unwrap_or(call_end);
+                    let bp_src =
+                        &src[bp_node.location().start_offset()..bp_node.location().end_offset()];
+                    let args: Vec<Node> = call
+                        .arguments()
+                        .map_or_else(Vec::new, |a| a.arguments().iter().collect());
+                    let prior_end = args
+                        .last()
+                        .map(|a| a.location().end_offset())
+                        .unwrap_or_else(|| {
+                            call.message_loc()
+                                .map(|m| m.end_offset())
+                                .unwrap_or(call_start)
+                        });
+                    let close_end = call
+                        .closing_loc()
+                        .map(|l| l.end_offset())
+                        .unwrap_or(call_end);
                     let prefix = &src[call_start..prior_end];
                     let between = &src[prior_end..close_end];
                     let replacement = if between.contains('\n') {
@@ -288,7 +306,10 @@ impl<'a> NdroVisitor<'a> {
         // Correction: replace call with either `<call>.sort.each` (for dir_block=Dir.glob do ...)
         // or `<receiver>.sort.each` (for dir_each=Dir[...].each do ...)
         let correction = if is_unsorted_dir_block(call) {
-            let glob_close = call.closing_loc().map(|l| l.end_offset()).unwrap_or(call_end);
+            let glob_close = call
+                .closing_loc()
+                .map(|l| l.end_offset())
+                .unwrap_or(call_end);
             Correction::replace(glob_close, glob_close, ".sort.each")
         } else {
             let recv = call.receiver().unwrap();
@@ -297,9 +318,13 @@ impl<'a> NdroVisitor<'a> {
         };
 
         let offense_end = if is_unsorted_dir_block(call) {
-            call.closing_loc().map(|l| l.end_offset()).unwrap_or(call_end)
+            call.closing_loc()
+                .map(|l| l.end_offset())
+                .unwrap_or(call_end)
         } else {
-            call.message_loc().map(|m| m.end_offset()).unwrap_or(call_end)
+            call.message_loc()
+                .map(|m| m.end_offset())
+                .unwrap_or(call_end)
         };
 
         let offense = self.ctx.offense_with_range(

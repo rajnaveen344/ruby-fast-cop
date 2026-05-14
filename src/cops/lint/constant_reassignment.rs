@@ -48,11 +48,11 @@ impl Cop for ConstantReassignment {
 enum AncestorKind {
     Module,
     Class,
-    Begin,    // BeginNode (kwbegin) — transparent
-    Constant, // CASGN ancestor — transparent for "simple" check
+    Begin,             // BeginNode (kwbegin) — transparent
+    Constant,          // CASGN ancestor — transparent for "simple" check
     LiteralCollection, // ArrayNode/HashNode that's RHS of a casgn — transparent
-    Freeze,   // .freeze call wrapping casgn RHS — transparent
-    Other,    // anything else — disqualifies simple_assignment / unconditional
+    Freeze,            // .freeze call wrapping casgn RHS — transparent
+    Other,             // anything else — disqualifies simple_assignment / unconditional
 }
 
 struct Visitor<'a> {
@@ -95,8 +95,9 @@ fn collect_constant_path_namespace(
                 let inner_abs = collect_constant_path_namespace(&inner, &mut inner_ns)?;
                 absolute = inner_abs;
                 left_chain.extend(inner_ns);
-                let inner_short =
-                    inner.name().map(|n| String::from_utf8_lossy(n.as_slice()).to_string())?;
+                let inner_short = inner
+                    .name()
+                    .map(|n| String::from_utf8_lossy(n.as_slice()).to_string())?;
                 left_chain.push(inner_short);
             }
             Node::SelfNode { .. } => {
@@ -120,7 +121,9 @@ fn class_or_module_name(identifier: &Node) -> Option<(Vec<String>, String, bool)
         }
         Node::ConstantPathNode { .. } => {
             let cp = identifier.as_constant_path_node().unwrap();
-            let short = cp.name().map(|n| String::from_utf8_lossy(n.as_slice()).to_string())?;
+            let short = cp
+                .name()
+                .map(|n| String::from_utf8_lossy(n.as_slice()).to_string())?;
             let mut ns = Vec::new();
             let absolute = collect_constant_path_namespace(&cp, &mut ns)?;
             Some((ns, short, absolute))
@@ -149,18 +152,30 @@ impl<'a> Visitor<'a> {
     fn unconditional(&self) -> bool {
         // Class/module definition — only allowed ancestors are begin/module/class.
         self.ancestor_kinds.iter().all(|k| {
-            matches!(k, AncestorKind::Begin | AncestorKind::Module | AncestorKind::Class)
+            matches!(
+                k,
+                AncestorKind::Begin | AncestorKind::Module | AncestorKind::Class
+            )
         })
     }
 
-    fn handle_class_or_module(&mut self, identifier: &Node, body: Option<Node>, kind: AncestorKind) {
+    fn handle_class_or_module(
+        &mut self,
+        identifier: &Node,
+        body: Option<Node>,
+        kind: AncestorKind,
+    ) {
         let parsed = class_or_module_name(identifier);
         let mut pushed_namespaces: Vec<String> = vec![];
 
         if let Some((extra_ns, short, absolute)) = parsed {
             // Track the class/module constant only if unconditional.
             if self.unconditional() {
-                let base_ns = if absolute { vec![] } else { self.namespaces.clone() };
+                let base_ns = if absolute {
+                    vec![]
+                } else {
+                    self.namespaces.clone()
+                };
                 let mut full_ns = base_ns;
                 full_ns.extend(extra_ns.iter().cloned());
                 let fq_name = fq(&full_ns, &short);
@@ -196,7 +211,11 @@ impl<'a> Visitor<'a> {
         if !self.simple_assignment() {
             return;
         }
-        let base_ns = if absolute { vec![] } else { self.namespaces.clone() };
+        let base_ns = if absolute {
+            vec![]
+        } else {
+            self.namespaces.clone()
+        };
         let mut full_ns = base_ns;
         full_ns.extend(extra_ns.iter().cloned());
         let fq_name = fq(&full_ns, &short);
@@ -205,7 +224,10 @@ impl<'a> Visitor<'a> {
             let mut display = extra_ns.clone();
             display.push(short.clone());
             let display_name = display.join("::");
-            let msg = format!("Constant `{}` is already assigned in this namespace.", display_name);
+            let msg = format!(
+                "Constant `{}` is already assigned in this namespace.",
+                display_name
+            );
             self.offenses.push(self.ctx.offense_with_range(
                 "Lint/ConstantReassignment",
                 &msg,
@@ -252,7 +274,13 @@ impl<'a> Visitor<'a> {
                 let w = n.as_constant_write_node().unwrap();
                 let name = String::from_utf8_lossy(w.name().as_slice()).to_string();
                 let l = w.location();
-                self.handle_constant_write_lhs(false, vec![], name, l.start_offset(), l.end_offset());
+                self.handle_constant_write_lhs(
+                    false,
+                    vec![],
+                    name,
+                    l.start_offset(),
+                    l.end_offset(),
+                );
 
                 self.ancestor_kinds.push(AncestorKind::Constant);
                 self.walk(&w.value());
@@ -263,8 +291,9 @@ impl<'a> Visitor<'a> {
                 let target = w.target();
                 let mut ns = Vec::new();
                 let abs_opt = collect_constant_path_namespace(&target, &mut ns);
-                let short_opt =
-                    target.name().map(|nm| String::from_utf8_lossy(nm.as_slice()).to_string());
+                let short_opt = target
+                    .name()
+                    .map(|nm| String::from_utf8_lossy(nm.as_slice()).to_string());
 
                 if let (Some(short), Some(absolute)) = (short_opt, abs_opt) {
                     let l = w.location();

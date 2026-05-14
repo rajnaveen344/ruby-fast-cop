@@ -5,13 +5,17 @@
 //! the equivalent begin..rescue..end form.
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Edit, Offense, Severity};
 use crate::node_name;
+use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const NUMERIC_METHODS: &[&str] = &["Integer", "BigDecimal", "Complex", "Rational", "Float"];
-const EXPECTED_EXCEPTIONS: &[&str] =
-    &["ArgumentError", "TypeError", "::ArgumentError", "::TypeError"];
+const EXPECTED_EXCEPTIONS: &[&str] = &[
+    "ArgumentError",
+    "TypeError",
+    "::ArgumentError",
+    "::TypeError",
+];
 
 #[derive(Default)]
 pub struct SuppressedExceptionInNumberConversion;
@@ -35,7 +39,10 @@ impl Cop for SuppressedExceptionInNumberConversion {
         if !ctx.ruby_version_at_least(2, 6) {
             return vec![];
         }
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -104,7 +111,10 @@ fn numeric_call_prefer(node: &Node, ctx: &CheckContext) -> Option<String> {
         return None;
     }
     // Float allows exactly 1 arg; others allow 1 or 2.
-    let arg_count = call.arguments().map(|args| args.arguments().iter().count()).unwrap_or(0);
+    let arg_count = call
+        .arguments()
+        .map(|args| args.arguments().iter().count())
+        .unwrap_or(0);
     if method == "Float" {
         if arg_count != 1 {
             return None;

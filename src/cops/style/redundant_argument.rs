@@ -98,7 +98,12 @@ fn normalize_arg_for_match<'a>(arg_source: &'a str, node: &Node, source: &str) -
             let s = std::str::from_utf8(bytes).ok()?;
             Some(ruby_string_inspect(s))
         }
-        Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::TrueNode { .. } | Node::NilNode { .. } | Node::FalseNode { .. } | Node::SymbolNode { .. } => {
+        Node::IntegerNode { .. }
+        | Node::FloatNode { .. }
+        | Node::TrueNode { .. }
+        | Node::NilNode { .. }
+        | Node::FalseNode { .. }
+        | Node::SymbolNode { .. } => {
             // For non-string literals, source text directly matches (e.g. `0`, `true`, `nil`).
             let l = node.location();
             Some(source[l.start_offset()..l.end_offset()].to_string())
@@ -156,19 +161,18 @@ impl Cop for RedundantArgument {
 
         // Offense range: if parenthesized: from `(` to `)` inclusive. Else surrounding
         // whitespace around arg source range.
-        let (range_start, range_end) = if let (Some(open), Some(close)) =
-            (node.opening_loc(), node.closing_loc())
-        {
-            (open.start_offset(), close.end_offset())
-        } else {
-            // No parens — include leading whitespace
-            let bytes = ctx.source.as_bytes();
-            let mut s = arg_loc.start_offset();
-            while s > 0 && (bytes[s - 1] == b' ' || bytes[s - 1] == b'\t') {
-                s -= 1;
-            }
-            (s, arg_loc.end_offset())
-        };
+        let (range_start, range_end) =
+            if let (Some(open), Some(close)) = (node.opening_loc(), node.closing_loc()) {
+                (open.start_offset(), close.end_offset())
+            } else {
+                // No parens — include leading whitespace
+                let bytes = ctx.source.as_bytes();
+                let mut s = arg_loc.start_offset();
+                while s > 0 && (bytes[s - 1] == b' ' || bytes[s - 1] == b'\t') {
+                    s -= 1;
+                }
+                (s, arg_loc.end_offset())
+            };
 
         let msg = format!(
             "Argument {} is redundant because it is implied by default.",

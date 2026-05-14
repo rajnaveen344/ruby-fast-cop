@@ -3,9 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/unused_method_argument.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::variable_force::{
-    Scope, Variable, VariableForceDispatcher, VariableForceHook,
-};
+use crate::helpers::variable_force::{Scope, Variable, VariableForceDispatcher, VariableForceHook};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Visit;
 
@@ -101,11 +99,6 @@ impl<'a> UnusedMethodArgumentHook<'a> {
             return;
         }
 
-        // Check if block argument (&block) with yield in method body
-        if variable.is_block_arg_type && self.method_has_yield(scope) {
-            return;
-        }
-
         // Check for implicit references (super without args, binding without args)
         if self.has_implicit_reference(scope) {
             return;
@@ -117,26 +110,42 @@ impl<'a> UnusedMethodArgumentHook<'a> {
             // declaration_start = start of name (e.g. "block"), `&` is at start-1
             // scan backwards past `&` and `,` and spaces to find the deletion start
             let src = self.ctx.source.as_bytes();
-            let mut del_start = if variable.declaration_start > 0 { variable.declaration_start - 1 } else { 0 };
+            let mut del_start = if variable.declaration_start > 0 {
+                variable.declaration_start - 1
+            } else {
+                0
+            };
             // del_start should be at `&`; scan back past spaces then comma
-            while del_start > 0 && src[del_start] == b' ' { del_start -= 1; }
+            while del_start > 0 && src[del_start] == b' ' {
+                del_start -= 1;
+            }
             // del_start at `&` — move back past comma + spaces
-            if del_start > 0 && src[del_start] == b'&' { del_start -= 1; }
-            while del_start > 0 && src[del_start] == b' ' { del_start -= 1; }
-            if del_start > 0 && src[del_start] == b',' { del_start -= 1; }
+            if del_start > 0 && src[del_start] == b'&' {
+                del_start -= 1;
+            }
+            while del_start > 0 && src[del_start] == b' ' {
+                del_start -= 1;
+            }
+            if del_start > 0 && src[del_start] == b',' {
+                del_start -= 1;
+            }
             // del_start now points to the last char of the previous param; +1 = deletion start
             Correction::delete(del_start + 1, variable.declaration_end)
         } else {
             Correction::insert(variable.declaration_start, "_")
         };
 
-        self.offenses.push(self.ctx.offense_with_range(
-            "Lint/UnusedMethodArgument",
-            &message,
-            Severity::Warning,
-            variable.declaration_start,
-            variable.declaration_end,
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    "Lint/UnusedMethodArgument",
+                    &message,
+                    Severity::Warning,
+                    variable.declaration_start,
+                    variable.declaration_end,
+                )
+                .with_correction(correction),
+        );
     }
 
     fn is_ignored_method(&self, scope: &Scope) -> bool {
@@ -305,7 +314,9 @@ impl<'a> NotImplementedChecker<'a> {
                 // Check against full name and also without leading ::
                 let stripped = full_name.trim_start_matches("::");
                 self.not_implemented_exceptions.contains(&full_name)
-                    || self.not_implemented_exceptions.contains(&stripped.to_string())
+                    || self
+                        .not_implemented_exceptions
+                        .contains(&stripped.to_string())
             }
             _ => false,
         }
@@ -315,8 +326,7 @@ impl<'a> NotImplementedChecker<'a> {
         match node {
             ruby_prism::Node::ConstantPathNode { .. } => {
                 let cp = node.as_constant_path_node().unwrap();
-                let child_name =
-                    String::from_utf8_lossy(cp.name().unwrap().as_slice()).to_string();
+                let child_name = String::from_utf8_lossy(cp.name().unwrap().as_slice()).to_string();
                 if let Some(parent) = cp.parent() {
                     format!("{}::{}", self.constant_path_name(&parent), child_name)
                 } else {

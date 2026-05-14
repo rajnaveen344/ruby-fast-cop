@@ -488,6 +488,25 @@ AllowedPatterns = []
 Max = 1
 
 [[tests]]
+name = "counts_enumerating_methods_with_blockpass"
+source = '''
+def method_name
+  [].map(&:to_s)
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 15
+message = "Perceived complexity for `method_name` is too high. [2/1]"
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+Max = 1
+
+[[tests]]
 name = "rubocopcopmetricsperceivedcomplexity_when_allowedmethods_is_enabled_does_not_register_an_offense_when_defining_an_instance_method"
 source = '''
 def foo

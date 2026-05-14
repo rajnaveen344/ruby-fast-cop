@@ -73,16 +73,17 @@ impl Cop for TrailingEmptyLines {
             // would add the blank line for FinalBlankLine style.
             let message = "Final newline missing.";
             let correction = Correction::insert(source.len(), "\n");
-            let loc = Location::new(last_line_num, last_line_len, last_line_num, last_line_len + 1);
+            let loc = Location::new(
+                last_line_num,
+                last_line_len,
+                last_line_num,
+                last_line_len + 1,
+            );
 
-            return vec![Offense::new(
-                self.name(),
-                message,
-                self.severity(),
-                loc,
-                ctx.filename,
-            )
-            .with_correction(correction)];
+            return vec![
+                Offense::new(self.name(), message, self.severity(), loc, ctx.filename)
+                    .with_correction(correction),
+            ];
         }
 
         // Count trailing blank lines (lines that are empty after the last non-empty line)
@@ -113,7 +114,11 @@ impl Cop for TrailingEmptyLines {
 
         // trailing_newlines counts raw \n chars. Blank lines = trailing_newlines - 1
         // (one \n is the final newline, the rest are blank lines).
-        let blank_lines = if trailing_newlines > 0 { trailing_newlines - 1 } else { 0 };
+        let blank_lines = if trailing_newlines > 0 {
+            trailing_newlines - 1
+        } else {
+            0
+        };
 
         match self.enforced_style {
             EnforcedStyle::FinalNewline => {
@@ -192,7 +197,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "final_newline".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "final_newline".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/TrailingEmptyLines", |cfg| {

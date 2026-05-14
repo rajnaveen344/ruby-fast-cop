@@ -22,13 +22,20 @@ impl ReturnNilInPredicateMethodDefinition {
     }
 
     pub fn with_config(allowed_methods: Vec<String>, allowed_patterns: Vec<String>) -> Self {
-        Self { allowed_methods, allowed_patterns }
+        Self {
+            allowed_methods,
+            allowed_patterns,
+        }
     }
 }
 
 impl Cop for ReturnNilInPredicateMethodDefinition {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
@@ -38,12 +45,17 @@ impl Cop for ReturnNilInPredicateMethodDefinition {
         if is_method_allowed(&self.allowed_methods, &self.allowed_patterns, &name, None) {
             return vec![];
         }
-        let Some(body) = node.body() else { return vec![] };
+        let Some(body) = node.body() else {
+            return vec![];
+        };
 
         let mut offenses = Vec::new();
 
         // Walk all descendants for explicit `return` (no value or `return nil`).
-        let mut visitor = ReturnVisitor { ctx, offenses: &mut offenses };
+        let mut visitor = ReturnVisitor {
+            ctx,
+            offenses: &mut offenses,
+        };
         visitor.visit(&body);
 
         // Implicit-return handling: walk the last expression of the body.
@@ -67,13 +79,16 @@ impl<'a, 'b> Visit<'_> for ReturnVisitor<'a, 'b> {
         if is_return_nil(node) {
             let start = node.location().start_offset();
             let end = node.location().end_offset();
-            let off = self.ctx
+            let off = self
+                .ctx
                 .offense_with_range(COP_NAME, MSG, Severity::Convention, start, end)
-                .with_correction(Correction { edits: vec![Edit {
-                    start_offset: start,
-                    end_offset: end,
-                    replacement: "return false".to_string(),
-                }]});
+                .with_correction(Correction {
+                    edits: vec![Edit {
+                        start_offset: start,
+                        end_offset: end,
+                        replacement: "return false".to_string(),
+                    }],
+                });
             self.offenses.push(off);
         }
         ruby_prism::visit_return_node(self, node);
@@ -110,7 +125,10 @@ fn handle_implicit_returns(node: &Node, ctx: &CheckContext, offenses: &mut Vec<O
     // If body wasn't a StatementsNode, treat node itself as "last"; else use last child.
     let candidate_owned;
     let candidate: &Node = match last_opt {
-        Some(n) => { candidate_owned = n; &candidate_owned }
+        Some(n) => {
+            candidate_owned = n;
+            &candidate_owned
+        }
         None => node,
     };
 
@@ -130,11 +148,13 @@ fn handle_implicit_returns(node: &Node, ctx: &CheckContext, offenses: &mut Vec<O
             let end = candidate.location().end_offset();
             let off = ctx
                 .offense_with_range(COP_NAME, MSG, Severity::Convention, start, end)
-                .with_correction(Correction { edits: vec![Edit {
-                    start_offset: start,
-                    end_offset: end,
-                    replacement: "false".to_string(),
-                }]});
+                .with_correction(Correction {
+                    edits: vec![Edit {
+                        start_offset: start,
+                        end_offset: end,
+                        replacement: "false".to_string(),
+                    }],
+                });
             offenses.push(off);
         }
         _ => {}

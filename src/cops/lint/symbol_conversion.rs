@@ -16,18 +16,26 @@ enum Style {
 }
 
 impl SymbolConversion {
-    pub fn new(style: Style) -> Self { Self { style } }
+    pub fn new(style: Style) -> Self {
+        Self { style }
+    }
 }
 
 impl Default for SymbolConversion {
-    fn default() -> Self { Self::new(Style::Strict) }
+    fn default() -> Self {
+        Self::new(Style::Strict)
+    }
 }
 
 fn is_simple_identifier(s: &str) -> bool {
-    if s.is_empty() { return false; }
+    if s.is_empty() {
+        return false;
+    }
     let bytes = s.as_bytes();
     let first = bytes[0] as char;
-    if !first.is_alphabetic() && first != '_' { return false; }
+    if !first.is_alphabetic() && first != '_' {
+        return false;
+    }
     let last = *bytes.last().unwrap() as char;
     let core = if last == '!' || last == '?' || last == '=' {
         &s[..s.len() - 1]
@@ -40,10 +48,14 @@ fn is_simple_identifier(s: &str) -> bool {
 /// Whether a symbol value can be used as a bare colon-style hash key (e.g. `foo:`, `foo!:`, `foo?:`)
 /// Hash keys cannot end with `=` (unlike method names).
 fn is_valid_hash_key_identifier(s: &str) -> bool {
-    if s.is_empty() { return false; }
+    if s.is_empty() {
+        return false;
+    }
     let bytes = s.as_bytes();
     let first = bytes[0] as char;
-    if !first.is_alphabetic() && first != '_' { return false; }
+    if !first.is_alphabetic() && first != '_' {
+        return false;
+    }
     let last = *bytes.last().unwrap() as char;
     // Hash keys allow ! and ? suffixes but NOT =
     let core = if last == '!' || last == '?' {
@@ -55,13 +67,17 @@ fn is_valid_hash_key_identifier(s: &str) -> bool {
 }
 
 fn requires_quotes(value: &str) -> bool {
-    if value.is_empty() { return false; }
+    if value.is_empty() {
+        return false;
+    }
     !is_simple_identifier(value)
 }
 
 /// Whether a symbol value requires quoting when used as a hash colon-style key.
 fn hash_key_requires_quotes(value: &str) -> bool {
-    if value.is_empty() { return false; }
+    if value.is_empty() {
+        return false;
+    }
     !is_valid_hash_key_identifier(value)
 }
 
@@ -74,11 +90,20 @@ fn symbol_inspect(value: &str) -> String {
 }
 
 impl Cop for SymbolConversion {
-    fn name(&self) -> &'static str { "Lint/SymbolConversion" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/SymbolConversion"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { cop: self, ctx, offenses: Vec::new(), in_percent_array: false };
+        let mut visitor = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+            in_percent_array: false,
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -120,7 +145,8 @@ impl<'a> Visitor<'a> {
                 symbol_inspect(&value)
             }
             Node::InterpolatedStringNode { .. } => {
-                let recv_src = &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
+                let recv_src =
+                    &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
                 let inner = if (recv_src.starts_with('"') && recv_src.ends_with('"'))
                     || (recv_src.starts_with('\'') && recv_src.ends_with('\''))
                 {
@@ -133,41 +159,64 @@ impl<'a> Visitor<'a> {
             _ => return,
         };
 
-        let msg = format!("Unnecessary symbol conversion; use `{}` instead.", correction);
+        let msg = format!(
+            "Unnecessary symbol conversion; use `{}` instead.",
+            correction
+        );
         let mut offense = self.ctx.offense_with_range(
-            "Lint/SymbolConversion", &msg, Severity::Warning, start, end,
+            "Lint/SymbolConversion",
+            &msg,
+            Severity::Warning,
+            start,
+            end,
         );
         offense.correction = Some(Correction::replace(start, end, correction));
         self.offenses.push(offense);
     }
 
     fn check_standalone_symbol(&mut self, node: &ruby_prism::SymbolNode) {
-        if self.in_percent_array { return; }
+        if self.in_percent_array {
+            return;
+        }
 
         let start = node.location().start_offset();
         let end = node.location().end_offset();
         let src = &self.ctx.source[start..end];
 
         // Must start with `:` to be a standalone symbol (not inside %i[])
-        if !src.starts_with(':') { return; }
+        if !src.starts_with(':') {
+            return;
+        }
 
         let value = Self::sym_value(node);
 
         // Skip if value doesn't start with alphanumeric/underscore
-        if !value.chars().next().map_or(false, |c| c.is_alphanumeric() || c == '_') {
+        if !value
+            .chars()
+            .next()
+            .map_or(false, |c| c.is_alphanumeric() || c == '_')
+        {
             return;
         }
 
         // If the value requires quoting (e.g. `foo-bar`, `Foo/Bar`), any quoted form is acceptable.
         // Only flag symbols that DON'T require quotes but are unnecessarily quoted.
-        if requires_quotes(&value) { return; }
+        if requires_quotes(&value) {
+            return;
+        }
 
         let inspect = symbol_inspect(&value);
-        if src == inspect { return; } // already correct
+        if src == inspect {
+            return;
+        } // already correct
 
         let msg = format!("Unnecessary symbol conversion; use `{}` instead.", inspect);
         let mut offense = self.ctx.offense_with_range(
-            "Lint/SymbolConversion", &msg, Severity::Warning, start, end,
+            "Lint/SymbolConversion",
+            &msg,
+            Severity::Warning,
+            start,
+            end,
         );
         offense.correction = Some(Correction::replace(start, end, inspect));
         self.offenses.push(offense);
@@ -177,7 +226,11 @@ impl<'a> Visitor<'a> {
     fn check_hash_colon_key_strict(&mut self, sym: &ruby_prism::SymbolNode) {
         let value = Self::sym_value(sym);
 
-        if !value.chars().next().map_or(false, |c| c.is_alphanumeric() || c == '_') {
+        if !value
+            .chars()
+            .next()
+            .map_or(false, |c| c.is_alphanumeric() || c == '_')
+        {
             return;
         }
 
@@ -191,11 +244,18 @@ impl<'a> Visitor<'a> {
         // Only flag if the value does NOT require quotes but IS quoted (unnecessary quoting)
         if !hash_key_requires_quotes(&value) && (src.starts_with('\'') || src.starts_with('"')) {
             let correction_key = format!("{}:", value);
-            let msg = format!("Unnecessary symbol conversion; use `{}` instead.", correction_key);
+            let msg = format!(
+                "Unnecessary symbol conversion; use `{}` instead.",
+                correction_key
+            );
 
             // Correction replaces from key start through the colon (prism_end includes colon)
             let mut offense = self.ctx.offense_with_range(
-                "Lint/SymbolConversion", &msg, Severity::Warning, start, offense_end,
+                "Lint/SymbolConversion",
+                &msg,
+                Severity::Warning,
+                start,
+                offense_end,
             );
             offense.correction = Some(Correction::replace(start, prism_end, format!("{}:", value)));
             self.offenses.push(offense);
@@ -220,15 +280,22 @@ impl<'a> Visitor<'a> {
                         let key_src = &self.ctx.source[key_start..prism_end];
                         if hash_key_requires_quotes(&value) {
                             any_requires_quotes = true;
-                            if key_src.starts_with('"') { has_double_quoted = true; }
-                            if key_src.starts_with('\'') { has_single_quoted = true; }
+                            if key_src.starts_with('"') {
+                                has_double_quoted = true;
+                            }
+                            if key_src.starts_with('\'') {
+                                has_single_quoted = true;
+                            }
                         }
                         colon_keys.push(sym);
                     }
                 } else {
                     // Rocket-style: if there's a string key, skip consistent check
                     let key = assoc.key();
-                    if matches!(key, Node::StringNode { .. } | Node::InterpolatedStringNode { .. }) {
+                    if matches!(
+                        key,
+                        Node::StringNode { .. } | Node::InterpolatedStringNode { .. }
+                    ) {
                         return; // mixed string/symbol keys — skip
                     }
                 }
@@ -249,17 +316,32 @@ impl<'a> Visitor<'a> {
                 let start = sym.location().start_offset();
                 let src = &self.ctx.source[start..prism_end];
                 // Skip if already quoted or if it requires quotes (already consistent)
-                if hash_key_requires_quotes(&value) { continue; }
-                if src.starts_with('\'') || src.starts_with('"') { continue; }
+                if hash_key_requires_quotes(&value) {
+                    continue;
+                }
+                if src.starts_with('\'') || src.starts_with('"') {
+                    continue;
+                }
 
                 let correction_key = format!("\"{}\":", value);
-                let msg = format!("Symbol hash key should be quoted for consistency; use `{}` instead.", correction_key);
+                let msg = format!(
+                    "Symbol hash key should be quoted for consistency; use `{}` instead.",
+                    correction_key
+                );
 
                 let mut offense = self.ctx.offense_with_range(
-                    "Lint/SymbolConversion", &msg, Severity::Warning, start, offense_end,
+                    "Lint/SymbolConversion",
+                    &msg,
+                    Severity::Warning,
+                    start,
+                    offense_end,
                 );
                 // Correction replaces key+colon (prism_end includes trailing colon)
-                offense.correction = Some(Correction::replace(start, prism_end, format!("\"{}\":", value)));
+                offense.correction = Some(Correction::replace(
+                    start,
+                    prism_end,
+                    format!("\"{}\":", value),
+                ));
                 self.offenses.push(offense);
             }
         } else {
@@ -326,6 +408,10 @@ crate::register_cop!("Lint/SymbolConversion", |cfg| {
         .and_then(|c| c.raw.get("EnforcedStyle"))
         .and_then(|v| v.as_str().map(|s| s.to_string()))
         .unwrap_or_else(|| "strict".to_string());
-    let style = if style_str == "consistent" { Style::Consistent } else { Style::Strict };
+    let style = if style_str == "consistent" {
+        Style::Consistent
+    } else {
+        Style::Strict
+    };
     Some(Box::new(SymbolConversion::new(style)))
 });

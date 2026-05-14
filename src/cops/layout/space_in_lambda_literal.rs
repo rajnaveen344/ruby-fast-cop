@@ -24,7 +24,9 @@ impl SpaceInLambdaLiteral {
 
 impl Default for SpaceInLambdaLiteral {
     fn default() -> Self {
-        Self { style: LambdaSpaceStyle::RequireNoSpace }
+        Self {
+            style: LambdaSpaceStyle::RequireNoSpace,
+        }
     }
 }
 
@@ -64,7 +66,11 @@ impl<'a> Visit<'a> for Visitor<'a> {
             // arrow end = operator_loc.end_offset() (right after ->)
             let arrow_end = operator_loc.end_offset();
             // space between arrow and (
-            let space_count = if params_start >= arrow_end { params_start - arrow_end } else { 0 };
+            let space_count = if params_start >= arrow_end {
+                params_start - arrow_end
+            } else {
+                0
+            };
             let has_space = space_count > 0;
 
             match self.style {
@@ -81,7 +87,8 @@ impl<'a> Visit<'a> for Visitor<'a> {
                                 Severity::Convention,
                                 Location::from_offsets(source, lambda_start, params_end),
                                 self.ctx.filename,
-                            ).with_correction(correction)
+                            )
+                            .with_correction(correction),
                         );
                     }
                 }
@@ -96,7 +103,8 @@ impl<'a> Visit<'a> for Visitor<'a> {
                                 Severity::Convention,
                                 Location::from_offsets(source, arrow_end, params_start),
                                 self.ctx.filename,
-                            ).with_correction(correction)
+                            )
+                            .with_correction(correction),
                         );
                     }
                 }
@@ -117,7 +125,11 @@ impl Cop for SpaceInLambdaLiteral {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, style: self.style, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            style: self.style,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }

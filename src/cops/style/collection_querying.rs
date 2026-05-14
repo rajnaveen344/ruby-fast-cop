@@ -12,13 +12,21 @@ pub struct CollectionQuerying {
 }
 
 impl Default for CollectionQuerying {
-    fn default() -> Self { Self { active_support_extensions_enabled: false } }
+    fn default() -> Self {
+        Self {
+            active_support_extensions_enabled: false,
+        }
+    }
 }
 
 impl CollectionQuerying {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     pub fn with_config(active_support_extensions_enabled: bool) -> Self {
-        Self { active_support_extensions_enabled }
+        Self {
+            active_support_extensions_enabled,
+        }
     }
 }
 
@@ -38,7 +46,11 @@ fn replacement_for(method: &str, arg_int: Option<i64>) -> Option<&'static str> {
 fn find_count_call<'a>(predicate: &CallNode<'a>) -> Option<CallNode<'a>> {
     let recv = predicate.receiver()?;
     let c = recv.as_call_node()?;
-    if node_name!(c) == "count" && c.receiver().is_some() { Some(c) } else { None }
+    if node_name!(c) == "count" && c.receiver().is_some() {
+        Some(c)
+    } else {
+        None
+    }
 }
 
 fn count_has_valid_args(count_call: &CallNode) -> bool {
@@ -52,21 +64,41 @@ fn count_has_valid_args(count_call: &CallNode) -> bool {
 }
 
 impl Cop for CollectionQuerying {
-    fn name(&self) -> &'static str { "Style/CollectionQuerying" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/CollectionQuerying"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
         let method_s: &str = &method;
-        if !matches!(method_s, "positive?" | ">" | "!=" | "zero?" | "==") { return vec![]; }
+        if !matches!(method_s, "positive?" | ">" | "!=" | "zero?" | "==") {
+            return vec![];
+        }
 
         let arg_int: Option<i64> = if matches!(method_s, ">" | "!=" | "==") {
-            let args = match node.arguments() { Some(a) => a, None => return vec![] };
+            let args = match node.arguments() {
+                Some(a) => a,
+                None => return vec![],
+            };
             let list: Vec<_> = args.arguments().iter().collect();
-            if list.len() != 1 { return vec![]; }
-            let int = match list[0].as_integer_node() { Some(i) => i, None => return vec![] };
-            let src = ctx.source.get(int.location().start_offset()..int.location().end_offset()).unwrap_or("");
-            match src.parse::<i64>().ok() { Some(v) => Some(v), None => return vec![] }
+            if list.len() != 1 {
+                return vec![];
+            }
+            let int = match list[0].as_integer_node() {
+                Some(i) => i,
+                None => return vec![],
+            };
+            let src = ctx
+                .source
+                .get(int.location().start_offset()..int.location().end_offset())
+                .unwrap_or("");
+            match src.parse::<i64>().ok() {
+                Some(v) => Some(v),
+                None => return vec![],
+            }
         } else {
             None
         };
@@ -83,7 +115,9 @@ impl Cop for CollectionQuerying {
             Some(c) => c,
             None => return vec![],
         };
-        if !count_has_valid_args(&count_call) { return vec![]; }
+        if !count_has_valid_args(&count_call) {
+            return vec![];
+        }
 
         // predicate must be a bare send (not safe nav) per RuboCop pattern `(send ...)`.
         if let Some(op) = node.call_operator_loc() {
@@ -96,12 +130,15 @@ impl Cop for CollectionQuerying {
         let off_start = count_sel.start_offset();
         let off_end = node.location().end_offset();
         let message = format!("Use `{}` instead.", replacement);
-        let mut off = ctx.offense_with_range(self.name(), &message, self.severity(), off_start, off_end);
+        let mut off =
+            ctx.offense_with_range(self.name(), &message, self.severity(), off_start, off_end);
 
         let sel_start = count_sel.start_offset();
         let sel_end = count_sel.end_offset();
         let pred_sel = node.message_loc().expect("predicate selector");
-        let mut remove_start = node.call_operator_loc().map_or(pred_sel.start_offset(), |d| d.start_offset());
+        let mut remove_start = node
+            .call_operator_loc()
+            .map_or(pred_sel.start_offset(), |d| d.start_offset());
         // Extend left over surrounding whitespace (spaces/tabs/newline) — matches RuboCop's
         // `range_with_surrounding_space(..., side: :left)`.
         let bytes = ctx.source.as_bytes();
@@ -109,17 +146,25 @@ impl Cop for CollectionQuerying {
             let b = bytes[remove_start - 1];
             if b == b' ' || b == b'\t' || b == b'\n' || b == b'\r' {
                 remove_start -= 1;
-            } else { break; }
+            } else {
+                break;
+            }
         }
         let remove_end = node.location().end_offset();
 
         let edit1 = crate::offense::Edit {
-            start_offset: sel_start, end_offset: sel_end, replacement: replacement.to_string(),
+            start_offset: sel_start,
+            end_offset: sel_end,
+            replacement: replacement.to_string(),
         };
         let edit2 = crate::offense::Edit {
-            start_offset: remove_start, end_offset: remove_end, replacement: String::new(),
+            start_offset: remove_start,
+            end_offset: remove_end,
+            replacement: String::new(),
         };
-        off = off.with_correction(Correction { edits: vec![edit1, edit2] });
+        off = off.with_correction(Correction {
+            edits: vec![edit1, edit2],
+        });
         vec![off]
     }
 }
@@ -133,5 +178,7 @@ struct Cfg {
 
 crate::register_cop!("Style/CollectionQuerying", |cfg| {
     let c: Cfg = cfg.typed("Style/CollectionQuerying");
-    Some(Box::new(CollectionQuerying::with_config(c.all_cops_active_support_extensions_enabled)))
+    Some(Box::new(CollectionQuerying::with_config(
+        c.all_cops_active_support_extensions_enabled,
+    )))
 });

@@ -86,7 +86,11 @@ fn skip_trailing_comma(src: &[u8], pos: usize) -> usize {
     while p < src.len() && (src[p] == b' ' || src[p] == b'\t') {
         p += 1;
     }
-    if p < src.len() && src[p] == b',' { p + 1 } else { pos }
+    if p < src.len() && src[p] == b',' {
+        p + 1
+    } else {
+        pos
+    }
 }
 
 /// Find position of `#` on the same line as `from_offset`, searching forward.
@@ -108,7 +112,11 @@ fn end_of_line(src: &[u8], pos: usize) -> usize {
     while p < src.len() && src[p] != b'\n' {
         p += 1;
     }
-    if p < src.len() { p + 1 } else { p }
+    if p < src.len() {
+        p + 1
+    } else {
+        p
+    }
 }
 
 // ── Correction builders ─────────────────────────────────────────────────────
@@ -185,19 +193,22 @@ fn correct_to_same_line(
         } else {
             eol_close
         };
-        let close_content = std::str::from_utf8(&src[close_start..close_no_nl_end])
-            .unwrap_or(brace_char);
+        let close_content =
+            std::str::from_utf8(&src[close_start..close_no_nl_end]).unwrap_or(brace_char);
 
         // comment_text = everything from space before '#' to end of last-elem line (excl \n).
-        let space_start = if cpos > 0 && src[cpos - 1] == b' ' { cpos - 1 } else { cpos };
+        let space_start = if cpos > 0 && src[cpos - 1] == b' ' {
+            cpos - 1
+        } else {
+            cpos
+        };
         let eol_last = end_of_line(src, cpos);
         let comment_no_nl_end = if eol_last > 0 && src[eol_last - 1] == b'\n' {
             eol_last - 1
         } else {
             eol_last
         };
-        let comment_text = std::str::from_utf8(&src[space_start..comment_no_nl_end])
-            .unwrap_or("");
+        let comment_text = std::str::from_utf8(&src[space_start..comment_no_nl_end]).unwrap_or("");
 
         let replacement = format!("{}{}\n", close_content, comment_text);
         Some(Correction {
@@ -243,19 +254,27 @@ pub fn check(ctx: &CheckContext, params: &BraceCheck) -> Vec<Offense> {
     let (message, needs_same_line) = match params.style {
         BraceLayoutStyle::Symmetrical => {
             if opening_same {
-                if closing_same { return vec![]; }
+                if closing_same {
+                    return vec![];
+                }
                 (params.messages.same_line, true)
             } else {
-                if !closing_same { return vec![]; }
+                if !closing_same {
+                    return vec![];
+                }
                 (params.messages.new_line, false)
             }
         }
         BraceLayoutStyle::NewLine => {
-            if !closing_same { return vec![]; }
+            if !closing_same {
+                return vec![];
+            }
             (params.messages.always_new_line, false)
         }
         BraceLayoutStyle::SameLine => {
-            if closing_same { return vec![]; }
+            if closing_same {
+                return vec![];
+            }
             (params.messages.always_same_line, true)
         }
     };
@@ -292,7 +311,11 @@ pub fn check(ctx: &CheckContext, params: &BraceCheck) -> Vec<Offense> {
 /// Detect if `last_child` (or its descendants) contains a heredoc whose terminator
 /// falls on the outermost-parent's last line or later.
 pub fn last_line_heredoc(src: &str, last_child: &Node, parent_last_line: usize) -> bool {
-    let mut finder = HeredocFinder { src, parent_last_line, found: false };
+    let mut finder = HeredocFinder {
+        src,
+        parent_last_line,
+        found: false,
+    };
     finder.visit(last_child);
     finder.found
 }
@@ -305,9 +328,13 @@ struct HeredocFinder<'a> {
 
 impl HeredocFinder<'_> {
     fn check_heredoc(&mut self, opening_text_start: usize, closing_end: usize) {
-        if opening_text_start + 2 > self.src.len() { return; }
+        if opening_text_start + 2 > self.src.len() {
+            return;
+        }
         let bytes = self.src.as_bytes();
-        if bytes[opening_text_start] != b'<' || bytes[opening_text_start + 1] != b'<' { return; }
+        if bytes[opening_text_start] != b'<' || bytes[opening_text_start + 1] != b'<' {
+            return;
+        }
         let last_byte = closing_end.saturating_sub(1);
         let heredoc_end_line = line_of(self.src, last_byte);
         if heredoc_end_line >= self.parent_last_line {
@@ -318,14 +345,18 @@ impl HeredocFinder<'_> {
 
 impl Visit<'_> for HeredocFinder<'_> {
     fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
-        if self.found { return; }
+        if self.found {
+            return;
+        }
         if let (Some(open), Some(close)) = (node.opening_loc(), node.closing_loc()) {
             self.check_heredoc(open.start_offset(), close.end_offset());
         }
     }
 
     fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode) {
-        if self.found { return; }
+        if self.found {
+            return;
+        }
         if let (Some(open), Some(close)) = (node.opening_loc(), node.closing_loc()) {
             self.check_heredoc(open.start_offset(), close.end_offset());
         }
@@ -333,14 +364,18 @@ impl Visit<'_> for HeredocFinder<'_> {
     }
 
     fn visit_x_string_node(&mut self, node: &ruby_prism::XStringNode) {
-        if self.found { return; }
+        if self.found {
+            return;
+        }
         let open = node.opening_loc();
         let close = node.closing_loc();
         self.check_heredoc(open.start_offset(), close.end_offset());
     }
 
     fn visit_interpolated_x_string_node(&mut self, node: &ruby_prism::InterpolatedXStringNode) {
-        if self.found { return; }
+        if self.found {
+            return;
+        }
         let open = node.opening_loc();
         let close = node.closing_loc();
         self.check_heredoc(open.start_offset(), close.end_offset());

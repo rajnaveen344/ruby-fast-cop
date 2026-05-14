@@ -18,11 +18,15 @@ const EXCLUDED: &[&str] = &["+@", "-@", "[]", "[]=", "<<", "===", "`", "=~"];
 pub struct BinaryOperatorParameterName;
 
 impl BinaryOperatorParameterName {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for BinaryOperatorParameterName {
-    fn name(&self) -> &'static str { "Naming/BinaryOperatorParameterName" }
+    fn name(&self) -> &'static str {
+        "Naming/BinaryOperatorParameterName"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = BinaryOpVisitor {
@@ -60,7 +64,11 @@ impl Visit<'_> for BinaryOpVisitor<'_> {
             true
         } else {
             // Does not start with a word character (letter, digit, _)
-            method_str.chars().next().map(|c| !c.is_alphanumeric() && c != '_').unwrap_or(false)
+            method_str
+                .chars()
+                .next()
+                .map(|c| !c.is_alphanumeric() && c != '_')
+                .unwrap_or(false)
         };
 
         if !is_op_method {
@@ -118,11 +126,16 @@ impl Visit<'_> for BinaryOpVisitor<'_> {
         let body_src = &self.source[body_start..body_end];
         let new_body = replace_identifier(body_src, name_str, "other");
 
-        let offense = self.ctx.offense_with_range(
-            "Naming/BinaryOperatorParameterName", &msg, Severity::Convention,
-            param_loc.start_offset(),
-            param_loc.end_offset(),
-        ).with_correction(Correction::replace(body_start, body_end, new_body));
+        let offense = self
+            .ctx
+            .offense_with_range(
+                "Naming/BinaryOperatorParameterName",
+                &msg,
+                Severity::Convention,
+                param_loc.start_offset(),
+                param_loc.end_offset(),
+            )
+            .with_correction(Correction::replace(body_start, body_end, new_body));
 
         self.offenses.push(offense);
         ruby_prism::visit_def_node(self, node);
@@ -138,7 +151,7 @@ fn replace_identifier(src: &str, old: &str, new: &str) -> String {
 
     while i < src_bytes.len() {
         if src_bytes[i..].starts_with(old_bytes) {
-            let before_ok = i == 0 || !is_ident_char(src_bytes[i-1]);
+            let before_ok = i == 0 || !is_ident_char(src_bytes[i - 1]);
             let after_ok = i + old_bytes.len() >= src_bytes.len()
                 || !is_ident_char(src_bytes[i + old_bytes.len()]);
             if before_ok && after_ok {
@@ -157,4 +170,6 @@ fn is_ident_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-crate::register_cop!("Naming/BinaryOperatorParameterName", |_cfg| Some(Box::new(BinaryOperatorParameterName::new())));
+crate::register_cop!("Naming/BinaryOperatorParameterName", |_cfg| Some(Box::new(
+    BinaryOperatorParameterName::new()
+)));

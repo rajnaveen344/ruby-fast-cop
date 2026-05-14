@@ -11,11 +11,15 @@ use ruby_prism::{Node, Visit};
 pub struct DuplicatedGroup;
 
 impl DuplicatedGroup {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicatedGroup {
-    fn name(&self) -> &'static str { "Bundler/DuplicatedGroup" }
+    fn name(&self) -> &'static str {
+        "Bundler/DuplicatedGroup"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Only run on Gemfile-like files
@@ -52,11 +56,12 @@ impl Cop for DuplicatedGroup {
                 if a.attributes_key == b.attributes_key {
                     let msg = format!(
                         "Gem group `{}` already defined on line {} of the Gemfile.",
-                        b.display_args,
-                        a.line,
+                        b.display_args, a.line,
                     );
                     offenses.push(ctx.offense_with_range(
-                        "Bundler/DuplicatedGroup", &msg, Severity::Convention,
+                        "Bundler/DuplicatedGroup",
+                        &msg,
+                        Severity::Convention,
                         b.node_start,
                         b.node_end,
                     ));
@@ -116,17 +121,22 @@ impl<'a> GroupCallCollector<'a> {
                 let splat = node.as_splat_node().unwrap();
                 let loc = node.location();
                 if let Some(expr) = splat.expression() {
-                    format!("*{}", self.node_source(
-                        expr.location().start_offset(),
-                        expr.location().end_offset(),
-                    ))
+                    format!(
+                        "*{}",
+                        self.node_source(
+                            expr.location().start_offset(),
+                            expr.location().end_offset(),
+                        )
+                    )
                 } else {
-                    self.node_source(loc.start_offset(), loc.end_offset()).to_string()
+                    self.node_source(loc.start_offset(), loc.end_offset())
+                        .to_string()
                 }
             }
             _ => {
                 let loc = node.location();
-                self.node_source(loc.start_offset(), loc.end_offset()).to_string()
+                self.node_source(loc.start_offset(), loc.end_offset())
+                    .to_string()
             }
         }
     }
@@ -134,12 +144,16 @@ impl<'a> GroupCallCollector<'a> {
     /// Display representation of an argument (raw source)
     fn display_arg(&self, node: &Node) -> String {
         let loc = node.location();
-        self.node_source(loc.start_offset(), loc.end_offset()).to_string()
+        self.node_source(loc.start_offset(), loc.end_offset())
+            .to_string()
     }
 
     fn extract_group_call(&self, node: &ruby_prism::CallNode) -> Option<GroupCall> {
         let loc = node.location();
-        let line = 1 + self.source[..loc.start_offset()].bytes().filter(|&b| b == b'\n').count();
+        let line = 1 + self.source[..loc.start_offset()]
+            .bytes()
+            .filter(|&b| b == b'\n')
+            .count();
 
         let args = node.arguments()?;
         let arg_list: Vec<Node> = args.arguments().iter().collect();
@@ -149,7 +163,8 @@ impl<'a> GroupCallCollector<'a> {
         }
 
         // Offense ends at end of arguments, or closing paren if present
-        let args_end = node.closing_loc()
+        let args_end = node
+            .closing_loc()
             .map(|cl| cl.end_offset())
             .unwrap_or_else(|| args.location().end_offset());
 
@@ -166,7 +181,10 @@ impl<'a> GroupCallCollector<'a> {
                     let mut pair_strs: Vec<String> = Vec::new();
                     for elem in hash.elements().iter() {
                         let loc = elem.location();
-                        pair_strs.push(self.node_source(loc.start_offset(), loc.end_offset()).to_string());
+                        pair_strs.push(
+                            self.node_source(loc.start_offset(), loc.end_offset())
+                                .to_string(),
+                        );
                     }
                     pair_strs.sort();
                     attribute_parts.push(pair_strs.join(", "));
@@ -176,7 +194,10 @@ impl<'a> GroupCallCollector<'a> {
                     let mut pair_strs: Vec<String> = Vec::new();
                     for elem in hash.elements().iter() {
                         let loc = elem.location();
-                        pair_strs.push(self.node_source(loc.start_offset(), loc.end_offset()).to_string());
+                        pair_strs.push(
+                            self.node_source(loc.start_offset(), loc.end_offset())
+                                .to_string(),
+                        );
                     }
                     pair_strs.sort();
                     attribute_parts.push(pair_strs.join(", "));
@@ -193,29 +214,41 @@ impl<'a> GroupCallCollector<'a> {
         let attributes_key = attribute_parts.join("|");
 
         // Display: raw source of each argument
-        let display_parts: Vec<String> = arg_list.iter()
+        let display_parts: Vec<String> = arg_list
+            .iter()
             .filter(|arg| !matches!(arg, Node::KeywordHashNode { .. } | Node::HashNode { .. }))
             .map(|arg| self.display_arg(arg))
             .chain(
-                arg_list.iter()
-                    .filter(|arg| matches!(arg, Node::KeywordHashNode { .. } | Node::HashNode { .. }))
+                arg_list
+                    .iter()
+                    .filter(|arg| {
+                        matches!(arg, Node::KeywordHashNode { .. } | Node::HashNode { .. })
+                    })
                     .flat_map(|arg| {
                         if let Node::KeywordHashNode { .. } = arg {
                             let hash = arg.as_keyword_hash_node().unwrap();
-                            hash.elements().iter().map(|e| {
-                                let loc = e.location();
-                                self.node_source(loc.start_offset(), loc.end_offset()).to_string()
-                            }).collect::<Vec<_>>()
+                            hash.elements()
+                                .iter()
+                                .map(|e| {
+                                    let loc = e.location();
+                                    self.node_source(loc.start_offset(), loc.end_offset())
+                                        .to_string()
+                                })
+                                .collect::<Vec<_>>()
                         } else if let Node::HashNode { .. } = arg {
                             let hash = arg.as_hash_node().unwrap();
-                            hash.elements().iter().map(|e| {
-                                let loc = e.location();
-                                self.node_source(loc.start_offset(), loc.end_offset()).to_string()
-                            }).collect::<Vec<_>>()
+                            hash.elements()
+                                .iter()
+                                .map(|e| {
+                                    let loc = e.location();
+                                    self.node_source(loc.start_offset(), loc.end_offset())
+                                        .to_string()
+                                })
+                                .collect::<Vec<_>>()
                         } else {
                             vec![]
                         }
-                    })
+                    }),
             )
             .collect();
 
@@ -251,7 +284,8 @@ impl Visit<'_> for GroupCallCollector<'_> {
             "source" | "git" | "platforms" | "path" if node.receiver().is_none() => {
                 // These create a new context scope
                 let context_key = {
-                    let arg_str = node.arguments()
+                    let arg_str = node
+                        .arguments()
                         .and_then(|args| args.arguments().iter().next())
                         .map(|arg| self.normalize_arg_value(&arg))
                         .unwrap_or_default();
@@ -268,4 +302,6 @@ impl Visit<'_> for GroupCallCollector<'_> {
     }
 }
 
-crate::register_cop!("Bundler/DuplicatedGroup", |_cfg| Some(Box::new(DuplicatedGroup::new())));
+crate::register_cop!("Bundler/DuplicatedGroup", |_cfg| Some(Box::new(
+    DuplicatedGroup::new()
+)));

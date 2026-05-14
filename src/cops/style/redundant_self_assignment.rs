@@ -9,11 +9,40 @@ use ruby_prism::Visit;
 
 /// Methods that mutate receiver in place.
 const MUTATION_METHODS: &[&str] = &[
-    "append", "clear", "collect!", "concat", "delete", "delete_if", "fill",
-    "filter!", "flatten!", "gsub!", "keep_if", "map!", "merge!", "pop", "push",
-    "prepend", "reject!", "replace", "reverse!", "rotate!", "select!", "shift",
-    "shuffle!", "slice!", "sort!", "sort_by!", "squeeze!", "strip!", "sub!",
-    "transform_keys!", "transform_values!", "uniq!", "unshift", "update",
+    "append",
+    "clear",
+    "collect!",
+    "concat",
+    "delete",
+    "delete_if",
+    "fill",
+    "filter!",
+    "flatten!",
+    "gsub!",
+    "keep_if",
+    "map!",
+    "merge!",
+    "pop",
+    "push",
+    "prepend",
+    "reject!",
+    "replace",
+    "reverse!",
+    "rotate!",
+    "select!",
+    "shift",
+    "shuffle!",
+    "slice!",
+    "sort!",
+    "sort_by!",
+    "squeeze!",
+    "strip!",
+    "sub!",
+    "transform_keys!",
+    "transform_values!",
+    "uniq!",
+    "unshift",
+    "update",
 ];
 
 const MSG: &str = "Redundant self assignment detected. Method `%s` modifies its receiver in place.";
@@ -57,7 +86,15 @@ struct SelfAssignVisitor<'a> {
 }
 
 impl SelfAssignVisitor<'_> {
-    fn check_rhs_mutation(&mut self, eq_start: usize, eq_end: usize, assign_start: usize, assign_end: usize, lhs_name_bytes: &[u8], rhs_node: ruby_prism::Node) {
+    fn check_rhs_mutation(
+        &mut self,
+        eq_start: usize,
+        eq_end: usize,
+        assign_start: usize,
+        assign_end: usize,
+        lhs_name_bytes: &[u8],
+        rhs_node: ruby_prism::Node,
+    ) {
         let rhs_call = match rhs_node.as_call_node() {
             Some(c) => c,
             None => return,
@@ -72,29 +109,43 @@ impl SelfAssignVisitor<'_> {
         };
         // Receiver name must match lhs
         let recv_name: Vec<u8> = match recv {
-            ruby_prism::Node::LocalVariableReadNode { .. } => {
-                recv.as_local_variable_read_node().unwrap().name().as_slice().to_vec()
-            }
-            ruby_prism::Node::InstanceVariableReadNode { .. } => {
-                recv.as_instance_variable_read_node().unwrap().name().as_slice().to_vec()
-            }
-            ruby_prism::Node::ClassVariableReadNode { .. } => {
-                recv.as_class_variable_read_node().unwrap().name().as_slice().to_vec()
-            }
-            ruby_prism::Node::GlobalVariableReadNode { .. } => {
-                recv.as_global_variable_read_node().unwrap().name().as_slice().to_vec()
-            }
+            ruby_prism::Node::LocalVariableReadNode { .. } => recv
+                .as_local_variable_read_node()
+                .unwrap()
+                .name()
+                .as_slice()
+                .to_vec(),
+            ruby_prism::Node::InstanceVariableReadNode { .. } => recv
+                .as_instance_variable_read_node()
+                .unwrap()
+                .name()
+                .as_slice()
+                .to_vec(),
+            ruby_prism::Node::ClassVariableReadNode { .. } => recv
+                .as_class_variable_read_node()
+                .unwrap()
+                .name()
+                .as_slice()
+                .to_vec(),
+            ruby_prism::Node::GlobalVariableReadNode { .. } => recv
+                .as_global_variable_read_node()
+                .unwrap()
+                .name()
+                .as_slice()
+                .to_vec(),
             _ => return,
         };
         if recv_name != lhs_name_bytes {
             return;
         }
         let msg = MSG.replacen("%s", method.as_ref(), 1);
-        let rhs_src = &self.ctx.source[rhs_node.location().start_offset()..rhs_node.location().end_offset()];
+        let rhs_src =
+            &self.ctx.source[rhs_node.location().start_offset()..rhs_node.location().end_offset()];
         let correction = Correction::replace(assign_start, assign_end, rhs_src.to_string());
         self.offenses.push(
-            self.ctx.offense_with_range(self.cop.name(), &msg, self.cop.severity(), eq_start, eq_end)
-                .with_correction(correction)
+            self.ctx
+                .offense_with_range(self.cop.name(), &msg, self.cop.severity(), eq_start, eq_end)
+                .with_correction(correction),
         );
     }
 
@@ -150,8 +201,10 @@ impl SelfAssignVisitor<'_> {
             None => return,
         };
         // lhs_recv must match rhs_recv_recv (ignoring &.)
-        let lhs_src = &self.ctx.source[lhs_recv.location().start_offset()..lhs_recv.location().end_offset()];
-        let rhs_recv_src = &self.ctx.source[rhs_recv_recv.location().start_offset()..rhs_recv_recv.location().end_offset()];
+        let lhs_src =
+            &self.ctx.source[lhs_recv.location().start_offset()..lhs_recv.location().end_offset()];
+        let rhs_recv_src = &self.ctx.source
+            [rhs_recv_recv.location().start_offset()..rhs_recv_recv.location().end_offset()];
         if lhs_src.replace("&.", ".") != rhs_recv_src.replace("&.", ".") {
             return;
         }
@@ -177,8 +230,9 @@ impl SelfAssignVisitor<'_> {
             rhs_src.to_string(),
         );
         self.offenses.push(
-            self.ctx.offense_with_range(self.cop.name(), &msg, self.cop.severity(), eq_start, eq_end)
-                .with_correction(correction)
+            self.ctx
+                .offense_with_range(self.cop.name(), &msg, self.cop.severity(), eq_start, eq_end)
+                .with_correction(correction),
         );
     }
 }
@@ -188,9 +242,12 @@ impl Visit<'_> for SelfAssignVisitor<'_> {
         let name = node.name().as_slice().to_vec();
         let eq_loc = node.operator_loc();
         self.check_rhs_mutation(
-            eq_loc.start_offset(), eq_loc.end_offset(),
-            node.location().start_offset(), node.location().end_offset(),
-            &name, node.value(),
+            eq_loc.start_offset(),
+            eq_loc.end_offset(),
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &name,
+            node.value(),
         );
         ruby_prism::visit_local_variable_write_node(self, node);
     }
@@ -199,9 +256,12 @@ impl Visit<'_> for SelfAssignVisitor<'_> {
         let name = node.name().as_slice().to_vec();
         let eq_loc = node.operator_loc();
         self.check_rhs_mutation(
-            eq_loc.start_offset(), eq_loc.end_offset(),
-            node.location().start_offset(), node.location().end_offset(),
-            &name, node.value(),
+            eq_loc.start_offset(),
+            eq_loc.end_offset(),
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &name,
+            node.value(),
         );
         ruby_prism::visit_instance_variable_write_node(self, node);
     }
@@ -210,9 +270,12 @@ impl Visit<'_> for SelfAssignVisitor<'_> {
         let name = node.name().as_slice().to_vec();
         let eq_loc = node.operator_loc();
         self.check_rhs_mutation(
-            eq_loc.start_offset(), eq_loc.end_offset(),
-            node.location().start_offset(), node.location().end_offset(),
-            &name, node.value(),
+            eq_loc.start_offset(),
+            eq_loc.end_offset(),
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &name,
+            node.value(),
         );
         ruby_prism::visit_class_variable_write_node(self, node);
     }
@@ -221,9 +284,12 @@ impl Visit<'_> for SelfAssignVisitor<'_> {
         let name = node.name().as_slice().to_vec();
         let eq_loc = node.operator_loc();
         self.check_rhs_mutation(
-            eq_loc.start_offset(), eq_loc.end_offset(),
-            node.location().start_offset(), node.location().end_offset(),
-            &name, node.value(),
+            eq_loc.start_offset(),
+            eq_loc.end_offset(),
+            node.location().start_offset(),
+            node.location().end_offset(),
+            &name,
+            node.value(),
         );
         ruby_prism::visit_global_variable_write_node(self, node);
     }

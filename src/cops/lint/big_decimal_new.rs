@@ -2,15 +2,17 @@
 //! https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/big_decimal_new.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
 use crate::offense::Correction;
+use crate::offense::{Offense, Severity};
 use ruby_prism::Node;
 
 #[derive(Default)]
 pub struct BigDecimalNew;
 
 impl BigDecimalNew {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     fn is_big_decimal_receiver(node: &Node, ctx: &CheckContext) -> Option<usize> {
         // Returns the start offset of the receiver for correction purposes
@@ -26,7 +28,10 @@ impl BigDecimalNew {
             Node::ConstantPathNode { .. } => {
                 // ::BigDecimal
                 let cp = node.as_constant_path_node().unwrap();
-                let name = cp.name().map(|n| String::from_utf8_lossy(n.as_slice()).to_string()).unwrap_or_default();
+                let name = cp
+                    .name()
+                    .map(|n| String::from_utf8_lossy(n.as_slice()).to_string())
+                    .unwrap_or_default();
                 if name == "BigDecimal" && cp.parent().is_none() {
                     Some(node.location().start_offset())
                 } else {
@@ -39,8 +44,12 @@ impl BigDecimalNew {
 }
 
 impl Cop for BigDecimalNew {
-    fn name(&self) -> &'static str { "Lint/BigDecimalNew" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/BigDecimalNew"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -70,7 +79,9 @@ impl Cop for BigDecimalNew {
             let first = args.arguments().iter().next();
             let last = args.arguments().iter().last();
             match (first, last) {
-                (Some(f), Some(l)) => ctx.src(f.location().start_offset(), l.location().end_offset()).to_string(),
+                (Some(f), Some(l)) => ctx
+                    .src(f.location().start_offset(), l.location().end_offset())
+                    .to_string(),
                 _ => String::new(),
             }
         } else {
@@ -82,20 +93,26 @@ impl Cop for BigDecimalNew {
         let call_end = if let Some(cl) = node.closing_loc() {
             cl.end_offset()
         } else if let Some(args) = node.arguments() {
-            args.arguments().iter().last().map(|a| a.location().end_offset()).unwrap_or(msg_loc.end_offset())
+            args.arguments()
+                .iter()
+                .last()
+                .map(|a| a.location().end_offset())
+                .unwrap_or(msg_loc.end_offset())
         } else {
             msg_loc.end_offset()
         };
 
         let correction = Correction::replace(recv_start, call_end, replacement);
 
-        vec![ctx.offense_with_range(
-            "Lint/BigDecimalNew",
-            "`BigDecimal.new()` is deprecated. Use `BigDecimal()` instead.",
-            Severity::Warning,
-            msg_loc.start_offset(),
-            msg_loc.end_offset(),
-        ).with_correction(correction)]
+        vec![ctx
+            .offense_with_range(
+                "Lint/BigDecimalNew",
+                "`BigDecimal.new()` is deprecated. Use `BigDecimal()` instead.",
+                Severity::Warning,
+                msg_loc.start_offset(),
+                msg_loc.end_offset(),
+            )
+            .with_correction(correction)]
     }
 }
 

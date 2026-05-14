@@ -13,8 +13,10 @@ const MESSAGES: helper::Messages = helper::Messages {
                 when opening brace is on the same line as the first parameter.",
     new_line: "Closing method definition brace must be on the line after the last parameter \
                when opening brace is on a separate line from the first parameter.",
-    always_new_line: "Closing method definition brace must be on the line after the last parameter.",
-    always_same_line: "Closing method definition brace must be on the same line as the last parameter.",
+    always_new_line:
+        "Closing method definition brace must be on the line after the last parameter.",
+    always_same_line:
+        "Closing method definition brace must be on the same line as the last parameter.",
 };
 
 pub struct MultilineMethodDefinitionBraceLayout {
@@ -73,8 +75,12 @@ fn check_def_node(
     all_params.extend(params.optionals().iter());
     all_params.extend(params.posts().iter());
     all_params.extend(params.keywords().iter());
-    if let Some(rest) = params.rest() { all_params.push(rest); }
-    if let Some(kwrest) = params.keyword_rest() { all_params.push(kwrest); }
+    if let Some(rest) = params.rest() {
+        all_params.push(rest);
+    }
+    if let Some(kwrest) = params.keyword_rest() {
+        all_params.push(kwrest);
+    }
     // block param
     if let Some(bp) = params.block() {
         all_params.push(bp.as_node());
@@ -137,7 +143,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "symmetrical".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "symmetrical".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/MultilineMethodDefinitionBraceLayout", |cfg| {

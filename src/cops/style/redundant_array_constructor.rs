@@ -89,10 +89,15 @@ impl Cop for RedundantArrayConstructor {
                 };
                 let off_start = recv.location().start_offset();
                 let off_end = sel.end_offset();
-                let array_src = &ctx.source[array_node.location().start_offset()..array_node.location().end_offset()];
+                let array_src = &ctx.source
+                    [array_node.location().start_offset()..array_node.location().end_offset()];
                 vec![ctx
                     .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                    .with_correction(Correction::replace(call_start, call_end, array_src.to_string()))]
+                    .with_correction(Correction::replace(
+                        call_start,
+                        call_end,
+                        array_src.to_string(),
+                    ))]
             }
             "[]" => {
                 // Array[...] - any number of args, including zero
@@ -120,7 +125,11 @@ impl Cop for RedundantArrayConstructor {
                 let replacement = &ctx.source[repl_start..call_end];
                 vec![ctx
                     .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                    .with_correction(Correction::replace(call_start, call_end, replacement.to_string()))]
+                    .with_correction(Correction::replace(
+                        call_start,
+                        call_end,
+                        replacement.to_string(),
+                    ))]
             }
             "Array" => {
                 // Array(array_literal) - Kernel#Array, no receiver
@@ -140,14 +149,21 @@ impl Cop for RedundantArrayConstructor {
                 };
                 let off_start = sel.start_offset();
                 let off_end = sel.end_offset();
-                let array_src = &ctx.source[array_node.location().start_offset()..array_node.location().end_offset()];
+                let array_src = &ctx.source
+                    [array_node.location().start_offset()..array_node.location().end_offset()];
                 vec![ctx
                     .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                    .with_correction(Correction::replace(call_start, call_end, array_src.to_string()))]
+                    .with_correction(Correction::replace(
+                        call_start,
+                        call_end,
+                        array_src.to_string(),
+                    ))]
             }
             _ => vec![],
         }
     }
 }
 
-crate::register_cop!("Style/RedundantArrayConstructor", |_cfg| Some(Box::new(RedundantArrayConstructor::new())));
+crate::register_cop!("Style/RedundantArrayConstructor", |_cfg| Some(Box::new(
+    RedundantArrayConstructor::new()
+)));

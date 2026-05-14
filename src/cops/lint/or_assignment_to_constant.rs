@@ -10,12 +10,18 @@ const MSG: &str = "Avoid using or-assignment with constants.";
 pub struct OrAssignmentToConstant;
 
 impl OrAssignmentToConstant {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for OrAssignmentToConstant {
-    fn name(&self) -> &'static str { "Lint/OrAssignmentToConstant" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/OrAssignmentToConstant"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -33,10 +39,16 @@ struct V<'a, 'b> {
 
 impl<'a, 'b> V<'a, 'b> {
     fn emit(&mut self, op_start: usize, op_end: usize) {
-        let off = self.ctx.offense_with_range(
-            "Lint/OrAssignmentToConstant", MSG, Severity::Warning,
-            op_start, op_end,
-        ).with_correction(Correction::replace(op_start, op_end, "="));
+        let off = self
+            .ctx
+            .offense_with_range(
+                "Lint/OrAssignmentToConstant",
+                MSG,
+                Severity::Warning,
+                op_start,
+                op_end,
+            )
+            .with_correction(Correction::replace(op_start, op_end, "="));
         self.out.push(off);
     }
 }
@@ -54,4 +66,6 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     }
 }
 
-crate::register_cop!("Lint/OrAssignmentToConstant", |_cfg| Some(Box::new(OrAssignmentToConstant::new())));
+crate::register_cop!("Lint/OrAssignmentToConstant", |_cfg| Some(Box::new(
+    OrAssignmentToConstant::new()
+)));

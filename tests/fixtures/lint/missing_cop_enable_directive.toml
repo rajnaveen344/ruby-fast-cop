@@ -188,3 +188,10 @@ MaximumRangeSize = inf
 
 [tests.config."Layout/LineLength"]
 Enabled = false
+
+[[tests]]
+name = "does_not_register_an_offense_for_inline_disable_on_same_line"
+source = '''
+puts $TESTING # rubocop:disable Style/GlobalVars
+'''
+offenses = []

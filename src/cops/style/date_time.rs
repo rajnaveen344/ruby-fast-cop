@@ -108,7 +108,13 @@ impl Cop for DateTime {
             }
             let start = node.location().start_offset();
             let end = node.location().end_offset();
-            return vec![ctx.offense_with_range(self.name(), COERCION_MSG, self.severity(), start, end)];
+            return vec![ctx.offense_with_range(
+                self.name(),
+                COERCION_MSG,
+                self.severity(),
+                start,
+                end,
+            )];
         }
 
         // DateTime.* call
@@ -129,7 +135,8 @@ impl Cop for DateTime {
             _ => "Time".to_string(),
         };
         let correction = Correction::replace(recv_start, recv_end, time_replacement);
-        vec![ctx.offense_with_range(self.name(), CLASS_MSG, self.severity(), start, end)
+        vec![ctx
+            .offense_with_range(self.name(), CLASS_MSG, self.severity(), start, end)
             .with_correction(correction)]
     }
 }

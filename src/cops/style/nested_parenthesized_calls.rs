@@ -82,7 +82,9 @@ struct NestedParenVisitor<'a> {
 impl<'a> NestedParenVisitor<'a> {
     /// Check if the call is parenthesized (has opening paren)
     fn is_parenthesized(call: &ruby_prism::CallNode) -> bool {
-        call.opening_loc().is_some()
+        call.opening_loc()
+            .map(|loc| loc.as_slice() == b"(")
+            .unwrap_or(false)
     }
 
     /// Check if the nested call is "allowed omission"
@@ -103,8 +105,25 @@ impl<'a> NestedParenVisitor<'a> {
         // Operator method: allowed
         let is_op = matches!(
             name.as_ref(),
-            "==" | "!=" | "<" | ">" | "<=" | ">=" | "<=>" | "+" | "-" | "*" | "/" | "%"
-            | "**" | "<<" | ">>" | "&" | "|" | "^" | "[]" | "[]="
+            "==" | "!="
+                | "<"
+                | ">"
+                | "<="
+                | ">="
+                | "<=>"
+                | "+"
+                | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "**"
+                | "<<"
+                | ">>"
+                | "&"
+                | "|"
+                | "^"
+                | "[]"
+                | "[]="
         );
         if is_op {
             return true;
@@ -152,7 +171,9 @@ impl<'a> NestedParenVisitor<'a> {
             let msg = format!("Add parentheses to nested method call `{nested_src}`.");
             let start = nested.location().start_offset();
             let end = nested.location().end_offset();
-            let offense = self.ctx.offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
+            let offense =
+                self.ctx
+                    .offense_with_range(COP_NAME, &msg, Severity::Convention, start, end);
             // Correction: insert `(` before first arg, `)` after last arg
             // args location spans all arguments
             let correction = if let Some(args_node) = nested.arguments() {
@@ -171,10 +192,20 @@ impl<'a> NestedParenVisitor<'a> {
                     // Replace from selector_end to args_end: selector_end..first_arg_start = space/backslash-newline
                     // We need: insert `(` at selector_end, then skip whitespace to args, then append `)`
                     let first_arg_start = first_arg.location().start_offset();
-                    let correction = Correction { edits: vec![
-                        Edit { start_offset: selector_end, end_offset: first_arg_start, replacement: "(".into() },
-                        Edit { start_offset: args_end, end_offset: args_end, replacement: ")".into() },
-                    ]};
+                    let correction = Correction {
+                        edits: vec![
+                            Edit {
+                                start_offset: selector_end,
+                                end_offset: first_arg_start,
+                                replacement: "(".into(),
+                            },
+                            Edit {
+                                start_offset: args_end,
+                                end_offset: args_end,
+                                replacement: ")".into(),
+                            },
+                        ],
+                    };
                     Some(correction)
                 } else {
                     None
@@ -204,7 +235,13 @@ crate::register_cop!("Style/NestedParenthesizedCalls", |cfg| {
     let allowed_methods = cop_config
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(default_allowed);
-    Some(Box::new(NestedParenthesizedCalls::with_config(allowed_methods)))
+    Some(Box::new(NestedParenthesizedCalls::with_config(
+        allowed_methods,
+    )))
 });

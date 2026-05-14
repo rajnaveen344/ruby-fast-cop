@@ -26,7 +26,9 @@ pub struct SignalException {
 
 impl Default for SignalException {
     fn default() -> Self {
-        Self { style: EnforcedStyle::Semantic }
+        Self {
+            style: EnforcedStyle::Semantic,
+        }
     }
 }
 
@@ -54,7 +56,9 @@ impl Cop for SignalException {
             has_custom_fail_method: false,
         };
         // First pass: check for custom fail methods
-        let mut fail_checker = CustomFailChecker { has_custom_fail: false };
+        let mut fail_checker = CustomFailChecker {
+            has_custom_fail: false,
+        };
         fail_checker.visit(&node.as_node());
         visitor.has_custom_fail_method = fail_checker.has_custom_fail;
         visitor.visit(&node.as_node());
@@ -94,7 +98,8 @@ impl<'a> SignalExceptionVisitor<'a> {
 
         // Skip if explicit non-Kernel receiver
         if let Some(recv) = node.receiver() {
-            let recv_src = &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
+            let recv_src =
+                &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
             if recv_src != "Kernel" && recv_src != "::Kernel" {
                 return None;
             }
@@ -120,9 +125,16 @@ impl<'a> SignalExceptionVisitor<'a> {
                     let loc = node.message_loc().unwrap_or_else(|| node.location());
                     let start = loc.start_offset();
                     let end = loc.end_offset();
-                    let offense = self.ctx.offense_with_range(
-                        "Style/SignalException", msg, Severity::Convention, start, end,
-                    ).with_correction(Correction::replace(start, end, "raise".to_string()));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/SignalException",
+                            msg,
+                            Severity::Convention,
+                            start,
+                            end,
+                        )
+                        .with_correction(Correction::replace(start, end, "raise".to_string()));
                     self.offenses.push(offense);
                 }
             }
@@ -132,9 +144,16 @@ impl<'a> SignalExceptionVisitor<'a> {
                     let loc = node.message_loc().unwrap_or_else(|| node.location());
                     let start = loc.start_offset();
                     let end = loc.end_offset();
-                    let offense = self.ctx.offense_with_range(
-                        "Style/SignalException", msg, Severity::Convention, start, end,
-                    ).with_correction(Correction::replace(start, end, "fail".to_string()));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/SignalException",
+                            msg,
+                            Severity::Convention,
+                            start,
+                            end,
+                        )
+                        .with_correction(Correction::replace(start, end, "fail".to_string()));
                     self.offenses.push(offense);
                 }
             }
@@ -147,9 +166,16 @@ impl<'a> SignalExceptionVisitor<'a> {
                         let loc = node.message_loc().unwrap_or_else(|| node.location());
                         let start = loc.start_offset();
                         let end = loc.end_offset();
-                        let offense = self.ctx.offense_with_range(
-                            "Style/SignalException", msg, Severity::Convention, start, end,
-                        ).with_correction(Correction::replace(start, end, "raise".to_string()));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/SignalException",
+                                msg,
+                                Severity::Convention,
+                                start,
+                                end,
+                            )
+                            .with_correction(Correction::replace(start, end, "raise".to_string()));
                         self.offenses.push(offense);
                     }
                 } else {
@@ -159,9 +185,16 @@ impl<'a> SignalExceptionVisitor<'a> {
                         let loc = node.message_loc().unwrap_or_else(|| node.location());
                         let start = loc.start_offset();
                         let end = loc.end_offset();
-                        let offense = self.ctx.offense_with_range(
-                            "Style/SignalException", msg, Severity::Convention, start, end,
-                        ).with_correction(Correction::replace(start, end, "fail".to_string()));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/SignalException",
+                                msg,
+                                Severity::Convention,
+                                start,
+                                end,
+                            )
+                            .with_correction(Correction::replace(start, end, "fail".to_string()));
                         self.offenses.push(offense);
                     }
                 }
@@ -191,11 +224,15 @@ impl<'a> Visit<'_> for SignalExceptionVisitor<'a> {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 impl Default for Cfg {
     fn default() -> Self {
-        Self { enforced_style: "only_raise".to_string() }
+        Self {
+            enforced_style: "only_raise".to_string(),
+        }
     }
 }
 

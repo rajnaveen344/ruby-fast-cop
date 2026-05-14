@@ -4,6 +4,17 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "does_not_register_an_offense_for_assignment_to_program_name"
+source = '''
+$0 = "sidekiq"
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "use_english_names"
+RequireEnglish = false
+
+[[tests]]
 name = "rubocopcopstylespecialglobalvars_when_style_is_use_english_names_when_add_require_english_is_disabled_registers_an_offense_for_"
 source = '''
 puts $:

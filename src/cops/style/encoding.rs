@@ -33,7 +33,9 @@ impl Encoding {
                 let p = part.trim();
                 if let Some((k, v)) = p.split_once(':') {
                     let key = k.trim().to_lowercase();
-                    if (key == "encoding" || key == "fileencoding") && v.trim().to_lowercase() == "utf-8" {
+                    if (key == "encoding" || key == "fileencoding")
+                        && v.trim().to_lowercase() == "utf-8"
+                    {
                         return (true, false, true);
                     }
                 }
@@ -48,7 +50,9 @@ impl Encoding {
                 let p = part.trim();
                 if let Some((k, v)) = p.split_once('=') {
                     let key = k.trim().to_lowercase();
-                    if (key == "fileencoding" || key == "encoding") && v.trim().to_lowercase() == "utf-8" {
+                    if (key == "fileencoding" || key == "encoding")
+                        && v.trim().to_lowercase() == "utf-8"
+                    {
                         return (true, true, false);
                     }
                 }
@@ -67,9 +71,16 @@ impl Encoding {
         };
 
         let after_colon = c_lower[encoding_key..].trim();
-        let value = after_colon.trim_start_matches(':').trim_start_matches(' ').trim();
+        let value = after_colon
+            .trim_start_matches(':')
+            .trim_start_matches(' ')
+            .trim();
         // value might be wrapped in spaces: ` utf-8`
-        let value = value.split_whitespace().next().unwrap_or("").trim_matches('-');
+        let value = value
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_matches('-');
         // Normalize: "utf-8", "utf8", "UTF-8", "UTF8"
         let normalized = value.replace('-', "").to_lowercase();
         if normalized == "utf8" {
@@ -107,7 +118,7 @@ impl Cop for Encoding {
         // Only check the first two lines (+ shebang skip)
         let mut line_idx = 0;
         let max_check = if lines.len() >= 1 && lines[0].starts_with("#!") {
-            2  // shebang on line 0, check lines 0..2
+            2 // shebang on line 0, check lines 0..2
         } else {
             // Check lines until we find a non-comment, non-empty line
             // But encoding must be in first 2 lines
@@ -132,25 +143,47 @@ impl Cop for Encoding {
                     let corrected = remove_vim_encoding(line);
                     let correction = Correction::replace(line_start, line_end, corrected);
                     offenses.push(
-                        ctx.offense_with_range(self.name(), MSG, self.severity(), line_start, line_end)
-                            .with_correction(correction)
+                        ctx.offense_with_range(
+                            self.name(),
+                            MSG,
+                            self.severity(),
+                            line_start,
+                            line_end,
+                        )
+                        .with_correction(correction),
                     );
                 } else if is_emacs {
                     // Emacs: remove encoding part or whole line
                     let corrected = remove_emacs_encoding(line);
                     if corrected.is_empty() {
                         // Remove whole line including newline
-                        let nl_end = if line_end < ctx.source.len() { line_end + 1 } else { line_end };
+                        let nl_end = if line_end < ctx.source.len() {
+                            line_end + 1
+                        } else {
+                            line_end
+                        };
                         let correction = Correction::replace(line_start, nl_end, String::new());
                         offenses.push(
-                            ctx.offense_with_range(self.name(), MSG, self.severity(), line_start, line_end)
-                                .with_correction(correction)
+                            ctx.offense_with_range(
+                                self.name(),
+                                MSG,
+                                self.severity(),
+                                line_start,
+                                line_end,
+                            )
+                            .with_correction(correction),
                         );
                     } else {
                         let correction = Correction::replace(line_start, line_end, corrected);
                         offenses.push(
-                            ctx.offense_with_range(self.name(), MSG, self.severity(), line_start, line_end)
-                                .with_correction(correction)
+                            ctx.offense_with_range(
+                                self.name(),
+                                MSG,
+                                self.severity(),
+                                line_start,
+                                line_end,
+                            )
+                            .with_correction(correction),
                         );
                     }
                 } else {
@@ -173,8 +206,14 @@ impl Cop for Encoding {
                     };
                     let correction = Correction::replace(del_start, del_end, String::new());
                     offenses.push(
-                        ctx.offense_with_range(self.name(), MSG, self.severity(), line_start, line_end)
-                            .with_correction(correction)
+                        ctx.offense_with_range(
+                            self.name(),
+                            MSG,
+                            self.severity(),
+                            line_start,
+                            line_end,
+                        )
+                        .with_correction(correction),
                     );
                 }
             } else {
@@ -201,9 +240,9 @@ impl Cop for Encoding {
 fn remove_vim_encoding(line: &str) -> String {
     // Remove `, fileencoding=utf-8` or `, encoding=utf-8` from vim comment
     let trimmed = line.trim();
-    let content = &trimmed[1..].trim();  // skip `#`
-    // Find `vim:` prefix
-    let rest = &content[4..];  // skip `vim:`
+    let content = &trimmed[1..].trim(); // skip `#`
+                                        // Find `vim:` prefix
+    let rest = &content[4..]; // skip `vim:`
     let rest = rest.trim_start_matches(' ');
 
     let mut parts: Vec<&str> = rest.split(',').collect();
@@ -222,7 +261,11 @@ fn remove_vim_encoding(line: &str) -> String {
         String::new()
     } else {
         // Rebuild: `# vim: part1, part2`
-        let joined = parts.iter().map(|p| p.trim()).collect::<Vec<_>>().join(", ");
+        let joined = parts
+            .iter()
+            .map(|p| p.trim())
+            .collect::<Vec<_>>()
+            .join(", ");
         format!("# vim: {}", joined)
     }
 }
@@ -253,11 +296,13 @@ fn remove_emacs_encoding(line: &str) -> String {
     if parts.is_empty() {
         String::new()
     } else {
-        let joined = parts.iter().map(|p| p.trim()).collect::<Vec<_>>().join("; ");
+        let joined = parts
+            .iter()
+            .map(|p| p.trim())
+            .collect::<Vec<_>>()
+            .join("; ");
         format!("# -*- {} -*-", joined)
     }
 }
 
-crate::register_cop!("Style/Encoding", |_cfg| {
-    Some(Box::new(Encoding::new()))
-});
+crate::register_cop!("Style/Encoding", |_cfg| { Some(Box::new(Encoding::new())) });

@@ -47,9 +47,13 @@ impl Cop for NestedPercentLiteral {
     }
 
     fn check_array(&self, node: &ruby_prism::ArrayNode, ctx: &CheckContext) -> Vec<Offense> {
-        let Some(open_loc) = node.opening_loc() else { return vec![] };
+        let Some(open_loc) = node.opening_loc() else {
+            return vec![];
+        };
         let open_src = &ctx.source[open_loc.start_offset()..open_loc.end_offset()];
-        let Some(ty) = percent_literal::percent_type(open_src) else { return vec![] };
+        let Some(ty) = percent_literal::percent_type(open_src) else {
+            return vec![];
+        };
         if !PERCENT_TYPES.contains(&ty) {
             return vec![];
         }

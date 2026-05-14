@@ -231,6 +231,47 @@ AllowedPatterns = []
 Max = 1
 
 [[tests]]
+name = "accepts_multiple_rescue_clauses_as_one_decision_point"
+source = '''
+def method_name
+  begin
+    call_foo
+  rescue TypeError
+    call_bar
+  rescue ArgumentError
+    call_baz
+  rescue StandardError
+    call_qux
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+Max = 2
+
+[[tests]]
+name = "registers_an_offense_for_a_rescue_modifier"
+source = '''
+def method_name
+  call_foo rescue call_bar
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 15
+message = "Cyclomatic complexity for `method_name` is too high. [2/1]"
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+Max = 1
+
+[[tests]]
 name = "rubocopcopmetricscyclomaticcomplexity_when_max_is_1_registers_an_offense_for_a_casewhen_block"
 source = '''
 def method_name

@@ -22,7 +22,9 @@ impl Default for DuplicateBranch {
 }
 
 impl DuplicateBranch {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     pub fn with_config(literal: bool, constant: bool, dup_else: bool) -> Self {
         Self {
             ignore_literal_branches: literal,
@@ -33,11 +35,19 @@ impl DuplicateBranch {
 }
 
 impl Cop for DuplicateBranch {
-    fn name(&self) -> &'static str { "Lint/DuplicateBranch" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateBranch"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = BranchVisitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = BranchVisitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -52,7 +62,12 @@ struct BranchVisitor<'a> {
 #[derive(Debug, Clone, Copy)]
 enum BranchKind {
     /// then-branch of an if/unless or elsif. Range = parent IfNode/UnlessNode source_range.
-    IfBranch { parent_start: usize, parent_end: usize, is_else: bool, is_ternary: bool },
+    IfBranch {
+        parent_start: usize,
+        parent_end: usize,
+        is_else: bool,
+        is_ternary: bool,
+    },
     /// when branch. Range = parent WhenNode source_range.
     WhenBranch { start: usize, end: usize },
     /// rescue resbody. Range = parent RescueNode source_range.
@@ -75,7 +90,11 @@ struct Branch<'src> {
 impl<'src> Branch<'src> {
     fn offense_range(&self) -> (usize, usize) {
         match self.kind {
-            BranchKind::IfBranch { parent_start, parent_end, .. } => (parent_start, parent_end),
+            BranchKind::IfBranch {
+                parent_start,
+                parent_end,
+                ..
+            } => (parent_start, parent_end),
             BranchKind::WhenBranch { start, end } => (start, end),
             BranchKind::RescueBranch { start, end } => (start, end),
             BranchKind::ElseBranch { start, end } => (start, end),
@@ -114,10 +133,15 @@ fn is_modifier(node_loc_start: usize, body_start: Option<usize>) -> bool {
     }
 }
 
-fn body_text<'src>(stmts: &Option<ruby_prism::StatementsNode<'src>>, source: &str) -> Option<String> {
+fn body_text<'src>(
+    stmts: &Option<ruby_prism::StatementsNode<'src>>,
+    source: &str,
+) -> Option<String> {
     let s = stmts.as_ref()?;
     let items: Vec<Node> = s.body().iter().collect();
-    if items.is_empty() { return None; }
+    if items.is_empty() {
+        return None;
+    }
     let start = items.first().unwrap().location().start_offset();
     let end = items.last().unwrap().location().end_offset();
     Some(source[start..end].to_string())
@@ -141,7 +165,8 @@ fn node_to_text(n: &Node, source: &str) -> String {
 /// Returns true also for arrays/hashes/regexps/ranges containing only literals.
 /// Excludes xstr (`...`).
 fn is_literal_body(n: &Node, ignore_constants: bool) -> bool {
-    if matches!(n,
+    if matches!(
+        n,
         Node::XStringNode { .. } | Node::InterpolatedXStringNode { .. }
     ) {
         return false;
@@ -153,16 +178,26 @@ fn is_literal_body(n: &Node, ignore_constants: bool) -> bool {
     match n {
         Node::ArrayNode { .. } => {
             let arr = n.as_array_node().unwrap();
-            arr.elements().iter().all(|e| all_literal_descendants(&e, ignore_constants))
+            arr.elements()
+                .iter()
+                .all(|e| all_literal_descendants(&e, ignore_constants))
         }
         Node::HashNode { .. } => {
             let h = n.as_hash_node().unwrap();
-            h.elements().iter().all(|e| all_literal_descendants(&e, ignore_constants))
+            h.elements()
+                .iter()
+                .all(|e| all_literal_descendants(&e, ignore_constants))
         }
         Node::RangeNode { .. } => {
             let r = n.as_range_node().unwrap();
-            let l_ok = r.left().map(|x| all_literal_descendants(&x, ignore_constants)).unwrap_or(true);
-            let r_ok = r.right().map(|x| all_literal_descendants(&x, ignore_constants)).unwrap_or(true);
+            let l_ok = r
+                .left()
+                .map(|x| all_literal_descendants(&x, ignore_constants))
+                .unwrap_or(true);
+            let r_ok = r
+                .right()
+                .map(|x| all_literal_descendants(&x, ignore_constants))
+                .unwrap_or(true);
             l_ok && r_ok
         }
         Node::RegularExpressionNode { .. } => true, // simple regexp
@@ -174,14 +209,29 @@ fn is_literal_body(n: &Node, ignore_constants: bool) -> bool {
 
 /// Returns true if descending into `n` we only find basic literals (or pair / const if ignored).
 fn all_literal_descendants(n: &Node, ignore_constants: bool) -> bool {
-    if is_basic_literal(n) { return true; }
-    if ignore_constants && matches!(n, Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }) {
+    if is_basic_literal(n) {
+        return true;
+    }
+    if ignore_constants
+        && matches!(
+            n,
+            Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
+        )
+    {
         return true;
     }
     match n {
-        Node::ArrayNode { .. } => n.as_array_node().unwrap().elements().iter()
+        Node::ArrayNode { .. } => n
+            .as_array_node()
+            .unwrap()
+            .elements()
+            .iter()
             .all(|e| all_literal_descendants(&e, ignore_constants)),
-        Node::HashNode { .. } => n.as_hash_node().unwrap().elements().iter()
+        Node::HashNode { .. } => n
+            .as_hash_node()
+            .unwrap()
+            .elements()
+            .iter()
             .all(|e| all_literal_descendants(&e, ignore_constants)),
         Node::AssocNode { .. } => {
             let a = n.as_assoc_node().unwrap();
@@ -190,8 +240,12 @@ fn all_literal_descendants(n: &Node, ignore_constants: bool) -> bool {
         }
         Node::RangeNode { .. } => {
             let r = n.as_range_node().unwrap();
-            r.left().map(|x| all_literal_descendants(&x, ignore_constants)).unwrap_or(true)
-                && r.right().map(|x| all_literal_descendants(&x, ignore_constants)).unwrap_or(true)
+            r.left()
+                .map(|x| all_literal_descendants(&x, ignore_constants))
+                .unwrap_or(true)
+                && r.right()
+                    .map(|x| all_literal_descendants(&x, ignore_constants))
+                    .unwrap_or(true)
         }
         Node::RegularExpressionNode { .. } => true,
         _ => false,
@@ -199,32 +253,56 @@ fn all_literal_descendants(n: &Node, ignore_constants: bool) -> bool {
 }
 
 fn is_basic_literal(n: &Node) -> bool {
-    matches!(n,
-        Node::IntegerNode { .. } | Node::FloatNode { .. }
-        | Node::RationalNode { .. } | Node::ImaginaryNode { .. }
-        | Node::TrueNode { .. } | Node::FalseNode { .. } | Node::NilNode { .. }
-        | Node::StringNode { .. } | Node::SymbolNode { .. }
-        | Node::SourceFileNode { .. } | Node::SourceLineNode { .. } | Node::SourceEncodingNode { .. }
+    matches!(
+        n,
+        Node::IntegerNode { .. }
+            | Node::FloatNode { .. }
+            | Node::RationalNode { .. }
+            | Node::ImaginaryNode { .. }
+            | Node::TrueNode { .. }
+            | Node::FalseNode { .. }
+            | Node::NilNode { .. }
+            | Node::StringNode { .. }
+            | Node::SymbolNode { .. }
+            | Node::SourceFileNode { .. }
+            | Node::SourceLineNode { .. }
+            | Node::SourceEncodingNode { .. }
     )
 }
 
 fn is_constant_node(n: &Node) -> bool {
-    matches!(n, Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. })
+    matches!(
+        n,
+        Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
+    )
 }
 
 impl<'a> BranchVisitor<'a> {
-    fn consider_branch(&self, branch: &Branch, total_branches: usize, idx: usize, has_else: bool) -> bool {
+    fn consider_branch(
+        &self,
+        branch: &Branch,
+        total_branches: usize,
+        idx: usize,
+        has_else: bool,
+    ) -> bool {
         if let Some(body) = &branch.body_node {
-            if self.cop.ignore_literal_branches && is_literal_body(body, self.cop.ignore_constant_branches) {
+            if self.cop.ignore_literal_branches
+                && is_literal_body(body, self.cop.ignore_constant_branches)
+            {
                 return false;
             }
             if self.cop.ignore_constant_branches && is_constant_node(body) {
                 return false;
             }
         }
-        if self.cop.ignore_duplicate_else_branch && has_else
-            && total_branches > 2 && idx == total_branches - 1
-            && matches!(branch.kind, BranchKind::ElseBranch { .. } | BranchKind::IfBranch { is_else: true, .. })
+        if self.cop.ignore_duplicate_else_branch
+            && has_else
+            && total_branches > 2
+            && idx == total_branches - 1
+            && matches!(
+                branch.kind,
+                BranchKind::ElseBranch { .. } | BranchKind::IfBranch { is_else: true, .. }
+            )
         {
             return false;
         }
@@ -251,7 +329,8 @@ impl<'a> BranchVisitor<'a> {
                     "Lint/DuplicateBranch",
                     "Duplicate branch body detected.",
                     Severity::Warning,
-                    s, e,
+                    s,
+                    e,
                 ));
             } else {
                 seen.push(body_src.clone());
@@ -268,7 +347,9 @@ impl<'a> BranchVisitor<'a> {
         }
         // Skip modifier
         let if_loc = node.location();
-        let body_first_offset = node.statements().as_ref()
+        let body_first_offset = node
+            .statements()
+            .as_ref()
             .and_then(|s| s.body().iter().next())
             .map(|n| n.location().start_offset());
         if is_modifier(if_loc.start_offset(), body_first_offset) {
@@ -301,7 +382,10 @@ impl<'a> BranchVisitor<'a> {
                 branches.push(Branch {
                     body_src: Some(source[loc.start_offset()..loc.end_offset()].to_string()),
                     body_node: Some(body),
-                    kind: BranchKind::TernaryBody { start: loc.start_offset(), end: loc.end_offset() },
+                    kind: BranchKind::TernaryBody {
+                        start: loc.start_offset(),
+                        end: loc.end_offset(),
+                    },
                 });
             }
         } else {
@@ -342,9 +426,14 @@ impl<'a> BranchVisitor<'a> {
                             if let Some(body) = body_single_node(&stmts) {
                                 let loc = body.location();
                                 branches.push(Branch {
-                                    body_src: Some(source[loc.start_offset()..loc.end_offset()].to_string()),
+                                    body_src: Some(
+                                        source[loc.start_offset()..loc.end_offset()].to_string(),
+                                    ),
                                     body_node: Some(body),
-                                    kind: BranchKind::TernaryBody { start: loc.start_offset(), end: loc.end_offset() },
+                                    kind: BranchKind::TernaryBody {
+                                        start: loc.start_offset(),
+                                        end: loc.end_offset(),
+                                    },
                                 });
                             }
                         } else {
@@ -371,7 +460,9 @@ impl<'a> BranchVisitor<'a> {
     fn process_unless(&mut self, node: &ruby_prism::UnlessNode<'a>) {
         let source = self.ctx.source;
         // Skip modifier unless
-        let body_first = node.statements().as_ref()
+        let body_first = node
+            .statements()
+            .as_ref()
             .and_then(|s| s.body().iter().next())
             .map(|n| n.location().start_offset());
         let unless_start = node.location().start_offset();
@@ -481,7 +572,11 @@ impl<'a> BranchVisitor<'a> {
         self.check_branches(branches, has_else);
     }
 
-    fn process_rescue_chain(&mut self, first: &ruby_prism::RescueNode<'a>, parent: &ruby_prism::BeginNode<'a>) {
+    fn process_rescue_chain(
+        &mut self,
+        first: &ruby_prism::RescueNode<'a>,
+        parent: &ruby_prism::BeginNode<'a>,
+    ) {
         let source = self.ctx.source;
         let mut branches: Vec<Branch> = Vec::new();
 
@@ -537,7 +632,9 @@ impl<'a> Visit<'_> for BranchVisitor<'a> {
     }
 
     fn visit_case_match_node(&mut self, node: &ruby_prism::CaseMatchNode) {
-        self.process_case_match(unsafe { &*(node as *const _ as *const ruby_prism::CaseMatchNode<'a>) });
+        self.process_case_match(unsafe {
+            &*(node as *const _ as *const ruby_prism::CaseMatchNode<'a>)
+        });
         ruby_prism::visit_case_match_node(self, node);
     }
 
@@ -552,7 +649,9 @@ impl<'a> Visit<'_> for BranchVisitor<'a> {
 
 // Suppress warnings for helpers not used in non-config tests
 #[allow(dead_code)]
-fn _suppress(n: &Node, s: &str) -> String { node_to_text(n, s) }
+fn _suppress(n: &Node, s: &str) -> String {
+    node_to_text(n, s)
+}
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
@@ -565,6 +664,8 @@ struct Cfg {
 crate::register_cop!("Lint/DuplicateBranch", |cfg| {
     let c: Cfg = cfg.typed("Lint/DuplicateBranch");
     Some(Box::new(DuplicateBranch::with_config(
-        c.ignore_literal_branches, c.ignore_constant_branches, c.ignore_duplicate_else_branch
+        c.ignore_literal_branches,
+        c.ignore_constant_branches,
+        c.ignore_duplicate_else_branch,
     )))
 });

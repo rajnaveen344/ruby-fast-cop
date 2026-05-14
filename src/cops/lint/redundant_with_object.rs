@@ -11,15 +11,24 @@ const MSG_WITH_OBJECT: &str = "Remove redundant `with_object`.";
 pub struct RedundantWithObject;
 
 impl RedundantWithObject {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RedundantWithObject {
-    fn name(&self) -> &'static str { "Lint/RedundantWithObject" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RedundantWithObject"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -77,7 +86,8 @@ impl<'a> Visitor<'a> {
             sel_start,
             call_end,
         );
-        offense = offense.with_correction(Correction::replace(sel_start, call_end, "each".to_string()));
+        offense =
+            offense.with_correction(Correction::replace(sel_start, call_end, "each".to_string()));
         self.offenses.push(offense);
     }
 
@@ -141,7 +151,9 @@ fn is_redundant_block(block: &ruby_prism::Node, source: &str) -> bool {
             if let Some(bp) = params.as_block_parameters_node() {
                 if let Some(inner) = bp.parameters() {
                     let req_count = inner.requireds().iter().count();
-                    if req_count >= 2 { return false; } // object bound
+                    if req_count >= 2 {
+                        return false;
+                    } // object bound
                 }
                 // Also check locals that shadow
             }
@@ -151,7 +163,9 @@ fn is_redundant_block(block: &ruby_prism::Node, source: &str) -> bool {
     if let Some(_np) = block.as_numbered_parameters_node() {
         // Numbered params: check if _2 appears in block body source
         let loc = block.location();
-        let block_src = source.get(loc.start_offset()..loc.end_offset()).unwrap_or("");
+        let block_src = source
+            .get(loc.start_offset()..loc.end_offset())
+            .unwrap_or("");
         // _2 alone means using the second numbered param (the object)
         return !contains_numbered_param_2_or_higher(block_src);
     }
@@ -171,9 +185,15 @@ fn contains_numbered_param_2_or_higher(src: &str) -> bool {
             if let Some(&next) = bytes.get(i + 1) {
                 if next >= b'2' && next <= b'9' {
                     // Check it's not part of a longer identifier
-                    let before_ok = i == 0 || !bytes[i-1].is_ascii_alphanumeric() && bytes[i-1] != b'_';
-                    let after_ok = bytes.get(i + 2).map(|&b| !b.is_ascii_alphanumeric() && b != b'_').unwrap_or(true);
-                    if before_ok && after_ok { return true; }
+                    let before_ok =
+                        i == 0 || !bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'_';
+                    let after_ok = bytes
+                        .get(i + 2)
+                        .map(|&b| !b.is_ascii_alphanumeric() && b != b'_')
+                        .unwrap_or(true);
+                    if before_ok && after_ok {
+                        return true;
+                    }
                 }
             }
         }
@@ -182,4 +202,6 @@ fn contains_numbered_param_2_or_higher(src: &str) -> bool {
     false
 }
 
-crate::register_cop!("Lint/RedundantWithObject", |_cfg| Some(Box::new(RedundantWithObject::new())));
+crate::register_cop!("Lint/RedundantWithObject", |_cfg| Some(Box::new(
+    RedundantWithObject::new()
+)));

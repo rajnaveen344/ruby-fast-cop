@@ -15,7 +15,13 @@ impl ClassAndModuleCamelCase {
         Self { allowed_names }
     }
 
-    fn check_name(&self, name: &str, name_start: usize, source: &str, filename: &str) -> Option<Offense> {
+    fn check_name(
+        &self,
+        name: &str,
+        name_start: usize,
+        source: &str,
+        filename: &str,
+    ) -> Option<Offense> {
         if !name.contains('_') {
             return None;
         }
@@ -58,7 +64,10 @@ impl<'a> Visit<'a> for Visitor<'a> {
         let name_end = name_node.location().end_offset();
         let name = &source[name_start..name_end];
 
-        if let Some(offense) = self.cop.check_name(name, name_start, source, self.ctx.filename) {
+        if let Some(offense) = self
+            .cop
+            .check_name(name, name_start, source, self.ctx.filename)
+        {
             self.offenses.push(offense);
         }
 
@@ -72,7 +81,10 @@ impl<'a> Visit<'a> for Visitor<'a> {
         let name_end = name_node.location().end_offset();
         let name = &source[name_start..name_end];
 
-        if let Some(offense) = self.cop.check_name(name, name_start, source, self.ctx.filename) {
+        if let Some(offense) = self
+            .cop
+            .check_name(name, name_start, source, self.ctx.filename)
+        {
             self.offenses.push(offense);
         }
 
@@ -90,7 +102,11 @@ impl Cop for ClassAndModuleCamelCase {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }

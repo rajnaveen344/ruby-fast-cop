@@ -25,16 +25,28 @@ pub struct ItBlockParameter {
 }
 
 impl ItBlockParameter {
-    pub fn new() -> Self { Self { style: ItBlockParameterStyle::AllowSingleLine } }
-    pub fn with_style(style: ItBlockParameterStyle) -> Self { Self { style } }
+    pub fn new() -> Self {
+        Self {
+            style: ItBlockParameterStyle::AllowSingleLine,
+        }
+    }
+    pub fn with_style(style: ItBlockParameterStyle) -> Self {
+        Self { style }
+    }
 }
 
 impl Default for ItBlockParameter {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Find lvar reads in body whose source text matches `target`.
-fn find_lvar_reads_matching<'a>(body: &Node<'a>, source: &'a str, target: &str) -> Vec<(usize, usize)> {
+fn find_lvar_reads_matching<'a>(
+    body: &Node<'a>,
+    source: &'a str,
+    target: &str,
+) -> Vec<(usize, usize)> {
     struct V<'a> {
         source: &'a str,
         target: String,
@@ -48,7 +60,10 @@ fn find_lvar_reads_matching<'a>(body: &Node<'a>, source: &'a str, target: &str) 
                 self.hits.push((loc.start_offset(), loc.end_offset()));
             }
         }
-        fn visit_it_local_variable_read_node(&mut self, node: &ruby_prism::ItLocalVariableReadNode) {
+        fn visit_it_local_variable_read_node(
+            &mut self,
+            node: &ruby_prism::ItLocalVariableReadNode,
+        ) {
             if self.target == "it" {
                 let loc = node.location();
                 self.hits.push((loc.start_offset(), loc.end_offset()));
@@ -69,7 +84,11 @@ fn find_lvar_reads_matching<'a>(body: &Node<'a>, source: &'a str, target: &str) 
             ruby_prism::visit_call_node(self, node);
         }
     }
-    let mut v = V { source, target: target.to_string(), hits: Vec::new() };
+    let mut v = V {
+        source,
+        target: target.to_string(),
+        hits: Vec::new(),
+    };
     v.visit(body);
     v.hits
 }
@@ -84,14 +103,32 @@ struct V<'a> {
 impl<'a> V<'a> {
     fn push(&mut self, start: usize, end: usize, msg: &str) {
         self.offenses.push(self.ctx.offense_with_range(
-            "Style/ItBlockParameter", msg, Severity::Convention, start, end,
+            "Style/ItBlockParameter",
+            msg,
+            Severity::Convention,
+            start,
+            end,
         ));
     }
 
-    fn push_with_correction(&mut self, start: usize, end: usize, msg: &str, correction: Correction) {
-        self.offenses.push(self.ctx.offense_with_range(
-            "Style/ItBlockParameter", msg, Severity::Convention, start, end,
-        ).with_correction(correction));
+    fn push_with_correction(
+        &mut self,
+        start: usize,
+        end: usize,
+        msg: &str,
+        correction: Correction,
+    ) {
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    "Style/ItBlockParameter",
+                    msg,
+                    Severity::Convention,
+                    start,
+                    end,
+                )
+                .with_correction(correction),
+        );
     }
 }
 
@@ -126,23 +163,36 @@ impl<'a> V<'a> {
                         let kw: Vec<_> = params_node.keywords().iter().collect();
                         let kwrest = params_node.keyword_rest().is_some();
                         let block = params_node.block().is_some();
-                        let total = requireds.len() + optionals.len() + kw.len()
+                        let total = requireds.len()
+                            + optionals.len()
+                            + kw.len()
                             + (if rest { 1 } else { 0 })
                             + (if kwrest { 1 } else { 0 })
                             + (if block { 1 } else { 0 });
                         if total == 1 && requireds.len() == 1 {
                             let only = &requireds[0];
                             if let Some(req) = only.as_required_parameter_node() {
-                                let name = String::from_utf8_lossy(req.name().as_slice()).into_owned();
+                                let name =
+                                    String::from_utf8_lossy(req.name().as_slice()).into_owned();
                                 // block_parameters node location = |arg|
                                 let bp_start = bp.location().start_offset();
                                 let bp_end = bp.location().end_offset();
-                                for (s, e) in find_lvar_reads_matching(&body, self.ctx.source, &name) {
+                                for (s, e) in
+                                    find_lvar_reads_matching(&body, self.ctx.source, &name)
+                                {
                                     // Each offense: remove block params + replace this lvar ref
                                     let correction = Correction {
                                         edits: vec![
-                                            Edit { start_offset: bp_start, end_offset: bp_end, replacement: String::new() },
-                                            Edit { start_offset: s, end_offset: e, replacement: "it".into() },
+                                            Edit {
+                                                start_offset: bp_start,
+                                                end_offset: bp_end,
+                                                replacement: String::new(),
+                                            },
+                                            Edit {
+                                                start_offset: s,
+                                                end_offset: e,
+                                                replacement: "it".into(),
+                                            },
                                         ],
                                     };
                                     self.push_with_correction(s, e, MSG_USE_IT, correction);
@@ -167,7 +217,11 @@ impl<'a> V<'a> {
                     if np.maximum() == 1 {
                         for (s, e) in find_lvar_reads_matching(&body, self.ctx.source, "_1") {
                             let correction = Correction {
-                                edits: vec![Edit { start_offset: s, end_offset: e, replacement: "it".into() }],
+                                edits: vec![Edit {
+                                    start_offset: s,
+                                    end_offset: e,
+                                    replacement: "it".into(),
+                                }],
                             };
                             self.push_with_correction(s, e, MSG_USE_IT, correction);
                         }
@@ -205,26 +259,41 @@ impl<'a> V<'a> {
 
     fn push_multiline_outer(&mut self, block: &BlockNode) {
         let end = block.location().end_offset();
-        let call_start = self.call_stack.last().copied()
+        let call_start = self
+            .call_stack
+            .last()
+            .copied()
             .unwrap_or(block.location().start_offset());
         self.push(call_start, end, MSG_AVOID_IT_MULTILINE);
     }
 }
 
 impl Cop for ItBlockParameter {
-    fn name(&self) -> &'static str { "Style/ItBlockParameter" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/ItBlockParameter"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        if !ctx.ruby_version_at_least(3, 4) { return vec![] }
-        let mut v = V { ctx, style: self.style, offenses: Vec::new(), call_stack: Vec::new() };
+        if !ctx.ruby_version_at_least(3, 4) {
+            return vec![];
+        }
+        let mut v = V {
+            ctx,
+            style: self.style,
+            offenses: Vec::new(),
+            call_stack: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
 }
 
 crate::register_cop!("Style/ItBlockParameter", |cfg| {
-    let style = cfg.get_cop_config("Style/ItBlockParameter")
+    let style = cfg
+        .get_cop_config("Style/ItBlockParameter")
         .and_then(|c| c.enforced_style.as_ref())
         .map(|s| match s.as_str() {
             "only_numbered_parameters" => ItBlockParameterStyle::OnlyNumberedParameters,

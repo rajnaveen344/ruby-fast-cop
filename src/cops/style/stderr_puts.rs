@@ -44,15 +44,15 @@ impl Cop for StderrPuts {
         };
 
         // Must be $stderr or STDERR (with optional :: prefix)
-        let is_stderr = recv_src == "$stderr"
-            || recv_src == "STDERR"
-            || recv_src == "::STDERR";
+        let is_stderr = recv_src == "$stderr" || recv_src == "STDERR" || recv_src == "::STDERR";
         if !is_stderr {
             return vec![];
         }
 
         // Must have at least 1 argument
-        let has_args = node.arguments().map_or(false, |a| !a.arguments().is_empty());
+        let has_args = node
+            .arguments()
+            .map_or(false, |a| !a.arguments().is_empty());
         if !has_args {
             return vec![];
         }
@@ -79,7 +79,9 @@ impl Cop for StderrPuts {
 
         // Check if original has parens
         let method_end = method_loc.end_offset();
-        let has_parens = ctx.source[method_end..call_end].trim_start().starts_with('(');
+        let has_parens = ctx.source[method_end..call_end]
+            .trim_start()
+            .starts_with('(');
 
         let corrected = if has_parens {
             format!("warn({})", args_src)
@@ -89,7 +91,8 @@ impl Cop for StderrPuts {
 
         let correction = Correction::replace(recv_start, call_end, corrected);
 
-        vec![ctx.offense_with_range(self.name(), &msg, self.severity(), recv_start, offense_end)
+        vec![ctx
+            .offense_with_range(self.name(), &msg, self.severity(), recv_start, offense_end)
             .with_correction(correction)]
     }
 }

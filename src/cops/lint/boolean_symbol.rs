@@ -8,7 +8,9 @@ use ruby_prism::Visit;
 pub struct BooleanSymbol;
 
 impl BooleanSymbol {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 fn is_boolean_sym(name: &[u8]) -> bool {
@@ -16,11 +18,19 @@ fn is_boolean_sym(name: &[u8]) -> bool {
 }
 
 impl Cop for BooleanSymbol {
-    fn name(&self) -> &'static str { "Lint/BooleanSymbol" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/BooleanSymbol"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new(), skip_percent_array: false };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+            skip_percent_array: false,
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -34,11 +44,15 @@ struct Visitor<'a> {
 
 impl<'a> Visitor<'a> {
     fn check_sym(&mut self, node: &ruby_prism::SymbolNode) {
-        if self.skip_percent_array { return; }
+        if self.skip_percent_array {
+            return;
+        }
 
         let unescaped = node.unescaped();
         let name_bytes = unescaped.as_ref();
-        if !is_boolean_sym(name_bytes) { return; }
+        if !is_boolean_sym(name_bytes) {
+            return;
+        }
 
         let name = std::str::from_utf8(name_bytes).unwrap_or("false");
         let start = node.location().start_offset();
@@ -46,13 +60,18 @@ impl<'a> Visitor<'a> {
         let src = &self.ctx.source[start..end];
 
         // Skip if no leading colon (inside %i[] etc.)
-        if !src.starts_with(':') { return; }
+        if !src.starts_with(':') {
+            return;
+        }
 
-        let msg = format!("Symbol with a boolean name - you probably meant to use `{}`.", name);
-        let correction = Correction::replace(start, end, name.to_string());
-        let mut offense = self.ctx.offense_with_range(
-            "Lint/BooleanSymbol", &msg, Severity::Warning, start, end,
+        let msg = format!(
+            "Symbol with a boolean name - you probably meant to use `{}`.",
+            name
         );
+        let correction = Correction::replace(start, end, name.to_string());
+        let mut offense =
+            self.ctx
+                .offense_with_range("Lint/BooleanSymbol", &msg, Severity::Warning, start, end);
         offense.correction = Some(correction);
         self.offenses.push(offense);
     }
@@ -77,7 +96,10 @@ impl<'a> Visit<'_> for Visitor<'a> {
                     let key_end = sym.location().end_offset();
                     let src = &self.ctx.source[key_start..key_end];
 
-                    let msg = format!("Symbol with a boolean name - you probably meant to use `{}`.", name);
+                    let msg = format!(
+                        "Symbol with a boolean name - you probably meant to use `{}`.",
+                        name
+                    );
 
                     // Find the colon after the key — it's the separator in `foo: val`
                     // The key source is just `true` (no colon). The assoc key ends before colon.
@@ -89,14 +111,15 @@ impl<'a> Visit<'_> for Visitor<'a> {
                     // Correction: replace `true: val` portion → `true => val`
                     // We replace from key_start to start of value with `name =>`
                     let val_start = node.value().location().start_offset();
-                    let correction = Correction::replace(
-                        key_start,
-                        val_start,
-                        format!("{} => ", name),
-                    );
+                    let correction =
+                        Correction::replace(key_start, val_start, format!("{} => ", name));
 
                     let mut offense = self.ctx.offense_with_range(
-                        "Lint/BooleanSymbol", &msg, Severity::Warning, key_start, offense_end,
+                        "Lint/BooleanSymbol",
+                        &msg,
+                        Severity::Warning,
+                        key_start,
+                        offense_end,
                     );
                     offense.correction = Some(correction);
                     self.offenses.push(offense);
@@ -126,4 +149,6 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 }
 
-crate::register_cop!("Lint/BooleanSymbol", |_cfg| Some(Box::new(BooleanSymbol::new())));
+crate::register_cop!("Lint/BooleanSymbol", |_cfg| Some(Box::new(
+    BooleanSymbol::new()
+)));

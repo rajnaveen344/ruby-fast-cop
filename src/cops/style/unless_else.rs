@@ -1,8 +1,7 @@
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Edit, Offense, Severity};
 
-const MSG: &str =
-    "Do not use `unless` with `else`. Rewrite these with the positive case first.";
+const MSG: &str = "Do not use `unless` with `else`. Rewrite these with the positive case first.";
 
 #[derive(Default)]
 pub struct UnlessElse;
@@ -46,7 +45,15 @@ impl Cop for UnlessElse {
         let else_kw_end = else_clause.else_keyword_loc().end_offset();
         let end_kw_start = match node.end_keyword_loc() {
             Some(e) => e.start_offset(),
-            None => return vec![ctx.offense_with_range(self.name(), MSG, self.severity(), node_start, node_end)],
+            None => {
+                return vec![ctx.offense_with_range(
+                    self.name(),
+                    MSG,
+                    self.severity(),
+                    node_start,
+                    node_end,
+                )]
+            }
         };
 
         // body_range: from pred_end to else_kw_start
@@ -58,13 +65,26 @@ impl Cop for UnlessElse {
         // Apply in reverse order (desc by offset)
         let correction = Correction {
             edits: vec![
-                Edit { start_offset: else_kw_end, end_offset: end_kw_start, replacement: body_src },
-                Edit { start_offset: pred_end, end_offset: else_kw_start, replacement: else_src },
-                Edit { start_offset: keyword_start, end_offset: keyword_end, replacement: "if".to_string() },
+                Edit {
+                    start_offset: else_kw_end,
+                    end_offset: end_kw_start,
+                    replacement: body_src,
+                },
+                Edit {
+                    start_offset: pred_end,
+                    end_offset: else_kw_start,
+                    replacement: else_src,
+                },
+                Edit {
+                    start_offset: keyword_start,
+                    end_offset: keyword_end,
+                    replacement: "if".to_string(),
+                },
             ],
         };
 
-        let offense = ctx.offense_with_range(self.name(), MSG, self.severity(), node_start, node_end)
+        let offense = ctx
+            .offense_with_range(self.name(), MSG, self.severity(), node_start, node_end)
             .with_correction(correction);
         vec![offense]
     }

@@ -31,7 +31,9 @@ impl StringLiterals {
     }
 
     fn needs_double_quotes(source_text: &str) -> bool {
-        if source_text.len() < 2 { return false; }
+        if source_text.len() < 2 {
+            return false;
+        }
         let inner = &source_text[1..source_text.len() - 1];
         let chars: Vec<char> = inner.chars().collect();
         let mut i = 0;
@@ -49,7 +51,9 @@ impl StringLiterals {
                 i += 2;
                 continue;
             }
-            if chars[i] == '\'' { return true; }
+            if chars[i] == '\'' {
+                return true;
+            }
             i += 1;
         }
         false
@@ -116,12 +120,16 @@ impl StringLiterals {
     }
 
     fn needs_single_quotes(source_text: &str) -> bool {
-        if source_text.len() < 2 { return false; }
+        if source_text.len() < 2 {
+            return false;
+        }
         let inner = &source_text[1..source_text.len() - 1];
         let chars: Vec<char> = inner.chars().collect();
         let mut i = 0;
         while i < chars.len() {
-            if chars[i] == '"' { return true; }
+            if chars[i] == '"' {
+                return true;
+            }
             if chars[i] == '#' && i + 1 < chars.len() && matches!(chars[i + 1], '{' | '@' | '$') {
                 return true;
             }
@@ -184,11 +192,14 @@ impl Cop for StringLiterals {
                             // Compute byte offset of start of each line
                             let mut line_byte_offset = 0usize;
                             let all_lines: Vec<&str> = ctx.source.lines().collect();
-                            let line_offsets: Vec<usize> = all_lines.iter().map(|l| {
-                                let off = line_byte_offset;
-                                line_byte_offset += l.len() + 1;
-                                off
-                            }).collect();
+                            let line_offsets: Vec<usize> = all_lines
+                                .iter()
+                                .map(|l| {
+                                    let off = line_byte_offset;
+                                    line_byte_offset += l.len() + 1;
+                                    off
+                                })
+                                .collect();
 
                             for j in start..end {
                                 let trimmed = lines[j].trim().trim_end_matches('\\').trim();
@@ -199,7 +210,9 @@ impl Cop for StringLiterals {
                                         let line_num = (j + 1) as u32;
                                         let str_len = trimmed.chars().count() as u32;
                                         // Compute byte offset for correction
-                                        let str_byte_start = line_offsets.get(j).copied().unwrap_or(0) + col as usize;
+                                        let str_byte_start =
+                                            line_offsets.get(j).copied().unwrap_or(0)
+                                                + col as usize;
                                         let str_byte_end = str_byte_start + trimmed.len();
                                         let inner = &trimmed[1..trimmed.len() - 1];
                                         let replacement = format!("'{}'", inner);
@@ -210,7 +223,13 @@ impl Cop for StringLiterals {
                                             Location::new(line_num, col, line_num, col + str_len),
                                             ctx.filename,
                                         );
-                                        offenses.push(offense.with_correction(Correction::replace(str_byte_start, str_byte_end, replacement)));
+                                        offenses.push(offense.with_correction(
+                                            Correction::replace(
+                                                str_byte_start,
+                                                str_byte_end,
+                                                replacement,
+                                            ),
+                                        ));
                                     }
                                 }
                             }
@@ -358,20 +377,29 @@ struct StringLiteralsVisitor<'a> {
 
 impl StringLiteralsVisitor<'_> {
     fn check_string_node(&mut self, node: &ruby_prism::StringNode) {
-        if self.inside_interpolation || self.inside_word_array { return; }
+        if self.inside_interpolation || self.inside_word_array {
+            return;
+        }
 
         let loc = node.location();
         let source_text = &self.ctx.source[loc.start_offset()..loc.end_offset()];
 
-        if source_text.starts_with("<<") || source_text.starts_with("%q")
-            || source_text.starts_with("%Q") || source_text.starts_with("%(")
-            || source_text.starts_with("?") || source_text == "__FILE__"
-        { return; }
+        if source_text.starts_with("<<")
+            || source_text.starts_with("%q")
+            || source_text.starts_with("%Q")
+            || source_text.starts_with("%(")
+            || source_text.starts_with("?")
+            || source_text == "__FILE__"
+        {
+            return;
+        }
 
         let is_single_quoted = source_text.starts_with('\'');
         let is_double_quoted = source_text.starts_with('"');
 
-        if !is_single_quoted && !is_double_quoted { return; }
+        if !is_single_quoted && !is_double_quoted {
+            return;
+        }
 
         if self.cop.consistent_quotes_in_multiline {
             let start_loc = self.ctx.location(&loc);
@@ -427,11 +455,8 @@ impl StringLiteralsVisitor<'_> {
                 if is_double_quoted && !StringLiterals::needs_double_quotes(source_text) {
                     let location = self.ctx.location(&loc);
                     let corrected = StringLiterals::to_single_quoted(source_text);
-                    let correction = Correction::replace(
-                        loc.start_offset(),
-                        loc.end_offset(),
-                        corrected,
-                    );
+                    let correction =
+                        Correction::replace(loc.start_offset(), loc.end_offset(), corrected);
                     self.offenses.push(Offense::new(
                         self.cop.name(),
                         "Prefer single-quoted strings when you don't need string interpolation or special symbols.",
@@ -445,11 +470,8 @@ impl StringLiteralsVisitor<'_> {
                 if is_single_quoted && !StringLiterals::needs_single_quotes(source_text) {
                     let location = self.ctx.location(&loc);
                     let corrected = StringLiterals::to_double_quoted(source_text);
-                    let correction = Correction::replace(
-                        loc.start_offset(),
-                        loc.end_offset(),
-                        corrected,
-                    );
+                    let correction =
+                        Correction::replace(loc.start_offset(), loc.end_offset(), corrected);
                     self.offenses.push(Offense::new(
                         self.cop.name(),
                         "Prefer double-quoted strings unless you need single quotes to avoid extra backslashes for escaping.",

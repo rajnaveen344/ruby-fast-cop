@@ -43,17 +43,41 @@ struct Visitor<'a> {
 }
 
 impl<'a> Visitor<'a> {
-    fn offense_at(&mut self, assign_start: usize, assign_end: usize, rhs_start: usize, rhs_end: usize, ret_start: usize, ret_end: usize) {
+    fn offense_at(
+        &mut self,
+        assign_start: usize,
+        assign_end: usize,
+        rhs_start: usize,
+        rhs_end: usize,
+        ret_start: usize,
+        ret_end: usize,
+    ) {
         let rhs_src = self.ctx.source[rhs_start..rhs_end].to_string();
         let correction = Correction {
             edits: vec![
-                Edit { start_offset: assign_start, end_offset: assign_end, replacement: rhs_src },
-                Edit { start_offset: ret_start, end_offset: ret_end, replacement: String::new() },
+                Edit {
+                    start_offset: assign_start,
+                    end_offset: assign_end,
+                    replacement: rhs_src,
+                },
+                Edit {
+                    start_offset: ret_start,
+                    end_offset: ret_end,
+                    replacement: String::new(),
+                },
             ],
         };
-        self.offenses.push(self.ctx.offense_with_range(
-            COP_NAME, MSG, Severity::Convention, assign_start, assign_end,
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    COP_NAME,
+                    MSG,
+                    Severity::Convention,
+                    assign_start,
+                    assign_end,
+                )
+                .with_correction(correction),
+        );
     }
 }
 
@@ -205,7 +229,11 @@ fn lvar_write_info(node: &Node) -> Option<(String, usize, usize)> {
     if let Some(lv) = node.as_local_variable_write_node() {
         let name = String::from_utf8_lossy(lv.name().as_slice()).to_string();
         let rhs = lv.value();
-        return Some((name, rhs.location().start_offset(), rhs.location().end_offset()));
+        return Some((
+            name,
+            rhs.location().start_offset(),
+            rhs.location().end_offset(),
+        ));
     }
     None
 }
@@ -224,7 +252,14 @@ impl Visit<'_> for Visitor<'_> {
             let mut offenses: Vec<OffenseTuple> = Vec::new();
             check_body(&body, &mut offenses);
             for (assign_start, assign_end, rhs_start, rhs_end, ret_start, ret_end) in offenses {
-                self.offense_at(assign_start, assign_end, rhs_start, rhs_end, ret_start, ret_end);
+                self.offense_at(
+                    assign_start,
+                    assign_end,
+                    rhs_start,
+                    rhs_end,
+                    ret_start,
+                    ret_end,
+                );
             }
         }
         ruby_prism::visit_def_node(self, node);

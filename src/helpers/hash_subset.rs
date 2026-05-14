@@ -56,7 +56,9 @@ pub fn extract_hash_subset<'a>(
                 let pn = inner.as_parentheses_node().unwrap();
                 let stmts = pn.body().and_then(|b| b.as_statements_node())?;
                 let v: Vec<_> = stmts.body().iter().collect();
-                if v.len() != 1 { return None; }
+                if v.len() != 1 {
+                    return None;
+                }
                 v.into_iter().next().unwrap().as_call_node()?
             } else {
                 inner.as_call_node()?
@@ -82,11 +84,15 @@ pub fn extract_hash_subset<'a>(
     };
 
     let recv = call.receiver()?;
-    let args: Vec<_> = call.arguments().map_or(vec![], |a| a.arguments().iter().collect());
+    let args: Vec<_> = call
+        .arguments()
+        .map_or(vec![], |a| a.arguments().iter().collect());
 
     match op {
         SubsetOp::Eq | SubsetOp::Ne => {
-            if args.len() != 1 { return None; }
+            if args.len() != 1 {
+                return None;
+            }
             // For eql? recv is key/value; for ==/!= either side may be the key.
             let (key_node, lhs_is_key) = if is_local_var_named(&recv, key_arg_name) {
                 (&args[0], true)
@@ -97,7 +103,9 @@ pub fn extract_hash_subset<'a>(
             };
             let _ = lhs_is_key;
             // Safety: for ==/!= only sym/str; eql? unconstrained
-            if matches!(method, "==" | "!=") && !is_sym_or_str(key_node) { return None; }
+            if matches!(method, "==" | "!=") && !is_sym_or_str(key_node) {
+                return None;
+            }
             let loc = key_node.location();
             let src = source[loc.start_offset()..loc.end_offset()].to_string();
             Some(ExtractedSubset {
@@ -112,14 +120,24 @@ pub fn extract_hash_subset<'a>(
         }
         SubsetOp::Include | SubsetOp::Exclude => {
             // arr.include?(k) - first arg must be key-arg
-            if args.len() != 1 { return None; }
-            if !is_local_var_named(&args[0], key_arg_name) { return None; }
+            if args.len() != 1 {
+                return None;
+            }
+            if !is_local_var_named(&args[0], key_arg_name) {
+                return None;
+            }
             // Receiver should not be value-arg
-            if is_local_var_named(&recv, value_arg_name) { return None; }
+            if is_local_var_named(&recv, value_arg_name) {
+                return None;
+            }
             // Range receiver -> skip (semantics differ)
-            if is_range_receiver(&recv) { return None; }
+            if is_range_receiver(&recv) {
+                return None;
+            }
             // Receiver should not be the key (k.include?('oo') is string substring check)
-            if is_local_var_named(&recv, key_arg_name) { return None; }
+            if is_local_var_named(&recv, key_arg_name) {
+                return None;
+            }
             let loc = recv.location();
             let src = source[loc.start_offset()..loc.end_offset()].to_string();
             Some(ExtractedSubset {
@@ -134,12 +152,20 @@ pub fn extract_hash_subset<'a>(
         }
         SubsetOp::In => {
             // k.in?(arr) - receiver must be key-arg
-            if args.len() != 1 { return None; }
-            if !is_local_var_named(&recv, key_arg_name) { return None; }
+            if args.len() != 1 {
+                return None;
+            }
+            if !is_local_var_named(&recv, key_arg_name) {
+                return None;
+            }
             // arg should not be value
-            if is_local_var_named(&args[0], value_arg_name) { return None; }
+            if is_local_var_named(&args[0], value_arg_name) {
+                return None;
+            }
             // Range arg -> skip
-            if is_range_node(&args[0]) { return None; }
+            if is_range_node(&args[0]) {
+                return None;
+            }
             let loc = args[0].location();
             let src = source[loc.start_offset()..loc.end_offset()].to_string();
             Some(ExtractedSubset {
@@ -171,10 +197,12 @@ fn is_range_node(node: &Node) -> bool {
     matches!(node, Node::RangeNode { .. })
         || matches!(node, Node::ParenthesesNode { .. }) && {
             let pn = node.as_parentheses_node().unwrap();
-            pn.body().and_then(|b| b.as_statements_node()).map_or(false, |s| {
-                let v: Vec<_> = s.body().iter().collect();
-                v.len() == 1 && matches!(v[0], Node::RangeNode { .. })
-            })
+            pn.body()
+                .and_then(|b| b.as_statements_node())
+                .map_or(false, |s| {
+                    let v: Vec<_> = s.body().iter().collect();
+                    v.len() == 1 && matches!(v[0], Node::RangeNode { .. })
+                })
         }
 }
 
@@ -206,31 +234,55 @@ fn unpack_array_source(src: &str) -> String {
     let trimmed = src.trim();
     // Bracket arrays [:foo, :bar]
     if trimmed.starts_with('[') && trimmed.ends_with(']') {
-        return trimmed[1..trimmed.len()-1].trim().to_string();
+        return trimmed[1..trimmed.len() - 1].trim().to_string();
     }
     // %i[foo bar] -> :foo, :bar
     if trimmed.starts_with("%i[") || trimmed.starts_with("%i(") {
-        let body = &trimmed[3..trimmed.len()-1];
-        return body.split_whitespace().map(|w| format!(":{}", w)).collect::<Vec<_>>().join(", ");
+        let body = &trimmed[3..trimmed.len() - 1];
+        return body
+            .split_whitespace()
+            .map(|w| format!(":{}", w))
+            .collect::<Vec<_>>()
+            .join(", ");
     }
     // %I[#{foo} bar] -> :"#{foo}", :bar
     if trimmed.starts_with("%I[") || trimmed.starts_with("%I(") {
-        let body = &trimmed[3..trimmed.len()-1];
-        return body.split_whitespace().map(|w| {
-            if w.contains("#{") { format!(":\"{}\"", w) } else { format!(":{}", w) }
-        }).collect::<Vec<_>>().join(", ");
+        let body = &trimmed[3..trimmed.len() - 1];
+        return body
+            .split_whitespace()
+            .map(|w| {
+                if w.contains("#{") {
+                    format!(":\"{}\"", w)
+                } else {
+                    format!(":{}", w)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
     }
     // %w[foo bar] -> 'foo', 'bar'
     if trimmed.starts_with("%w[") || trimmed.starts_with("%w(") {
-        let body = &trimmed[3..trimmed.len()-1];
-        return body.split_whitespace().map(|w| format!("'{}'", w)).collect::<Vec<_>>().join(", ");
+        let body = &trimmed[3..trimmed.len() - 1];
+        return body
+            .split_whitespace()
+            .map(|w| format!("'{}'", w))
+            .collect::<Vec<_>>()
+            .join(", ");
     }
     // %W[#{foo} bar] -> "#{foo}", 'bar'
     if trimmed.starts_with("%W[") || trimmed.starts_with("%W(") {
-        let body = &trimmed[3..trimmed.len()-1];
-        return body.split_whitespace().map(|w| {
-            if w.contains("#{") { format!("\"{}\"", w) } else { format!("'{}'", w) }
-        }).collect::<Vec<_>>().join(", ");
+        let body = &trimmed[3..trimmed.len() - 1];
+        return body
+            .split_whitespace()
+            .map(|w| {
+                if w.contains("#{") {
+                    format!("\"{}\"", w)
+                } else {
+                    format!("'{}'", w)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
     }
     // Fallback - shouldn't happen
     trimmed.to_string()

@@ -9,8 +9,12 @@ pub fn levenshtein(a: &str, b: &str) -> usize {
     let a_len = a_bytes.len();
     let b_len = b_bytes.len();
 
-    if a_len == 0 { return b_len; }
-    if b_len == 0 { return a_len; }
+    if a_len == 0 {
+        return b_len;
+    }
+    if b_len == 0 {
+        return a_len;
+    }
 
     let mut prev: Vec<usize> = (0..=b_len).collect();
     let mut curr = vec![0; b_len + 1];
@@ -18,10 +22,12 @@ pub fn levenshtein(a: &str, b: &str) -> usize {
     for i in 1..=a_len {
         curr[0] = i;
         for j in 1..=b_len {
-            let cost = if a_bytes[i - 1] == b_bytes[j - 1] { 0 } else { 1 };
-            curr[j] = (prev[j] + 1)
-                .min(curr[j - 1] + 1)
-                .min(prev[j - 1] + cost);
+            let cost = if a_bytes[i - 1] == b_bytes[j - 1] {
+                0
+            } else {
+                1
+            };
+            curr[j] = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
         }
         std::mem::swap(&mut prev, &mut curr);
     }
@@ -36,7 +42,9 @@ pub fn find_suggestion(name: &str, scope: &Scope, source: &str) -> Option<String
     let mut best: Option<(String, usize)> = None;
 
     let check = |other: &str, best: &mut Option<(String, usize)>| {
-        if other == name || other.starts_with('_') { return; }
+        if other == name || other.starts_with('_') {
+            return;
+        }
         let dist = levenshtein(name, other);
         if dist > 0 && dist <= threshold {
             if best.is_none() || dist < best.as_ref().unwrap().1 {
@@ -79,7 +87,9 @@ pub fn find_suggestion_from_methods(name: &str, scope: &Scope, source: &str) -> 
     let mut best: Option<(String, usize)> = None;
 
     let check = |other: &str, best: &mut Option<(String, usize)>| {
-        if other == name || other.starts_with('_') { return; }
+        if other == name || other.starts_with('_') {
+            return;
+        }
         let dist = levenshtein(name, other);
         if dist > 0 && dist <= threshold {
             if best.is_none() || dist < best.as_ref().unwrap().1 {
@@ -166,13 +176,55 @@ fn is_ident_char(b: u8) -> bool {
 fn is_ruby_keyword(word: &str) -> bool {
     matches!(
         word,
-        "def" | "end" | "if" | "else" | "elsif" | "unless" | "while" | "until"
-        | "for" | "do" | "begin" | "rescue" | "ensure" | "raise" | "return"
-        | "yield" | "class" | "module" | "self" | "super" | "true" | "false"
-        | "nil" | "and" | "or" | "not" | "in" | "then" | "case" | "when"
-        | "break" | "next" | "redo" | "retry" | "defined" | "puts" | "print"
-        | "require" | "require_relative" | "include" | "extend" | "prepend"
-        | "attr_reader" | "attr_writer" | "attr_accessor" | "private" | "public"
-        | "protected" | "alias" | "alias_method"
+        "def"
+            | "end"
+            | "if"
+            | "else"
+            | "elsif"
+            | "unless"
+            | "while"
+            | "until"
+            | "for"
+            | "do"
+            | "begin"
+            | "rescue"
+            | "ensure"
+            | "raise"
+            | "return"
+            | "yield"
+            | "class"
+            | "module"
+            | "self"
+            | "super"
+            | "true"
+            | "false"
+            | "nil"
+            | "and"
+            | "or"
+            | "not"
+            | "in"
+            | "then"
+            | "case"
+            | "when"
+            | "break"
+            | "next"
+            | "redo"
+            | "retry"
+            | "defined"
+            | "puts"
+            | "print"
+            | "require"
+            | "require_relative"
+            | "include"
+            | "extend"
+            | "prepend"
+            | "attr_reader"
+            | "attr_writer"
+            | "attr_accessor"
+            | "private"
+            | "public"
+            | "protected"
+            | "alias"
+            | "alias_method"
     )
 }

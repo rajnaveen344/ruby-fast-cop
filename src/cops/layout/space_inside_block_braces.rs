@@ -63,11 +63,7 @@ impl Cop for SpaceInsideBlockBraces {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             ctx,
             cop: self,
@@ -135,7 +131,9 @@ impl<'a> Visitor<'a> {
             // Correction: replace `{}` with `{ }`.
             if self.cop.empty_style == BlockEmptyBracesStyle::Space {
                 self.push_offense_corrected(
-                    begin, end, "Space missing inside empty braces.",
+                    begin,
+                    end,
+                    "Space missing inside empty braces.",
                     Some(Correction::replace(begin, end, "{ }".to_string())),
                 );
             }
@@ -144,7 +142,9 @@ impl<'a> Visitor<'a> {
             // Correction: delete the inner whitespace.
             if self.cop.empty_style == BlockEmptyBracesStyle::NoSpace {
                 self.push_offense_corrected(
-                    begin, end, "Space inside empty braces detected.",
+                    begin,
+                    end,
+                    "Space inside empty braces detected.",
                     Some(Correction::delete(begin, end)),
                 );
             }
@@ -159,7 +159,10 @@ impl<'a> Visitor<'a> {
         is_pipe_delim: bool,
     ) {
         // Does inner start with non-space? If so, no leading space inside `{`
-        let starts_with_non_space = inner.as_bytes().first().map_or(false, |&b| !b.is_ascii_whitespace());
+        let starts_with_non_space = inner
+            .as_bytes()
+            .first()
+            .map_or(false, |&b| !b.is_ascii_whitespace());
         if starts_with_non_space {
             // No space inside left brace
             self.no_space_inside_left_brace(left_brace, params_first_byte, is_pipe_delim);
@@ -182,7 +185,9 @@ impl<'a> Visitor<'a> {
                     // Always emits regardless of EnforcedStyle (overrides per docs)
                     // Correction: replace `{|` with `{ |`
                     self.push_offense_corrected(
-                        left_brace, pipe_pos + 1, "Space between { and | missing.",
+                        left_brace,
+                        pipe_pos + 1,
+                        "Space between { and | missing.",
                         Some(Correction::insert(left_brace + 1, " ".to_string())),
                     );
                 }
@@ -205,7 +210,9 @@ impl<'a> Visitor<'a> {
                 if !self.cop.space_before_block_parameters {
                     // Correction: delete the spaces between `{` and `|`
                     self.push_offense_corrected(
-                        left_brace + 1, pipe_pos, "Space between { and | detected.",
+                        left_brace + 1,
+                        pipe_pos,
+                        "Space between { and | detected.",
                         Some(Correction::delete(left_brace + 1, pipe_pos)),
                     );
                 }
@@ -232,7 +239,11 @@ impl<'a> Visitor<'a> {
         if single_line {
             // Translation of RuboCop's `check_right_brace` single_line branch:
             // `single_line && /\S$/.match?(inner)` → no_space offense at `}`.
-            if inner.bytes().last().map_or(false, |b| !b.is_ascii_whitespace()) {
+            if inner
+                .bytes()
+                .last()
+                .map_or(false, |b| !b.is_ascii_whitespace())
+            {
                 self.no_space(right_brace, right_brace + 1, "Space missing inside }.");
                 return;
             }
@@ -242,10 +253,7 @@ impl<'a> Visitor<'a> {
         // `column` = RuboCop's `node.source_range.column`, i.e. the column where
         // the enclosing expression begins. Approximate via the first non-whitespace
         // column on the line containing the left brace.
-        let left_line_start = source[..left_brace]
-            .rfind('\n')
-            .map(|p| p + 1)
-            .unwrap_or(0);
+        let left_line_start = source[..left_brace].rfind('\n').map(|p| p + 1).unwrap_or(0);
         let column = source[left_line_start..left_brace]
             .bytes()
             .take_while(|&b| b == b' ' || b == b'\t')
@@ -328,7 +336,12 @@ impl<'a> Visitor<'a> {
     fn no_space(&mut self, begin: usize, end: usize, msg: &'static str) {
         // Correction: insert a space at `begin` (which is one past the brace).
         if self.cop.style == SpaceInsideBlockBracesStyle::Space {
-            self.push_offense_corrected(begin, end, msg, Some(Correction::insert(begin, " ".to_string())));
+            self.push_offense_corrected(
+                begin,
+                end,
+                msg,
+                Some(Correction::insert(begin, " ".to_string())),
+            );
         }
     }
 
@@ -338,7 +351,9 @@ impl<'a> Visitor<'a> {
             let adj_begin = begin.saturating_sub(1);
             let adj_end = end.saturating_sub(1);
             self.push_offense_corrected(
-                adj_begin, adj_end, msg,
+                adj_begin,
+                adj_end,
+                msg,
                 Some(Correction::delete(adj_begin, adj_end)),
             );
         }
@@ -358,13 +373,9 @@ impl<'a> Visitor<'a> {
         if begin > end {
             return;
         }
-        let offense = self.ctx.offense_with_range(
-            COP_NAME,
-            msg,
-            Severity::Convention,
-            begin,
-            end,
-        );
+        let offense = self
+            .ctx
+            .offense_with_range(COP_NAME, msg, Severity::Convention, begin, end);
         self.offenses.push(if let Some(c) = correction {
             offense.with_correction(c)
         } else {
@@ -453,5 +464,9 @@ crate::register_cop!("Layout/SpaceInsideBlockBraces", |cfg| {
         .and_then(|c| c.raw.get("SpaceBeforeBlockParameters"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-    Some(Box::new(SpaceInsideBlockBraces::new(style, empty_style, space_before_params)))
+    Some(Box::new(SpaceInsideBlockBraces::new(
+        style,
+        empty_style,
+        space_before_params,
+    )))
 });

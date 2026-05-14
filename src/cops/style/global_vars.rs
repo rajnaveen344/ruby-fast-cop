@@ -12,32 +12,77 @@ const MSG: &str = "Do not introduce global variables.";
 /// Built-in global variables and their English aliases.
 /// https://www.zenspider.com/ruby/quickref.html
 const BUILT_IN_VARS: &[&str] = &[
-    "$:", "$LOAD_PATH",
-    "$\"", "$LOADED_FEATURES",
-    "$0", "$PROGRAM_NAME",
-    "$!", "$ERROR_INFO",
-    "$@", "$ERROR_POSITION",
-    "$;", "$FS", "$FIELD_SEPARATOR",
-    "$,", "$OFS", "$OUTPUT_FIELD_SEPARATOR",
-    "$/", "$RS", "$INPUT_RECORD_SEPARATOR",
-    "$\\", "$ORS", "$OUTPUT_RECORD_SEPARATOR",
-    "$.", "$NR", "$INPUT_LINE_NUMBER",
-    "$_", "$LAST_READ_LINE",
-    "$>", "$DEFAULT_OUTPUT",
-    "$<", "$DEFAULT_INPUT",
-    "$$", "$PID", "$PROCESS_ID",
-    "$?", "$CHILD_STATUS",
-    "$~", "$LAST_MATCH_INFO",
-    "$=", "$IGNORECASE",
-    "$*", "$ARGV",
-    "$&", "$MATCH",
-    "$`", "$PREMATCH",
-    "$'", "$POSTMATCH",
-    "$+", "$LAST_PAREN_MATCH",
-    "$stdin", "$stdout", "$stderr",
-    "$DEBUG", "$FILENAME", "$VERBOSE", "$SAFE",
-    "$-0", "$-a", "$-d", "$-F", "$-i", "$-I", "$-l", "$-p", "$-v", "$-w",
-    "$CLASSPATH", "$JRUBY_VERSION", "$JRUBY_REVISION", "$ENV_JAVA",
+    "$:",
+    "$LOAD_PATH",
+    "$\"",
+    "$LOADED_FEATURES",
+    "$0",
+    "$PROGRAM_NAME",
+    "$!",
+    "$ERROR_INFO",
+    "$@",
+    "$ERROR_POSITION",
+    "$;",
+    "$FS",
+    "$FIELD_SEPARATOR",
+    "$,",
+    "$OFS",
+    "$OUTPUT_FIELD_SEPARATOR",
+    "$/",
+    "$RS",
+    "$INPUT_RECORD_SEPARATOR",
+    "$\\",
+    "$ORS",
+    "$OUTPUT_RECORD_SEPARATOR",
+    "$.",
+    "$NR",
+    "$INPUT_LINE_NUMBER",
+    "$_",
+    "$LAST_READ_LINE",
+    "$>",
+    "$DEFAULT_OUTPUT",
+    "$<",
+    "$DEFAULT_INPUT",
+    "$$",
+    "$PID",
+    "$PROCESS_ID",
+    "$?",
+    "$CHILD_STATUS",
+    "$~",
+    "$LAST_MATCH_INFO",
+    "$=",
+    "$IGNORECASE",
+    "$*",
+    "$ARGV",
+    "$&",
+    "$MATCH",
+    "$`",
+    "$PREMATCH",
+    "$'",
+    "$POSTMATCH",
+    "$+",
+    "$LAST_PAREN_MATCH",
+    "$stdin",
+    "$stdout",
+    "$stderr",
+    "$DEBUG",
+    "$FILENAME",
+    "$VERBOSE",
+    "$SAFE",
+    "$-0",
+    "$-a",
+    "$-d",
+    "$-F",
+    "$-i",
+    "$-I",
+    "$-l",
+    "$-p",
+    "$-v",
+    "$-w",
+    "$CLASSPATH",
+    "$JRUBY_VERSION",
+    "$JRUBY_REVISION",
+    "$ENV_JAVA",
 ];
 
 #[derive(Default)]
@@ -77,8 +122,10 @@ impl<'a> GlobalVarsVisitor<'a> {
     fn check_global_var(&mut self, name: &[u8], loc: &ruby_prism::Location) {
         let name = String::from_utf8_lossy(name);
         if !self.cop.is_allowed(&name) {
-            self.offenses
-                .push(self.ctx.offense(self.cop.name(), MSG, self.cop.severity(), loc));
+            self.offenses.push(
+                self.ctx
+                    .offense(self.cop.name(), MSG, self.cop.severity(), loc),
+            );
         }
     }
 }
@@ -127,11 +174,7 @@ impl Cop for GlobalVars {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = GlobalVarsVisitor {
             cop: self,
             ctx,
@@ -144,9 +187,13 @@ impl Cop for GlobalVars {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allowed_variables: Vec<String> }
+struct Cfg {
+    allowed_variables: Vec<String>,
+}
 
 crate::register_cop!("Style/GlobalVars", |cfg| {
     let c: Cfg = cfg.typed("Style/GlobalVars");
-    Some(Box::new(GlobalVars::with_allowed_variables(c.allowed_variables)))
+    Some(Box::new(GlobalVars::with_allowed_variables(
+        c.allowed_variables,
+    )))
 });

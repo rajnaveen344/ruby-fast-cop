@@ -14,18 +14,28 @@ pub struct MultilineMethodSignature {
 
 impl Default for MultilineMethodSignature {
     fn default() -> Self {
-        Self { max_line_length: None }
+        Self {
+            max_line_length: None,
+        }
     }
 }
 
 impl MultilineMethodSignature {
-    pub fn new() -> Self { Self::default() }
-    pub fn with_config(max_line_length: Option<usize>) -> Self { Self { max_line_length } }
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_config(max_line_length: Option<usize>) -> Self {
+        Self { max_line_length }
+    }
 }
 
 impl Cop for MultilineMethodSignature {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
@@ -54,7 +64,8 @@ impl Cop for MultilineMethodSignature {
 
         let def_kw = node.def_keyword_loc();
         let name_loc = node.name_loc();
-        let def_name_different_lines = line_of(source, def_kw.start_offset()) != line_of(source, name_loc.start_offset());
+        let def_name_different_lines =
+            line_of(source, def_kw.start_offset()) != line_of(source, name_loc.start_offset());
 
         if !sig_spans_lines && !def_name_different_lines {
             return vec![];
@@ -71,12 +82,19 @@ impl Cop for MultilineMethodSignature {
 
         // Offense range: start of def_keyword to end of its first line
         let def_start = def_kw.start_offset();
-        let first_line_end = source[def_start..].find('\n')
+        let first_line_end = source[def_start..]
+            .find('\n')
             .map(|p| def_start + p)
             .unwrap_or_else(|| node.location().end_offset());
 
         let correction = build_correction(node, source, &lparen, &rparen);
-        let offense = ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, def_start, first_line_end);
+        let offense = ctx.offense_with_range(
+            COP_NAME,
+            MSG,
+            Severity::Convention,
+            def_start,
+            first_line_end,
+        );
         vec![offense.with_correction(correction)]
     }
 }
@@ -163,25 +181,53 @@ fn joined_args(params: Option<ruby_prism::ParametersNode>, source: &str) -> Stri
     };
     let mut result = Vec::new();
     for param in params.requireds().iter() {
-        result.push(source[param.location().start_offset()..param.location().end_offset()].trim().to_string());
+        result.push(
+            source[param.location().start_offset()..param.location().end_offset()]
+                .trim()
+                .to_string(),
+        );
     }
     for param in params.optionals().iter() {
-        result.push(source[param.location().start_offset()..param.location().end_offset()].trim().to_string());
+        result.push(
+            source[param.location().start_offset()..param.location().end_offset()]
+                .trim()
+                .to_string(),
+        );
     }
     if let Some(rest) = params.rest() {
-        result.push(source[rest.location().start_offset()..rest.location().end_offset()].trim().to_string());
+        result.push(
+            source[rest.location().start_offset()..rest.location().end_offset()]
+                .trim()
+                .to_string(),
+        );
     }
     for param in params.posts().iter() {
-        result.push(source[param.location().start_offset()..param.location().end_offset()].trim().to_string());
+        result.push(
+            source[param.location().start_offset()..param.location().end_offset()]
+                .trim()
+                .to_string(),
+        );
     }
     for param in params.keywords().iter() {
-        result.push(source[param.location().start_offset()..param.location().end_offset()].trim().to_string());
+        result.push(
+            source[param.location().start_offset()..param.location().end_offset()]
+                .trim()
+                .to_string(),
+        );
     }
     if let Some(kw_rest) = params.keyword_rest() {
-        result.push(source[kw_rest.location().start_offset()..kw_rest.location().end_offset()].trim().to_string());
+        result.push(
+            source[kw_rest.location().start_offset()..kw_rest.location().end_offset()]
+                .trim()
+                .to_string(),
+        );
     }
     if let Some(block) = params.block() {
-        result.push(source[block.location().start_offset()..block.location().end_offset()].trim().to_string());
+        result.push(
+            source[block.location().start_offset()..block.location().end_offset()]
+                .trim()
+                .to_string(),
+        );
     }
     result.join(", ")
 }
@@ -189,25 +235,38 @@ fn joined_args(params: Option<ruby_prism::ParametersNode>, source: &str) -> Stri
 /// Get the stripped last line of source[_..end]
 fn last_line_of_range(source: &str, _start: usize, end: usize) -> String {
     let before_end = if end > 0 { end - 1 } else { 0 };
-    let line_start = source[..=before_end.min(source.len() - 1)].rfind('\n').map(|p| p + 1).unwrap_or(0);
+    let line_start = source[..=before_end.min(source.len() - 1)]
+        .rfind('\n')
+        .map(|p| p + 1)
+        .unwrap_or(0);
     source[line_start..end].trim().to_string()
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    source.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count()
+    source.as_bytes()[..offset]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn leading_spaces(source: &str, byte_offset: usize) -> usize {
-    let line_start = source[..byte_offset].rfind('\n').map(|p| p + 1).unwrap_or(0);
+    let line_start = source[..byte_offset]
+        .rfind('\n')
+        .map(|p| p + 1)
+        .unwrap_or(0);
     let line = &source[line_start..byte_offset];
     line.len() - line.trim_start().len()
 }
 
 crate::register_cop!("Style/MultilineMethodSignature", |cfg| {
     let max_line_length = if cfg.is_cop_enabled("Layout/LineLength") {
-        cfg.get_cop_config("Layout/LineLength").and_then(|c| c.max).map(|m| m as usize)
+        cfg.get_cop_config("Layout/LineLength")
+            .and_then(|c| c.max)
+            .map(|m| m as usize)
     } else {
         None
     };
-    Some(Box::new(MultilineMethodSignature::with_config(max_line_length)))
+    Some(Box::new(MultilineMethodSignature::with_config(
+        max_line_length,
+    )))
 });

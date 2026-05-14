@@ -51,7 +51,9 @@ fn has_block_arg(call: &ruby_prism::CallNode) -> bool {
 }
 
 fn has_block(call: &ruby_prism::CallNode) -> bool {
-    call.block().map(|b| b.as_block_node().is_some()).unwrap_or(false)
+    call.block()
+        .map(|b| b.as_block_node().is_some())
+        .unwrap_or(false)
 }
 
 struct V<'pr, 'ctx, 's> {
@@ -154,7 +156,10 @@ where
         self.standalone = prev_s;
     }
 
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode<'pr>) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode<'pr>,
+    ) {
         let prev_a = self.parent_is_lvasgn;
         self.parent_is_lvasgn = true;
         let v = node.value();
@@ -162,7 +167,10 @@ where
         self.parent_is_lvasgn = prev_a;
     }
 
-    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode<'pr>) {
+    fn visit_local_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOrWriteNode<'pr>,
+    ) {
         let prev_a = self.parent_is_lvasgn;
         self.parent_is_lvasgn = true;
         let v = node.value();
@@ -170,7 +178,10 @@ where
         self.parent_is_lvasgn = prev_a;
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode<'pr>) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode<'pr>,
+    ) {
         let prev_a = self.parent_is_lvasgn;
         self.parent_is_lvasgn = true;
         let v = node.value();

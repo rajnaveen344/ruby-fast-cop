@@ -21,7 +21,10 @@ pub struct AccessModifierIndentation {
 
 impl AccessModifierIndentation {
     pub fn new(style: AccessModifierIndentationStyle, indentation_width: usize) -> Self {
-        Self { style, indentation_width }
+        Self {
+            style,
+            indentation_width,
+        }
     }
 }
 
@@ -88,7 +91,9 @@ impl<'a> Visitor<'a> {
         };
 
         for child in children {
-            let Some(call) = child.as_call_node() else { continue };
+            let Some(call) = child.as_call_node() else {
+                continue;
+            };
             if !is_bare_access_modifier(&call) {
                 continue;
             }
@@ -111,42 +116,52 @@ impl<'a> Visitor<'a> {
             let ls = {
                 let src = self.ctx.source.as_bytes();
                 let mut i = start;
-                while i > 0 && src[i - 1] != b'\n' { i -= 1; }
+                while i > 0 && src[i - 1] != b'\n' {
+                    i -= 1;
+                }
                 i
             };
-            let correction = Correction { edits: vec![Edit {
-                start_offset: ls,
-                end_offset: start,
-                replacement: " ".repeat(expected),
-            }]};
-            self.offenses.push(Offense::new(
-                "Layout/AccessModifierIndentation",
-                msg,
-                Severity::Convention,
-                loc,
-                self.ctx.filename,
-            ).with_correction(correction));
+            let correction = Correction {
+                edits: vec![Edit {
+                    start_offset: ls,
+                    end_offset: start,
+                    replacement: " ".repeat(expected),
+                }],
+            };
+            self.offenses.push(
+                Offense::new(
+                    "Layout/AccessModifierIndentation",
+                    msg,
+                    Severity::Convention,
+                    loc,
+                    self.ctx.filename,
+                )
+                .with_correction(correction),
+            );
         }
     }
 }
 
 impl<'a> Visit<'_> for Visitor<'a> {
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
-        let end_col = col_at_offset(self.ctx.source, node.end_keyword_loc().start_offset()) as usize;
+        let end_col =
+            col_at_offset(self.ctx.source, node.end_keyword_loc().start_offset()) as usize;
         let start_line = self.ctx.line_of(node.location().start_offset());
         self.check_body(node.body(), start_line, end_col);
         ruby_prism::visit_class_node(self, node);
     }
 
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
-        let end_col = col_at_offset(self.ctx.source, node.end_keyword_loc().start_offset()) as usize;
+        let end_col =
+            col_at_offset(self.ctx.source, node.end_keyword_loc().start_offset()) as usize;
         let start_line = self.ctx.line_of(node.location().start_offset());
         self.check_body(node.body(), start_line, end_col);
         ruby_prism::visit_module_node(self, node);
     }
 
     fn visit_singleton_class_node(&mut self, node: &ruby_prism::SingletonClassNode) {
-        let end_col = col_at_offset(self.ctx.source, node.end_keyword_loc().start_offset()) as usize;
+        let end_col =
+            col_at_offset(self.ctx.source, node.end_keyword_loc().start_offset()) as usize;
         let start_line = self.ctx.line_of(node.location().start_offset());
         self.check_body(node.body(), start_line, end_col);
         ruby_prism::visit_singleton_class_node(self, node);
@@ -180,5 +195,8 @@ crate::register_cop!("Layout/AccessModifierIndentation", |cfg| {
                 .map(|v| v as usize)
         })
         .unwrap_or(2);
-    Some(Box::new(AccessModifierIndentation::new(style, indent_width)))
+    Some(Box::new(AccessModifierIndentation::new(
+        style,
+        indent_width,
+    )))
 });

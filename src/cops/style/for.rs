@@ -47,11 +47,7 @@ impl Cop for For {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             style: self.style,
@@ -73,8 +69,12 @@ fn collection_needs_parens(node: &Node) -> bool {
         }
         return false;
     }
-    if node.as_range_node().is_some() { return true }
-    if node.as_and_node().is_some() || node.as_or_node().is_some() { return true }
+    if node.as_range_node().is_some() {
+        return true;
+    }
+    if node.as_and_node().is_some() || node.as_or_node().is_some() {
+        return true;
+    }
     false
 }
 
@@ -101,21 +101,25 @@ impl<'a> Visit<'_> for Visitor<'a> {
             let coll_node = node.collection();
             let needs_parens = collection_needs_parens(&coll_node);
             let dot = if let Some(call) = coll_node.as_call_node() {
-                if call.is_safe_navigation() { "&." } else { "." }
-            } else { "." };
+                if call.is_safe_navigation() {
+                    "&."
+                } else {
+                    "."
+                }
+            } else {
+                "."
+            };
             let coll_text = if needs_parens && !coll_src.starts_with('(') {
                 format!("({})", coll_src)
             } else {
                 coll_src.to_string()
             };
             let replacement = format!("{}{}each do |{}|", coll_text, dot, idx_src);
-            self.offenses.push(self.ctx.offense_with_range(
-                COP_NAME,
-                EACH_MSG,
-                Severity::Convention,
-                start,
-                end,
-            ).with_correction(Correction::replace(start, end, &replacement)));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(COP_NAME, EACH_MSG, Severity::Convention, start, end)
+                    .with_correction(Correction::replace(start, end, &replacement)),
+            );
         }
         ruby_prism::visit_for_node(self, node);
     }
@@ -151,12 +155,14 @@ impl<'a> Visit<'_> for Visitor<'a> {
                                     // Build replacement: `for IDX in COLL do`
                                     let recv = node.receiver().unwrap();
                                     let recv_loc = recv.location();
-                                    let recv_src = &self.ctx.source[recv_loc.start_offset()..recv_loc.end_offset()];
+                                    let recv_src = &self.ctx.source
+                                        [recv_loc.start_offset()..recv_loc.end_offset()];
                                     // Strip surrounding parens around collection: ParenthesesNode
                                     let coll_text = if recv.as_parentheses_node().is_some()
-                                        && recv_src.starts_with('(') && recv_src.ends_with(')')
+                                        && recv_src.starts_with('(')
+                                        && recv_src.ends_with(')')
                                     {
-                                        recv_src[1..recv_src.len()-1].trim().to_string()
+                                        recv_src[1..recv_src.len() - 1].trim().to_string()
                                     } else {
                                         recv_src.to_string()
                                     };
@@ -164,7 +170,8 @@ impl<'a> Visit<'_> for Visitor<'a> {
                                         if let Some(bp) = params.as_block_parameters_node() {
                                             // Get params source
                                             let pl = bp.location();
-                                            let psrc = &self.ctx.source[pl.start_offset()..pl.end_offset()];
+                                            let psrc = &self.ctx.source
+                                                [pl.start_offset()..pl.end_offset()];
                                             // strip surrounding `|...|`
                                             psrc.trim_matches('|').to_string()
                                         } else {
@@ -173,14 +180,23 @@ impl<'a> Visit<'_> for Visitor<'a> {
                                     } else {
                                         "_".to_string()
                                     };
-                                    let replacement = format!("for {} in {} do", idx_text, coll_text);
-                                    self.offenses.push(self.ctx.offense_with_range(
-                                        COP_NAME,
-                                        FOR_MSG,
-                                        Severity::Convention,
-                                        node_start,
-                                        end,
-                                    ).with_correction(Correction::replace(node_start, end, &replacement)));
+                                    let replacement =
+                                        format!("for {} in {} do", idx_text, coll_text);
+                                    self.offenses.push(
+                                        self.ctx
+                                            .offense_with_range(
+                                                COP_NAME,
+                                                FOR_MSG,
+                                                Severity::Convention,
+                                                node_start,
+                                                end,
+                                            )
+                                            .with_correction(Correction::replace(
+                                                node_start,
+                                                end,
+                                                &replacement,
+                                            )),
+                                    );
                                 }
                             }
                         }
@@ -194,7 +210,9 @@ impl<'a> Visit<'_> for Visitor<'a> {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/For", |cfg| {
     let c: Cfg = cfg.typed("Style/For");

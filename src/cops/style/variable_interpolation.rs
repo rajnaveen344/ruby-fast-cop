@@ -9,15 +9,24 @@ use ruby_prism::{Node, Visit};
 pub struct VariableInterpolation;
 
 impl VariableInterpolation {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for VariableInterpolation {
-    fn name(&self) -> &'static str { "Style/VariableInterpolation" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/VariableInterpolation"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = VariableInterpolationVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = VariableInterpolationVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -41,7 +50,13 @@ impl<'a> VariableInterpolationVisitor<'a> {
             );
             let offense = self
                 .ctx
-                .offense_with_range("Style/VariableInterpolation", &msg, Severity::Convention, start, end)
+                .offense_with_range(
+                    "Style/VariableInterpolation",
+                    &msg,
+                    Severity::Convention,
+                    start,
+                    end,
+                )
                 .with_correction(Correction::replace(start, end, format!("{{{source}}}")));
             self.offenses.push(offense);
         }

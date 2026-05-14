@@ -23,7 +23,10 @@ pub struct IfInsideElse {
 
 impl IfInsideElse {
     pub fn new(allow_if_modifier: bool) -> Self {
-        Self { allow_if_modifier, ignored_ranges: Mutex::new(Vec::new()) }
+        Self {
+            allow_if_modifier,
+            ignored_ranges: Mutex::new(Vec::new()),
+        }
     }
 }
 
@@ -43,7 +46,11 @@ impl Cop for IfInsideElse {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = IfInsideElseVisitor { ctx, cop: self, offenses: Vec::new() };
+        let mut visitor = IfInsideElseVisitor {
+            ctx,
+            cop: self,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -92,7 +99,9 @@ impl<'a> IfInsideElseVisitor<'a> {
         is_modifier: bool,
     ) -> Option<Correction> {
         if self.has_then_keyword(inner_if) {
-            let is_single_line = !self.ctx.source[inner_if.location().start_offset()..inner_if.location().end_offset()].contains('\n');
+            let is_single_line = !self.ctx.source
+                [inner_if.location().start_offset()..inner_if.location().end_offset()]
+                .contains('\n');
             if is_single_line && inner_if_has_final_else(inner_if) {
                 // Combined: else → elsif + IfThenCorrector body (single-line only)
                 self.correct_then_form_with_elsif(else_node, inner_if)
@@ -120,7 +129,10 @@ impl<'a> IfInsideElseVisitor<'a> {
         let inner_end = inner_if.location().end_offset();
 
         // col_indent = spaces before inner `if`
-        let line_start = source[..inner_start].rfind('\n').map(|p| p + 1).unwrap_or(0);
+        let line_start = source[..inner_start]
+            .rfind('\n')
+            .map(|p| p + 1)
+            .unwrap_or(0);
         let col_indent = " ".repeat(inner_start - line_start);
 
         let cond_src = {
@@ -137,7 +149,8 @@ impl<'a> IfInsideElseVisitor<'a> {
         // Build: elsif {cond}\n{col_indent}{body}\n{subsequent}
         // No trailing `end` — the outer `end` is preserved in the source.
         let mut replacement = format!("elsif {}\n{}{}\n", cond_src, col_indent, if_branch_src);
-        let subsequent_part = self.rewrite_else_branch_no_end(inner_if.subsequent(), source, &col_indent);
+        let subsequent_part =
+            self.rewrite_else_branch_no_end(inner_if.subsequent(), source, &col_indent);
         replacement.push_str(&subsequent_part);
 
         // Replace from else_kw start to inner_if end (including trailing newline)
@@ -156,14 +169,19 @@ impl<'a> IfInsideElseVisitor<'a> {
     fn correct_then_form(&self, inner_if: &ruby_prism::IfNode) -> Option<Correction> {
         let source = self.ctx.source;
         let then_loc = inner_if.then_keyword_loc()?;
-        if self.kw_src(&then_loc) != "then" { return None; }
+        if self.kw_src(&then_loc) != "then" {
+            return None;
+        }
 
         let if_kw_loc = inner_if.if_keyword_loc()?;
         let inner_start = if_kw_loc.start_offset();
         let inner_end = inner_if.location().end_offset();
 
         // Get column of inner `if` (= indentation of the if's line)
-        let line_start = source[..inner_start].rfind('\n').map(|p| p + 1).unwrap_or(0);
+        let line_start = source[..inner_start]
+            .rfind('\n')
+            .map(|p| p + 1)
+            .unwrap_or(0);
         // col_indent = number of spaces before `if` on its line
         let col_indent = " ".repeat(inner_start - line_start);
 
@@ -204,7 +222,8 @@ impl<'a> IfInsideElseVisitor<'a> {
                 if let Some(else_node) = sub.as_else_node() {
                     // Standard else
                     let else_body = if let Some(stmts) = else_node.statements() {
-                        source[stmts.location().start_offset()..stmts.location().end_offset()].to_string()
+                        source[stmts.location().start_offset()..stmts.location().end_offset()]
+                            .to_string()
                     } else {
                         "nil".to_string()
                     };
@@ -213,14 +232,19 @@ impl<'a> IfInsideElseVisitor<'a> {
                     // elsif chain — recursively format
                     let cond_src = {
                         let pred = elsif_node.predicate();
-                        source[pred.location().start_offset()..pred.location().end_offset()].to_string()
+                        source[pred.location().start_offset()..pred.location().end_offset()]
+                            .to_string()
                     };
                     let if_branch_src = if let Some(stmts) = elsif_node.statements() {
-                        source[stmts.location().start_offset()..stmts.location().end_offset()].to_string()
+                        source[stmts.location().start_offset()..stmts.location().end_offset()]
+                            .to_string()
                     } else {
                         "nil".to_string()
                     };
-                    let mut result = format!("{}elsif {}\n{}{}\n", indent, cond_src, indent, if_branch_src);
+                    let mut result = format!(
+                        "{}elsif {}\n{}{}\n",
+                        indent, cond_src, indent, if_branch_src
+                    );
                     let rest = self.rewrite_else_branch(elsif_node.subsequent(), source, indent);
                     result.push_str(&rest);
                     result
@@ -252,7 +276,10 @@ impl<'a> IfInsideElseVisitor<'a> {
         let inner_node_end = {
             let node_end = inner_if.location().end_offset();
             // Find end of the line (up to \n or EOF)
-            source[node_end..].find('\n').map(|p| node_end + p).unwrap_or(source.len())
+            source[node_end..]
+                .find('\n')
+                .map(|p| node_end + p)
+                .unwrap_or(source.len())
         };
 
         // Content of the modifier-if line after removing ` if cond`:
@@ -272,20 +299,26 @@ impl<'a> IfInsideElseVisitor<'a> {
             else_end
         };
         // Line start of modifier-if
-        let modifier_line_start = source[..body_stmts.location().start_offset()].rfind('\n').map(|p| p + 1).unwrap_or(0);
+        let modifier_line_start = source[..body_stmts.location().start_offset()]
+            .rfind('\n')
+            .map(|p| p + 1)
+            .unwrap_or(0);
         let before_modifier = &source[after_else..modifier_line_start];
 
         // Indent of modifier-if line
-        let modifier_indent_str = &source[modifier_line_start..body_stmts.location().start_offset()];
-        let body_indent = " ".repeat(modifier_indent_str.len() - modifier_indent_str.trim_start().len());
+        let modifier_indent_str =
+            &source[modifier_line_start..body_stmts.location().start_offset()];
+        let body_indent =
+            " ".repeat(modifier_indent_str.len() - modifier_indent_str.trim_start().len());
 
         // Replace range: else_kw_start to end of modifier-if line (incl newline)
         let replace_start = else_kw_loc.start_offset();
-        let replace_end = if inner_node_end < source.len() && source.as_bytes()[inner_node_end] == b'\n' {
-            inner_node_end + 1
-        } else {
-            inner_node_end
-        };
+        let replace_end =
+            if inner_node_end < source.len() && source.as_bytes()[inner_node_end] == b'\n' {
+                inner_node_end + 1
+            } else {
+                inner_node_end
+            };
 
         let mut replacement = format!("elsif {}\n", cond_src);
         replacement.push_str(before_modifier);
@@ -309,7 +342,8 @@ impl<'a> IfInsideElseVisitor<'a> {
             Some(sub) => {
                 if let Some(else_node) = sub.as_else_node() {
                     let else_body = if let Some(stmts) = else_node.statements() {
-                        source[stmts.location().start_offset()..stmts.location().end_offset()].to_string()
+                        source[stmts.location().start_offset()..stmts.location().end_offset()]
+                            .to_string()
                     } else {
                         "nil".to_string()
                     };
@@ -317,15 +351,21 @@ impl<'a> IfInsideElseVisitor<'a> {
                 } else if let Some(elsif_node) = sub.as_if_node() {
                     let cond_src = {
                         let pred = elsif_node.predicate();
-                        source[pred.location().start_offset()..pred.location().end_offset()].to_string()
+                        source[pred.location().start_offset()..pred.location().end_offset()]
+                            .to_string()
                     };
                     let if_branch_src = if let Some(stmts) = elsif_node.statements() {
-                        source[stmts.location().start_offset()..stmts.location().end_offset()].to_string()
+                        source[stmts.location().start_offset()..stmts.location().end_offset()]
+                            .to_string()
                     } else {
                         "nil".to_string()
                     };
-                    let mut result = format!("{}elsif {}\n{}{}\n", indent, cond_src, indent, if_branch_src);
-                    let rest = self.rewrite_else_branch_no_end(elsif_node.subsequent(), source, indent);
+                    let mut result = format!(
+                        "{}elsif {}\n{}{}\n",
+                        indent, cond_src, indent, if_branch_src
+                    );
+                    let rest =
+                        self.rewrite_else_branch_no_end(elsif_node.subsequent(), source, indent);
                     result.push_str(&rest);
                     result
                 } else {
@@ -370,7 +410,10 @@ impl<'a> IfInsideElseVisitor<'a> {
             let sub_start = sub.location().start_offset();
             let sub_line_start = source[..sub_start].rfind('\n').map(|p| p + 1).unwrap_or(0);
             if let Some(end_kw) = inner_if.end_keyword_loc() {
-                let end_line_start = source[..end_kw.start_offset()].rfind('\n').map(|p| p + 1).unwrap_or(0);
+                let end_line_start = source[..end_kw.start_offset()]
+                    .rfind('\n')
+                    .map(|p| p + 1)
+                    .unwrap_or(0);
                 source[sub_line_start..end_line_start].to_string()
             } else {
                 source[sub_line_start..sub.location().end_offset()].to_string()
@@ -383,7 +426,11 @@ impl<'a> IfInsideElseVisitor<'a> {
         let replace_start = else_kw_loc.start_offset();
         let replace_end = if let Some(end_kw) = inner_if.end_keyword_loc() {
             let e = end_kw.end_offset();
-            if e < source.len() && source.as_bytes()[e] == b'\n' { e + 1 } else { e }
+            if e < source.len() && source.as_bytes()[e] == b'\n' {
+                e + 1
+            } else {
+                e
+            }
         } else {
             inner_if.location().end_offset()
         };
@@ -407,7 +454,10 @@ fn extract_comment_only_body(source: &str, inner_if: &ruby_prism::IfNode) -> Str
     let after_cond_line = if pred_end < source.len() && source.as_bytes()[pred_end] == b'\n' {
         pred_end + 1
     } else {
-        source[pred_end..].find('\n').map(|p| pred_end + p + 1).unwrap_or(source.len())
+        source[pred_end..]
+            .find('\n')
+            .map(|p| pred_end + p + 1)
+            .unwrap_or(source.len())
     };
     let next_line_start = if let Some(sub) = inner_if.subsequent() {
         let s = sub.location().start_offset();
@@ -418,7 +468,9 @@ fn extract_comment_only_body(source: &str, inner_if: &ruby_prism::IfNode) -> Str
     } else {
         return String::new();
     };
-    if next_line_start <= after_cond_line { return String::new(); }
+    if next_line_start <= after_cond_line {
+        return String::new();
+    }
     let raw = &source[after_cond_line..next_line_start];
     raw.trim_end_matches('\n').to_string()
 }
@@ -433,7 +485,10 @@ fn extract_if_body(source: &str, inner_if: &ruby_prism::IfNode, if_indent: usize
         pred_end + 1
     } else {
         // Could have `then` or other delimiter — find next newline
-        source[pred_end..].find('\n').map(|p| pred_end + p + 1).unwrap_or(source.len())
+        source[pred_end..]
+            .find('\n')
+            .map(|p| pred_end + p + 1)
+            .unwrap_or(source.len())
     };
     // Find where next keyword (subsequent or end) begins (line start)
     let next_line_start = if let Some(sub) = inner_if.subsequent() {
@@ -476,7 +531,11 @@ fn reindent(text: &str, old_indent: usize, new_indent: usize) -> String {
             // Count actual leading spaces
             let actual = line.len() - line.trim_start_matches(' ').len();
             if actual >= old_indent {
-                format!("{}{}", " ".repeat(new_indent + (actual - old_indent)), &line[actual..])
+                format!(
+                    "{}{}",
+                    " ".repeat(new_indent + (actual - old_indent)),
+                    &line[actual..]
+                )
             } else {
                 format!("{}{}", " ".repeat(new_indent), line.trim_start())
             }
@@ -509,7 +568,10 @@ fn stmts_with_leading_indent<'a>(source: &str, stmts: &Node<'a>) -> String {
     let loc = stmts.location();
     let stmts_start = loc.start_offset();
     let stmts_end = loc.end_offset();
-    let line_start = source[..stmts_start].rfind('\n').map(|p| p + 1).unwrap_or(0);
+    let line_start = source[..stmts_start]
+        .rfind('\n')
+        .map(|p| p + 1)
+        .unwrap_or(0);
     source[line_start..stmts_end].to_string()
 }
 
@@ -555,21 +617,37 @@ impl<'a> Visit<'_> for IfInsideElseVisitor<'a> {
                                         // previously-ignored range? If so, fire offense
                                         // without correction.
                                         let inner_loc = inner_if.location();
-                                        let inner_range = (inner_loc.start_offset(), inner_loc.end_offset());
-                                        let suppress = self.cop.ignored_ranges.lock().unwrap().iter().any(|&(s, e)| s <= inner_range.0 && e >= inner_range.1);
+                                        let inner_range =
+                                            (inner_loc.start_offset(), inner_loc.end_offset());
+                                        let suppress =
+                                            self.cop.ignored_ranges.lock().unwrap().iter().any(
+                                                |&(s, e)| s <= inner_range.0 && e >= inner_range.1,
+                                            );
                                         let correction = if suppress {
                                             None
                                         } else {
-                                            self.build_correction(&else_node, &inner_if, is_modifier)
+                                            self.build_correction(
+                                                &else_node,
+                                                &inner_if,
+                                                is_modifier,
+                                            )
                                         };
                                         let offense = self.ctx.offense_with_range(
-                                            COP_NAME, MSG, Severity::Convention, start, end,
+                                            COP_NAME,
+                                            MSG,
+                                            Severity::Convention,
+                                            start,
+                                            end,
                                         );
                                         let offense = if let Some(corr) = correction {
                                             // Mirror RuboCop's `ignore_node(else_branch)` —
                                             // record the inner_if range so descendants and
                                             // future iterations within this run skip.
-                                            self.cop.ignored_ranges.lock().unwrap().push(inner_range);
+                                            self.cop
+                                                .ignored_ranges
+                                                .lock()
+                                                .unwrap()
+                                                .push(inner_range);
                                             offense.with_correction(corr)
                                         } else {
                                             offense

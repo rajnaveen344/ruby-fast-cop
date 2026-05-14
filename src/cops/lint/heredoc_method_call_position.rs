@@ -6,25 +6,41 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
 
 const COP: &str = "Lint/HeredocMethodCallPosition";
-const MSG: &str = "Put a method call with a HEREDOC receiver on the same line as the HEREDOC opening.";
+const MSG: &str =
+    "Put a method call with a HEREDOC receiver on the same line as the HEREDOC opening.";
 
 #[derive(Default)]
 pub struct HeredocMethodCallPosition;
 
 impl HeredocMethodCallPosition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for HeredocMethodCallPosition {
-    fn name(&self) -> &'static str { COP }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        COP
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Receiver must itself be a heredoc string node (direct, not transitive).
-        let receiver = match node.receiver() { Some(r) => r, None => return vec![] };
-        let heredoc = match heredoc_bounds(&receiver) { Some(h) => h, None => return vec![] };
+        let receiver = match node.receiver() {
+            Some(r) => r,
+            None => return vec![],
+        };
+        let heredoc = match heredoc_bounds(&receiver) {
+            Some(h) => h,
+            None => return vec![],
+        };
 
-        let dot = match node.call_operator_loc() { Some(d) => d, None => return vec![] };
+        let dot = match node.call_operator_loc() {
+            Some(d) => d,
+            None => return vec![],
+        };
         let dot_line = ctx.line_of(dot.start_offset());
         let opener_line = ctx.line_of(heredoc.opener_start);
         if dot_line == opener_line {
@@ -46,14 +62,25 @@ impl Cop for HeredocMethodCallPosition {
         loop {
             // Skip whitespace
             let mut i = move_end;
-            while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
+            while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+                i += 1;
+            }
             // Same line check: no newline before the next dot
             let line_at_i = ctx.line_of(i.saturating_sub(0));
-            if line_at_i != dot_line { break; }
+            if line_at_i != dot_line {
+                break;
+            }
             // Check for `.method` or `&.method`
             if i < bytes.len() && bytes[i] == b'.' {
                 let mut j = i + 1;
-                while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_' || bytes[j] == b'?' || bytes[j] == b'!') { j += 1; }
+                while j < bytes.len()
+                    && (bytes[j].is_ascii_alphanumeric()
+                        || bytes[j] == b'_'
+                        || bytes[j] == b'?'
+                        || bytes[j] == b'!')
+                {
+                    j += 1;
+                }
                 // Possibly arguments `(...)` — match parens balance.
                 if j < bytes.len() && bytes[j] == b'(' {
                     let mut depth = 1usize;
@@ -67,14 +94,23 @@ impl Cop for HeredocMethodCallPosition {
                         j += 1;
                     }
                 }
-                if ctx.line_of(j.saturating_sub(1)) != dot_line { break; }
+                if ctx.line_of(j.saturating_sub(1)) != dot_line {
+                    break;
+                }
                 move_end = j;
                 continue;
             }
-            if i + 1 < bytes.len() && bytes[i] == b'&' && bytes[i+1] == b'.' {
+            if i + 1 < bytes.len() && bytes[i] == b'&' && bytes[i + 1] == b'.' {
                 // similar but skip the &.
                 let mut j = i + 2;
-                while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_' || bytes[j] == b'?' || bytes[j] == b'!') { j += 1; }
+                while j < bytes.len()
+                    && (bytes[j].is_ascii_alphanumeric()
+                        || bytes[j] == b'_'
+                        || bytes[j] == b'?'
+                        || bytes[j] == b'!')
+                {
+                    j += 1;
+                }
                 if j < bytes.len() && bytes[j] == b'(' {
                     let mut depth = 1usize;
                     j += 1;
@@ -87,7 +123,9 @@ impl Cop for HeredocMethodCallPosition {
                         j += 1;
                     }
                 }
-                if ctx.line_of(j.saturating_sub(1)) != dot_line { break; }
+                if ctx.line_of(j.saturating_sub(1)) != dot_line {
+                    break;
+                }
                 move_end = j;
                 continue;
             }
@@ -147,7 +185,9 @@ struct HeredocBounds {
 fn heredoc_bounds(node: &ruby_prism::Node) -> Option<HeredocBounds> {
     if let Some(s) = node.as_string_node() {
         let opener = s.opening_loc()?;
-        if !is_heredoc_opener(opener.as_slice()) { return None; }
+        if !is_heredoc_opener(opener.as_slice()) {
+            return None;
+        }
         return Some(HeredocBounds {
             opener_start: opener.start_offset(),
             opener_end: opener.end_offset(),
@@ -155,7 +195,9 @@ fn heredoc_bounds(node: &ruby_prism::Node) -> Option<HeredocBounds> {
     }
     if let Some(s) = node.as_interpolated_string_node() {
         let opener = s.opening_loc()?;
-        if !is_heredoc_opener(opener.as_slice()) { return None; }
+        if !is_heredoc_opener(opener.as_slice()) {
+            return None;
+        }
         return Some(HeredocBounds {
             opener_start: opener.start_offset(),
             opener_end: opener.end_offset(),
@@ -163,7 +205,9 @@ fn heredoc_bounds(node: &ruby_prism::Node) -> Option<HeredocBounds> {
     }
     if let Some(s) = node.as_x_string_node() {
         let opener = s.opening_loc();
-        if !is_heredoc_opener(opener.as_slice()) { return None; }
+        if !is_heredoc_opener(opener.as_slice()) {
+            return None;
+        }
         return Some(HeredocBounds {
             opener_start: opener.start_offset(),
             opener_end: opener.end_offset(),
@@ -171,7 +215,9 @@ fn heredoc_bounds(node: &ruby_prism::Node) -> Option<HeredocBounds> {
     }
     if let Some(s) = node.as_interpolated_x_string_node() {
         let opener = s.opening_loc();
-        if !is_heredoc_opener(opener.as_slice()) { return None; }
+        if !is_heredoc_opener(opener.as_slice()) {
+            return None;
+        }
         return Some(HeredocBounds {
             opener_start: opener.start_offset(),
             opener_end: opener.end_offset(),
@@ -187,7 +233,10 @@ fn is_heredoc_opener(opener: &[u8]) -> bool {
 /// End offset of "this call's selector + arguments", excluding trailing chained calls.
 fn end_of_call_selector_chain(node: &ruby_prism::CallNode, _ctx: &CheckContext) -> usize {
     let msg_end = node.message_loc().map(|l| l.end_offset()).unwrap_or(0);
-    let args_end = node.arguments().map(|a| a.location().end_offset()).unwrap_or(0);
+    let args_end = node
+        .arguments()
+        .map(|a| a.location().end_offset())
+        .unwrap_or(0);
     let closing_end = node.closing_loc().map(|l| l.end_offset()).unwrap_or(0);
     msg_end.max(args_end).max(closing_end)
 }

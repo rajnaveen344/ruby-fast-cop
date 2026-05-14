@@ -108,8 +108,7 @@ impl<'a> Visitor<'a> {
             return;
         }
 
-        let class_name_text =
-            self.class_name(class_node, is_class_name_branch, &inner_class_call);
+        let class_name_text = self.class_name(class_node, is_class_name_branch, &inner_class_call);
 
         // Offense range: from `class` selector in `inner_class_call` to outer call end.
         let Some(sel) = inner_class_call.message_loc() else {
@@ -127,9 +126,13 @@ impl<'a> Visitor<'a> {
             class_argument
         );
 
-        let mut offense =
-            self.ctx
-                .offense_with_range(COP_NAME, &msg, Severity::Convention, range_start, range_end);
+        let mut offense = self.ctx.offense_with_range(
+            COP_NAME,
+            &msg,
+            Severity::Convention,
+            range_start,
+            range_end,
+        );
 
         if class_name_text.is_some() {
             offense = offense.with_correction(Correction::replace(
@@ -266,7 +269,10 @@ crate::register_cop!("Style/ClassEqualityComparison", |cfg| {
     let cop_config = cfg.get_cop_config("Style/ClassEqualityComparison");
     let mut allowed_methods: Vec<String> = Vec::new();
     for key in &["AllowedMethods", "IgnoredMethods", "ExcludedMethods"] {
-        if let Some(seq) = cop_config.and_then(|c| c.raw.get(*key)).and_then(|v| v.as_sequence()) {
+        if let Some(seq) = cop_config
+            .and_then(|c| c.raw.get(*key))
+            .and_then(|v| v.as_sequence())
+        {
             for v in seq {
                 if let Some(s) = v.as_str() {
                     allowed_methods.push(s.to_string());
@@ -276,7 +282,10 @@ crate::register_cop!("Style/ClassEqualityComparison", |cfg| {
     }
     let mut allowed_patterns: Vec<String> = Vec::new();
     for key in &["AllowedPatterns", "IgnoredPatterns"] {
-        if let Some(seq) = cop_config.and_then(|c| c.raw.get(*key)).and_then(|v| v.as_sequence()) {
+        if let Some(seq) = cop_config
+            .and_then(|c| c.raw.get(*key))
+            .and_then(|v| v.as_sequence())
+        {
             for v in seq {
                 if let Some(s) = v.as_str() {
                     allowed_patterns.push(s.to_string());
@@ -284,5 +293,8 @@ crate::register_cop!("Style/ClassEqualityComparison", |cfg| {
             }
         }
     }
-    Some(Box::new(ClassEqualityComparison::with_config(allowed_methods, allowed_patterns)))
+    Some(Box::new(ClassEqualityComparison::with_config(
+        allowed_methods,
+        allowed_patterns,
+    )))
 });

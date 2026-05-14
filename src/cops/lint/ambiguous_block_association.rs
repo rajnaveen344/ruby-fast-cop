@@ -22,7 +22,10 @@ impl AmbiguousBlockAssociation {
     }
 
     pub fn with_config(allowed_methods: Vec<String>, allowed_patterns: Vec<String>) -> Self {
-        Self { allowed_methods, allowed_patterns }
+        Self {
+            allowed_methods,
+            allowed_patterns,
+        }
     }
 }
 
@@ -36,7 +39,11 @@ impl Cop for AmbiguousBlockAssociation {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -96,12 +103,32 @@ impl<'a> Visitor<'a> {
     }
 
     fn is_operator_method(method: &str) -> bool {
-        matches!(method,
-            "==" | "!=" | "===" | "<" | ">" | "<=" | ">=" | "<=>"
-            | "+" | "-" | "*" | "/" | "%" | "**"
-            | "<<" | ">>" | "&" | "|" | "^" | "~"
-            | "!" | "+@" | "-@"
-            | "=~" | "!~"
+        matches!(
+            method,
+            "==" | "!="
+                | "==="
+                | "<"
+                | ">"
+                | "<="
+                | ">="
+                | "<=>"
+                | "+"
+                | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "**"
+                | "<<"
+                | ">>"
+                | "&"
+                | "|"
+                | "^"
+                | "~"
+                | "!"
+                | "+@"
+                | "-@"
+                | "=~"
+                | "!~"
         )
     }
 
@@ -134,7 +161,8 @@ impl<'a> Visitor<'a> {
 
         // Skip if call is an assignment, operator method, or `[]`
         let outer_method = node_name!(node).to_string();
-        if Self::is_operator_method(&outer_method) || outer_method == "[]" || outer_method == "[]=" {
+        if Self::is_operator_method(&outer_method) || outer_method == "[]" || outer_method == "[]="
+        {
             return;
         }
         if Self::is_assignment_call(node) {
@@ -158,19 +186,25 @@ impl<'a> Visitor<'a> {
 
         // Check allowed methods/patterns based on inner call's method name + send source
         let inner_method = node_name!(last_call).to_string();
-        let inner_send_src = self.ctx.src(
-            last_call.location().start_offset(),
-            // "send_source" in RuboCop = the source up through the message; for `a` = "a".
-            // For `receive(:on_int).twice` (chain), it's the entire pre-block expression.
-            // Use the call's range minus the block. Safest: the call source up to block_opening_loc.
-            last_call.block().as_ref().map_or(
-                last_call.location().end_offset(),
-                |b| match b {
-                    Node::BlockNode { .. } => b.as_block_node().unwrap().opening_loc().start_offset(),
-                    _ => last_call.location().end_offset(),
-                },
-            ),
-        ).trim_end().to_string();
+        let inner_send_src = self
+            .ctx
+            .src(
+                last_call.location().start_offset(),
+                // "send_source" in RuboCop = the source up through the message; for `a` = "a".
+                // For `receive(:on_int).twice` (chain), it's the entire pre-block expression.
+                // Use the call's range minus the block. Safest: the call source up to block_opening_loc.
+                last_call
+                    .block()
+                    .as_ref()
+                    .map_or(last_call.location().end_offset(), |b| match b {
+                        Node::BlockNode { .. } => {
+                            b.as_block_node().unwrap().opening_loc().start_offset()
+                        }
+                        _ => last_call.location().end_offset(),
+                    }),
+            )
+            .trim_end()
+            .to_string();
 
         if is_method_allowed(
             &self.cop.allowed_methods,
@@ -207,8 +241,16 @@ impl<'a> Visitor<'a> {
             // remove [space_start..first_arg_start), insert "(" at space_start, insert ")" after last_arg_end
             let correction = Correction {
                 edits: vec![
-                    Edit { start_offset: space_start, end_offset: first_arg_start, replacement: "(".to_string() },
-                    Edit { start_offset: last_arg_end, end_offset: last_arg_end, replacement: ")".to_string() },
+                    Edit {
+                        start_offset: space_start,
+                        end_offset: first_arg_start,
+                        replacement: "(".to_string(),
+                    },
+                    Edit {
+                        start_offset: last_arg_end,
+                        end_offset: last_arg_end,
+                        replacement: ")".to_string(),
+                    },
                 ],
             };
             offense = offense.with_correction(correction);
@@ -234,5 +276,8 @@ struct Cfg {
 
 crate::register_cop!("Lint/AmbiguousBlockAssociation", |cfg| {
     let c: Cfg = cfg.typed("Lint/AmbiguousBlockAssociation");
-    Some(Box::new(AmbiguousBlockAssociation::with_config(c.allowed_methods, c.allowed_patterns)))
+    Some(Box::new(AmbiguousBlockAssociation::with_config(
+        c.allowed_methods,
+        c.allowed_patterns,
+    )))
 });

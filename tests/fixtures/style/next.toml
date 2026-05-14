@@ -1784,3 +1784,41 @@ offenses = []
 AllowConsecutiveConditionals = true
 EnforcedStyle = "skip_modifier_ifs"
 MinBodyLength = 1
+
+[[tests]]
+name = "rubocopcopstylenext_default_minbodylength_3_allows_short_trailing_if"
+source = '''
+marks.each do |timestamp, label|
+  time = Time.parse(timestamp)
+  if time_range.cover? time
+    result << MarkResult.new(time, label)
+  end
+end
+'''
+offenses = []
+
+[[tests]]
+name = "rubocopcopstylenext_default_minbodylength_3_registers_three_line_body"
+source = '''
+arr.each do |e|
+  if something
+    work
+    work
+    work
+  end
+end
+'''
+corrected = '''
+arr.each do |e|
+  next unless something
+  work
+  work
+  work
+end
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 2
+column_end = 14
+message = "Use `next` to skip iteration."

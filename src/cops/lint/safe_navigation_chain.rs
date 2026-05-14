@@ -28,20 +28,69 @@ const MSG: &str = "Do not chain ordinary method call after safe navigation opera
 
 /// Methods that exist on NilClass (safe to call after &.)
 const NIL_METHODS: &[&str] = &[
-    "&", "^", "|", "===", "=~", ">>", "<<",
-    "inspect", "to_a", "to_c", "to_f", "to_i", "to_r", "to_s",
-    "nil?", "to_h", "is_a?", "kind_of?", "respond_to?",
-    "class", "clone", "dup", "freeze", "frozen?", "hash",
-    "object_id", "equal?", "eql?", "instance_of?",
-    "instance_variable_get", "instance_variable_set", "instance_variable_defined?",
-    "instance_variables", "method", "methods",
-    "private_methods", "protected_methods", "public_methods",
-    "public_send", "send", "tap", "then", "yield_self",
-    "define_singleton_method", "display", "enum_for", "to_enum",
-    "extend", "singleton_class", "singleton_method", "singleton_methods",
-    "taint", "tainted?", "untaint", "trust", "untrust", "untrusted?",
-    "!",  "!=", "!~", "==",
-    "__id__", "__send__",
+    "&",
+    "^",
+    "|",
+    "===",
+    "=~",
+    ">>",
+    "<<",
+    "inspect",
+    "to_a",
+    "to_c",
+    "to_f",
+    "to_i",
+    "to_r",
+    "to_s",
+    "nil?",
+    "to_h",
+    "is_a?",
+    "kind_of?",
+    "respond_to?",
+    "class",
+    "clone",
+    "dup",
+    "freeze",
+    "frozen?",
+    "hash",
+    "object_id",
+    "equal?",
+    "eql?",
+    "instance_of?",
+    "instance_variable_get",
+    "instance_variable_set",
+    "instance_variable_defined?",
+    "instance_variables",
+    "method",
+    "methods",
+    "private_methods",
+    "protected_methods",
+    "public_methods",
+    "public_send",
+    "send",
+    "tap",
+    "then",
+    "yield_self",
+    "define_singleton_method",
+    "display",
+    "enum_for",
+    "to_enum",
+    "extend",
+    "singleton_class",
+    "singleton_method",
+    "singleton_methods",
+    "taint",
+    "tainted?",
+    "untaint",
+    "trust",
+    "untrust",
+    "untrusted?",
+    "!",
+    "!=",
+    "!~",
+    "==",
+    "__id__",
+    "__send__",
     // stdlib additions
     "to_d",
 ];
@@ -138,11 +187,7 @@ impl Cop for SafeNavigationChain {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Pre-pass: build parent kind map for every CallNode start offset.
         let mut parent_map: HashMap<(usize, usize), ParentKind> = HashMap::new();
         let mut pp = ParentPass {
@@ -238,7 +283,11 @@ impl<'a> ruby_prism::Visit<'_> for ParentPass<'a> {
     }
 }
 
-fn record_child_call(map: &mut HashMap<(usize, usize), ParentKind>, child: &Node, kind: ParentKind) {
+fn record_child_call(
+    map: &mut HashMap<(usize, usize), ParentKind>,
+    child: &Node,
+    kind: ParentKind,
+) {
     if let Node::CallNode { .. } = child {
         let loc = child.location();
         map.insert((loc.start_offset(), loc.end_offset()), kind);
@@ -389,10 +438,17 @@ impl<'a> SafeNavChainVisitor<'a> {
             //   (b) comparison method whose parent is logical (and/or) or another comparison
             let no_dot = node.call_operator_loc().is_none();
             let n_loc = node.location();
-            let parent_kind = self.parent_map.get(&(n_loc.start_offset(), n_loc.end_offset())).copied().unwrap_or(ParentKind::Other);
+            let parent_kind = self
+                .parent_map
+                .get(&(n_loc.start_offset(), n_loc.end_offset()))
+                .copied()
+                .unwrap_or(ParentKind::Other);
             let is_comparison = COMPARISON_METHODS.contains(&method.as_ref());
-            let needs_paren = (no_dot && (parent_kind == ParentKind::Array || parent_kind == ParentKind::AssocValue))
-                || (is_comparison && (parent_kind == ParentKind::Logical || parent_kind == ParentKind::Comparison));
+            let needs_paren = (no_dot
+                && (parent_kind == ParentKind::Array || parent_kind == ParentKind::AssocValue))
+                || (is_comparison
+                    && (parent_kind == ParentKind::Logical
+                        || parent_kind == ParentKind::Comparison));
             if needs_paren {
                 let n_start = node.location().start_offset();
                 let n_end = node.location().end_offset();
@@ -412,10 +468,14 @@ impl<'a> SafeNavChainVisitor<'a> {
         let correction = if correction_edits.is_empty() {
             None
         } else {
-            Some(Correction { edits: correction_edits })
+            Some(Correction {
+                edits: correction_edits,
+            })
         };
 
-        let offense = self.ctx.offense_with_range(self.cop.name(), MSG, self.cop.severity(), start, end);
+        let offense =
+            self.ctx
+                .offense_with_range(self.cop.name(), MSG, self.cop.severity(), start, end);
         let offense = if let Some(c) = correction {
             offense.with_correction(c)
         } else {
@@ -504,7 +564,10 @@ impl<'a> SafeNavChainVisitor<'a> {
                 if let Some(recv) = call.receiver() {
                     // Check if this call or any receiver uses safe nav
                     if SafeNavigationChain::node_has_safe_nav(node, self.ctx.source) {
-                        return Some(SafeNavigationChain::root_receiver_src(node, self.ctx.source));
+                        return Some(SafeNavigationChain::root_receiver_src(
+                            node,
+                            self.ctx.source,
+                        ));
                     }
                 }
                 None
@@ -522,5 +585,7 @@ struct Cfg {
 
 crate::register_cop!("Lint/SafeNavigationChain", |cfg| {
     let c: Cfg = cfg.typed("Lint/SafeNavigationChain");
-    Some(Box::new(SafeNavigationChain::with_allowed_methods(c.allowed_methods)))
+    Some(Box::new(SafeNavigationChain::with_allowed_methods(
+        c.allowed_methods,
+    )))
 });

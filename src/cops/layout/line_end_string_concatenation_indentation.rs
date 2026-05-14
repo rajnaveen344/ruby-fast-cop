@@ -24,7 +24,10 @@ pub struct LineEndStringConcatenationIndentation {
 
 impl LineEndStringConcatenationIndentation {
     pub fn new(style: LineEndStringConcatenationIndentationStyle, indent_width: usize) -> Self {
-        Self { style, indent_width }
+        Self {
+            style,
+            indent_width,
+        }
     }
 }
 
@@ -46,11 +49,7 @@ impl Cop for LineEndStringConcatenationIndentation {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if !ctx.source.contains('\\') {
             return vec![];
         }
@@ -166,7 +165,10 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a> {
         self.parent_stack.pop();
     }
 
-    fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode<'pr>) {
+    fn visit_instance_variable_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableWriteNode<'pr>,
+    ) {
         self.push(ParentKind::Other, node.location().start_offset());
         ruby_prism::visit_instance_variable_write_node(self, node);
         self.parent_stack.pop();
@@ -178,7 +180,10 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a> {
         self.parent_stack.pop();
     }
 
-    fn visit_global_variable_write_node(&mut self, node: &ruby_prism::GlobalVariableWriteNode<'pr>) {
+    fn visit_global_variable_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableWriteNode<'pr>,
+    ) {
         self.push(ParentKind::Other, node.location().start_offset());
         ruby_prism::visit_global_variable_write_node(self, node);
         self.parent_stack.pop();
@@ -337,10 +342,7 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a> {
         self.parent_stack.pop();
     }
 
-    fn visit_embedded_statements_node(
-        &mut self,
-        node: &ruby_prism::EmbeddedStatementsNode<'pr>,
-    ) {
+    fn visit_embedded_statements_node(&mut self, node: &ruby_prism::EmbeddedStatementsNode<'pr>) {
         self.push(ParentKind::Other, node.location().start_offset());
         ruby_prism::visit_embedded_statements_node(self, node);
         self.parent_stack.pop();
@@ -351,10 +353,7 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a> {
         ruby_prism::visit_statements_node(self, node);
     }
 
-    fn visit_interpolated_string_node(
-        &mut self,
-        node: &ruby_prism::InterpolatedStringNode<'pr>,
-    ) {
+    fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode<'pr>) {
         self.process_dstr(node);
         self.push(ParentKind::Other, node.location().start_offset());
         ruby_prism::visit_interpolated_string_node(self, node);
@@ -368,10 +367,10 @@ impl<'a> Visitor<'a> {
     }
 
     fn parent_frame(&self) -> ParentFrame {
-        self.parent_stack
-            .last()
-            .copied()
-            .unwrap_or(ParentFrame { kind: ParentKind::Other, start_offset: 0 })
+        self.parent_stack.last().copied().unwrap_or(ParentFrame {
+            kind: ParentKind::Other,
+            start_offset: 0,
+        })
     }
 
     fn process_dstr<'pr>(&mut self, node: &ruby_prism::InterpolatedStringNode<'pr>) {
@@ -471,7 +470,12 @@ impl<'a> Visitor<'a> {
         target
     }
 
-    fn check_aligned_with_anchor(&mut self, children: &[Node], start_index: usize, anchor_col: usize) {
+    fn check_aligned_with_anchor(
+        &mut self,
+        children: &[Node],
+        start_index: usize,
+        anchor_col: usize,
+    ) {
         if children.len() <= start_index {
             return;
         }

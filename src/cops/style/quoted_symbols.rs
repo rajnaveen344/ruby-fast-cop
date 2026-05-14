@@ -7,7 +7,8 @@ use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Visit;
 
 const COP_NAME: &str = "Style/QuotedSymbols";
-const MSG_SINGLE: &str = "Prefer single-quoted symbols when you don't need string interpolation or special symbols.";
+const MSG_SINGLE: &str =
+    "Prefer single-quoted symbols when you don't need string interpolation or special symbols.";
 const MSG_DOUBLE: &str = "Prefer double-quoted symbols unless you need single quotes to avoid extra backslashes for escaping.";
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,7 +33,11 @@ impl Cop for QuotedSymbols {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }
@@ -130,13 +135,9 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let new_inner = reescape_quotes(inner, target_double);
         let new_quote = if target_double { '"' } else { '\'' };
         let replacement = format!("{}{}{}", new_quote, new_inner, new_quote);
-        let mut offense = self.ctx.offense_with_range(
-            COP_NAME,
-            msg,
-            Severity::Convention,
-            off_start,
-            off_end,
-        );
+        let mut offense =
+            self.ctx
+                .offense_with_range(COP_NAME, msg, Severity::Convention, off_start, off_end);
         offense = offense.with_correction(Correction::replace(body_start, body_end, replacement));
         self.offenses.push(offense);
     }

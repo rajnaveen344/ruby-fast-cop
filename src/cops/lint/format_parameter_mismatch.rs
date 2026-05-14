@@ -11,12 +11,18 @@ const MSG_INVALID: &str =
 pub struct FormatParameterMismatch;
 
 impl FormatParameterMismatch {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for FormatParameterMismatch {
-    fn name(&self) -> &'static str { "Lint/FormatParameterMismatch" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/FormatParameterMismatch"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method_name = String::from_utf8_lossy(node.name().as_slice()).to_string();
@@ -72,11 +78,20 @@ impl FormatParameterMismatch {
         // Check for mixed format types
         if has_mixed_format_types(&sequences) {
             let (start, end) = method_loc(node);
-            return vec![ctx.offense_with_range(self.name(), MSG_INVALID, self.severity(), start, end)];
+            return vec![ctx.offense_with_range(
+                self.name(),
+                MSG_INVALID,
+                self.severity(),
+                start,
+                end,
+            )];
         }
 
         // Check for splat arguments (skip if any non-first arg is a splat)
-        if args[1..].iter().any(|a| matches!(a, Node::SplatNode { .. })) {
+        if args[1..]
+            .iter()
+            .any(|a| matches!(a, Node::SplatNode { .. }))
+        {
             return vec![];
         }
 
@@ -99,11 +114,7 @@ impl FormatParameterMismatch {
         vec![ctx.offense_with_range(self.name(), &message, self.severity(), start, end)]
     }
 
-    fn check_percent(
-        &self,
-        node: &ruby_prism::CallNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_percent(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let receiver = match node.receiver() {
             Some(r) => r,
             None => return vec![],
@@ -160,7 +171,13 @@ impl FormatParameterMismatch {
 
             if has_mixed_format_types(&sequences) {
                 let (start, end) = method_loc(node);
-                return vec![ctx.offense_with_range(self.name(), MSG_INVALID, self.severity(), start, end)];
+                return vec![ctx.offense_with_range(
+                    self.name(),
+                    MSG_INVALID,
+                    self.severity(),
+                    start,
+                    end,
+                )];
             }
 
             let expected = expected_fields_count(&sequences);
@@ -191,7 +208,13 @@ impl FormatParameterMismatch {
                 "Number of arguments ({}) to `String#%` doesn't match the number of fields ({}).",
                 num_args, expected
             );
-            return vec![ctx.offense_with_range(self.name(), &message, self.severity(), start, end)];
+            return vec![ctx.offense_with_range(
+                self.name(),
+                &message,
+                self.severity(),
+                start,
+                end,
+            )];
         }
 
         vec![]
@@ -343,8 +366,8 @@ fn parse_format_sequences(source: &str) -> Result<Vec<FormatSeq>, ()> {
                     let num_str = std::str::from_utf8(&bytes[digit_start..i]).unwrap_or("0");
                     let num: usize = num_str.parse().unwrap_or(0);
                     i += 1; // skip $
-                    // This is a numbered format sequence - parse remaining
-                    // Skip flags again after number
+                            // This is a numbered format sequence - parse remaining
+                            // Skip flags again after number
                     while i < len && matches!(bytes[i], b'#' | b'0' | b'-' | b'+' | b' ') {
                         i += 1;
                     }

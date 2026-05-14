@@ -39,8 +39,16 @@ impl Default for CommandLiteral {
 }
 
 impl CommandLiteral {
-    pub fn new(style: EnforcedStyle, allow_inner_backticks: bool, preferred_delimiters: String) -> Self {
-        Self { style, allow_inner_backticks, preferred_delimiters }
+    pub fn new(
+        style: EnforcedStyle,
+        allow_inner_backticks: bool,
+        preferred_delimiters: String,
+    ) -> Self {
+        Self {
+            style,
+            allow_inner_backticks,
+            preferred_delimiters,
+        }
     }
 
     fn open_delim(&self) -> char {
@@ -107,12 +115,16 @@ impl<'a> CommandLiteralVisitor<'a> {
         // Find the opening delimiter position
         // src starts with %x followed by delimiter
         let prefix_len = 2; // "%x"
-        if src.len() <= prefix_len { return; }
+        if src.len() <= prefix_len {
+            return;
+        }
         let open_char = src.as_bytes()[prefix_len] as char;
         // closing is last char
         let body_start = start + prefix_len + 1;
         let body_end = end - 1;
-        if body_end <= body_start { return; }
+        if body_end <= body_start {
+            return;
+        }
         let body = &self.ctx.source[body_start..body_end];
 
         let has_inner_backtick = Self::contains_backtick(body);
@@ -122,21 +134,32 @@ impl<'a> CommandLiteralVisitor<'a> {
                 if has_inner_backtick {
                     if self.allow_inner_backticks {
                         // allow_inner_backticks=true: still flag (use backticks), but no correction
-                        self.offenses.push(
-                            self.ctx.offense_with_range(
-                                "Style/CommandLiteral", MSG_BACKTICKS,
-                                Severity::Convention, start, end,
-                            )
-                        );
+                        self.offenses.push(self.ctx.offense_with_range(
+                            "Style/CommandLiteral",
+                            MSG_BACKTICKS,
+                            Severity::Convention,
+                            start,
+                            end,
+                        ));
                     }
                     // allow_inner_backticks=false: %x with inner backtick → accepted (no offense)
                 } else {
                     // No inner backtick → flag, correct to backtick
                     let correction_src = Self::percent_x_to_backtick(body);
-                    let offense = self.ctx.offense_with_range(
-                        "Style/CommandLiteral", MSG_BACKTICKS,
-                        Severity::Convention, start, end,
-                    ).with_correction(crate::offense::Correction::replace(start, end, correction_src));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/CommandLiteral",
+                            MSG_BACKTICKS,
+                            Severity::Convention,
+                            start,
+                            end,
+                        )
+                        .with_correction(crate::offense::Correction::replace(
+                            start,
+                            end,
+                            correction_src,
+                        ));
                     self.offenses.push(offense);
                 }
             }
@@ -150,20 +173,31 @@ impl<'a> CommandLiteralVisitor<'a> {
                     if has_inner_backtick {
                         if self.allow_inner_backticks {
                             // flag without correction
-                            self.offenses.push(
-                                self.ctx.offense_with_range(
-                                    "Style/CommandLiteral", MSG_BACKTICKS,
-                                    Severity::Convention, start, end,
-                                )
-                            );
+                            self.offenses.push(self.ctx.offense_with_range(
+                                "Style/CommandLiteral",
+                                MSG_BACKTICKS,
+                                Severity::Convention,
+                                start,
+                                end,
+                            ));
                         }
                         // allow_inner_backticks=false: accepted
                     } else {
                         let correction_src = Self::percent_x_to_backtick(body);
-                        let offense = self.ctx.offense_with_range(
-                            "Style/CommandLiteral", MSG_BACKTICKS,
-                            Severity::Convention, start, end,
-                        ).with_correction(crate::offense::Correction::replace(start, end, correction_src));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/CommandLiteral",
+                                MSG_BACKTICKS,
+                                Severity::Convention,
+                                start,
+                                end,
+                            )
+                            .with_correction(crate::offense::Correction::replace(
+                                start,
+                                end,
+                                correction_src,
+                            ));
                         self.offenses.push(offense);
                     }
                 }
@@ -176,7 +210,9 @@ impl<'a> CommandLiteralVisitor<'a> {
         // XString (backtick): source[start..end], e.g. `` `ls` ``
         let src = &self.ctx.source[start..end];
         // body is between first and last char (backticks)
-        if src.len() < 2 { return; }
+        if src.len() < 2 {
+            return;
+        }
         let body = &self.ctx.source[start + 1..end - 1];
         let has_inner_backtick = body.contains("\\`");
         let is_multiline = body.contains('\n');
@@ -186,12 +222,13 @@ impl<'a> CommandLiteralVisitor<'a> {
                 // backtick with escaped backticks → offense without correction
                 if has_inner_backtick {
                     if !self.allow_inner_backticks {
-                        self.offenses.push(
-                            self.ctx.offense_with_range(
-                                "Style/CommandLiteral", MSG_PERCENT_X,
-                                Severity::Convention, start, end,
-                            )
-                        );
+                        self.offenses.push(self.ctx.offense_with_range(
+                            "Style/CommandLiteral",
+                            MSG_PERCENT_X,
+                            Severity::Convention,
+                            start,
+                            end,
+                        ));
                     }
                 }
                 // Otherwise accepted
@@ -199,19 +236,30 @@ impl<'a> CommandLiteralVisitor<'a> {
             EnforcedStyle::PercentX => {
                 // backtick with escaped backticks → offense without correction
                 if has_inner_backtick {
-                    self.offenses.push(
-                        self.ctx.offense_with_range(
-                            "Style/CommandLiteral", MSG_PERCENT_X,
-                            Severity::Convention, start, end,
-                        )
-                    );
+                    self.offenses.push(self.ctx.offense_with_range(
+                        "Style/CommandLiteral",
+                        MSG_PERCENT_X,
+                        Severity::Convention,
+                        start,
+                        end,
+                    ));
                 } else {
                     // Correct to %x
                     let correction_src = self.backtick_to_percent_x(body);
-                    let offense = self.ctx.offense_with_range(
-                        "Style/CommandLiteral", MSG_PERCENT_X,
-                        Severity::Convention, start, end,
-                    ).with_correction(crate::offense::Correction::replace(start, end, correction_src));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/CommandLiteral",
+                            MSG_PERCENT_X,
+                            Severity::Convention,
+                            start,
+                            end,
+                        )
+                        .with_correction(crate::offense::Correction::replace(
+                            start,
+                            end,
+                            correction_src,
+                        ));
                     self.offenses.push(offense);
                 }
             }
@@ -220,29 +268,41 @@ impl<'a> CommandLiteralVisitor<'a> {
                 if is_multiline {
                     if has_inner_backtick {
                         // no correction
-                        self.offenses.push(
-                            self.ctx.offense_with_range(
-                                "Style/CommandLiteral", MSG_PERCENT_X,
-                                Severity::Convention, start, end,
-                            )
-                        );
+                        self.offenses.push(self.ctx.offense_with_range(
+                            "Style/CommandLiteral",
+                            MSG_PERCENT_X,
+                            Severity::Convention,
+                            start,
+                            end,
+                        ));
                     } else {
                         let correction_src = self.backtick_to_percent_x(body);
-                        let offense = self.ctx.offense_with_range(
-                            "Style/CommandLiteral", MSG_PERCENT_X,
-                            Severity::Convention, start, end,
-                        ).with_correction(crate::offense::Correction::replace(start, end, correction_src));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/CommandLiteral",
+                                MSG_PERCENT_X,
+                                Severity::Convention,
+                                start,
+                                end,
+                            )
+                            .with_correction(crate::offense::Correction::replace(
+                                start,
+                                end,
+                                correction_src,
+                            ));
                         self.offenses.push(offense);
                     }
                 } else {
                     // single-line backtick with escaped backtick
                     if has_inner_backtick && !self.allow_inner_backticks {
-                        self.offenses.push(
-                            self.ctx.offense_with_range(
-                                "Style/CommandLiteral", MSG_PERCENT_X,
-                                Severity::Convention, start, end,
-                            )
-                        );
+                        self.offenses.push(self.ctx.offense_with_range(
+                            "Style/CommandLiteral",
+                            MSG_PERCENT_X,
+                            Severity::Convention,
+                            start,
+                            end,
+                        ));
                     }
                     // single-line without inner backtick → accepted
                 }
@@ -316,5 +376,9 @@ crate::register_cop!("Style/CommandLiteral", |cfg| {
         "mixed" => EnforcedStyle::Mixed,
         _ => EnforcedStyle::Backticks,
     };
-    Some(Box::new(CommandLiteral::new(style, c.allow_inner_backticks, preferred_delimiters)))
+    Some(Box::new(CommandLiteral::new(
+        style,
+        c.allow_inner_backticks,
+        preferred_delimiters,
+    )))
 });

@@ -16,7 +16,9 @@ pub struct ReturnNil {
 
 impl Default for ReturnNil {
     fn default() -> Self {
-        Self { style: Style::Return }
+        Self {
+            style: Style::Return,
+        }
     }
 }
 
@@ -26,7 +28,11 @@ impl ReturnNil {
     }
 
     pub fn with_style(s: &str) -> Self {
-        let style = if s == "return_nil" { Style::ReturnNil } else { Style::Return };
+        let style = if s == "return_nil" {
+            Style::ReturnNil
+        } else {
+            Style::Return
+        };
         Self { style }
     }
 }
@@ -41,7 +47,11 @@ impl Cop for ReturnNil {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new(), style: self.style };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+            style: self.style,
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -61,8 +71,7 @@ impl<'a> Visit<'_> for Visitor<'a> {
             None => Vec::new(),
         };
 
-        let is_return_nil =
-            arg_list.len() == 1 && matches!(arg_list[0], Node::NilNode { .. });
+        let is_return_nil = arg_list.len() == 1 && matches!(arg_list[0], Node::NilNode { .. });
         let is_bare_return = arg_list.is_empty();
 
         let (flag, replacement, msg) = match self.style {

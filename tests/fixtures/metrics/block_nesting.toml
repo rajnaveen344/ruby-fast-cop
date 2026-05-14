@@ -306,6 +306,30 @@ CountModifierForms = false
 Max = 2
 
 [[tests]]
+name = "accepts_sibling_rescue_clauses_without_stacking_depth"
+source = '''
+def perform
+  yield
+rescue FirstError
+  handle_first
+rescue SecondError
+  if retryable?
+    retry_later
+  end
+rescue ThirdError
+  if reportable?
+    report
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+CountBlocks = false
+CountModifierForms = false
+Max = 3
+
+[[tests]]
 name = "rubocopcopmetricsblocknesting_when_countblocks_is_false_accepts_nested_multiline_blocks"
 source = '''
 if a

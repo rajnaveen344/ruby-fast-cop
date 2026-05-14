@@ -4,6 +4,13 @@ severity = "warning"
 implemented = true
 
 [[tests]]
+name = "does_not_register_an_offense_when_mixin_argument_is_not_a_constant"
+source = '''
+Sidekiq::Web::Action.send(:include, mod)
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintsendwithmixinargument_registers_an_offense_when_using_send_with_include"
 source = '''
 Foo.send(:include, Bar)

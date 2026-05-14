@@ -12,15 +12,24 @@ const MSG: &str = "Non-local exit from iterator, without return value. \
 pub struct NonLocalExitFromIterator;
 
 impl NonLocalExitFromIterator {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for NonLocalExitFromIterator {
-    fn name(&self) -> &'static str { "Lint/NonLocalExitFromIterator" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/NonLocalExitFromIterator"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -56,7 +65,9 @@ impl<'a> Visitor<'a> {
         // Check for explicit params or implicit (numbered/it) params
         let has_params = block_node.parameters().is_some();
         let has_implicit = if !has_params {
-            block_node.body().map_or(false, |body| self.has_implicit_params(&body))
+            block_node
+                .body()
+                .map_or(false, |body| self.has_implicit_params(&body))
         } else {
             false
         };
@@ -81,8 +92,10 @@ impl<'a> Visitor<'a> {
                     || name.as_ref() == "it"
             }
             // Stop at scope barriers
-            Node::DefNode { .. } | Node::LambdaNode { .. } | Node::SingletonClassNode { .. } |
-            Node::BlockNode { .. } => false,
+            Node::DefNode { .. }
+            | Node::LambdaNode { .. }
+            | Node::SingletonClassNode { .. }
+            | Node::BlockNode { .. } => false,
             _ => self.has_implicit_params_in_stmts(node),
         }
     }
@@ -100,7 +113,9 @@ impl<'a> Visitor<'a> {
             Node::ReturnNode { .. } => {
                 let ret = node.as_return_node().unwrap();
                 // Only flag return without value
-                let has_value = ret.arguments().map_or(false, |a| a.arguments().iter().count() > 0);
+                let has_value = ret
+                    .arguments()
+                    .map_or(false, |a| a.arguments().iter().count() > 0);
                 if !has_value {
                     let start = ret.keyword_loc().start_offset();
                     let end = ret.keyword_loc().end_offset();
@@ -114,9 +129,7 @@ impl<'a> Visitor<'a> {
                 }
             }
             // Stop at scope barriers
-            Node::DefNode { .. } |
-            Node::SingletonClassNode { .. } |
-            Node::LambdaNode { .. } => {}
+            Node::DefNode { .. } | Node::SingletonClassNode { .. } | Node::LambdaNode { .. } => {}
             Node::BlockNode { .. } => {
                 // Recurse into nested blocks — they may contain `return` that scopes
                 // to an outer qualifying block (RuboCop walks up through ancestors)
@@ -152,7 +165,9 @@ impl<'a> Visitor<'a> {
             Node::IfNode { .. } => {
                 let n = node.as_if_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for c in s.body().iter() { self.find_bare_returns(&c); }
+                    for c in s.body().iter() {
+                        self.find_bare_returns(&c);
+                    }
                 }
                 if let Some(sub) = n.subsequent() {
                     self.find_bare_returns(&sub);
@@ -161,36 +176,48 @@ impl<'a> Visitor<'a> {
             Node::UnlessNode { .. } => {
                 let n = node.as_unless_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for c in s.body().iter() { self.find_bare_returns(&c); }
+                    for c in s.body().iter() {
+                        self.find_bare_returns(&c);
+                    }
                 }
                 if let Some(else_branch) = n.else_clause() {
                     if let Some(s) = else_branch.statements() {
-                        for c in s.body().iter() { self.find_bare_returns(&c); }
+                        for c in s.body().iter() {
+                            self.find_bare_returns(&c);
+                        }
                     }
                 }
             }
             Node::ElseNode { .. } => {
                 let n = node.as_else_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for c in s.body().iter() { self.find_bare_returns(&c); }
+                    for c in s.body().iter() {
+                        self.find_bare_returns(&c);
+                    }
                 }
             }
             Node::BeginNode { .. } => {
                 let n = node.as_begin_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for c in s.body().iter() { self.find_bare_returns(&c); }
+                    for c in s.body().iter() {
+                        self.find_bare_returns(&c);
+                    }
                 }
             }
             Node::WhileNode { .. } => {
                 let n = node.as_while_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for c in s.body().iter() { self.find_bare_returns(&c); }
+                    for c in s.body().iter() {
+                        self.find_bare_returns(&c);
+                    }
                 }
             }
             Node::UntilNode { .. } => {
                 let n = node.as_until_node().unwrap();
                 if let Some(s) = n.statements() {
-                    for c in s.body().iter() { self.find_bare_returns(&c); }
+                    for c in s.body().iter() {
+                        self.find_bare_returns(&c);
+                    }
                 }
             }
             _ => {}
@@ -205,4 +232,6 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 }
 
-crate::register_cop!("Lint/NonLocalExitFromIterator", |_cfg| Some(Box::new(NonLocalExitFromIterator::new())));
+crate::register_cop!("Lint/NonLocalExitFromIterator", |_cfg| Some(Box::new(
+    NonLocalExitFromIterator::new()
+)));

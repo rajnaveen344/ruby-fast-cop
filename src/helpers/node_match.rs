@@ -46,7 +46,11 @@ pub fn call_method_name<'a>(node: &Node<'a>) -> Option<Cow<'a, str>> {
 /// Returns the `CallNode` view of `node` if its method name equals `name`.
 pub fn as_call_named<'a>(node: &Node<'a>, name: &str) -> Option<CallNode<'a>> {
     let call = node.as_call_node()?;
-    if node_name!(call) == name { Some(call) } else { None }
+    if node_name!(call) == name {
+        Some(call)
+    } else {
+        None
+    }
 }
 
 /// True if `node` is a `CallNode` whose method name equals `name`.

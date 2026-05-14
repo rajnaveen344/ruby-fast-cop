@@ -9,15 +9,24 @@ use ruby_prism::{Node, Visit};
 pub struct DuplicateMatchPattern;
 
 impl DuplicateMatchPattern {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicateMatchPattern {
-    fn name(&self) -> &'static str { "Lint/DuplicateMatchPattern" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateMatchPattern"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -61,7 +70,11 @@ impl<'a> Visitor<'a> {
         let mut id = match pattern {
             Node::HashPatternNode { .. } => {
                 let hp = pattern.as_hash_pattern_node().unwrap();
-                let mut parts: Vec<String> = hp.elements().iter().map(|e| self.src_of(&e).to_string()).collect();
+                let mut parts: Vec<String> = hp
+                    .elements()
+                    .iter()
+                    .map(|e| self.src_of(&e).to_string())
+                    .collect();
                 if let Some(rest) = hp.rest() {
                     parts.push(self.src_of(&rest).to_string());
                 }
@@ -100,7 +113,9 @@ impl<'a> Visit<'_> for Visitor<'a> {
     fn visit_case_match_node(&mut self, node: &ruby_prism::CaseMatchNode) {
         let mut seen: Vec<String> = Vec::new();
         for cond in node.conditions().iter() {
-            let Some(in_node) = cond.as_in_node() else { continue };
+            let Some(in_node) = cond.as_in_node() else {
+                continue;
+            };
             let (inner_pattern, guard) = self.split_guard(in_node.pattern());
             let id = self.pattern_identity(&inner_pattern, &guard);
             if seen.contains(&id) {

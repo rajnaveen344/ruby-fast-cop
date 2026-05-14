@@ -104,4 +104,6 @@ impl Cop for YAMLFileRead {
     }
 }
 
-crate::register_cop!("Style/YAMLFileRead", |_cfg| Some(Box::new(YAMLFileRead::new())));
+crate::register_cop!("Style/YAMLFileRead", |_cfg| Some(Box::new(
+    YAMLFileRead::new()
+)));

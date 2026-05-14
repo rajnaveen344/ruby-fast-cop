@@ -41,11 +41,7 @@ impl Cop for RedundantCondition {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Collect comment ranges for "no autocorrect when has comment" check
         let comment_ranges: Vec<(usize, usize)> = {
             let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -103,7 +99,9 @@ impl<'a> RedundantConditionVisitor<'a> {
     }
 
     fn range_has_comment(&self, start: usize, end: usize) -> bool {
-        self.comment_ranges.iter().any(|(s, _)| *s >= start && *s < end)
+        self.comment_ranges
+            .iter()
+            .any(|(s, _)| *s >= start && *s < end)
     }
 
     fn node_has_comment(&self, node: &Node) -> bool {
@@ -142,7 +140,10 @@ impl<'a> RedundantConditionVisitor<'a> {
                 self.ternary_question_colon_range(node)
             }
         } else {
-            (node.location().start_offset(), node.predicate().location().end_offset())
+            (
+                node.location().start_offset(),
+                node.predicate().location().end_offset(),
+            )
         };
 
         let has_comment = self.if_node_has_descendant_comment(node);
@@ -153,9 +154,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             Some(self.compute_if_correction(node, is_ternary, parent_is_call))
         };
 
-        let offense = self.ctx.offense_with_range(
-            COP_NAME, message, Severity::Convention, start, end,
-        );
+        let offense =
+            self.ctx
+                .offense_with_range(COP_NAME, message, Severity::Convention, start, end);
         let offense = if let Some(c) = correction {
             offense.with_correction(c)
         } else {
@@ -222,13 +223,11 @@ impl<'a> RedundantConditionVisitor<'a> {
         // Replace "? <if_branch> :" with "||"
         let (q_pos, c_pos) = self.ternary_question_colon_range(node);
 
-        let mut edits = vec![
-            Edit {
-                start_offset: q_pos,
-                end_offset: c_pos,
-                replacement: "||".to_string(),
-            }
-        ];
+        let mut edits = vec![Edit {
+            start_offset: q_pos,
+            end_offset: c_pos,
+            replacement: "||".to_string(),
+        }];
 
         // If else branch is range type → wrap in parens
         if self.is_else_branch_range_node(node) {
@@ -276,11 +275,17 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return String::new(),
         };
         let body: Vec<_> = stmts.body().iter().collect();
-        if body.len() != 1 { return String::new(); }
+        if body.len() != 1 {
+            return String::new();
+        }
         self.else_source_simple(&body[0])
     }
 
-    fn correct_branches_have_method(&self, node: &ruby_prism::IfNode, parent_is_call: bool) -> Correction {
+    fn correct_branches_have_method(
+        &self,
+        node: &ruby_prism::IfNode,
+        parent_is_call: bool,
+    ) -> Correction {
         let node_start = node.location().start_offset();
         let node_end = node.location().end_offset();
 
@@ -322,7 +327,8 @@ impl<'a> RedundantConditionVisitor<'a> {
             let if_arg = &if_arg_list[0];
             let if_arg_src = self.src(if_arg);
 
-            let method_end = if_call.message_loc()
+            let method_end = if_call
+                .message_loc()
                 .map(|l| l.end_offset())
                 .unwrap_or(if_call.location().start_offset());
 
@@ -351,7 +357,11 @@ impl<'a> RedundantConditionVisitor<'a> {
         }
     }
 
-    fn correct_branches_have_assignment(&self, node: &ruby_prism::IfNode, parent_is_call: bool) -> Correction {
+    fn correct_branches_have_assignment(
+        &self,
+        node: &ruby_prism::IfNode,
+        parent_is_call: bool,
+    ) -> Correction {
         let node_start = node.location().start_offset();
         let node_end = node.location().end_offset();
 
@@ -391,7 +401,10 @@ impl<'a> RedundantConditionVisitor<'a> {
                 self.format_else_value(&v)
             }
             Node::InstanceVariableWriteNode { .. } => {
-                let v = else_branch.as_instance_variable_write_node().unwrap().value();
+                let v = else_branch
+                    .as_instance_variable_write_node()
+                    .unwrap()
+                    .value();
                 self.format_else_value(&v)
             }
             Node::ClassVariableWriteNode { .. } => {
@@ -433,7 +446,6 @@ impl<'a> RedundantConditionVisitor<'a> {
         }
     }
 
-
     fn correct_arithmetic_op(&self, node: &ruby_prism::IfNode, parent_is_call: bool) -> Correction {
         let node_start = node.location().start_offset();
         let node_end = node.location().end_offset();
@@ -473,7 +485,10 @@ impl<'a> RedundantConditionVisitor<'a> {
         // RuboCop: arithmetic_op: `receiver op (if_arg || else_arg)`
         // e.g. @value - (foo || 'bar')
         // receiver_src is the if_branch receiver (e.g. "@value")
-        let replacement = format!("{} {} ({} || {})", receiver_src, method_name, cond_src, else_arg_src);
+        let replacement = format!(
+            "{} {} ({} || {})",
+            receiver_src, method_name, cond_src, else_arg_src
+        );
         let replacement = if parent_is_call {
             format!("({})", replacement)
         } else {
@@ -558,7 +573,9 @@ impl<'a> RedundantConditionVisitor<'a> {
                 let kw_start = wn.keyword_loc().start_offset();
                 let body_start = if let Some(body) = wn.statements() {
                     body.location().start_offset()
-                } else { kw_start };
+                } else {
+                    kw_start
+                };
                 kw_start > body_start
             }
             Node::UntilNode { .. } => {
@@ -566,7 +583,9 @@ impl<'a> RedundantConditionVisitor<'a> {
                 let kw_start = un.keyword_loc().start_offset();
                 let body_start = if let Some(body) = un.statements() {
                     body.location().start_offset()
-                } else { kw_start };
+                } else {
+                    kw_start
+                };
                 kw_start > body_start
             }
             Node::RangeNode { .. } => true,
@@ -574,12 +593,18 @@ impl<'a> RedundantConditionVisitor<'a> {
             Node::AndNode { .. } => {
                 // check if "and" keyword form (semantic)
                 let an = node.as_and_node().unwrap();
-                let op = self.ctx.src(an.operator_loc().start_offset(), an.operator_loc().end_offset());
+                let op = self.ctx.src(
+                    an.operator_loc().start_offset(),
+                    an.operator_loc().end_offset(),
+                );
                 op == "and"
             }
             Node::OrNode { .. } => {
                 let on = node.as_or_node().unwrap();
-                let op = self.ctx.src(on.operator_loc().start_offset(), on.operator_loc().end_offset());
+                let op = self.ctx.src(
+                    on.operator_loc().start_offset(),
+                    on.operator_loc().end_offset(),
+                );
                 op == "or"
             }
             _ => false,
@@ -624,9 +649,31 @@ impl<'a> RedundantConditionVisitor<'a> {
     }
 
     fn is_operator_method_name(&self, name: &str) -> bool {
-        matches!(name, "+" | "-" | "*" | "/" | "%" | "**" | "<<" | ">>" |
-            "==" | "!=" | "<" | ">" | "<=" | ">=" | "<=>" |
-            "&" | "|" | "^" | "~" | "[]" | "[]=" | "=~" | "!~")
+        matches!(
+            name,
+            "+" | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "**"
+                | "<<"
+                | ">>"
+                | "=="
+                | "!="
+                | "<"
+                | ">"
+                | "<="
+                | ">="
+                | "<=>"
+                | "&"
+                | "|"
+                | "^"
+                | "~"
+                | "[]"
+                | "[]="
+                | "=~"
+                | "!~"
+        )
     }
 
     fn branches_have_arithmetic_op(&self, node: &ruby_prism::IfNode) -> bool {
@@ -636,7 +683,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let if_body: Vec<_> = if_stmts.body().iter().collect();
-        if if_body.len() != 1 { return false; }
+        if if_body.len() != 1 {
+            return false;
+        }
 
         let sub = match node.subsequent() {
             Some(s) => s,
@@ -651,7 +700,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let else_body: Vec<_> = else_stmts.body().iter().collect();
-        if else_body.len() != 1 { return false; }
+        if else_body.len() != 1 {
+            return false;
+        }
 
         let if_branch = &if_body[0];
         let else_branch = &else_body[0];
@@ -672,12 +723,16 @@ impl<'a> RedundantConditionVisitor<'a> {
         }
 
         let else_name = String::from_utf8_lossy(else_call.name().as_slice()).to_string();
-        if if_name != else_name { return false; }
+        if if_name != else_name {
+            return false;
+        }
 
         // Same receiver
         match (if_call.receiver(), else_call.receiver()) {
             (Some(ir), Some(er)) => {
-                if self.src(&ir) != self.src(&er) { return false; }
+                if self.src(&ir) != self.src(&er) {
+                    return false;
+                }
             }
             (None, None) => {}
             _ => return false,
@@ -689,7 +744,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let if_arg_list: Vec<_> = if_args.arguments().iter().collect();
-        if if_arg_list.len() != 1 { return false; }
+        if if_arg_list.len() != 1 {
+            return false;
+        }
         let cond_src = self.src(&condition);
         let if_arg_src = self.src(&if_arg_list[0]);
         cond_src == if_arg_src
@@ -722,7 +779,10 @@ impl<'a> RedundantConditionVisitor<'a> {
 
         match (q_pos, c_pos) {
             (Some(q), Some(c)) => (q, c),
-            _ => (node.location().start_offset(), node.predicate().location().end_offset()),
+            _ => (
+                node.location().start_offset(),
+                node.predicate().location().end_offset(),
+            ),
         }
     }
 
@@ -753,7 +813,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let body: Vec<_> = stmts.body().iter().collect();
-        if body.len() != 1 { return false; }
+        if body.len() != 1 {
+            return false;
+        }
         matches!(&body[0], Node::RangeNode { .. })
     }
 
@@ -767,16 +829,17 @@ impl<'a> RedundantConditionVisitor<'a> {
         let start = node.location().start_offset();
         let end = node.predicate().location().end_offset();
 
-        let has_comment = self.range_has_comment(node.location().start_offset(), node.location().end_offset());
+        let has_comment =
+            self.range_has_comment(node.location().start_offset(), node.location().end_offset());
         let correction = if has_comment {
             None
         } else {
             Some(self.compute_unless_correction(node))
         };
 
-        let offense = self.ctx.offense_with_range(
-            COP_NAME, MSG, Severity::Convention, start, end,
-        );
+        let offense = self
+            .ctx
+            .offense_with_range(COP_NAME, MSG, Severity::Convention, start, end);
         let offense = if let Some(c) = correction {
             offense.with_correction(c)
         } else {
@@ -921,7 +984,11 @@ impl<'a> RedundantConditionVisitor<'a> {
         if !method_name.ends_with('?') {
             return false;
         }
-        if self.allowed_methods.iter().any(|m| m == method_name.as_ref()) {
+        if self
+            .allowed_methods
+            .iter()
+            .any(|m| m == method_name.as_ref())
+        {
             return false;
         }
         if !matches!(if_branch, Node::TrueNode { .. }) {
@@ -953,7 +1020,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let if_body: Vec<_> = if_stmts.body().iter().collect();
-        if if_body.len() != 1 { return false; }
+        if if_body.len() != 1 {
+            return false;
+        }
 
         let sub = match node.subsequent() {
             Some(s) => s,
@@ -968,7 +1037,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let else_body: Vec<_> = else_stmts.body().iter().collect();
-        if else_body.len() != 1 { return false; }
+        if else_body.len() != 1 {
+            return false;
+        }
 
         let if_name = self.assignment_name(&if_body[0]);
         let else_name = self.assignment_name(&else_body[0]);
@@ -990,7 +1061,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let if_body: Vec<_> = if_stmts.body().iter().collect();
-        if if_body.len() != 1 { return false; }
+        if if_body.len() != 1 {
+            return false;
+        }
 
         let sub = match node.subsequent() {
             Some(s) => s,
@@ -1005,12 +1078,16 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let else_body: Vec<_> = else_stmts.body().iter().collect();
-        if else_body.len() != 1 { return false; }
+        if else_body.len() != 1 {
+            return false;
+        }
 
         let if_branch = &if_body[0];
         let else_branch = &else_body[0];
 
-        if !self.is_single_argument_method(if_branch) || !self.is_single_argument_method(else_branch) {
+        if !self.is_single_argument_method(if_branch)
+            || !self.is_single_argument_method(else_branch)
+        {
             return false;
         }
         if !self.same_method(if_branch, else_branch) {
@@ -1041,7 +1118,9 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let name = String::from_utf8_lossy(call.name().as_slice());
-        if name == "[]" { return false; }
+        if name == "[]" {
+            return false;
+        }
         if let Some(args) = call.arguments() {
             let arg_list: Vec<_> = args.arguments().iter().collect();
             if arg_list.len() == 1 && !self.argument_with_operator(&arg_list[0]) {
@@ -1061,7 +1140,10 @@ impl<'a> RedundantConditionVisitor<'a> {
             if let Some(kw_hash) = node.as_keyword_hash_node() {
                 let elements: Vec<_> = kw_hash.elements().iter().collect();
                 if let Some(first) = elements.first() {
-                    matches!(first, Node::AssocSplatNode { .. } | Node::ForwardingArgumentsNode { .. })
+                    matches!(
+                        first,
+                        Node::AssocSplatNode { .. } | Node::ForwardingArgumentsNode { .. }
+                    )
                 } else {
                     false
                 }
@@ -1082,7 +1164,9 @@ impl<'a> RedundantConditionVisitor<'a> {
         };
         let a_name = String::from_utf8_lossy(a_call.name().as_slice());
         let b_name = String::from_utf8_lossy(b_call.name().as_slice());
-        if a_name != b_name { return false; }
+        if a_name != b_name {
+            return false;
+        }
         match (a_call.receiver(), b_call.receiver()) {
             (Some(ar), Some(br)) => self.src(&ar) == self.src(&br),
             (None, None) => true,
@@ -1191,12 +1275,17 @@ impl<'a> RedundantConditionVisitor<'a> {
         body.len() == 1
     }
 
-    fn get_else_single_node_info(&self, subsequent: Option<Node>) -> Option<(String, ElseNodeType, String)> {
+    fn get_else_single_node_info(
+        &self,
+        subsequent: Option<Node>,
+    ) -> Option<(String, ElseNodeType, String)> {
         let sub = subsequent?;
         let else_node = sub.as_else_node()?;
         let stmts = else_node.statements()?;
         let body: Vec<_> = stmts.body().iter().collect();
-        if body.len() != 1 { return None; }
+        if body.len() != 1 {
+            return None;
+        }
 
         let node_type = if matches!(&body[0], Node::IfNode { .. }) {
             ElseNodeType::IfType
@@ -1211,7 +1300,11 @@ impl<'a> RedundantConditionVisitor<'a> {
             ElseNodeType::Normal
         };
 
-        Some((self.src(&body[0]).to_string(), node_type, self.src(&body[0]).to_string()))
+        Some((
+            self.src(&body[0]).to_string(),
+            node_type,
+            self.src(&body[0]).to_string(),
+        ))
     }
 
     fn compute_true_branch_correction(
@@ -1235,14 +1328,18 @@ impl<'a> RedundantConditionVisitor<'a> {
             let else_node = sub.as_else_node()?;
             let stmts = else_node.statements()?;
             let body: Vec<_> = stmts.body().iter().collect();
-            if body.len() != 1 { return None; }
+            if body.len() != 1 {
+                return None;
+            }
             self.src(&body[0]).to_string()
         } else {
             let sub = node.subsequent()?;
             let else_node = sub.as_else_node()?;
             let stmts = else_node.statements()?;
             let body: Vec<_> = stmts.body().iter().collect();
-            if body.len() != 1 { return None; }
+            if body.len() != 1 {
+                return None;
+            }
             self.src(&body[0]).to_string()
         };
 
@@ -1271,8 +1368,12 @@ impl<'a> RedundantConditionVisitor<'a> {
             None => return false,
         };
         let if_body: Vec<_> = if_stmts.body().iter().collect();
-        if if_body.len() != 1 { return false; }
-        if !matches!(&if_body[0], Node::TrueNode { .. }) { return false; }
+        if if_body.len() != 1 {
+            return false;
+        }
+        if !matches!(&if_body[0], Node::TrueNode { .. }) {
+            return false;
+        }
         let call = match node.predicate().as_call_node() {
             Some(c) => c,
             None => return false,
@@ -1284,7 +1385,8 @@ impl<'a> RedundantConditionVisitor<'a> {
     fn wrap_predicate_args(&self, call: ruby_prism::CallNode) -> String {
         // foo? arg → foo?(arg)
         let name = String::from_utf8_lossy(call.name().as_slice()).to_string();
-        let method_end = call.message_loc()
+        let method_end = call
+            .message_loc()
             .map(|l| l.end_offset())
             .unwrap_or_else(|| call.location().end_offset());
         let prefix = if let Some(recv) = call.receiver() {
@@ -1301,7 +1403,11 @@ impl<'a> RedundantConditionVisitor<'a> {
         // Get args source
         let args_src = if let Some(args) = call.arguments() {
             let arg_list: Vec<_> = args.arguments().iter().collect();
-            arg_list.iter().map(|a| self.src(a)).collect::<Vec<_>>().join(", ")
+            arg_list
+                .iter()
+                .map(|a| self.src(a))
+                .collect::<Vec<_>>()
+                .join(", ")
         } else {
             String::new()
         };
@@ -1363,7 +1469,11 @@ crate::register_cop!("Style/RedundantCondition", |cfg| {
     let allowed_methods = cop_config
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(|| vec!["infinite?".to_string(), "nonzero?".to_string()]);
     Some(Box::new(RedundantCondition::with_config(allowed_methods)))
 });

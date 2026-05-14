@@ -21,7 +21,8 @@ impl ConstantName {
 
     /// SCREAMING_SNAKE_CASE: all chars must be uppercase letters (Unicode), digits, or underscores.
     fn is_screaming_snake(name: &str) -> bool {
-        name.chars().all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_')
+        name.chars()
+            .all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_')
     }
 
     /// RuboCop's `allowed_assignment?`:
@@ -114,7 +115,10 @@ impl ConstantName {
 
     fn stmts_has_const(stmts: &ruby_prism::StatementsNode) -> bool {
         stmts.body().iter().any(|n| {
-            matches!(n, Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. })
+            matches!(
+                n,
+                Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
+            )
         })
     }
 }
@@ -197,7 +201,10 @@ impl Cop for ConstantName {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = ConstantNameVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = ConstantNameVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }

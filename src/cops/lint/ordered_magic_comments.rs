@@ -3,10 +3,10 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/ordered_magic_comments.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Offense, Severity};
-use ruby_prism::ProgramNode;
 #[allow(unused_imports)]
 use crate::offense::Edit;
+use crate::offense::{Correction, Offense, Severity};
+use ruby_prism::ProgramNode;
 
 #[derive(Default)]
 pub struct OrderedMagicComments;
@@ -106,7 +106,9 @@ impl Cop for OrderedMagicComments {
                         let frz_offset = {
                             let mut o = 0usize;
                             for (j, l) in lines.iter().enumerate() {
-                                if j == frz_idx { break; }
+                                if j == frz_idx {
+                                    break;
+                                }
                                 o += l.len() + 1; // +1 for \n
                             }
                             o
@@ -118,8 +120,16 @@ impl Cop for OrderedMagicComments {
                         use crate::offense::Edit;
                         let correction = crate::offense::Correction {
                             edits: vec![
-                                Edit { start_offset: frz_offset, end_offset: frz_offset + frz_len, replacement: line.to_string() },
-                                Edit { start_offset: start, end_offset: end, replacement: frz_line.to_string() },
+                                Edit {
+                                    start_offset: frz_offset,
+                                    end_offset: frz_offset + frz_len,
+                                    replacement: line.to_string(),
+                                },
+                                Edit {
+                                    start_offset: start,
+                                    end_offset: end,
+                                    replacement: frz_line.to_string(),
+                                },
                             ],
                         };
 

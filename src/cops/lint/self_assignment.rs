@@ -13,17 +13,25 @@ pub struct LintSelfAssignment {
 
 impl LintSelfAssignment {
     pub fn new(allow_rbs_inline_annotation: bool) -> Self {
-        Self { allow_rbs_inline_annotation }
+        Self {
+            allow_rbs_inline_annotation,
+        }
     }
 }
 
 impl Default for LintSelfAssignment {
-    fn default() -> Self { Self::new(false) }
+    fn default() -> Self {
+        Self::new(false)
+    }
 }
 
 impl Cop for LintSelfAssignment {
-    fn name(&self) -> &'static str { "Lint/SelfAssignment" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/SelfAssignment"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = SelfAssignmentVisitor {
@@ -62,12 +70,23 @@ impl<'a> SelfAssignmentVisitor<'a> {
             return;
         }
         self.offenses.push(self.ctx.offense_with_range(
-            self.cop.name(), MSG, self.cop.severity(), start, end,
+            self.cop.name(),
+            MSG,
+            self.cop.severity(),
+            start,
+            end,
         ));
     }
 
     /// Check simple variable self-assignment: lvar = lvar, ivar = ivar, etc.
-    fn check_simple_assignment(&mut self, node_start: usize, node_end: usize, lhs_name: &str, rhs: &Node, expected_rhs_type: &str) {
+    fn check_simple_assignment(
+        &mut self,
+        node_start: usize,
+        node_end: usize,
+        lhs_name: &str,
+        rhs: &Node,
+        expected_rhs_type: &str,
+    ) {
         let rhs_matches = match (expected_rhs_type, rhs) {
             ("lvar", Node::LocalVariableReadNode { .. }) => {
                 let r = rhs.as_local_variable_read_node().unwrap();
@@ -105,7 +124,9 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
         self.check_simple_assignment(
             node.location().start_offset(),
             node.location().end_offset(),
-            &lhs_name, &rhs, "lvar",
+            &lhs_name,
+            &rhs,
+            "lvar",
         );
         ruby_prism::visit_local_variable_write_node(self, node);
     }
@@ -116,7 +137,9 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
         self.check_simple_assignment(
             node.location().start_offset(),
             node.location().end_offset(),
-            &lhs_name, &rhs, "ivar",
+            &lhs_name,
+            &rhs,
+            "ivar",
         );
         ruby_prism::visit_instance_variable_write_node(self, node);
     }
@@ -127,7 +150,9 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
         self.check_simple_assignment(
             node.location().start_offset(),
             node.location().end_offset(),
-            &lhs_name, &rhs, "cvar",
+            &lhs_name,
+            &rhs,
+            "cvar",
         );
         ruby_prism::visit_class_variable_write_node(self, node);
     }
@@ -138,7 +163,9 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
         self.check_simple_assignment(
             node.location().start_offset(),
             node.location().end_offset(),
-            &lhs_name, &rhs, "gvar",
+            &lhs_name,
+            &rhs,
+            "gvar",
         );
         ruby_prism::visit_global_variable_write_node(self, node);
     }
@@ -180,9 +207,10 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
             return;
         }
 
-        let all_match = lefts.iter().zip(rhs_elements.iter()).all(|(lhs, rhs_elem)| {
-            rhs_matches_lhs(rhs_elem, lhs)
-        });
+        let all_match = lefts
+            .iter()
+            .zip(rhs_elements.iter())
+            .all(|(lhs, rhs_elem)| rhs_matches_lhs(rhs_elem, lhs));
 
         if all_match {
             // For RBS check, use the first LHS element
@@ -218,7 +246,10 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
 
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
         // foo &&= foo
         let lhs_name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let rhs = node.value();
@@ -240,7 +271,13 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
 
         if method == "[]=" {
             self.handle_key_assignment(node);
-        } else if method.ends_with('=') && method != "==" && method != "!=" && method != "<=" && method != ">=" && method != "===" {
+        } else if method.ends_with('=')
+            && method != "=="
+            && method != "!="
+            && method != "<="
+            && method != ">="
+            && method != "==="
+        {
             self.handle_attribute_assignment(node);
         }
 
@@ -450,5 +487,7 @@ struct Cfg {
 
 crate::register_cop!("Lint/SelfAssignment", |cfg| {
     let c: Cfg = cfg.typed("Lint/SelfAssignment");
-    Some(Box::new(LintSelfAssignment::new(c.allow_rbs_inline_annotation)))
+    Some(Box::new(LintSelfAssignment::new(
+        c.allow_rbs_inline_annotation,
+    )))
 });

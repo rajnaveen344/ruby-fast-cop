@@ -9,19 +9,31 @@ pub struct EmptyWhen {
 }
 
 impl EmptyWhen {
-    pub fn new(allow_comments: bool) -> Self { Self { allow_comments } }
+    pub fn new(allow_comments: bool) -> Self {
+        Self { allow_comments }
+    }
 }
 
 impl Default for EmptyWhen {
-    fn default() -> Self { Self::new(true) }
+    fn default() -> Self {
+        Self::new(true)
+    }
 }
 
 impl Cop for EmptyWhen {
-    fn name(&self) -> &'static str { "Lint/EmptyWhen" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EmptyWhen"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -67,7 +79,8 @@ impl<'a> Visitor<'a> {
             if let Some(then_loc) = when_node.then_keyword_loc() {
                 let after_then = then_loc.end_offset();
                 // Check to end of same line
-                let eol = self.ctx.source[after_then..].find('\n')
+                let eol = self.ctx.source[after_then..]
+                    .find('\n')
                     .map_or(self.ctx.source.len(), |p| after_then + p);
                 if self.has_comment_in_range(after_then, eol) {
                     return;
@@ -79,7 +92,8 @@ impl<'a> Visitor<'a> {
         let start = when_node.location().start_offset();
         // Offense covers `when` up to and including the conditions (end of conditions list)
         let conditions: Vec<_> = when_node.conditions().iter().collect();
-        let end = conditions.last()
+        let end = conditions
+            .last()
             .map(|c| c.location().end_offset())
             .unwrap_or(start + 4);
 

@@ -31,8 +31,13 @@ impl ErbNewArgumentsVisitor<'_> {
             }
             Node::ConstantPathNode { .. } => {
                 let cp = node.as_constant_path_node().unwrap();
-                if cp.parent().is_some() { return false; }
-                let const_id = match cp.name() { Some(id) => id, None => return false };
+                if cp.parent().is_some() {
+                    return false;
+                }
+                let const_id = match cp.name() {
+                    Some(id) => id,
+                    None => return false,
+                };
                 let name = String::from_utf8_lossy(const_id.as_slice());
                 name == "ERB"
             }
@@ -99,7 +104,11 @@ impl ErbNewArgumentsVisitor<'_> {
                 ev_src
             );
             new_offenses.push(self.ctx.offense_with_range(
-                "Lint/ErbNewArguments", &msg, Severity::Warning, loc.start_offset(), loc.end_offset(),
+                "Lint/ErbNewArguments",
+                &msg,
+                Severity::Warning,
+                loc.start_offset(),
+                loc.end_offset(),
             ));
         }
 
@@ -114,7 +123,11 @@ impl ErbNewArgumentsVisitor<'_> {
                 tm_src
             );
             new_offenses.push(self.ctx.offense_with_range(
-                "Lint/ErbNewArguments", &msg, Severity::Warning, loc.start_offset(), loc.end_offset(),
+                "Lint/ErbNewArguments",
+                &msg,
+                Severity::Warning,
+                loc.start_offset(),
+                loc.end_offset(),
             ));
         }
 
@@ -125,7 +138,11 @@ impl ErbNewArgumentsVisitor<'_> {
             let loc = node_ref.location();
             let msg = "Passing safe_level with the 2nd argument of `ERB.new` is deprecated. Do not use it, and specify other arguments as keyword arguments.";
             new_offenses.push(self.ctx.offense_with_range(
-                "Lint/ErbNewArguments", msg, Severity::Warning, loc.start_offset(), loc.end_offset(),
+                "Lint/ErbNewArguments",
+                msg,
+                Severity::Warning,
+                loc.start_offset(),
+                loc.end_offset(),
             ));
         }
 
@@ -201,7 +218,10 @@ impl Cop for ErbNewArguments {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = ErbNewArgumentsVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = ErbNewArgumentsVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }

@@ -17,14 +17,20 @@ use ruby_prism::{Node, Visit};
 pub struct UnescapedBracketInRegexp;
 
 impl UnescapedBracketInRegexp {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const MSG: &str = "Regular expression has `]` without escape.";
 
 impl Cop for UnescapedBracketInRegexp {
-    fn name(&self) -> &'static str { "Lint/UnescapedBracketInRegexp" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UnescapedBracketInRegexp"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -34,7 +40,10 @@ impl Cop for UnescapedBracketInRegexp {
     }
 }
 
-struct V<'a, 'b> { ctx: &'a CheckContext<'b>, out: Vec<Offense> }
+struct V<'a, 'b> {
+    ctx: &'a CheckContext<'b>,
+    out: Vec<Offense>,
+}
 
 impl<'a, 'b> V<'a, 'b> {
     /// Scan regexp content (between delimiters or inside string for Regexp.new).
@@ -77,12 +86,15 @@ impl<'a, 'b> V<'a, 'b> {
                 } else if pattern_pos != 0 {
                     // Unescaped `]` outside char class, not first char.
                     self.out.push(
-                        self.ctx.offense_with_range(
-                            "Lint/UnescapedBracketInRegexp",
-                            MSG,
-                            Severity::Warning,
-                            i, i + 1,
-                        ).with_correction(Correction::replace(i, i + 1, "\\]")),
+                        self.ctx
+                            .offense_with_range(
+                                "Lint/UnescapedBracketInRegexp",
+                                MSG,
+                                Severity::Warning,
+                                i,
+                                i + 1,
+                            )
+                            .with_correction(Correction::replace(i, i + 1, "\\]")),
                     );
                 }
                 i += 1;
@@ -104,12 +116,15 @@ impl<'a, 'b> V<'a, 'b> {
 
     fn handle_call(&mut self, node: &ruby_prism::CallNode) {
         let method_name = String::from_utf8_lossy(node.name().as_slice()).into_owned();
-        if method_name != "new" && method_name != "compile" { return; }
+        if method_name != "new" && method_name != "compile" {
+            return;
+        }
         // Receiver must be `Regexp` or `::Regexp`.
         let Some(recv) = node.receiver() else { return };
         let is_regexp = match recv {
             Node::ConstantReadNode { .. } => {
-                String::from_utf8_lossy(recv.as_constant_read_node().unwrap().name().as_slice()) == "Regexp"
+                String::from_utf8_lossy(recv.as_constant_read_node().unwrap().name().as_slice())
+                    == "Regexp"
             }
             Node::ConstantPathNode { .. } => {
                 let cp = recv.as_constant_path_node().unwrap();
@@ -118,29 +133,42 @@ impl<'a, 'b> V<'a, 'b> {
             }
             _ => false,
         };
-        if !is_regexp { return; }
+        if !is_regexp {
+            return;
+        }
 
         let Some(args) = node.arguments() else { return };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.is_empty() { return; }
+        if arg_list.is_empty() {
+            return;
+        }
         let first = &arg_list[0];
 
         // Skip if any argument contains interpolation (dstr).
-        if has_dstr(first) { return; }
+        if has_dstr(first) {
+            return;
+        }
 
         // Need a plain StringNode for first arg.
-        let Some(s) = first.as_string_node() else { return };
+        let Some(s) = first.as_string_node() else {
+            return;
+        };
         let content_loc = s.content_loc();
         self.scan(content_loc.start_offset(), content_loc.end_offset());
     }
 }
 
 fn has_dstr(node: &Node) -> bool {
-    if matches!(node, Node::InterpolatedStringNode { .. } | Node::InterpolatedSymbolNode { .. }) {
+    if matches!(
+        node,
+        Node::InterpolatedStringNode { .. } | Node::InterpolatedSymbolNode { .. }
+    ) {
         return true;
     }
     // Walk descendants looking for InterpolatedStringNode.
-    struct Finder { found: bool }
+    struct Finder {
+        found: bool,
+    }
     impl Visit<'_> for Finder {
         fn visit_interpolated_string_node(&mut self, _: &ruby_prism::InterpolatedStringNode) {
             self.found = true;
@@ -163,4 +191,6 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     }
 }
 
-crate::register_cop!("Lint/UnescapedBracketInRegexp", |_cfg| Some(Box::new(UnescapedBracketInRegexp::new())));
+crate::register_cop!("Lint/UnescapedBracketInRegexp", |_cfg| Some(Box::new(
+    UnescapedBracketInRegexp::new()
+)));

@@ -36,7 +36,8 @@ impl StaticClass {
         for el in elements {
             // bare access modifier
             if let Some(call) = el.as_call_node() {
-                if call.receiver().is_none() && call.arguments().is_none() && call.block().is_none() {
+                if call.receiver().is_none() && call.arguments().is_none() && call.block().is_none()
+                {
                     let m = node_name!(call);
                     match m.as_ref() {
                         "private" => current = "private",
@@ -227,4 +228,6 @@ impl StaticClass {
     }
 }
 
-crate::register_cop!("Style/StaticClass", |_cfg| Some(Box::new(StaticClass::new())));
+crate::register_cop!("Style/StaticClass", |_cfg| Some(Box::new(
+    StaticClass::new()
+)));

@@ -6,7 +6,11 @@ use ruby_prism::{Node, Visit};
 
 #[derive(Default)]
 pub struct SwapValues;
-impl SwapValues { pub fn new() -> Self { Self } }
+impl SwapValues {
+    pub fn new() -> Self {
+        Self
+    }
+}
 
 /// Info about a simple assignment: (lhs_text, rhs_text, rhs_node_start, rhs_node_end).
 fn simple_assign<'a>(n: &Node<'a>, source: &str) -> Option<(String, String, Node<'a>)> {
@@ -33,29 +37,54 @@ fn simple_assign<'a>(n: &Node<'a>, source: &str) -> Option<(String, String, Node
 }
 
 impl Cop for SwapValues {
-    fn name(&self) -> &'static str { "Style/SwapValues" }
+    fn name(&self) -> &'static str {
+        "Style/SwapValues"
+    }
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = V { ctx, offenses: Vec::new() };
+        let mut v = V {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
 }
 
-struct V<'a> { ctx: &'a CheckContext<'a>, offenses: Vec<Offense> }
+struct V<'a> {
+    ctx: &'a CheckContext<'a>,
+    offenses: Vec<Offense>,
+}
 
 impl<'a> V<'a> {
     fn check_stmts(&mut self, stmts: &[Node<'a>]) {
-        if stmts.len() < 3 { return; }
+        if stmts.len() < 3 {
+            return;
+        }
         for i in 0..stmts.len().saturating_sub(2) {
             let tmp = &stmts[i];
             let x = &stmts[i + 1];
             let y = &stmts[i + 2];
-            let (tmp_lhs, tmp_rhs, _) = match simple_assign(tmp, self.ctx.source) { Some(v) => v, None => continue };
-            let (x_lhs, x_rhs, _) = match simple_assign(x, self.ctx.source) { Some(v) => v, None => continue };
-            let (y_lhs, y_rhs, _) = match simple_assign(y, self.ctx.source) { Some(v) => v, None => continue };
-            if x_lhs != tmp_rhs { continue; }
-            if y_lhs != x_rhs { continue; }
-            if y_rhs != tmp_lhs { continue; }
+            let (tmp_lhs, tmp_rhs, _) = match simple_assign(tmp, self.ctx.source) {
+                Some(v) => v,
+                None => continue,
+            };
+            let (x_lhs, x_rhs, _) = match simple_assign(x, self.ctx.source) {
+                Some(v) => v,
+                None => continue,
+            };
+            let (y_lhs, y_rhs, _) = match simple_assign(y, self.ctx.source) {
+                Some(v) => v,
+                None => continue,
+            };
+            if x_lhs != tmp_rhs {
+                continue;
+            }
+            if y_lhs != x_rhs {
+                continue;
+            }
+            if y_rhs != tmp_lhs {
+                continue;
+            }
             let replacement = format!("{}, {} = {}, {}", x_lhs, x_rhs, x_rhs, x_lhs);
             let x_line = self.line_of(x.location().start_offset());
             let y_line = self.line_of(y.location().start_offset());
@@ -73,16 +102,22 @@ impl<'a> V<'a> {
             if let Some(nl) = self.ctx.source[y_end..].find('\n') {
                 line_end = y_end + nl + 1;
             }
-            let correction = Correction::replace(line_start, line_end, format!("{}\n", replacement));
+            let correction =
+                Correction::replace(line_start, line_end, format!("{}\n", replacement));
             self.offenses.push(
-                self.ctx.offense_with_range("Style/SwapValues", &msg, Severity::Convention, start, end)
+                self.ctx
+                    .offense_with_range("Style/SwapValues", &msg, Severity::Convention, start, end)
                     .with_correction(correction),
             );
         }
     }
 
     fn line_of(&self, offset: usize) -> usize {
-        self.ctx.source[..offset].bytes().filter(|&b| b == b'\n').count() + 1
+        self.ctx.source[..offset]
+            .bytes()
+            .filter(|&b| b == b'\n')
+            .count()
+            + 1
     }
 }
 

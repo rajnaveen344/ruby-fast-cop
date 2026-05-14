@@ -40,13 +40,16 @@ impl<'a> Visit<'a> for Visitor<'a> {
                     if recv_start > node_start + 1 {
                         let node_end = loc.end_offset();
                         let correction = Correction::delete(node_start + 1, recv_start);
-                        self.offenses.push(Offense::new(
-                            "Layout/SpaceAfterNot",
-                            "Do not leave space between `!` and its argument.",
-                            Severity::Convention,
-                            Location::from_offsets(source, node_start, node_end),
-                            self.ctx.filename,
-                        ).with_correction(correction));
+                        self.offenses.push(
+                            Offense::new(
+                                "Layout/SpaceAfterNot",
+                                "Do not leave space between `!` and its argument.",
+                                Severity::Convention,
+                                Location::from_offsets(source, node_start, node_end),
+                                self.ctx.filename,
+                            )
+                            .with_correction(correction),
+                        );
                     }
                 }
             }
@@ -66,7 +69,10 @@ impl Cop for SpaceAfterNot {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }

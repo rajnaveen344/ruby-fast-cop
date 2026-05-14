@@ -11,12 +11,20 @@ use ruby_prism::{BlockNode, CallNode, Node};
 pub struct SelectByRange;
 
 impl SelectByRange {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
-fn is_select_family(m: &str) -> bool { matches!(m, "select" | "filter" | "find_all") }
-fn is_find_family(m: &str) -> bool { matches!(m, "find" | "detect") }
-fn is_reject(m: &str) -> bool { m == "reject" }
+fn is_select_family(m: &str) -> bool {
+    matches!(m, "select" | "filter" | "find_all")
+}
+fn is_find_family(m: &str) -> bool {
+    matches!(m, "find" | "detect")
+}
+fn is_reject(m: &str) -> bool {
+    m == "reject"
+}
 
 fn block_param_name(block: &BlockNode) -> Option<String> {
     let params = block.parameters()?;
@@ -25,13 +33,19 @@ fn block_param_name(block: &BlockNode) -> Option<String> {
             let bp = params.as_block_parameters_node()?;
             let inner = bp.parameters()?;
             let reqs: Vec<_> = inner.requireds().iter().collect();
-            if reqs.len() != 1 { return None; }
+            if reqs.len() != 1 {
+                return None;
+            }
             let rp = reqs[0].as_required_parameter_node()?;
             Some(node_name!(rp).into_owned())
         }
         Node::NumberedParametersNode { .. } => {
             let np = params.as_numbered_parameters_node()?;
-            if np.maximum() == 1 { Some("_1".into()) } else { None }
+            if np.maximum() == 1 {
+                Some("_1".into())
+            } else {
+                None
+            }
         }
         Node::ItParametersNode { .. } => Some("it".into()),
         _ => None,
@@ -58,7 +72,9 @@ fn unwrap_parens<'a>(node: &Node<'a>) -> Option<Node<'a>> {
     let b = p.body()?;
     if let Some(s) = b.as_statements_node() {
         let list: Vec<_> = s.body().iter().collect();
-        if list.len() == 1 { return Some(list.into_iter().next().unwrap()); }
+        if list.len() == 1 {
+            return Some(list.into_iter().next().unwrap());
+        }
         return None;
     }
     Some(b)
@@ -70,10 +86,14 @@ fn extract_range_check(node: &Node, pname: &str, source: &str) -> Option<(bool, 
     let m = node_name!(call);
     if m == "between?" {
         let recv = call.receiver()?;
-        if !is_param_lvar(&recv, pname) { return None; }
+        if !is_param_lvar(&recv, pname) {
+            return None;
+        }
         let args = call.arguments()?;
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.len() != 2 { return None; }
+        if arg_list.len() != 2 {
+            return None;
+        }
         let l0 = arg_list[0].location();
         let l1 = arg_list[1].location();
         let s0 = source.get(l0.start_offset()..l0.end_offset())?;
@@ -95,9 +115,15 @@ fn extract_range_check(node: &Node, pname: &str, source: &str) -> Option<(bool, 
         };
         let args = call.arguments()?;
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.len() != 1 { return None; }
-        if !is_param_lvar(&arg_list[0], pname) { return None; }
-        let src = source.get(range_loc.start_offset()..range_loc.end_offset())?.to_string();
+        if arg_list.len() != 1 {
+            return None;
+        }
+        if !is_param_lvar(&arg_list[0], pname) {
+            return None;
+        }
+        let src = source
+            .get(range_loc.start_offset()..range_loc.end_offset())?
+            .to_string();
         return Some((true, src));
     }
     None
@@ -125,18 +151,20 @@ fn receiver_is_hashlike(recv: &Node) -> bool {
         Node::CallNode { .. } => {
             let c = recv.as_call_node().unwrap();
             let name = node_name!(c).into_owned();
-            if matches!(name.as_str(), "to_h" | "to_hash") { return true; }
+            if matches!(name.as_str(), "to_h" | "to_hash") {
+                return true;
+            }
             if let Some(r) = c.receiver() {
                 if let Some(cr) = r.as_constant_read_node() {
                     let nn = String::from_utf8_lossy(cr.name().as_slice()).into_owned();
-                    if nn == "Hash" && matches!(name.as_str(), "new" | "[]") { return true; }
+                    if nn == "Hash" && matches!(name.as_str(), "new" | "[]") {
+                        return true;
+                    }
                 }
             }
             false
         }
-        Node::ConstantReadNode { .. } => {
-            node_name!(recv.as_constant_read_node().unwrap()) == "ENV"
-        }
+        Node::ConstantReadNode { .. } => node_name!(recv.as_constant_read_node().unwrap()) == "ENV",
         _ => false,
     }
 }
@@ -145,7 +173,9 @@ fn block_offense_end(blk_any: &Node, block: &BlockNode, source: &str) -> usize {
     let open = block.opening_loc();
     let is_do = source.get(open.start_offset()..open.end_offset()) == Some("do");
     if is_do {
-        block.parameters().map_or(open.end_offset(), |p| p.location().end_offset())
+        block
+            .parameters()
+            .map_or(open.end_offset(), |p| p.location().end_offset())
     } else {
         blk_any.location().end_offset()
     }
@@ -158,34 +188,63 @@ fn uses_safe_nav(call: &CallNode, source: &str) -> bool {
 }
 
 fn single_body_expr<'a>(body: &Node<'a>) -> Option<Node<'a>> {
-    if let Node::BeginNode { .. } = body { return None; }
+    if let Node::BeginNode { .. } = body {
+        return None;
+    }
     if let Some(s) = body.as_statements_node() {
         let list: Vec<_> = s.body().iter().collect();
-        if list.len() != 1 { return None; }
+        if list.len() != 1 {
+            return None;
+        }
         return Some(list.into_iter().next().unwrap());
     }
     None
 }
 
 impl Cop for SelectByRange {
-    fn name(&self) -> &'static str { "Style/SelectByRange" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/SelectByRange"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
         let m: &str = &method;
-        if !is_select_family(m) && !is_reject(m) && !is_find_family(m) { return vec![]; }
-        if m == "filter" && !ctx.ruby_version_at_least(2, 6) { return vec![]; }
-
-        let blk_any = match node.block() { Some(b) => b, None => return vec![] };
-        let block = match blk_any.as_block_node() { Some(b) => b, None => return vec![] };
-        if let Some(r) = node.receiver() {
-            if receiver_is_hashlike(&r) { return vec![]; }
+        if !is_select_family(m) && !is_reject(m) && !is_find_family(m) {
+            return vec![];
+        }
+        if m == "filter" && !ctx.ruby_version_at_least(2, 6) {
+            return vec![];
         }
 
-        let pname = match block_param_name(&block) { Some(n) => n, None => return vec![] };
-        let body = match block.body() { Some(b) => b, None => return vec![] };
-        let expr = match single_body_expr(&body) { Some(e) => e, None => return vec![] };
+        let blk_any = match node.block() {
+            Some(b) => b,
+            None => return vec![],
+        };
+        let block = match blk_any.as_block_node() {
+            Some(b) => b,
+            None => return vec![],
+        };
+        if let Some(r) = node.receiver() {
+            if receiver_is_hashlike(&r) {
+                return vec![];
+            }
+        }
+
+        let pname = match block_param_name(&block) {
+            Some(n) => n,
+            None => return vec![],
+        };
+        let body = match block.body() {
+            Some(b) => b,
+            None => return vec![],
+        };
+        let expr = match single_body_expr(&body) {
+            Some(e) => e,
+            None => return vec![],
+        };
 
         let (negated, range_src) = match analyze_body(&expr, &pname, ctx.source) {
             Some(v) => v,
@@ -193,9 +252,17 @@ impl Cop for SelectByRange {
         };
 
         let replacement_method = if is_select_family(m) || is_find_family(m) {
-            if negated { "grep_v" } else { "grep" }
+            if negated {
+                "grep_v"
+            } else {
+                "grep"
+            }
         } else {
-            if negated { "grep" } else { "grep_v" }
+            if negated {
+                "grep"
+            } else {
+                "grep_v"
+            }
         };
         let suffix = if is_find_family(m) { ".first" } else { "" };
 
@@ -206,18 +273,30 @@ impl Cop for SelectByRange {
         };
         let message = format!("Prefer `{}` to `{}` with a range check.", display, m);
 
-        let start = node.receiver().map_or(node.location().start_offset(), |r| r.location().start_offset());
+        let start = node.receiver().map_or(node.location().start_offset(), |r| {
+            r.location().start_offset()
+        });
         let off_end = block_offense_end(&blk_any, &block, ctx.source);
         let full_end = blk_any.location().end_offset();
 
-        let mut off = ctx.offense_with_range(self.name(), &message, self.severity(), start, off_end);
+        let mut off =
+            ctx.offense_with_range(self.name(), &message, self.severity(), start, off_end);
 
-        let nav = if uses_safe_nav(node, ctx.source) { "&." } else { "." };
+        let nav = if uses_safe_nav(node, ctx.source) {
+            "&."
+        } else {
+            "."
+        };
         let recv_src = node.receiver().and_then(|r| {
-            ctx.source.get(r.location().start_offset()..r.location().end_offset()).map(|s| s.to_string())
+            ctx.source
+                .get(r.location().start_offset()..r.location().end_offset())
+                .map(|s| s.to_string())
         });
         let corrected = match recv_src {
-            Some(r) => format!("{}{}{}({}){}", r, nav, replacement_method, range_src, suffix),
+            Some(r) => format!(
+                "{}{}{}({}){}",
+                r, nav, replacement_method, range_src, suffix
+            ),
             None => format!("{}({}){}", replacement_method, range_src, suffix),
         };
         off = off.with_correction(Correction::replace(start, full_end, corrected));
@@ -225,4 +304,6 @@ impl Cop for SelectByRange {
     }
 }
 
-crate::register_cop!("Style/SelectByRange", |_cfg| Some(Box::new(SelectByRange::new())));
+crate::register_cop!("Style/SelectByRange", |_cfg| Some(Box::new(
+    SelectByRange::new()
+)));

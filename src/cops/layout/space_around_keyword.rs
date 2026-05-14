@@ -10,7 +10,9 @@ const MSG_BEFORE: &str = "Space before keyword `%KW%` is missing.";
 const MSG_AFTER: &str = "Space after keyword `%KW%` is missing.";
 
 /// Keywords that accept a left parenthesis immediately after (no space needed)
-const ACCEPT_LEFT_PAREN: &[&str] = &["break", "defined?", "next", "not", "rescue", "super", "yield"];
+const ACCEPT_LEFT_PAREN: &[&str] = &[
+    "break", "defined?", "next", "not", "rescue", "super", "yield",
+];
 /// Keywords that accept a left square bracket immediately after
 const ACCEPT_LEFT_SQUARE_BRACKET: &[&str] = &["super", "yield"];
 
@@ -32,11 +34,7 @@ impl Cop for SpaceAroundKeyword {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = KeywordVisitor {
             source: ctx.source,
             offenses: Vec::new(),
@@ -84,7 +82,10 @@ impl<'a> KeywordVisitor<'a> {
             return;
         }
         let prev = self.bytes()[start - 1];
-        if matches!(prev, b' ' | b'\t' | b'\n' | b'\r' | b'(' | b'|' | b'{' | b'[' | b';' | b',' | b'*' | b'=') {
+        if matches!(
+            prev,
+            b' ' | b'\t' | b'\n' | b'\r' | b'(' | b'|' | b'{' | b'[' | b';' | b',' | b'*' | b'='
+        ) {
             return;
         }
         if check_preceded_by_operator && is_preceded_by_operator(self.source, start) {
@@ -114,12 +115,19 @@ impl<'a> KeywordVisitor<'a> {
         }
 
         // Namespace operator :: (only for "super")
-        if kw == "super" && next_char == b':' && end + 1 < self.source.len() && self.bytes()[end + 1] == b':' {
+        if kw == "super"
+            && next_char == b':'
+            && end + 1 < self.source.len()
+            && self.bytes()[end + 1] == b':'
+        {
             return;
         }
 
         // Allowed chars after keyword
-        if matches!(next_char, b' ' | b'\t' | b'\n' | b'\r' | b';' | b',' | b'#' | b'\\' | b')' | b'}' | b']' | b'.') {
+        if matches!(
+            next_char,
+            b' ' | b'\t' | b'\n' | b'\r' | b';' | b',' | b'#' | b'\\' | b')' | b'}' | b']' | b'.'
+        ) {
             return;
         }
 
@@ -163,7 +171,10 @@ fn is_preceded_by_operator(source: &str, start: usize) -> bool {
     }
     let bytes = source.as_bytes();
     let prev = bytes[start - 1];
-    if matches!(prev, b'+' | b'-' | b'/' | b'<' | b'>' | b'!' | b'~' | b'^' | b'%') {
+    if matches!(
+        prev,
+        b'+' | b'-' | b'/' | b'<' | b'>' | b'!' | b'~' | b'^' | b'%'
+    ) {
         return true;
     }
     if prev == b'*' || prev == b'&' {
@@ -274,7 +285,9 @@ impl Visit<'_> for KeywordVisitor<'_> {
             }
         }
         let (es, ee) = self.loc(&node.end_keyword_loc());
-        let has_do = node.do_keyword_loc().map_or(false, |loc| self.kw_at(&loc) == "do");
+        let has_do = node
+            .do_keyword_loc()
+            .map_or(false, |loc| self.kw_at(&loc) == "do");
         self.check_end_for_do(es, ee, has_do);
         ruby_prism::visit_for_node(self, node);
     }
@@ -374,7 +387,9 @@ impl Visit<'_> for KeywordVisitor<'_> {
         if let Some(closing_loc) = node.closing_loc() {
             let (cs, ce) = self.loc(&closing_loc);
             if &self.source[cs..ce] == "end" {
-                let has_do = node.do_keyword_loc().map_or(false, |loc| self.kw_at(&loc) == "do");
+                let has_do = node
+                    .do_keyword_loc()
+                    .map_or(false, |loc| self.kw_at(&loc) == "do");
                 self.check_end_for_do(cs, ce, has_do);
             }
         }
@@ -397,7 +412,9 @@ impl Visit<'_> for KeywordVisitor<'_> {
         if let Some(closing_loc) = node.closing_loc() {
             let (cs, ce) = self.loc(&closing_loc);
             if &self.source[cs..ce] == "end" {
-                let has_do = node.do_keyword_loc().map_or(false, |loc| self.kw_at(&loc) == "do");
+                let has_do = node
+                    .do_keyword_loc()
+                    .map_or(false, |loc| self.kw_at(&loc) == "do");
                 self.check_end_for_do(cs, ce, has_do);
             }
         }

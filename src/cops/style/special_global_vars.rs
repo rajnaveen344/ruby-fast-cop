@@ -263,7 +263,7 @@ impl<'a> Visitor<'a> {
     fn check(&mut self, name: &[u8], loc: &ruby_prism::Location) {
         let name_str = String::from_utf8_lossy(name).to_string();
         // Skip backrefs like $1..$9 — not perl-style special vars.
-        // `$0` IS special (program name) and must be flagged.
+        // `$0` is special (program name) when read; writes are skipped by write visitors.
         if name_str.len() >= 2
             && name_str.as_bytes()[1].is_ascii_digit()
             && name_str.as_bytes()[1] != b'0'
@@ -284,12 +284,9 @@ impl<'a> Visitor<'a> {
             return;
         }
 
-        let mut offense = self.ctx.offense(
-            self.cop.name(),
-            &message,
-            Severity::Convention,
-            loc,
-        );
+        let mut offense = self
+            .ctx
+            .offense(self.cop.name(), &message, Severity::Convention, loc);
 
         // Build correction — simple identifier swap.
         let preferred_first = preferred[0];
@@ -340,9 +337,7 @@ impl<'a> Visitor<'a> {
                 );
                 // Remove existing require (and trailing newline).
                 let mut rm_end = r_end;
-                if rm_end < self.ctx.source.len()
-                    && self.ctx.source.as_bytes()[rm_end] == b'\n'
-                {
+                if rm_end < self.ctx.source.len() && self.ctx.source.as_bytes()[rm_end] == b'\n' {
                     rm_end += 1;
                 }
                 edits.push(Edit {
@@ -403,10 +398,7 @@ impl Visit<'_> for Visitor<'_> {
         ruby_prism::visit_global_variable_read_node(self, node);
     }
 
-    fn visit_numbered_reference_read_node(
-        &mut self,
-        node: &ruby_prism::NumberedReferenceReadNode,
-    ) {
+    fn visit_numbered_reference_read_node(&mut self, node: &ruby_prism::NumberedReferenceReadNode) {
         // $0 is special (program name); $1..$9 are backrefs. Prism may parse `$0` as
         // NumberedReferenceReadNode. Handle the `$0` case here.
         let loc = node.location();
@@ -417,28 +409,24 @@ impl Visit<'_> for Visitor<'_> {
         ruby_prism::visit_numbered_reference_read_node(self, node);
     }
     fn visit_global_variable_write_node(&mut self, node: &ruby_prism::GlobalVariableWriteNode) {
-        self.check(node.name().as_slice(), &node.name_loc());
         ruby_prism::visit_global_variable_write_node(self, node);
     }
     fn visit_global_variable_operator_write_node(
         &mut self,
         node: &ruby_prism::GlobalVariableOperatorWriteNode,
     ) {
-        self.check(node.name().as_slice(), &node.name_loc());
         ruby_prism::visit_global_variable_operator_write_node(self, node);
     }
     fn visit_global_variable_and_write_node(
         &mut self,
         node: &ruby_prism::GlobalVariableAndWriteNode,
     ) {
-        self.check(node.name().as_slice(), &node.name_loc());
         ruby_prism::visit_global_variable_and_write_node(self, node);
     }
     fn visit_global_variable_or_write_node(
         &mut self,
         node: &ruby_prism::GlobalVariableOrWriteNode,
     ) {
-        self.check(node.name().as_slice(), &node.name_loc());
         ruby_prism::visit_global_variable_or_write_node(self, node);
     }
 
@@ -476,10 +464,7 @@ impl Visit<'_> for Visitor<'_> {
 
     // `"#{$var}"` in an interpolated string: if the embedded statements are just a
     // single gvar, treat specially so we can emit `"#$var"` shorthand for perl style.
-    fn visit_embedded_statements_node(
-        &mut self,
-        node: &ruby_prism::EmbeddedStatementsNode,
-    ) {
+    fn visit_embedded_statements_node(&mut self, node: &ruby_prism::EmbeddedStatementsNode) {
         // Default visit first; but we need special correction. Check body.
         if let Some(body) = node.statements() {
             let stmts: Vec<_> = body.body().iter().collect();
@@ -534,9 +519,17 @@ impl Cop for SpecialGlobalVars {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String, require_english: bool }
+struct Cfg {
+    enforced_style: String,
+    require_english: bool,
+}
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: String::new(), require_english: true } }
+    fn default() -> Self {
+        Self {
+            enforced_style: String::new(),
+            require_english: true,
+        }
+    }
 }
 
 crate::register_cop!("Style/SpecialGlobalVars", |cfg| {

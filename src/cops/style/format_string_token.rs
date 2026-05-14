@@ -38,7 +38,7 @@ pub struct FormatStringToken {
 
 impl FormatStringToken {
     pub fn new(enforced_style: EnforcedStyle) -> Self {
-        Self::with_config(enforced_style, 0, false, vec![], vec![])
+        Self::with_config(enforced_style, 1, false, vec![], vec![])
     }
 
     pub fn with_config(
@@ -76,18 +76,31 @@ impl FormatStringToken {
         let mut tokens = Vec::new();
         for cap in self.token_regex.captures_iter(content) {
             let m = cap.get(0).unwrap();
-            if m.as_str() == "%%" { continue; }
+            if m.as_str() == "%%" {
+                continue;
+            }
 
             let (kind, type_char) = if cap.get(1).is_some() {
-                (TokenKind::Annotated, cap.get(2).unwrap().as_str().chars().next().unwrap())
+                (
+                    TokenKind::Annotated,
+                    cap.get(2).unwrap().as_str().chars().next().unwrap(),
+                )
             } else if cap.get(3).is_some() {
                 (TokenKind::Template, 's')
             } else if cap.get(4).is_some() {
-                (TokenKind::Unannotated, cap.get(4).unwrap().as_str().chars().next().unwrap())
+                (
+                    TokenKind::Unannotated,
+                    cap.get(4).unwrap().as_str().chars().next().unwrap(),
+                )
             } else {
                 continue;
             };
-            tokens.push(FormatToken { byte_offset: m.start(), byte_length: m.len(), kind, type_char });
+            tokens.push(FormatToken {
+                byte_offset: m.start(),
+                byte_length: m.len(),
+                kind,
+                type_char,
+            });
         }
         tokens
     }
@@ -135,12 +148,14 @@ impl FormatStringToken {
     fn corrected_token(&self, token: &FormatToken, content: &str) -> Option<String> {
         let token_str = &content[token.byte_offset..token.byte_offset + token.byte_length];
         match (token.kind, self.enforced_style) {
-            (TokenKind::Template, EnforcedStyle::Annotated) => {
-                token_str.strip_prefix("%{").and_then(|s| s.strip_suffix('}')).map(|name| format!("%<{}>s", name))
-            }
+            (TokenKind::Template, EnforcedStyle::Annotated) => token_str
+                .strip_prefix("%{")
+                .and_then(|s| s.strip_suffix('}'))
+                .map(|name| format!("%<{}>s", name)),
             (TokenKind::Annotated, EnforcedStyle::Template) => {
                 let re = regex::Regex::new(r"^%<(\w+)>[a-zA-Z]$").unwrap();
-                re.captures(token_str).map(|caps| format!("%{{{}}}", caps.get(1).unwrap().as_str()))
+                re.captures(token_str)
+                    .map(|caps| format!("%{{{}}}", caps.get(1).unwrap().as_str()))
             }
             _ => None,
         }
@@ -148,7 +163,10 @@ impl FormatStringToken {
 
     fn is_allowed_method(&self, method_name: &str) -> bool {
         self.allowed_methods.iter().any(|m| m == method_name)
-            || self.allowed_patterns.iter().any(|p| p.is_match(method_name))
+            || self
+                .allowed_patterns
+                .iter()
+                .any(|p| p.is_match(method_name))
     }
 }
 
@@ -167,11 +185,7 @@ impl Cop for FormatStringToken {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = FormatTokenVisitor {
             cop: self,
             ctx,
@@ -237,22 +251,38 @@ impl<'a> FormatTokenVisitor<'a> {
         content_start_offset: usize,
         content_end_offset: usize,
     ) {
-        if !content.contains('%') { return; }
+        if !content.contains('%') {
+            return;
+        }
 
         let tokens = self.cop.find_format_tokens(content);
-        if tokens.is_empty() { return; }
+        if tokens.is_empty() {
+            return;
+        }
 
         let in_format_ctx = self.is_in_format_context(content_start_offset, content_end_offset);
-        let detections: Vec<&FormatToken> = tokens.iter()
+        let detections: Vec<&FormatToken> = tokens
+            .iter()
             .filter(|t| !self.cop.matches_enforced_style(t.kind))
-            .filter(|t| !((t.kind == TokenKind::Unannotated || self.cop.conservative) && !in_format_ctx))
+            .filter(|t| {
+                !((t.kind == TokenKind::Unannotated || self.cop.conservative) && !in_format_ctx)
+            })
             .collect();
 
-        if detections.is_empty() { return; }
+        if detections.is_empty() {
+            return;
+        }
 
         if detections.iter().all(|t| t.kind == TokenKind::Unannotated) {
-            if detections.len() <= self.cop.max_unannotated_placeholders { return; }
-            if detections.iter().any(|t| !self.cop.correctable_sequence(t.type_char)) { return; }
+            if detections.len() <= self.cop.max_unannotated_placeholders {
+                return;
+            }
+            if detections
+                .iter()
+                .any(|t| !self.cop.correctable_sequence(t.type_char))
+            {
+                return;
+            }
         }
 
         for token in &detections {
@@ -275,24 +305,46 @@ impl<'a> FormatTokenVisitor<'a> {
     }
 
     fn process_string_node(&mut self, node: &ruby_prism::StringNode) {
-        if self.in_xstr_or_regexp { return; }
+        if self.in_xstr_or_regexp {
+            return;
+        }
 
         let loc = node.location();
-        let node_source = self.ctx.source.get(loc.start_offset()..loc.end_offset()).unwrap_or("");
-        if node_source == "__FILE__" { return; }
-        if self.is_in_allowed_method_for_range(loc.start_offset(), loc.end_offset()) { return; }
+        let node_source = self
+            .ctx
+            .source
+            .get(loc.start_offset()..loc.end_offset())
+            .unwrap_or("");
+        if node_source == "__FILE__" {
+            return;
+        }
+        if self.is_in_allowed_method_for_range(loc.start_offset(), loc.end_offset()) {
+            return;
+        }
 
         let content_loc = node.content_loc();
-        let content = self.ctx.source.get(content_loc.start_offset()..content_loc.end_offset()).unwrap_or("");
-        self.check_string_content(content, content_loc.start_offset(), content_loc.end_offset());
+        let content = self
+            .ctx
+            .source
+            .get(content_loc.start_offset()..content_loc.end_offset())
+            .unwrap_or("");
+        self.check_string_content(
+            content,
+            content_loc.start_offset(),
+            content_loc.end_offset(),
+        );
     }
 
     fn process_interpolated_string_parts(&mut self, node: &ruby_prism::InterpolatedStringNode) {
-        if self.in_xstr_or_regexp { return; }
+        if self.in_xstr_or_regexp {
+            return;
+        }
 
         let node_loc = node.location();
         let (node_start, node_end) = (node_loc.start_offset(), node_loc.end_offset());
-        if self.is_in_allowed_method_for_range(node_start, node_end) { return; }
+        if self.is_in_allowed_method_for_range(node_start, node_end) {
+            return;
+        }
 
         let in_format_ctx = self.is_in_format_context(node_start, node_end);
 
@@ -301,7 +353,11 @@ impl<'a> FormatTokenVisitor<'a> {
             if let ruby_prism::Node::StringNode { .. } = &part {
                 let str_node = part.as_string_node().unwrap();
                 let content_loc = str_node.content_loc();
-                let content = self.ctx.source.get(content_loc.start_offset()..content_loc.end_offset()).unwrap_or("");
+                let content = self
+                    .ctx
+                    .source
+                    .get(content_loc.start_offset()..content_loc.end_offset())
+                    .unwrap_or("");
                 if content.contains('%') {
                     for token in self.cop.find_format_tokens(content) {
                         all_tokens.push((token, content_loc.start_offset()));
@@ -309,19 +365,36 @@ impl<'a> FormatTokenVisitor<'a> {
                 }
             }
         }
-        if all_tokens.is_empty() { return; }
+        if all_tokens.is_empty() {
+            return;
+        }
 
-        let detections: Vec<(&FormatToken, usize)> = all_tokens.iter()
+        let detections: Vec<(&FormatToken, usize)> = all_tokens
+            .iter()
             .filter(|(t, _)| !self.cop.matches_enforced_style(t.kind))
-            .filter(|(t, _)| !((t.kind == TokenKind::Unannotated || self.cop.conservative) && !in_format_ctx))
+            .filter(|(t, _)| {
+                !((t.kind == TokenKind::Unannotated || self.cop.conservative) && !in_format_ctx)
+            })
             .map(|(t, cs)| (t, *cs))
             .collect();
 
-        if detections.is_empty() { return; }
+        if detections.is_empty() {
+            return;
+        }
 
-        if detections.iter().all(|(t, _)| t.kind == TokenKind::Unannotated) {
-            if detections.len() <= self.cop.max_unannotated_placeholders { return; }
-            if detections.iter().any(|(t, _)| !self.cop.correctable_sequence(t.type_char)) { return; }
+        if detections
+            .iter()
+            .all(|(t, _)| t.kind == TokenKind::Unannotated)
+        {
+            if detections.len() <= self.cop.max_unannotated_placeholders {
+                return;
+            }
+            if detections
+                .iter()
+                .any(|(t, _)| !self.cop.correctable_sequence(t.type_char))
+            {
+                return;
+            }
         }
 
         for (token, content_start) in &detections {
@@ -329,7 +402,13 @@ impl<'a> FormatTokenVisitor<'a> {
             let end = start + token.byte_length;
             let message = self.cop.message(token.kind);
             let content = self.ctx.source.get(*content_start..).unwrap_or("");
-            let mut offense = self.ctx.offense_with_range(self.cop.name(), &message, self.cop.severity(), start, end);
+            let mut offense = self.ctx.offense_with_range(
+                self.cop.name(),
+                &message,
+                self.cop.severity(),
+                start,
+                end,
+            );
             if let Some(corrected) = self.cop.corrected_token(token, content) {
                 offense = offense.with_correction(Correction::replace(start, end, corrected));
             }
@@ -342,10 +421,7 @@ impl Visit<'_> for FormatTokenVisitor<'_> {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         let method_name = node_name!(node).to_string();
 
-        let is_format_call = matches!(
-            method_name.as_str(),
-            "format" | "sprintf" | "printf"
-        );
+        let is_format_call = matches!(method_name.as_str(), "format" | "sprintf" | "printf");
         let is_percent_call = method_name == "%";
 
         let first_arg_range = if is_format_call {
@@ -425,7 +501,7 @@ impl Visit<'_> for FormatTokenVisitor<'_> {
     }
 }
 
-#[derive(Default, serde::Deserialize)]
+#[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct Cfg {
     enforced_style: String,
@@ -433,6 +509,18 @@ struct Cfg {
     mode: String,
     allowed_methods: Vec<String>,
     allowed_patterns: Vec<String>,
+}
+
+impl Default for Cfg {
+    fn default() -> Self {
+        Self {
+            enforced_style: String::new(),
+            max_unannotated_placeholders_allowed: 1,
+            mode: String::new(),
+            allowed_methods: Vec::new(),
+            allowed_patterns: Vec::new(),
+        }
+    }
 }
 
 crate::register_cop!("Style/FormatStringToken", |cfg| {

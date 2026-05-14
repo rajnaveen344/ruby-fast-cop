@@ -215,15 +215,18 @@ impl<'a> Visit<'_> for RescueModifierVisitor<'a> {
                     let node_indentation = " ".repeat(node_col + self.indent_width);
 
                     let handler = rescue_mod.rescue_expression();
-                    let handler_src = &source[handler.location().start_offset()..handler.location().end_offset()];
+                    let handler_src =
+                        &source[handler.location().start_offset()..handler.location().end_offset()];
                     let rescue_mod_expr = rescue_mod.expression();
                     let multi_src = &source[start..rescue_mod_expr.location().end_offset()];
 
                     let replacement = format!(
                         "begin\n{}{}\n{}rescue\n{}{}\n{}end",
-                        node_indentation, multi_src,
+                        node_indentation,
+                        multi_src,
                         node_offset,
-                        node_indentation, handler_src,
+                        node_indentation,
+                        handler_src,
                         node_offset
                     );
                     Correction::replace(start, end, replacement)
@@ -264,12 +267,19 @@ impl<'a> Visit<'_> for RescueModifierVisitor<'a> {
 
                 let expr = node.expression();
                 let handler = node.rescue_expression();
-                let expr_src = &source[expr.location().start_offset()..expr.location().end_offset()];
-                let handler_src = &source[handler.location().start_offset()..handler.location().end_offset()];
+                let expr_src =
+                    &source[expr.location().start_offset()..expr.location().end_offset()];
+                let handler_src =
+                    &source[handler.location().start_offset()..handler.location().end_offset()];
 
                 let replacement = format!(
                     "begin\n{}{}\n{}rescue\n{}{}\n{}end",
-                    node_indentation, expr_src, node_offset, node_indentation, handler_src, node_offset
+                    node_indentation,
+                    expr_src,
+                    node_offset,
+                    node_indentation,
+                    handler_src,
+                    node_offset
                 );
                 let e = vec![Edit {
                     start_offset: paren_start,

@@ -39,7 +39,10 @@ pub fn each_bad_alignment(
         if line > prev_line && ctx.begins_its_line(start) {
             let col = display_col_of(ctx, start);
             if col != base_column {
-                out.push(MisalignedItem { start_offset: start, end_offset: end });
+                out.push(MisalignedItem {
+                    start_offset: start,
+                    end_offset: end,
+                });
             }
         }
         prev_line = line;
@@ -94,7 +97,11 @@ fn char_width(c: char) -> usize {
         0x20000..=0x2FFFD |
         0x30000..=0x3FFFD
     );
-    if wide { 2 } else { 1 }
+    if wide {
+        2
+    } else {
+        1
+    }
 }
 
 /// Indentation (0-indexed byte column of first non-ws) of the line containing `offset`.
@@ -108,7 +115,12 @@ pub fn indent_of(ctx: &CheckContext, offset: usize) -> usize {
 /// The first line: replace `[line_start..item_start]` with `" ".repeat(base_column)`.
 /// Continuation lines: adjust leading whitespace by the same delta.
 /// Skips lines that contain heredoc content (lines where item offset > line content).
-pub fn alignment_correction(ctx: &CheckContext, start: usize, end: usize, base_column: usize) -> Correction {
+pub fn alignment_correction(
+    ctx: &CheckContext,
+    start: usize,
+    end: usize,
+    base_column: usize,
+) -> Correction {
     let source = ctx.source.as_bytes();
     let item_col = ctx.col_of(start);
     let delta: isize = base_column as isize - item_col as isize;
@@ -125,12 +137,18 @@ pub fn alignment_correction(ctx: &CheckContext, start: usize, end: usize, base_c
     // Continuation lines within item range
     let mut pos = first_line_start;
     loop {
-        let eol = source[pos..].iter().position(|&b| b == b'\n')
+        let eol = source[pos..]
+            .iter()
+            .position(|&b| b == b'\n')
             .map_or(source.len(), |i| pos + i);
         let next_line = eol + 1;
-        if next_line > source.len() || eol >= end { break; }
+        if next_line > source.len() || eol >= end {
+            break;
+        }
         pos = next_line;
-        if pos > end { break; }
+        if pos > end {
+            break;
+        }
         // Find leading whitespace end on this continuation line
         let mut ws_end = pos;
         while ws_end < source.len() && (source[ws_end] == b' ' || source[ws_end] == b'\t') {

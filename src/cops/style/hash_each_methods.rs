@@ -156,7 +156,8 @@ impl Visit<'_> for MutationChecker<'_> {
         let method = String::from_utf8_lossy(node.name().as_slice());
         if method == "[]=" {
             if let Some(recv) = node.receiver() {
-                let recv_s = &self.source[recv.location().start_offset()..recv.location().end_offset()];
+                let recv_s =
+                    &self.source[recv.location().start_offset()..recv.location().end_offset()];
                 if recv_s == self.receiver_src {
                     self.mutated = true;
                     return;
@@ -274,7 +275,10 @@ impl<'a> HashEachVisitor<'a> {
             None => return,
         };
 
-        if self.cop.is_allowed_receiver(&parent_receiver, self.ctx.source) {
+        if self
+            .cop
+            .is_allowed_receiver(&parent_receiver, self.ctx.source)
+        {
             return;
         }
 
@@ -369,7 +373,10 @@ impl<'a> HashEachVisitor<'a> {
             None => return,
         };
 
-        if self.cop.is_allowed_receiver(&parent_receiver, self.ctx.source) {
+        if self
+            .cop
+            .is_allowed_receiver(&parent_receiver, self.ctx.source)
+        {
             return;
         }
 
@@ -513,8 +520,8 @@ impl<'a> HashEachVisitor<'a> {
         let expr_start = call.location().start_offset();
         let expr_end = block.location().end_offset();
 
-        let key_src = &self.ctx.source
-            [key_node.location().start_offset()..key_node.location().end_offset()];
+        let key_src =
+            &self.ctx.source[key_node.location().start_offset()..key_node.location().end_offset()];
         let value_src = &self.ctx.source
             [value_node.location().start_offset()..value_node.location().end_offset()];
 
@@ -614,11 +621,7 @@ impl Cop for HashEachMethods {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = HashEachVisitor {
             cop: self,
             ctx,
@@ -631,7 +634,9 @@ impl Cop for HashEachMethods {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allowed_receivers: Vec<String> }
+struct Cfg {
+    allowed_receivers: Vec<String>,
+}
 
 crate::register_cop!("Style/HashEachMethods", |cfg| {
     let c: Cfg = cfg.typed("Style/HashEachMethods");

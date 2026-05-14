@@ -11,15 +11,24 @@ const MSG: &str = "Circular argument reference - `%s`.";
 pub struct CircularArgumentReference;
 
 impl CircularArgumentReference {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for CircularArgumentReference {
-    fn name(&self) -> &'static str { "Lint/CircularArgumentReference" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/CircularArgumentReference"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -92,4 +101,6 @@ impl<'a> Visitor<'a> {
     }
 }
 
-crate::register_cop!("Lint/CircularArgumentReference", |_cfg| Some(Box::new(CircularArgumentReference::new())));
+crate::register_cop!("Lint/CircularArgumentReference", |_cfg| Some(Box::new(
+    CircularArgumentReference::new()
+)));

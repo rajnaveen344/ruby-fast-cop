@@ -76,7 +76,10 @@ pub fn indent_base(
 
     if let Some(paren_col) = left_paren {
         if style == EnforcedStyle::SpecialInsideParentheses {
-            return (paren_col + 1, IndentBaseType::FirstColumnAfterLeftParenthesis);
+            return (
+                paren_col + 1,
+                IndentBaseType::FirstColumnAfterLeftParenthesis,
+            );
         }
     }
 

@@ -268,17 +268,21 @@ impl<'a, 'b> Walker<'a, 'b> {
             _ => return,
         };
 
-        let (reads, writes) = count_refs_in_range(
-            self.ctx.source,
-            asgn_start,
-            cand.block_end,
-            &cand.dest_name,
-        );
+        let (reads, writes) =
+            count_refs_in_range(self.ctx.source, asgn_start, cand.block_end, &cand.dest_name);
         if reads != 1 || writes != 1 {
             return;
         }
 
-        self.emit_normal(cand, asgn_start, asgn_end, &siblings, parent_kind, frame_idx, sibling_key);
+        self.emit_normal(
+            cand,
+            asgn_start,
+            asgn_end,
+            &siblings,
+            parent_kind,
+            frame_idx,
+            sibling_key,
+        );
     }
 
     fn sibling_group_for(&self, sibling_key: usize) -> Option<(usize, Vec<usize>)> {
@@ -307,7 +311,9 @@ impl<'a, 'b> Walker<'a, 'b> {
         for (i, f) in self.parent_stack.iter().enumerate().rev() {
             if f.kind == FrameKind::Block {
                 if f.children.len() == 1 && f.children[0] == each_call_start && f.extra == "tap" {
-                    if let Some(call_start) = tap_block_matches(self.ctx.source, f.start, f.end, dest_name) {
+                    if let Some(call_start) =
+                        tap_block_matches(self.ctx.source, f.start, f.end, dest_name)
+                    {
                         return Some((i, call_start));
                     }
                 }
@@ -336,7 +342,8 @@ impl<'a, 'b> Walker<'a, 'b> {
             cand.each_send_end,
         );
         let edits = self.build_correction_tap(&cand, tap_call_start, tap.end);
-        self.offenses.push(off.with_correction(Correction { edits }));
+        self.offenses
+            .push(off.with_correction(Correction { edits }));
     }
 
     fn emit_normal(
@@ -364,9 +371,11 @@ impl<'a, 'b> Walker<'a, 'b> {
             return;
         }
 
-        let edits = self.build_correction_normal(&cand, asgn_start, asgn_end, siblings, sibling_key);
+        let edits =
+            self.build_correction_normal(&cand, asgn_start, asgn_end, siblings, sibling_key);
         let _ = asgn_end;
-        self.offenses.push(off.with_correction(Correction { edits }));
+        self.offenses
+            .push(off.with_correction(Correction { edits }));
     }
 
     fn parent_return_used(&self, kind: FrameKind, frame_idx: usize) -> bool {
@@ -430,7 +439,12 @@ impl<'a, 'b> Walker<'a, 'b> {
 
     // ── Corrections ──
 
-    fn build_correction_tap(&self, cand: &Candidate, tap_start: usize, tap_end: usize) -> Vec<Edit> {
+    fn build_correction_tap(
+        &self,
+        cand: &Candidate,
+        tap_start: usize,
+        tap_end: usize,
+    ) -> Vec<Edit> {
         let mut edits = Vec::new();
         edits.push(Edit {
             start_offset: cand.selector_start,
@@ -498,14 +512,11 @@ impl<'a, 'b> Walker<'a, 'b> {
         if let Some(idx) = siblings.iter().position(|&o| o == sibling_key) {
             if idx + 1 < siblings.len() {
                 let next_start = siblings[idx + 1];
-                if let Some((name, end_off)) =
-                    find_top_level_lvar_read(self.ctx.source, next_start)
+                if let Some((name, end_off)) = find_top_level_lvar_read(self.ctx.source, next_start)
                 {
                     if name == cand.dest_name {
                         let mut s = next_start;
-                        while s > cand.block_end
-                            && matches!(src[s - 1], b' ' | b'\t' | b'\n')
-                        {
+                        while s > cand.block_end && matches!(src[s - 1], b' ' | b'\t' | b'\n') {
                             s -= 1;
                         }
                         edits.push(Edit {
@@ -632,10 +643,7 @@ impl<'n> Visit<'_> for RefCounter<'n> {
         }
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
-    fn visit_local_variable_or_write_node(
-        &mut self,
-        node: &ruby_prism::LocalVariableOrWriteNode,
-    ) {
+    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
         let n = String::from_utf8_lossy(node.name().as_slice());
         if n == self.name {
             self.writes += 1;
@@ -893,7 +901,9 @@ impl<'a> Visit<'_> for TapMatchFinder<'a> {
             if let Some(block_node) = node.block() {
                 if let Some(block) = block_node.as_block_node() {
                     let loc = block.location();
-                    if loc.start_offset() == self.target_start && loc.end_offset() == self.target_end {
+                    if loc.start_offset() == self.target_start
+                        && loc.end_offset() == self.target_end
+                    {
                         if let Some(recv) = node.receiver() {
                             if let Some(arr) = recv.as_array_node() {
                                 if arr.elements().iter().count() == 0 {
@@ -909,7 +919,9 @@ impl<'a> Visit<'_> for TapMatchFinder<'a> {
                                                             arg.name().as_slice(),
                                                         );
                                                         if an == self.dest_name {
-                                                            *self.call_start = Some(node.location().start_offset());
+                                                            *self.call_start = Some(
+                                                                node.location().start_offset(),
+                                                            );
                                                             return;
                                                         }
                                                     }

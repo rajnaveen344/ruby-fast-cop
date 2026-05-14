@@ -74,4 +74,6 @@ fn matches_quoted_word_symbol(src: &str) -> bool {
     true
 }
 
-crate::register_cop!("Style/SymbolLiteral", |_cfg| Some(Box::new(SymbolLiteral::new())));
+crate::register_cop!("Style/SymbolLiteral", |_cfg| Some(Box::new(
+    SymbolLiteral::new()
+)));

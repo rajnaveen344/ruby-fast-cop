@@ -24,7 +24,9 @@ impl ArrayFirstLast {
         match &arg_list[0] {
             Node::IntegerNode { .. } => {
                 let loc = arg_list[0].location();
-                source[loc.start_offset()..loc.end_offset()].parse::<i64>().ok()
+                source[loc.start_offset()..loc.end_offset()]
+                    .parse::<i64>()
+                    .ok()
             }
             _ => None,
         }
@@ -89,9 +91,12 @@ impl Cop for ArrayFirstLast {
             // arr[0] → arr.first  — replace from '[' through end
             Correction::replace(msg_loc.start_offset(), node_end, format!(".{}", preferred))
         };
-        vec![ctx.offense_with_range(self.name(), &message, self.severity(), start, end)
+        vec![ctx
+            .offense_with_range(self.name(), &message, self.severity(), start, end)
             .with_correction(correction)]
     }
 }
 
-crate::register_cop!("Style/ArrayFirstLast", |_cfg| Some(Box::new(ArrayFirstLast::new())));
+crate::register_cop!("Style/ArrayFirstLast", |_cfg| Some(Box::new(
+    ArrayFirstLast::new()
+)));

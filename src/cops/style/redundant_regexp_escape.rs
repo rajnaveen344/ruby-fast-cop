@@ -1,7 +1,7 @@
 //! Style/RedundantRegexpEscape - Detects redundant backslash escapes inside regexp literals.
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::escape::{Delimiters, is_interpolation_start, skip_interpolation};
+use crate::helpers::escape::{is_interpolation_start, skip_interpolation, Delimiters};
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::Visit;
 
@@ -37,7 +37,10 @@ fn is_meaningful_escape(
             _ => false,
         }
     } else {
-        matches!(ch, '.' | '*' | '+' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|' | '^' | '$')
+        matches!(
+            ch,
+            '.' | '*' | '+' | '?' | '(' | ')' | '[' | ']' | '{' | '}' | '|' | '^' | '$'
+        )
     }
 }
 
@@ -151,12 +154,18 @@ fn find_redundant_escapes(
 }
 
 fn is_first_in_char_class(bytes: &[u8], esc_pos: usize) -> bool {
-    if esc_pos == 0 { return false; }
+    if esc_pos == 0 {
+        return false;
+    }
     let prev = esc_pos - 1;
     if bytes[prev] == b'[' && (prev == 0 || bytes[prev - 1] != b'\\') {
         return true;
     }
-    if bytes[prev] == b'^' && prev > 0 && bytes[prev - 1] == b'[' && (prev < 2 || bytes[prev - 2] != b'\\') {
+    if bytes[prev] == b'^'
+        && prev > 0
+        && bytes[prev - 1] == b'['
+        && (prev < 2 || bytes[prev - 2] != b'\\')
+    {
         return true;
     }
     false
@@ -208,7 +217,13 @@ impl Visitor<'_> {
         let delimiters = Delimiters::from_opening(opening_text, "%r", '/');
         let extended = self.source[closing_start..closing_end].contains('x');
 
-        for (offset, esc_len) in find_redundant_escapes(self.source, content_start, content_end, &delimiters, extended) {
+        for (offset, esc_len) in find_redundant_escapes(
+            self.source,
+            content_start,
+            content_end,
+            &delimiters,
+            extended,
+        ) {
             let location = Location::from_offsets(self.source, offset, offset + esc_len);
             self.offenses.push(
                 Offense::new(
@@ -230,9 +245,12 @@ impl Visit<'_> for Visitor<'_> {
         let content = node.content_loc();
         let closing = node.closing_loc();
         self.process_regexp(
-            opening.start_offset(), opening.end_offset(),
-            content.start_offset(), content.end_offset(),
-            closing.start_offset(), closing.end_offset(),
+            opening.start_offset(),
+            opening.end_offset(),
+            content.start_offset(),
+            content.end_offset(),
+            closing.start_offset(),
+            closing.end_offset(),
         );
     }
 
@@ -243,9 +261,12 @@ impl Visit<'_> for Visitor<'_> {
         let opening = node.opening_loc();
         let closing = node.closing_loc();
         self.process_regexp(
-            opening.start_offset(), opening.end_offset(),
-            opening.end_offset(), closing.start_offset(),
-            closing.start_offset(), closing.end_offset(),
+            opening.start_offset(),
+            opening.end_offset(),
+            opening.end_offset(),
+            closing.start_offset(),
+            closing.start_offset(),
+            closing.end_offset(),
         );
 
         for part in node.parts().iter() {

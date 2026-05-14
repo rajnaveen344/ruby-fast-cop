@@ -7,7 +7,9 @@ use crate::offense::{Offense, Severity};
 pub struct MarshalLoad;
 
 impl MarshalLoad {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     /// Check if node is `Marshal.dump(...)` or `::Marshal.dump(...)`
     fn is_marshal_dump(node: &ruby_prism::Node) -> bool {
@@ -46,8 +48,12 @@ impl MarshalLoad {
 }
 
 impl Cop for MarshalLoad {
-    fn name(&self) -> &'static str { "Security/MarshalLoad" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Security/MarshalLoad"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -74,8 +80,15 @@ impl Cop for MarshalLoad {
         }
 
         let msg = format!("Avoid using `Marshal.{}`.", method);
-        vec![ctx.offense(self.name(), &msg, self.severity(), &node.message_loc().unwrap())]
+        vec![ctx.offense(
+            self.name(),
+            &msg,
+            self.severity(),
+            &node.message_loc().unwrap(),
+        )]
     }
 }
 
-crate::register_cop!("Security/MarshalLoad", |_cfg| Some(Box::new(MarshalLoad::new())));
+crate::register_cop!("Security/MarshalLoad", |_cfg| Some(Box::new(
+    MarshalLoad::new()
+)));

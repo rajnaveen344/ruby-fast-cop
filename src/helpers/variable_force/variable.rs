@@ -106,8 +106,14 @@ impl Variable {
 
             // If no branch or same branch as reference, we're done
             match (&assignment.branch, ref_branch) {
-                (None, _) => { stop_at = Some(i); break; }
-                (Some(ab), Some(rb)) if ab == rb => { stop_at = Some(i); break; }
+                (None, _) => {
+                    stop_at = Some(i);
+                    break;
+                }
+                (Some(ab), Some(rb)) if ab == rb => {
+                    stop_at = Some(i);
+                    break;
+                }
                 (Some(ab), _) => {
                     if !ab.may_run_incompletely() {
                         consumed_branches.push(ab.clone());

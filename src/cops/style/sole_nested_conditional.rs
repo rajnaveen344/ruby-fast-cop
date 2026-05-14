@@ -40,11 +40,7 @@ impl Cop for SoleNestedConditional {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = SoleNestedConditionalVisitor {
             ctx,
             allow_modifier: self.allow_modifier,
@@ -114,13 +110,9 @@ impl<'a> SoleNestedConditionalVisitor<'a> {
                 build_correction_basic_if(node, &if_branch, self.ctx.source)
             };
 
-            let mut offense = self.ctx.offense_with_range(
-                COP_NAME,
-                &message,
-                Severity::Convention,
-                start,
-                end,
-            );
+            let mut offense =
+                self.ctx
+                    .offense_with_range(COP_NAME, &message, Severity::Convention, start, end);
             if let Some(corr) = correction {
                 offense = offense.with_correction(corr);
             }
@@ -160,13 +152,9 @@ impl<'a> SoleNestedConditionalVisitor<'a> {
                 build_correction_basic_unless(node, &if_branch, self.ctx.source)
             };
 
-            let mut offense = self.ctx.offense_with_range(
-                COP_NAME,
-                message,
-                Severity::Convention,
-                start,
-                end,
-            );
+            let mut offense =
+                self.ctx
+                    .offense_with_range(COP_NAME, message, Severity::Convention, start, end);
             if let Some(corr) = correction {
                 offense = offense.with_correction(corr);
             }
@@ -367,22 +355,42 @@ fn build_correction_basic_if(
     // If outer is `unless`, change keyword to `if`
     let outer_kw_text = &source[outer_kw_start..outer_kw_end];
     if outer_kw_text == "unless" {
-        edits.push(Edit { start_offset: outer_kw_start, end_offset: outer_kw_end, replacement: "if".to_string() });
+        edits.push(Edit {
+            start_offset: outer_kw_start,
+            end_offset: outer_kw_end,
+            replacement: "if".to_string(),
+        });
     }
 
     // Move comments before outer keyword (if any)
     if !comment_text.is_empty() {
-        edits.push(Edit { start_offset: outer_kw_start, end_offset: outer_kw_start, replacement: comment_text.clone() });
+        edits.push(Edit {
+            start_offset: outer_kw_start,
+            end_offset: outer_kw_start,
+            replacement: comment_text.clone(),
+        });
     }
 
     // Replace outer condition with chainable form
-    edits.push(Edit { start_offset: outer_cond_start, end_offset: outer_cond_end, replacement: outer_chainable });
+    edits.push(Edit {
+        start_offset: outer_cond_start,
+        end_offset: outer_cond_end,
+        replacement: outer_chainable,
+    });
 
     // Replace gap between outer cond end and inner cond start with ` && `
-    edits.push(Edit { start_offset: outer_cond_end, end_offset: inner.cond_start, replacement: " && ".to_string() });
+    edits.push(Edit {
+        start_offset: outer_cond_end,
+        end_offset: inner.cond_start,
+        replacement: " && ".to_string(),
+    });
 
     // Replace inner condition with chainable form
-    edits.push(Edit { start_offset: inner.cond_start, end_offset: inner.cond_end, replacement: inner_chainable.clone() });
+    edits.push(Edit {
+        start_offset: inner.cond_start,
+        end_offset: inner.cond_end,
+        replacement: inner_chainable.clone(),
+    });
 
     // Only delete outer `end` (inner `end` becomes the merged conditional's end)
     {
@@ -390,24 +398,37 @@ fn build_correction_basic_if(
         let outer_end_line_end = find_line_end_including_newline(source, outer_end_end);
 
         // Check if outer end is on same line as inner end (single-line case)
-        let inner_end_same_line = inner.end_kw_start.map(|ies| {
-            find_line_start(source, ies) == outer_end_line_start
-        }).unwrap_or(false);
+        let inner_end_same_line = inner
+            .end_kw_start
+            .map(|ies| find_line_start(source, ies) == outer_end_line_start)
+            .unwrap_or(false);
 
         if inner_end_same_line {
             // Single-line: `if foo; if bar; end; end` → `if foo && bar; end; `
             // Delete only outer `end` keyword (keep `; ` separator between inner end and outer end)
-            edits.push(Edit { start_offset: outer_end_start, end_offset: outer_end_end, replacement: "".to_string() });
+            edits.push(Edit {
+                start_offset: outer_end_start,
+                end_offset: outer_end_end,
+                replacement: "".to_string(),
+            });
         } else {
             // Multi-line: delete outer end whole line
-            edits.push(Edit { start_offset: outer_end_line_start, end_offset: outer_end_line_end, replacement: "".to_string() });
+            edits.push(Edit {
+                start_offset: outer_end_line_start,
+                end_offset: outer_end_line_end,
+                replacement: "".to_string(),
+            });
         }
     }
 
     // Remove comment lines from inner position (they were moved to before outer keyword)
     if !comment_text.is_empty() {
         if let Some(comment_range) = comment_range_before_inner(node, inner, source) {
-            edits.push(Edit { start_offset: comment_range.0, end_offset: comment_range.1, replacement: "".to_string() });
+            edits.push(Edit {
+                start_offset: comment_range.0,
+                end_offset: comment_range.1,
+                replacement: "".to_string(),
+            });
         }
     }
 
@@ -439,42 +460,75 @@ fn build_correction_basic_unless(
     let mut edits = Vec::new();
 
     // Change `unless` to `if`
-    edits.push(Edit { start_offset: outer_kw_start, end_offset: outer_kw_end, replacement: "if".to_string() });
+    edits.push(Edit {
+        start_offset: outer_kw_start,
+        end_offset: outer_kw_end,
+        replacement: "if".to_string(),
+    });
 
     // Move comments before outer keyword
     if !comment_text.is_empty() {
-        edits.push(Edit { start_offset: outer_kw_start, end_offset: outer_kw_start, replacement: comment_text.clone() });
+        edits.push(Edit {
+            start_offset: outer_kw_start,
+            end_offset: outer_kw_start,
+            replacement: comment_text.clone(),
+        });
     }
 
     // Replace outer condition with chainable unless form
-    edits.push(Edit { start_offset: outer_cond_start, end_offset: outer_cond_end, replacement: outer_chainable });
+    edits.push(Edit {
+        start_offset: outer_cond_start,
+        end_offset: outer_cond_end,
+        replacement: outer_chainable,
+    });
 
     // Replace gap between outer cond end and inner cond start with ` && `
-    edits.push(Edit { start_offset: outer_cond_end, end_offset: inner.cond_start, replacement: " && ".to_string() });
+    edits.push(Edit {
+        start_offset: outer_cond_end,
+        end_offset: inner.cond_start,
+        replacement: " && ".to_string(),
+    });
 
     // Replace inner condition
-    edits.push(Edit { start_offset: inner.cond_start, end_offset: inner.cond_end, replacement: inner_chainable.clone() });
+    edits.push(Edit {
+        start_offset: inner.cond_start,
+        end_offset: inner.cond_end,
+        replacement: inner_chainable.clone(),
+    });
 
     // Only delete outer `end` line (inner `end` stays as merged conditional's end)
     {
         let outer_end_line_start = find_line_start(source, outer_end_start);
         let outer_end_line_end = find_line_end_including_newline(source, outer_end_end);
 
-        let inner_end_same_line = inner.end_kw_start.map(|ies| {
-            find_line_start(source, ies) == outer_end_line_start
-        }).unwrap_or(false);
+        let inner_end_same_line = inner
+            .end_kw_start
+            .map(|ies| find_line_start(source, ies) == outer_end_line_start)
+            .unwrap_or(false);
 
         if inner_end_same_line {
             // Single-line: delete only outer `end` keyword
-            edits.push(Edit { start_offset: outer_end_start, end_offset: outer_end_end, replacement: "".to_string() });
+            edits.push(Edit {
+                start_offset: outer_end_start,
+                end_offset: outer_end_end,
+                replacement: "".to_string(),
+            });
         } else {
-            edits.push(Edit { start_offset: outer_end_line_start, end_offset: outer_end_line_end, replacement: "".to_string() });
+            edits.push(Edit {
+                start_offset: outer_end_line_start,
+                end_offset: outer_end_line_end,
+                replacement: "".to_string(),
+            });
         }
     }
 
     if !comment_text.is_empty() {
         if let Some(comment_range) = comment_range_before_inner_unless(node, inner, source) {
-            edits.push(Edit { start_offset: comment_range.0, end_offset: comment_range.1, replacement: "".to_string() });
+            edits.push(Edit {
+                start_offset: comment_range.0,
+                end_offset: comment_range.1,
+                replacement: "".to_string(),
+            });
         }
     }
 
@@ -507,14 +561,26 @@ fn build_correction_inner_modifier_if(
     // Change outer `unless` to `if` if needed
     let outer_kw_text = &source[outer_kw_start..outer_kw_end];
     if outer_kw_text == "unless" {
-        edits.push(Edit { start_offset: outer_kw_start, end_offset: outer_kw_end, replacement: "if".to_string() });
+        edits.push(Edit {
+            start_offset: outer_kw_start,
+            end_offset: outer_kw_end,
+            replacement: "if".to_string(),
+        });
     }
 
     // Replace outer condition with chainable form
-    edits.push(Edit { start_offset: outer_cond_start, end_offset: outer_cond_end, replacement: outer_chainable });
+    edits.push(Edit {
+        start_offset: outer_cond_start,
+        end_offset: outer_cond_end,
+        replacement: outer_chainable,
+    });
 
     // Insert ` && inner_chainable` after outer condition
-    edits.push(Edit { start_offset: outer_cond_end, end_offset: outer_cond_end, replacement: format!(" && {}", inner_chainable) });
+    edits.push(Edit {
+        start_offset: outer_cond_end,
+        end_offset: outer_cond_end,
+        replacement: format!(" && {}", inner_chainable),
+    });
 
     // Remove the inner modifier part: from inner keyword to inner cond end (including surrounding space)
     // Inner node is modifier: `body if inner_cond` — the `if inner_cond` part needs removal
@@ -522,7 +588,11 @@ fn build_correction_inner_modifier_if(
     // We want to delete ` if inner_cond` (space before keyword to end of condition)
     let delete_start = find_space_before(source, inner.keyword_start);
     let delete_end = inner.cond_end;
-    edits.push(Edit { start_offset: delete_start, end_offset: delete_end, replacement: "".to_string() });
+    edits.push(Edit {
+        start_offset: delete_start,
+        end_offset: delete_end,
+        replacement: "".to_string(),
+    });
 
     // NOTE: outer `end` is KEPT (it closes the merged conditional block)
     let _ = (outer_end_start, outer_end_end);
@@ -553,18 +623,34 @@ fn build_correction_inner_modifier_unless(
     let mut edits = Vec::new();
 
     // Change `unless` to `if`
-    edits.push(Edit { start_offset: outer_kw_start, end_offset: outer_kw_end, replacement: "if".to_string() });
+    edits.push(Edit {
+        start_offset: outer_kw_start,
+        end_offset: outer_kw_end,
+        replacement: "if".to_string(),
+    });
 
     // Replace outer condition
-    edits.push(Edit { start_offset: outer_cond_start, end_offset: outer_cond_end, replacement: outer_chainable });
+    edits.push(Edit {
+        start_offset: outer_cond_start,
+        end_offset: outer_cond_end,
+        replacement: outer_chainable,
+    });
 
     // Insert ` && inner_chainable` after outer condition
-    edits.push(Edit { start_offset: outer_cond_end, end_offset: outer_cond_end, replacement: format!(" && {}", inner_chainable) });
+    edits.push(Edit {
+        start_offset: outer_cond_end,
+        end_offset: outer_cond_end,
+        replacement: format!(" && {}", inner_chainable),
+    });
 
     // Remove inner modifier: ` if/unless inner_cond`
     let delete_start = find_space_before(source, inner.keyword_start);
     let delete_end = inner.cond_end;
-    edits.push(Edit { start_offset: delete_start, end_offset: delete_end, replacement: "".to_string() });
+    edits.push(Edit {
+        start_offset: delete_start,
+        end_offset: delete_end,
+        replacement: "".to_string(),
+    });
 
     // NOTE: outer `end` is KEPT (it closes the merged conditional block)
     let _ = (outer_end_start, outer_end_end);
@@ -612,19 +698,35 @@ fn build_correction_outer_modifier_if(
 
     // Change inner keyword to `if` if it's `unless`
     if inner.is_unless {
-        edits.push(Edit { start_offset: inner.keyword_start, end_offset: inner.keyword_end, replacement: "if".to_string() });
+        edits.push(Edit {
+            start_offset: inner.keyword_start,
+            end_offset: inner.keyword_end,
+            replacement: "if".to_string(),
+        });
     }
 
     // Replace inner condition with chainable form
-    edits.push(Edit { start_offset: inner.cond_start, end_offset: inner.cond_end, replacement: inner_chainable.clone() });
+    edits.push(Edit {
+        start_offset: inner.cond_start,
+        end_offset: inner.cond_end,
+        replacement: inner_chainable.clone(),
+    });
 
     // Insert outer chainable before inner condition
-    edits.push(Edit { start_offset: inner.cond_start, end_offset: inner.cond_start, replacement: format!("{} && ", outer_chainable) });
+    edits.push(Edit {
+        start_offset: inner.cond_start,
+        end_offset: inner.cond_start,
+        replacement: format!("{} && ", outer_chainable),
+    });
 
     // Remove outer modifier: from outer keyword to outer cond end + surrounding space (space before keyword)
     let delete_start = find_space_before(source, outer_kw_start);
     let delete_end = outer_cond_end;
-    edits.push(Edit { start_offset: delete_start, end_offset: delete_end, replacement: "".to_string() });
+    edits.push(Edit {
+        start_offset: delete_start,
+        end_offset: delete_end,
+        replacement: "".to_string(),
+    });
 
     Some(Correction { edits })
 }
@@ -648,19 +750,35 @@ fn build_correction_outer_modifier_unless(
 
     // Change inner keyword to `if` if it's `unless`
     if inner.is_unless {
-        edits.push(Edit { start_offset: inner.keyword_start, end_offset: inner.keyword_end, replacement: "if".to_string() });
+        edits.push(Edit {
+            start_offset: inner.keyword_start,
+            end_offset: inner.keyword_end,
+            replacement: "if".to_string(),
+        });
     }
 
     // Replace inner condition with chainable form
-    edits.push(Edit { start_offset: inner.cond_start, end_offset: inner.cond_end, replacement: inner_chainable.clone() });
+    edits.push(Edit {
+        start_offset: inner.cond_start,
+        end_offset: inner.cond_end,
+        replacement: inner_chainable.clone(),
+    });
 
     // Insert outer chainable before inner condition
-    edits.push(Edit { start_offset: inner.cond_start, end_offset: inner.cond_start, replacement: format!("{} && ", outer_chainable) });
+    edits.push(Edit {
+        start_offset: inner.cond_start,
+        end_offset: inner.cond_start,
+        replacement: format!("{} && ", outer_chainable),
+    });
 
     // Remove outer modifier
     let delete_start = find_space_before(source, outer_kw_start);
     let delete_end = outer_cond_end;
-    edits.push(Edit { start_offset: delete_start, end_offset: delete_end, replacement: "".to_string() });
+    edits.push(Edit {
+        start_offset: delete_start,
+        end_offset: delete_end,
+        replacement: "".to_string(),
+    });
 
     Some(Correction { edits })
 }
@@ -787,12 +905,18 @@ fn add_parentheses_needed_node(node: &Node, source: &str) -> bool {
             // h[:a] → opening_loc=`[` → NOT parenthesized → needs wrapping
             // foo(x) → opening_loc=`(` → parenthesized → no wrapping needed
             // ok? bar → opening_loc=None → NOT parenthesized → needs wrapping
-            let args_count = call.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
+            let args_count = call
+                .arguments()
+                .map(|a| a.arguments().iter().count())
+                .unwrap_or(0);
             let has_block = call.block().is_some();
-            let has_explicit_parens = call.opening_loc().map(|loc| {
-                let off = loc.start_offset();
-                off < source.len() && source.as_bytes()[off] == b'('
-            }).unwrap_or(false);
+            let has_explicit_parens = call
+                .opening_loc()
+                .map(|loc| {
+                    let off = loc.start_offset();
+                    off < source.len() && source.as_bytes()[off] == b'('
+                })
+                .unwrap_or(false);
             // needs parens if: has args without explicit `(` parens, OR has block (do/end ambiguity)
             (args_count > 0 && !has_explicit_parens) || (has_block && !has_explicit_parens)
         }
@@ -812,11 +936,13 @@ fn has_assignment_descendant(node: &Node) -> bool {
         | Node::MultiWriteNode { .. } => true,
         Node::AndNode { .. } => {
             let and_node = node.as_and_node().unwrap();
-            has_assignment_descendant(&and_node.left()) || has_assignment_descendant(&and_node.right())
+            has_assignment_descendant(&and_node.left())
+                || has_assignment_descendant(&and_node.right())
         }
         Node::OrNode { .. } => {
             let or_node = node.as_or_node().unwrap();
-            has_assignment_descendant(&or_node.left()) || has_assignment_descendant(&or_node.right())
+            has_assignment_descendant(&or_node.left())
+                || has_assignment_descendant(&or_node.right())
         }
         _ => false,
     }
@@ -829,17 +955,30 @@ fn is_and_node(node: &Node) -> bool {
 fn is_parenthesize_method_node(node: &Node, source: &str) -> bool {
     if let Node::CallNode { .. } = node {
         let call = node.as_call_node().unwrap();
-        let args_count = call.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
+        let args_count = call
+            .arguments()
+            .map(|a| a.arguments().iter().count())
+            .unwrap_or(0);
         // `parenthesized?` = opening_loc is `(` specifically
-        let has_explicit_parens = call.opening_loc().map(|loc| {
-            let off = loc.start_offset();
-            off < source.len() && source.as_bytes()[off] == b'('
-        }).unwrap_or(false);
+        let has_explicit_parens = call
+            .opening_loc()
+            .map(|loc| {
+                let off = loc.start_offset();
+                off < source.len() && source.as_bytes()[off] == b'('
+            })
+            .unwrap_or(false);
         // not comparison, not operator: check message name
         let msg = call.name();
         let msg_str = String::from_utf8_lossy(msg.as_slice());
-        let is_comparison = matches!(msg_str.as_ref(), "==" | "!=" | "<" | ">" | "<=" | ">=" | "<=>" | "=~" | "!~");
-        let is_operator = msg_str.ends_with('=') || msg_str.len() <= 3 && msg_str.chars().all(|c| !c.is_alphanumeric() && c != '?' && c != '!' && c != '_');
+        let is_comparison = matches!(
+            msg_str.as_ref(),
+            "==" | "!=" | "<" | ">" | "<=" | ">=" | "<=>" | "=~" | "!~"
+        );
+        let is_operator = msg_str.ends_with('=')
+            || msg_str.len() <= 3
+                && msg_str
+                    .chars()
+                    .all(|c| !c.is_alphanumeric() && c != '?' && c != '!' && c != '_');
         args_count > 0 && !has_explicit_parens && !is_comparison && !is_operator
     } else {
         false
@@ -864,7 +1003,9 @@ fn parenthesized_method_args_node(node: &Node, source: &str) -> String {
                 } else {
                     ""
                 }
-            } else { "" };
+            } else {
+                ""
+            };
             if args_src.is_empty() {
                 format!("({})", &source[node_start..node_end])
             } else {
@@ -930,19 +1071,27 @@ fn parenthesized_method_args_str(cond_src: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            b'(' | b'[' | b'{' => { depth += 1; i += 1; }
-            b')' | b']' | b'}' => { depth -= 1; i += 1; }
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                i += 1;
+            }
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                i += 1;
+            }
             b' ' if depth == 0 => {
                 last_method_end = Some(i);
                 break;
             }
-            _ => { i += 1; }
+            _ => {
+                i += 1;
+            }
         }
     }
 
     if let Some(method_end) = last_method_end {
         let method_part = &cond_src[..method_end];
-        let args_part = &cond_src[method_end+1..];
+        let args_part = &cond_src[method_end + 1..];
         format!("{}({})", method_part, args_part)
     } else {
         format!("({})", cond_src)
@@ -992,15 +1141,16 @@ fn parenthesized_and_clause_node(node: &Node, node_src: &str, source: &str) -> S
 }
 
 fn is_assignment_node(node: &Node) -> bool {
-    matches!(node,
+    matches!(
+        node,
         Node::LocalVariableWriteNode { .. }
-        | Node::InstanceVariableWriteNode { .. }
-        | Node::ClassVariableWriteNode { .. }
-        | Node::GlobalVariableWriteNode { .. }
-        | Node::ConstantWriteNode { .. }
-        | Node::LocalVariableOperatorWriteNode { .. }
-        | Node::InstanceVariableOperatorWriteNode { .. }
-        | Node::MultiWriteNode { .. }
+            | Node::InstanceVariableWriteNode { .. }
+            | Node::ClassVariableWriteNode { .. }
+            | Node::GlobalVariableWriteNode { .. }
+            | Node::ConstantWriteNode { .. }
+            | Node::LocalVariableOperatorWriteNode { .. }
+            | Node::InstanceVariableOperatorWriteNode { .. }
+            | Node::MultiWriteNode { .. }
     )
 }
 
@@ -1062,9 +1212,15 @@ fn split_rightmost_and(s: &str) -> (&str, Option<&str>, &str) {
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            b'(' | b'[' | b'{' => { depth += 1; i += 1; }
-            b')' | b']' | b'}' => { depth -= 1; i += 1; }
-            b'&' if depth == 0 && i + 1 < bytes.len() && bytes[i+1] == b'&' => {
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                i += 1;
+            }
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                i += 1;
+            }
+            b'&' if depth == 0 && i + 1 < bytes.len() && bytes[i + 1] == b'&' => {
                 last_and_pos = Some((i, i + 2));
                 i += 2;
             }
@@ -1077,7 +1233,9 @@ fn split_rightmost_and(s: &str) -> (&str, Option<&str>, &str) {
                     i += 1;
                 }
             }
-            _ => { i += 1; }
+            _ => {
+                i += 1;
+            }
         }
     }
 
@@ -1085,12 +1243,16 @@ fn split_rightmost_and(s: &str) -> (&str, Option<&str>, &str) {
         // Expand to include surrounding spaces: lhs trailing space, rhs leading space
         let lhs_end = {
             let mut e = token_start;
-            while e > 0 && bytes[e-1] == b' ' { e -= 1; }
+            while e > 0 && bytes[e - 1] == b' ' {
+                e -= 1;
+            }
             e
         };
         let rhs_start = {
             let mut s2 = token_end;
-            while s2 < bytes.len() && bytes[s2] == b' ' { s2 += 1; }
+            while s2 < bytes.len() && bytes[s2] == b' ' {
+                s2 += 1;
+            }
             s2
         };
         let op = &s[lhs_end..rhs_start];
@@ -1112,14 +1274,20 @@ fn is_method_call_without_parens(s: &str) -> bool {
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            b'(' | b'[' | b'{' => { depth += 1; i += 1; }
-            b')' | b']' | b'}' => { depth -= 1; i += 1; }
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                i += 1;
+            }
+            b')' | b']' | b'}' => {
+                depth -= 1;
+                i += 1;
+            }
             b' ' if depth == 0 && i > 0 => {
-                let prev = bytes[i-1];
+                let prev = bytes[i - 1];
                 // If preceded by `?` or `!` (method name ending), it's a method call
                 if prev == b'?' || prev == b'!' {
                     // Check not `!=`
-                    if i >= 2 && bytes[i-2] != b'!' {
+                    if i >= 2 && bytes[i - 2] != b'!' {
                         return true;
                     }
                     if prev == b'?' {
@@ -1129,18 +1297,29 @@ fn is_method_call_without_parens(s: &str) -> bool {
                 // If preceded by alphanum or `_` (regular method name): check it's not an operator
                 if prev.is_ascii_alphanumeric() || prev == b'_' {
                     // Peek what's after the space — if it's an alphanumeric or `[` it's args
-                    let next = if i + 1 < bytes.len() { bytes[i+1] } else { 0 };
-                    if next.is_ascii_alphanumeric() || next == b'[' || next == b':' || next == b'"' || next == b'\'' {
+                    let next = if i + 1 < bytes.len() { bytes[i + 1] } else { 0 };
+                    if next.is_ascii_alphanumeric()
+                        || next == b'['
+                        || next == b':'
+                        || next == b'"'
+                        || next == b'\''
+                    {
                         // But we need to exclude `and`/`or` keywords and `do`
-                        let word = &s[i+1..];
-                        if !word.starts_with("and ") && !word.starts_with("or ") && !word.starts_with("do ") && !word.starts_with("do\n") {
+                        let word = &s[i + 1..];
+                        if !word.starts_with("and ")
+                            && !word.starts_with("or ")
+                            && !word.starts_with("do ")
+                            && !word.starts_with("do\n")
+                        {
                             return true;
                         }
                     }
                 }
                 i += 1;
             }
-            _ => { i += 1; }
+            _ => {
+                i += 1;
+            }
         }
     }
     false
@@ -1159,10 +1338,16 @@ fn is_assignment_expression(s: &str) -> bool {
             b'(' | b'[' | b'{' => depth += 1,
             b')' | b']' | b'}' => depth -= 1,
             b'=' if depth == 0 => {
-                let prev = if i > 0 { bytes[i-1] } else { 0 };
-                let next = if i+1 < bytes.len() { bytes[i+1] } else { 0 };
-                if prev != b'!' && prev != b'<' && prev != b'>' && prev != b'=' && prev != b'~' &&
-                   next != b'=' && next != b'>' {
+                let prev = if i > 0 { bytes[i - 1] } else { 0 };
+                let next = if i + 1 < bytes.len() { bytes[i + 1] } else { 0 };
+                if prev != b'!'
+                    && prev != b'<'
+                    && prev != b'>'
+                    && prev != b'='
+                    && prev != b'~'
+                    && next != b'='
+                    && next != b'>'
+                {
                     return true;
                 }
             }
@@ -1188,8 +1373,10 @@ fn has_assignment_in_and_chain(s: &str) -> bool {
     if op.is_none() {
         return is_assignment_expression(s);
     }
-    is_assignment_expression(lhs) || is_assignment_expression(rhs)
-        || has_assignment_in_and_chain(lhs) || has_assignment_in_and_chain(rhs)
+    is_assignment_expression(lhs)
+        || is_assignment_expression(rhs)
+        || has_assignment_in_and_chain(lhs)
+        || has_assignment_in_and_chain(rhs)
 }
 
 fn contains_top_level_op(s: &str, ops: &[&str]) -> bool {
@@ -1275,7 +1462,11 @@ fn comment_range_before_inner_unless(
     find_comment_lines_range(source, outer_cond_end, inner.node_start)
 }
 
-fn find_comment_lines_range(source: &str, range_start: usize, range_end: usize) -> Option<(usize, usize)> {
+fn find_comment_lines_range(
+    source: &str,
+    range_start: usize,
+    range_end: usize,
+) -> Option<(usize, usize)> {
     if range_start >= range_end {
         return None;
     }
@@ -1391,8 +1582,8 @@ fn use_variable_assignment_in_condition_if(
             if let Node::IfNode { .. } = &body[0] {
                 let inner_if = body[0].as_if_node().unwrap();
                 let inner_cond = inner_if.predicate();
-                let inner_cond_src =
-                    &source[inner_cond.location().start_offset()..inner_cond.location().end_offset()];
+                let inner_cond_src = &source
+                    [inner_cond.location().start_offset()..inner_cond.location().end_offset()];
                 if assigned.contains(&inner_cond_src.to_string()) {
                     return true;
                 }
@@ -1419,8 +1610,8 @@ fn use_variable_assignment_in_condition_unless(
             if let Node::IfNode { .. } = &body[0] {
                 let inner_if = body[0].as_if_node().unwrap();
                 let inner_cond = inner_if.predicate();
-                let inner_cond_src =
-                    &source[inner_cond.location().start_offset()..inner_cond.location().end_offset()];
+                let inner_cond_src = &source
+                    [inner_cond.location().start_offset()..inner_cond.location().end_offset()];
                 if assigned.contains(&inner_cond_src.to_string()) {
                     return true;
                 }
@@ -1491,9 +1682,13 @@ impl Visit<'_> for SoleNestedConditionalVisitor<'_> {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allow_modifier: bool }
+struct Cfg {
+    allow_modifier: bool,
+}
 
 crate::register_cop!("Style/SoleNestedConditional", |cfg| {
     let c: Cfg = cfg.typed("Style/SoleNestedConditional");
-    Some(Box::new(SoleNestedConditional::with_config(c.allow_modifier)))
+    Some(Box::new(SoleNestedConditional::with_config(
+        c.allow_modifier,
+    )))
 });

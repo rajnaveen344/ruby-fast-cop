@@ -4,6 +4,13 @@ severity = "warning"
 implemented = true
 
 [[tests]]
+name = "does_not_register_an_offense_for_block_pass_after_positional_arguments"
+source = '''
+instance_exec env, &block
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintambiguousoperator_with__unary_operator_in_the_first_argument_without_parentheses_without_whitespaces_on_the_right_of_the_operator_registers_an_offense_and_corrects"
 source = '''
 do_something(+24)

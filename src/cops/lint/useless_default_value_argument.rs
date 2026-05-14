@@ -10,20 +10,36 @@ pub struct UselessDefaultValueArgument {
 }
 
 impl Default for UselessDefaultValueArgument {
-    fn default() -> Self { Self { allowed_receivers: Vec::new() } }
+    fn default() -> Self {
+        Self {
+            allowed_receivers: Vec::new(),
+        }
+    }
 }
 
 impl UselessDefaultValueArgument {
-    pub fn new() -> Self { Self::default() }
-    pub fn with_config(allowed_receivers: Vec<String>) -> Self { Self { allowed_receivers } }
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_config(allowed_receivers: Vec<String>) -> Self {
+        Self { allowed_receivers }
+    }
 }
 
 impl Cop for UselessDefaultValueArgument {
-    fn name(&self) -> &'static str { "Lint/UselessDefaultValueArgument" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessDefaultValueArgument"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = DefaultArgVisitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = DefaultArgVisitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -129,13 +145,16 @@ impl<'a> DefaultArgVisitor<'a> {
         let edit_start = pa_loc.end_offset();
         let edit_end = dv_loc.end_offset();
 
-        let off = self.ctx.offense_with_range(
-            "Lint/UselessDefaultValueArgument",
-            msg,
-            Severity::Warning,
-            dv_loc.start_offset(),
-            dv_loc.end_offset(),
-        ).with_correction(Correction::delete(edit_start, edit_end));
+        let off = self
+            .ctx
+            .offense_with_range(
+                "Lint/UselessDefaultValueArgument",
+                msg,
+                Severity::Warning,
+                dv_loc.start_offset(),
+                dv_loc.end_offset(),
+            )
+            .with_correction(Correction::delete(edit_start, edit_end));
         self.offenses.push(off);
     }
 }
@@ -166,5 +185,7 @@ struct Cfg {
 
 crate::register_cop!("Lint/UselessDefaultValueArgument", |cfg| {
     let c: Cfg = cfg.typed("Lint/UselessDefaultValueArgument");
-    Some(Box::new(UselessDefaultValueArgument::with_config(c.allowed_receivers)))
+    Some(Box::new(UselessDefaultValueArgument::with_config(
+        c.allowed_receivers,
+    )))
 });

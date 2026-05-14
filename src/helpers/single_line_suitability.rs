@@ -206,10 +206,20 @@ pub fn comment_within(source: &str, first_line: usize, last_line: usize) -> bool
             break;
         }
         match b {
-            b'\n' => { line_no += 1; in_str = false; }
-            b'"' | b'\'' if !in_str => { in_str = true; delim = b; }
-            c if in_str && c == delim => { in_str = false; }
-            b'\\' if in_str => { i += 1; }
+            b'\n' => {
+                line_no += 1;
+                in_str = false;
+            }
+            b'"' | b'\'' if !in_str => {
+                in_str = true;
+                delim = b;
+            }
+            c if in_str && c == delim => {
+                in_str = false;
+            }
+            b'\\' if in_str => {
+                i += 1;
+            }
             b'#' if !in_str && line_no >= first_line => return true,
             _ => {}
         }
@@ -224,7 +234,11 @@ pub fn comment_within(source: &str, first_line: usize, last_line: usize) -> bool
 ///   node.each_descendant(:dstr, :str).none? { |n| n.heredoc? || n.value.include?("\n") } &&
 ///   node.each_descendant(:begin, :sym).none?(&:multiline?)
 pub fn safe_to_split(node: &Node<'_>, source: &str) -> bool {
-    let mut v = SafetyVisitor { source, depth: 0, unsafe_: false };
+    let mut v = SafetyVisitor {
+        source,
+        depth: 0,
+        unsafe_: false,
+    };
     visit_dispatch(&mut v, node);
     !v.unsafe_
 }
@@ -274,10 +288,18 @@ impl<'a> SafetyVisitor<'a> {
 }
 
 impl<'a, 'b> Visit<'b> for SafetyVisitor<'a> {
-    fn visit_branch_node_enter(&mut self, _node: Node<'b>) { self.depth += 1; }
-    fn visit_branch_node_leave(&mut self) { self.depth -= 1; }
-    fn visit_leaf_node_enter(&mut self, _node: Node<'b>) { self.depth += 1; }
-    fn visit_leaf_node_leave(&mut self) { self.depth -= 1; }
+    fn visit_branch_node_enter(&mut self, _node: Node<'b>) {
+        self.depth += 1;
+    }
+    fn visit_branch_node_leave(&mut self) {
+        self.depth -= 1;
+    }
+    fn visit_leaf_node_enter(&mut self, _node: Node<'b>) {
+        self.depth += 1;
+    }
+    fn visit_leaf_node_leave(&mut self) {
+        self.depth -= 1;
+    }
     fn visit_if_node(&mut self, n: &ruby_prism::IfNode) {
         if self.depth > 1 {
             // Skip ternaries (no `end` keyword)

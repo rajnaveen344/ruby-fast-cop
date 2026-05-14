@@ -4,6 +4,33 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "does_not_count_trailing_closing_keyword_after_heredoc_body"
+source = '''
+def assert_enumerator!(enum)
+  unless enum.is_a?(Enumerator)
+    raise ArgumentError, <<~MSG
+      #build_enumerator must return an Enumerator, but returned #{enum.class}.
+      Example:
+        def build_enumerator(params, cursor:)
+          active_record_records_enumerator(
+            Shop.find(params["shop_id"]).products,
+            cursor: cursor
+          )
+        end
+    MSG
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowedMethods = []
+AllowedPatterns = []
+CountAsOne = []
+CountComments = false
+Max = 10
+
+[[tests]]
 name = "rubocopcopmetricsmethodlength_accepts_a_method_with_less_than_5_lines"
 source = '''
 def m

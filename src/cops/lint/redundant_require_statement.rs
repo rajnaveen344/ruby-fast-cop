@@ -11,22 +11,34 @@ const MSG: &str = "Remove unnecessary `require` statement.";
 pub struct RedundantRequireStatement;
 
 impl RedundantRequireStatement {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RedundantRequireStatement {
-    fn name(&self) -> &'static str { "Lint/RedundantRequireStatement" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RedundantRequireStatement"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Pre-pass: build map call_start_offset → parent IfNode location
         let mut parent_map: HashMap<usize, (usize, usize)> = HashMap::new();
         {
-            let mut pre = PreVisitor { parent_map: &mut parent_map };
+            let mut pre = PreVisitor {
+                parent_map: &mut parent_map,
+            };
             pre.visit_program_node(node);
         }
 
-        let mut visitor = Visitor { ctx, offenses: Vec::new(), parent_map: &parent_map };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+            parent_map: &parent_map,
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -50,7 +62,10 @@ impl Visit<'_> for PreVisitor<'_> {
                     let method = String::from_utf8_lossy(call.name().as_slice());
                     if method == "require" && call.receiver().is_none() {
                         let nloc = node.location();
-                        self.parent_map.insert(call.location().start_offset(), (nloc.start_offset(), nloc.end_offset()));
+                        self.parent_map.insert(
+                            call.location().start_offset(),
+                            (nloc.start_offset(), nloc.end_offset()),
+                        );
                     }
                 }
             }
@@ -152,7 +167,7 @@ impl<'a, 'b> Visitor<'a, 'b> {
             let correction = if let Some(kw_pos) = if_keyword_pos {
                 // kw_pos = offset of `i` in `if` keyword within source
                 let after_if = kw_pos + 2; // skip `if`
-                // Skip space after `if`
+                                           // Skip space after `if`
                 let cond_start = skip_whitespace(source, after_if);
                 // Condition ends at end-of-line (for both modifier and block forms),
                 // or at `;` if same-line block form
@@ -176,11 +191,15 @@ impl<'a, 'b> Visitor<'a, 'b> {
 /// Delete from start of line (after prev newline) to end of line (including newline).
 fn whole_line_delete(source: &[u8], node_start: usize) -> Correction {
     // Find start of line
-    let line_start = source[..node_start].iter().rposition(|&b| b == b'\n')
+    let line_start = source[..node_start]
+        .iter()
+        .rposition(|&b| b == b'\n')
         .map(|p| p + 1)
         .unwrap_or(0);
     // Find end of line (inclusive of newline)
-    let line_end = source[node_start..].iter().position(|&b| b == b'\n')
+    let line_end = source[node_start..]
+        .iter()
+        .position(|&b| b == b'\n')
         .map(|p| node_start + p + 1)
         .unwrap_or(source.len());
     Correction::delete(line_start, line_end)
@@ -188,7 +207,9 @@ fn whole_line_delete(source: &[u8], node_start: usize) -> Correction {
 
 /// Returns the indentation string of the line containing `pos`.
 fn line_indent(source: &[u8], pos: usize) -> String {
-    let line_start = source[..pos].iter().rposition(|&b| b == b'\n')
+    let line_start = source[..pos]
+        .iter()
+        .rposition(|&b| b == b'\n')
         .map(|p| p + 1)
         .unwrap_or(0);
     let mut end = line_start;
@@ -205,7 +226,9 @@ fn find_if_keyword(source: &[u8], if_start: usize, if_end: usize) -> Option<usiz
     if if_start + 2 < source.len()
         && source[if_start] == b'i'
         && source[if_start + 1] == b'f'
-        && (source[if_start + 2] == b' ' || source[if_start + 2] == b'\t' || source[if_start + 2] == b'\n')
+        && (source[if_start + 2] == b' '
+            || source[if_start + 2] == b'\t'
+            || source[if_start + 2] == b'\n')
     {
         return Some(if_start);
     }
@@ -236,10 +259,18 @@ fn skip_whitespace(source: &[u8], start: usize) -> usize {
 fn find_condition_end(source: &[u8], start: usize, if_end: usize) -> usize {
     let mut i = start;
     while i < if_end {
-        if source[i] == b'\n' || source[i] == b';' { return i; }
+        if source[i] == b'\n' || source[i] == b';' {
+            return i;
+        }
         // Check for `do` keyword
-        if i + 2 <= if_end && source[i] == b'd' && source[i+1] == b'o'
-            && (i + 2 >= if_end || source[i+2] == b' ' || source[i+2] == b'\n' || source[i+2] == b'\t' || source[i+2] == b';')
+        if i + 2 <= if_end
+            && source[i] == b'd'
+            && source[i + 1] == b'o'
+            && (i + 2 >= if_end
+                || source[i + 2] == b' '
+                || source[i + 2] == b'\n'
+                || source[i + 2] == b'\t'
+                || source[i + 2] == b';')
         {
             return i;
         }
@@ -248,4 +279,6 @@ fn find_condition_end(source: &[u8], start: usize, if_end: usize) -> usize {
     if_end
 }
 
-crate::register_cop!("Lint/RedundantRequireStatement", |_cfg| Some(Box::new(RedundantRequireStatement::new())));
+crate::register_cop!("Lint/RedundantRequireStatement", |_cfg| Some(Box::new(
+    RedundantRequireStatement::new()
+)));

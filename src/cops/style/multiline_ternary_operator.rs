@@ -31,8 +31,12 @@ impl MultilineTernaryOperator {
             Some(l) => l,
             None => return false,
         };
-        let q_line_start = source[..q_loc.start_offset()].rfind('\n').map(|p| p + 1).unwrap_or(0);
-        let q_line_end = source[q_loc.end_offset()..].find('\n')
+        let q_line_start = source[..q_loc.start_offset()]
+            .rfind('\n')
+            .map(|p| p + 1)
+            .unwrap_or(0);
+        let q_line_end = source[q_loc.end_offset()..]
+            .find('\n')
             .map(|p| q_loc.end_offset() + p)
             .unwrap_or(source.len());
 
@@ -44,7 +48,8 @@ impl MultilineTernaryOperator {
         // predicate ends on q_line (the last part of condition is on same line as ?)
         let pred_ends_on_q_line = pred_end >= q_line_start && pred_end <= q_line_end;
 
-        let then_on_q_line = node.statements()
+        let then_on_q_line = node
+            .statements()
             .map(|s| {
                 let ts = s.location().start_offset();
                 let te = s.location().end_offset();
@@ -52,7 +57,8 @@ impl MultilineTernaryOperator {
             })
             .unwrap_or(false);
 
-        let else_on_q_line = node.subsequent()
+        let else_on_q_line = node
+            .subsequent()
             .map(|e| {
                 if let Some(else_node) = e.as_else_node() {
                     if let Some(stmts) = else_node.statements() {
@@ -112,7 +118,10 @@ impl MultilineTernaryOperator {
         prefix == "return"
             || prefix == "break"
             || prefix == "next"
-            || (!prefix.is_empty() && !prefix.ends_with('=') && !prefix.ends_with('[') && !is_assignment_context(prefix))
+            || (!prefix.is_empty()
+                && !prefix.ends_with('=')
+                && !prefix.ends_with('[')
+                && !is_assignment_context(prefix))
     }
 }
 
@@ -138,7 +147,11 @@ impl Cop for MultilineTernaryOperator {
         }
 
         let enforce_single = Self::enforce_single_line(node, ctx.source);
-        let msg = if enforce_single { MSG_SINGLE_LINE } else { MSG_IF };
+        let msg = if enforce_single {
+            MSG_SINGLE_LINE
+        } else {
+            MSG_IF
+        };
 
         // Offense range: predicate start to the end of the first "line" of the ternary
         // i.e., from condition start to just before the first newline in the ternary
@@ -167,11 +180,15 @@ impl Cop for MultilineTernaryOperator {
 fn build_correction(node: &IfNode, source: &str, enforce_single: bool) -> Option<Correction> {
     // Get source text for predicate, then-branch, else-branch
     let pred = node.predicate();
-    let pred_src = source[pred.location().start_offset()..pred.location().end_offset()].trim().to_string();
+    let pred_src = source[pred.location().start_offset()..pred.location().end_offset()]
+        .trim()
+        .to_string();
 
     // Then branch: node.statements() for ternary
     let then_src = if let Some(stmts) = node.statements() {
-        source[stmts.location().start_offset()..stmts.location().end_offset()].trim().to_string()
+        source[stmts.location().start_offset()..stmts.location().end_offset()]
+            .trim()
+            .to_string()
     } else {
         return None;
     };
@@ -180,13 +197,17 @@ fn build_correction(node: &IfNode, source: &str, enforce_single: bool) -> Option
     let else_src = if let Some(subseq) = node.subsequent() {
         if let Some(else_node) = subseq.as_else_node() {
             if let Some(stmts) = else_node.statements() {
-                source[stmts.location().start_offset()..stmts.location().end_offset()].trim().to_string()
+                source[stmts.location().start_offset()..stmts.location().end_offset()]
+                    .trim()
+                    .to_string()
             } else {
                 return None;
             }
         } else {
             // Could be another IfNode (elsif) — get its source
-            source[subseq.location().start_offset()..subseq.location().end_offset()].trim().to_string()
+            source[subseq.location().start_offset()..subseq.location().end_offset()]
+                .trim()
+                .to_string()
         }
     } else {
         return None;
@@ -202,23 +223,39 @@ fn build_correction(node: &IfNode, source: &str, enforce_single: bool) -> Option
     if enforce_single {
         // Collapse to single line: "cond ? then : else"
         let replacement = format!("{} ? {} : {}", pred_src, then_src, else_src);
-        let mut edits = vec![Edit { start_offset: node_start, end_offset: node_end, replacement }];
+        let mut edits = vec![Edit {
+            start_offset: node_start,
+            end_offset: node_end,
+            replacement,
+        }];
         // If there were condition comments, insert them before the parent line
         if !condition_comments.is_empty() {
             let parent_line_start = find_parent_line_start(node_start, source);
             let insert = format!("{}\n", condition_comments.join("\n"));
-            edits.push(Edit { start_offset: parent_line_start, end_offset: parent_line_start, replacement: insert });
+            edits.push(Edit {
+                start_offset: parent_line_start,
+                end_offset: parent_line_start,
+                replacement: insert,
+            });
         }
         Some(Correction { edits })
     } else {
         // Convert to if/else form
         let replacement = format!("if {}\n  {}\nelse\n  {}\nend", pred_src, then_src, else_src);
-        let mut edits = vec![Edit { start_offset: node_start, end_offset: node_end, replacement }];
+        let mut edits = vec![Edit {
+            start_offset: node_start,
+            end_offset: node_end,
+            replacement,
+        }];
         // Move condition comments before the parent statement's line
         if !condition_comments.is_empty() {
             let parent_line_start = find_parent_line_start(node_start, source);
             let insert = format!("{}\n", condition_comments.join("\n"));
-            edits.push(Edit { start_offset: parent_line_start, end_offset: parent_line_start, replacement: insert });
+            edits.push(Edit {
+                start_offset: parent_line_start,
+                end_offset: parent_line_start,
+                replacement: insert,
+            });
         }
         Some(Correction { edits })
     }

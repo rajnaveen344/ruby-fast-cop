@@ -12,12 +12,18 @@ use ruby_prism::{CallNode, Node};
 pub struct RedundantStructKeywordInit;
 
 impl RedundantStructKeywordInit {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 fn is_struct_new(node: &CallNode) -> bool {
-    if node_name!(node) != "new" { return false; }
-    let Some(recv) = node.receiver() else { return false };
+    if node_name!(node) != "new" {
+        return false;
+    }
+    let Some(recv) = node.receiver() else {
+        return false;
+    };
     match &recv {
         Node::ConstantReadNode { .. } => {
             let c = recv.as_constant_read_node().unwrap();
@@ -25,7 +31,9 @@ fn is_struct_new(node: &CallNode) -> bool {
         }
         Node::ConstantPathNode { .. } => {
             let cp = recv.as_constant_path_node().unwrap();
-            if cp.parent().is_some() { return false; }
+            if cp.parent().is_some() {
+                return false;
+            }
             cp.name()
                 .map(|n| String::from_utf8_lossy(n.as_slice()) == "Struct")
                 .unwrap_or(false)
@@ -35,7 +43,11 @@ fn is_struct_new(node: &CallNode) -> bool {
 }
 
 #[derive(Copy, Clone, PartialEq)]
-enum KwInit { RedundantTrue, RedundantNil, False }
+enum KwInit {
+    RedundantTrue,
+    RedundantNil,
+    False,
+}
 
 fn classify_keyword_init(pair: &Node, src: &str) -> Option<KwInit> {
     let assoc = pair.as_assoc_node()?;
@@ -55,15 +67,25 @@ fn classify_keyword_init(pair: &Node, src: &str) -> Option<KwInit> {
 }
 
 impl Cop for RedundantStructKeywordInit {
-    fn name(&self) -> &'static str { "Style/RedundantStructKeywordInit" }
+    fn name(&self) -> &'static str {
+        "Style/RedundantStructKeywordInit"
+    }
 
     fn check_call(&self, node: &CallNode, ctx: &CheckContext) -> Vec<Offense> {
-        if !ctx.ruby_version_at_least(3, 2) { return vec![]; }
-        if !is_struct_new(node) { return vec![]; }
+        if !ctx.ruby_version_at_least(3, 2) {
+            return vec![];
+        }
+        if !is_struct_new(node) {
+            return vec![];
+        }
 
-        let Some(args) = node.arguments() else { return vec![] };
+        let Some(args) = node.arguments() else {
+            return vec![];
+        };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        let Some(last) = arg_list.last() else { return vec![] };
+        let Some(last) = arg_list.last() else {
+            return vec![];
+        };
 
         let pairs: Vec<Node> = if let Some(kh) = last.as_keyword_hash_node() {
             kh.elements().iter().collect()
@@ -110,12 +132,20 @@ impl Cop for RedundantStructKeywordInit {
             let correction = Correction::delete(edit_start, pair_end);
 
             offenses.push(
-                ctx.offense_with_range(self.name(), &msg, Severity::Convention, pair_start, pair_end)
-                    .with_correction(correction),
+                ctx.offense_with_range(
+                    self.name(),
+                    &msg,
+                    Severity::Convention,
+                    pair_start,
+                    pair_end,
+                )
+                .with_correction(correction),
             );
         }
         offenses
     }
 }
 
-crate::register_cop!("Style/RedundantStructKeywordInit", |_cfg| Some(Box::new(RedundantStructKeywordInit::new())));
+crate::register_cop!("Style/RedundantStructKeywordInit", |_cfg| Some(Box::new(
+    RedundantStructKeywordInit::new()
+)));

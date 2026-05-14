@@ -68,7 +68,10 @@ fn strip_sigils(name: &str) -> &str {
 /// Check if name matches snake_case: all lowercase, digits, or underscores
 fn is_snake_case(name: &str) -> bool {
     let base = strip_sigils(name);
-    base.is_empty() || base.chars().all(|c| c.is_lowercase() || c.is_ascii_digit() || c == '_')
+    base.is_empty()
+        || base
+            .chars()
+            .all(|c| c.is_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
 /// Check if name matches camelCase: optional _ prefix, starts lowercase, no underscores after
@@ -149,7 +152,9 @@ impl<'a> Visitor<'a> {
     }
 
     fn is_forbidden(&self, bare_name: &str) -> bool {
-        self.cop.forbidden_identifiers.contains(&bare_name.to_string())
+        self.cop
+            .forbidden_identifiers
+            .contains(&bare_name.to_string())
             || matches_any_pattern(bare_name, &self.cop.forbidden_patterns)
     }
 
@@ -233,11 +238,7 @@ impl Cop for VariableName {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             ctx,
             cop: self,
@@ -260,24 +261,44 @@ crate::register_cop!("Naming/VariableName", |cfg| {
     let allowed_identifiers = cop_config
         .and_then(|c| c.raw.get("AllowedIdentifiers"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let forbidden_identifiers = cop_config
         .and_then(|c| c.raw.get("ForbiddenIdentifiers"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let forbidden_patterns = cop_config
         .and_then(|c| c.raw.get("ForbiddenPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     Some(Box::new(VariableName::with_config(
-        style, allowed_identifiers, allowed_patterns, forbidden_identifiers, forbidden_patterns,
+        style,
+        allowed_identifiers,
+        allowed_patterns,
+        forbidden_identifiers,
+        forbidden_patterns,
     )))
 });

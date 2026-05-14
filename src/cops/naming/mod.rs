@@ -1,8 +1,8 @@
 mod accessor_method_name;
 mod ascii_identifiers;
-mod class_and_module_camel_case;
 mod binary_operator_parameter_name;
 mod block_parameter_name;
+mod class_and_module_camel_case;
 mod constant_name;
 mod file_name;
 mod heredoc_delimiter_case;
@@ -18,9 +18,9 @@ mod variable_number;
 
 pub use accessor_method_name::AccessorMethodName;
 pub use ascii_identifiers::AsciiIdentifiers;
-pub use class_and_module_camel_case::ClassAndModuleCamelCase;
 pub use binary_operator_parameter_name::BinaryOperatorParameterName;
 pub use block_parameter_name::BlockParameterName;
+pub use class_and_module_camel_case::ClassAndModuleCamelCase;
 pub use constant_name::ConstantName;
 pub use file_name::FileName;
 pub use heredoc_delimiter_case::HeredocDelimiterCase;

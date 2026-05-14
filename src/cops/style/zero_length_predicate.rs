@@ -114,7 +114,11 @@ impl Cop for ZeroLengthPredicate {
 
 impl ZeroLengthPredicate {
     /// Handle `x.length.zero?` and `x.size.zero?`
-    fn check_zero_predicate(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
+    fn check_zero_predicate(
+        &self,
+        node: &ruby_prism::CallNode,
+        ctx: &CheckContext,
+    ) -> Vec<Offense> {
         let receiver = match node.receiver() {
             Some(r) => r,
             None => return vec![],
@@ -245,7 +249,8 @@ impl ZeroLengthPredicate {
         let start = comparison.location().start_offset();
         let end = comparison.location().end_offset();
 
-        let mut offense = ctx.offense_with_range(self.name(), &template, self.severity(), start, end);
+        let mut offense =
+            ctx.offense_with_range(self.name(), &template, self.severity(), start, end);
         offense = offense.with_correction(Correction::replace(start, end, &replacement));
         vec![offense]
     }
@@ -298,7 +303,8 @@ impl ZeroLengthPredicate {
         let start = comparison.location().start_offset();
         let end = comparison.location().end_offset();
 
-        let mut offense = ctx.offense_with_range(self.name(), &template, self.severity(), start, end);
+        let mut offense =
+            ctx.offense_with_range(self.name(), &template, self.severity(), start, end);
         offense = offense.with_correction(Correction::replace(start, end, &replacement));
         vec![offense]
     }

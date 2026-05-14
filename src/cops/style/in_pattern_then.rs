@@ -9,14 +9,21 @@ use ruby_prism::Visit;
 pub struct InPatternThen;
 
 impl InPatternThen {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for InPatternThen {
-    fn name(&self) -> &'static str { "Style/InPatternThen" }
+    fn name(&self) -> &'static str {
+        "Style/InPatternThen"
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -51,7 +58,10 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let mut semi = None;
         let mut i = pat_end;
         while i < body_start {
-            if src[i] == b';' { semi = Some(i); break; }
+            if src[i] == b';' {
+                semi = Some(i);
+                break;
+            }
             i += 1;
         }
         let Some(semi_off) = semi else {
@@ -66,19 +76,27 @@ impl<'a> Visit<'_> for Visitor<'a> {
             p_start += 1;
         }
         let pattern_src = &self.ctx.source[p_start..semi_off];
-        let msg = format!("Do not use `in {0};`. Use `in {0} then` instead.", pattern_src);
+        let msg = format!(
+            "Do not use `in {0};`. Use `in {0} then` instead.",
+            pattern_src
+        );
 
-        let off = self.ctx.offense_with_range(
-            "Style/InPatternThen",
-            &msg,
-            Severity::Convention,
-            semi_off,
-            semi_off + 1,
-        ).with_correction(Correction::replace(semi_off, semi_off + 1, " then"));
+        let off = self
+            .ctx
+            .offense_with_range(
+                "Style/InPatternThen",
+                &msg,
+                Severity::Convention,
+                semi_off,
+                semi_off + 1,
+            )
+            .with_correction(Correction::replace(semi_off, semi_off + 1, " then"));
         self.offenses.push(off);
 
         ruby_prism::visit_in_node(self, node);
     }
 }
 
-crate::register_cop!("Style/InPatternThen", |_cfg| Some(Box::new(InPatternThen::new())));
+crate::register_cop!("Style/InPatternThen", |_cfg| Some(Box::new(
+    InPatternThen::new()
+)));

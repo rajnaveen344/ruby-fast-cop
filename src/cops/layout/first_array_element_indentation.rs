@@ -1,6 +1,6 @@
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::multiline_element_indentation::{
-    EnforcedStyle, IndentBaseType, ParentPairInfo, indent_base,
+    indent_base, EnforcedStyle, IndentBaseType, ParentPairInfo,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::{Node, Visit};
@@ -45,11 +45,7 @@ impl Cop for FirstArrayElementIndentation {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             style: self.style,
@@ -103,11 +99,13 @@ impl<'a> Visitor<'a> {
         let left_bracket_line_start = self.ctx.line_start(left_bracket_off);
         let left_bracket_line = self.ctx.line_of(left_bracket_off);
 
-        let left_paren = self
-            .parent_call_parens
-            .last()
-            .copied()
-            .and_then(|p| if p.line == left_bracket_line { Some(p.col) } else { None });
+        let left_paren = self.parent_call_parens.last().copied().and_then(|p| {
+            if p.line == left_bracket_line {
+                Some(p.col)
+            } else {
+                None
+            }
+        });
 
         let parent_pair = self.parent_pair;
 
@@ -167,13 +165,16 @@ impl<'a> Visitor<'a> {
         let location = Location::from_offsets(self.ctx.source, first_start, first_end);
         let line_start = self.ctx.line_start(first_start);
         let correction = Correction::replace(line_start, first_start, " ".repeat(expected));
-        self.offenses.push(Offense::new(
-            "Layout/FirstArrayElementIndentation",
-            msg,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/FirstArrayElementIndentation",
+                msg,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 
     fn check_right_bracket(
@@ -204,13 +205,16 @@ impl<'a> Visitor<'a> {
             Location::from_offsets(self.ctx.source, right_bracket_off, right_bracket_off + 1);
         let line_start = self.ctx.line_start(right_bracket_off);
         let correction = Correction::replace(line_start, right_bracket_off, " ".repeat(expected));
-        self.offenses.push(Offense::new(
-            "Layout/FirstArrayElementIndentation",
-            msg,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/FirstArrayElementIndentation",
+                msg,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 
     fn walk_assoc_elements(&mut self, elements: &[Node]) {
@@ -340,8 +344,16 @@ impl<'a> Visit<'_> for Visitor<'a> {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
-impl Default for Cfg { fn default() -> Self { Self { enforced_style: "special_inside_parentheses".into() } } }
+struct Cfg {
+    enforced_style: String,
+}
+impl Default for Cfg {
+    fn default() -> Self {
+        Self {
+            enforced_style: "special_inside_parentheses".into(),
+        }
+    }
+}
 
 crate::register_cop!("Layout/FirstArrayElementIndentation", |cfg| {
     let c: Cfg = cfg.typed("Layout/FirstArrayElementIndentation");
@@ -350,7 +362,8 @@ crate::register_cop!("Layout/FirstArrayElementIndentation", |cfg| {
         "align_brackets" => Style::AlignBrackets,
         _ => Style::SpecialInsideParentheses,
     };
-    let width = cfg.get_cop_config("Layout/FirstArrayElementIndentation")
+    let width = cfg
+        .get_cop_config("Layout/FirstArrayElementIndentation")
         .and_then(|c| c.raw.get("IndentationWidth"))
         .and_then(|v| v.as_i64())
         .map(|v| v as usize);

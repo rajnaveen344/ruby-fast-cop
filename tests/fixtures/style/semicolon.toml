@@ -546,6 +546,33 @@ offenses = []
 AllowAsExpressionSeparator = false
 
 [[tests]]
+name = "rubocopcopstylesemicolon_accepts_semicolons_in_interpolated_heredoc_text"
+source = '''
+logger.warn <<~EOM
+  Your process is not CPU-saturated; reduce concurrency.
+  Read #{url} for details.
+EOM
+'''
+offenses = []
+
+[tests.config]
+AllowAsExpressionSeparator = false
+
+[[tests]]
+name = "rubocopcopstylesemicolon_accepts_semicolons_in_heredoc_code_example"
+source = '''
+message = <<~EOM
+  If this is a bare Rack app, use a session middleware before Sidekiq::Web:
+
+    require 'securerandom'; File.open(".session.key", "w") {|f| f.write(SecureRandom.hex(32)) }
+EOM
+'''
+offenses = []
+
+[tests.config]
+AllowAsExpressionSeparator = false
+
+[[tests]]
 name = "rubocopcopstylesemicolon_when_allowasexpressionseparator_is_true_accepts_several_expressions"
 strip_trailing_newline = true
 source = '''

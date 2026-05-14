@@ -14,13 +14,20 @@ pub struct EmptyBlock {
 
 impl EmptyBlock {
     pub fn new(allow_comments: bool, allow_empty_lambdas: bool) -> Self {
-        Self { allow_comments, allow_empty_lambdas }
+        Self {
+            allow_comments,
+            allow_empty_lambdas,
+        }
     }
 }
 
 impl Cop for EmptyBlock {
-    fn name(&self) -> &'static str { "Lint/EmptyBlock" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EmptyBlock"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -69,7 +76,8 @@ fn lambda_or_proc_call(node: &ruby_prism::CallNode) -> bool {
             }
             if let Some(cp) = r.as_constant_path_node() {
                 return cp.parent().is_none()
-                    && cp.name()
+                    && cp
+                        .name()
                         .map(|x| String::from_utf8_lossy(x.as_slice()) == "Proc")
                         .unwrap_or(false);
             }
@@ -82,20 +90,34 @@ impl<'a, 'b> V<'a, 'b> {
     fn line_range_has_comment(&self, start: usize, end: usize) -> bool {
         let bytes = self.ctx.source.as_bytes();
         let mut s = start;
-        while s > 0 && bytes[s-1] != b'\n' { s -= 1; }
+        while s > 0 && bytes[s - 1] != b'\n' {
+            s -= 1;
+        }
         let mut e = end;
-        while e < bytes.len() && bytes[e] != b'\n' { e += 1; }
+        while e < bytes.len() && bytes[e] != b'\n' {
+            e += 1;
+        }
         let mut i = s;
         let mut in_str = false;
         let mut str_ch = 0u8;
         while i < e {
             let b = bytes[i];
             if in_str {
-                if b == b'\\' { i += 2; continue; }
-                if b == str_ch { in_str = false; }
+                if b == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if b == str_ch {
+                    in_str = false;
+                }
             } else {
-                if b == b'#' { return true; }
-                if b == b'\'' || b == b'"' { in_str = true; str_ch = b; }
+                if b == b'#' {
+                    return true;
+                }
+                if b == b'\'' || b == b'"' {
+                    in_str = true;
+                    str_ch = b;
+                }
             }
             i += 1;
         }
@@ -116,7 +138,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                         let skip_comment = self.allow_comments && self.line_range_has_comment(s, e);
                         if !skip_comment {
                             self.out.push(self.ctx.offense_with_range(
-                                "Lint/EmptyBlock", MSG, Severity::Warning, s, e,
+                                "Lint/EmptyBlock",
+                                MSG,
+                                Severity::Warning,
+                                s,
+                                e,
                             ));
                         }
                     }
@@ -135,7 +161,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                 let skip_comment = self.allow_comments && self.line_range_has_comment(s, e);
                 if !skip_comment {
                     self.out.push(self.ctx.offense_with_range(
-                        "Lint/EmptyBlock", MSG, Severity::Warning, s, e,
+                        "Lint/EmptyBlock",
+                        MSG,
+                        Severity::Warning,
+                        s,
+                        e,
                     ));
                 }
             }

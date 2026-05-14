@@ -197,7 +197,8 @@ impl<'a> BlockVisitor<'a> {
     }
 
     fn first_line_source(&self, start: usize, end: usize) -> String {
-        let src_end = self.ctx.source[start..].find('\n')
+        let src_end = self.ctx.source[start..]
+            .find('\n')
             .map(|p| start + p)
             .unwrap_or(self.ctx.source.len())
             .min(end);
@@ -259,10 +260,16 @@ impl<'a> BlockVisitor<'a> {
         let current = format!("`{}` at {}, {}", end_text, end_line, end_col);
         let msg = match self.style {
             BlockAlignmentStyle::StartOfBlock => {
-                format!("{} is not aligned with `{}` at {}, {}.", current, do_text, do_line, do_col)
+                format!(
+                    "{} is not aligned with `{}` at {}, {}.",
+                    current, do_text, do_line, do_col
+                )
             }
             BlockAlignmentStyle::StartOfLine => {
-                format!("{} is not aligned with `{}` at {}, {}.", current, start_text, start_line, start_col)
+                format!(
+                    "{} is not aligned with `{}` at {}, {}.",
+                    current, start_text, start_line, start_col
+                )
             }
             BlockAlignmentStyle::Either => {
                 if same_target {
@@ -298,13 +305,16 @@ impl<'a> BlockVisitor<'a> {
         let correction = Correction::replace(line_start, end_off, " ".repeat(target_col));
 
         let location = crate::offense::Location::from_offsets(self.ctx.source, end_off, end_end);
-        self.offenses.push(Offense::new(
-            "Layout/BlockAlignment",
-            msg,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/BlockAlignment",
+                msg,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 }
 
@@ -428,7 +438,14 @@ impl Visit<'_> for BlockVisitor<'_> {
             }
             _ => 0,
         };
-        self.push_frame_full(kind, start_off, end_off, lhs_start, lhs_end, call_receiver_start);
+        self.push_frame_full(
+            kind,
+            start_off,
+            end_off,
+            lhs_start,
+            lhs_end,
+            call_receiver_start,
+        );
         ruby_prism::visit_call_node(self, node);
         self.pop_frame();
     }
@@ -524,10 +541,7 @@ impl Visit<'_> for BlockVisitor<'_> {
         self.pop_frame();
     }
 
-    fn visit_local_variable_or_write_node(
-        &mut self,
-        node: &ruby_prism::LocalVariableOrWriteNode,
-    ) {
+    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
         let loc = node.location();
         self.push_frame(FrameKind::Assignment, loc.start_offset(), loc.end_offset());
         ruby_prism::visit_local_variable_or_write_node(self, node);
@@ -612,7 +626,11 @@ struct Cfg {
     enforced_style_align_with: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style_align_with: "either".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style_align_with: "either".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/BlockAlignment", |cfg| {

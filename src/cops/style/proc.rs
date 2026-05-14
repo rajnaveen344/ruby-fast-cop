@@ -101,13 +101,20 @@ impl Cop for Proc {
         }
         // Offense covers the entire `Proc.new` (receiver + dot + new)
         let start = receiver.location().start_offset();
-        let end = node.message_loc()
+        let end = node
+            .message_loc()
             .map(|l| l.end_offset())
             .unwrap_or_else(|| node.location().end_offset());
         let correction = Correction {
-            edits: vec![Edit { start_offset: start, end_offset: end, replacement: "proc".to_string() }],
+            edits: vec![Edit {
+                start_offset: start,
+                end_offset: end,
+                replacement: "proc".to_string(),
+            }],
         };
-        vec![ctx.offense_with_range(self.name(), MSG, self.severity(), start, end).with_correction(correction)]
+        vec![ctx
+            .offense_with_range(self.name(), MSG, self.severity(), start, end)
+            .with_correction(correction)]
     }
 }
 

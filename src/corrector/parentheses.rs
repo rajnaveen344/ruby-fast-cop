@@ -7,11 +7,17 @@ use crate::helpers::parentheses;
 use crate::offense::{Correction, Edit};
 use ruby_prism::Node;
 
-pub fn remove_surrounding_parens(source: &str, body: &Node, open: usize, close: usize) -> Correction {
+pub fn remove_surrounding_parens(
+    source: &str,
+    body: &Node,
+    open: usize,
+    close: usize,
+) -> Correction {
     let (inner_start, inner_end) = parentheses::inner_offsets(body);
     let inner_text = &source[inner_start..inner_end];
     let src_bytes = source.as_bytes();
-    let is_heredoc = inner_start + 2 <= source.len() && &source[inner_start..inner_start + 2] == "<<";
+    let is_heredoc =
+        inner_start + 2 <= source.len() && &source[inner_start..inner_start + 2] == "<<";
 
     if is_heredoc {
         return remove_heredoc_parens(source, src_bytes, open, close, inner_start, inner_end);

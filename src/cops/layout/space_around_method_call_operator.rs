@@ -12,15 +12,24 @@ const MSG: &str = "Avoid using spaces around a method call operator.";
 pub struct SpaceAroundMethodCallOperator;
 
 impl SpaceAroundMethodCallOperator {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for SpaceAroundMethodCallOperator {
-    fn name(&self) -> &'static str { "Layout/SpaceAroundMethodCallOperator" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceAroundMethodCallOperator"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -34,7 +43,9 @@ struct Visitor<'a> {
 impl<'a> Visitor<'a> {
     /// Emit offense if [begin_pos, end_pos) contains only spaces/tabs on same line.
     fn check_space(&mut self, begin_pos: usize, end_pos: usize) {
-        if end_pos <= begin_pos { return; }
+        if end_pos <= begin_pos {
+            return;
+        }
         let slice = &self.ctx.source.as_bytes()[begin_pos..end_pos];
         if slice.is_empty() || !slice.iter().all(|&b| b == b' ' || b == b'\t') {
             return;

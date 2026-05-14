@@ -20,7 +20,9 @@ impl YodaExpression {
     }
 
     pub fn with_config(operators: Vec<String>) -> Self {
-        Self { supported_operators: operators }
+        Self {
+            supported_operators: operators,
+        }
     }
 }
 
@@ -165,9 +167,10 @@ impl<'a> Visit<'_> for Visitor<'a> {
                         if !in_ancestor {
                             let lhs_loc = lhs.location();
                             let rhs_loc = rhs.location();
-                            let rhs_src = &self.ctx.source
-                                [rhs_loc.start_offset()..rhs_loc.end_offset()];
-                            let msg = format!("Non-literal operand (`{}`) should be first.", rhs_src);
+                            let rhs_src =
+                                &self.ctx.source[rhs_loc.start_offset()..rhs_loc.end_offset()];
+                            let msg =
+                                format!("Non-literal operand (`{}`) should be first.", rhs_src);
 
                             // Build replacement for the whole call by transforming
                             // the rhs (recursively swapping nested yoda) and emitting
@@ -175,8 +178,8 @@ impl<'a> Visit<'_> for Visitor<'a> {
                             let new_lhs = transform(rhs, self.ctx.source, self.ops);
                             let new_rhs = transform(&lhs, self.ctx.source, self.ops);
                             // Operator source between lhs_end and rhs_start.
-                            let between = &self.ctx.source
-                                [lhs_loc.end_offset()..rhs_loc.start_offset()];
+                            let between =
+                                &self.ctx.source[lhs_loc.end_offset()..rhs_loc.start_offset()];
                             let replacement = format!("{}{}{}", new_lhs, between, new_rhs);
 
                             let correction = Correction::replace(cstart, cend, replacement);
@@ -214,7 +217,10 @@ struct Cfg {
 crate::register_cop!("Style/YodaExpression", |cfg| {
     let c: Cfg = cfg.typed("Style/YodaExpression");
     let ops = c.supported_operators.unwrap_or_else(|| {
-        vec!["*", "+", "&", "|", "^"].into_iter().map(String::from).collect()
+        vec!["*", "+", "&", "|", "^"]
+            .into_iter()
+            .map(String::from)
+            .collect()
     });
     Some(Box::new(YodaExpression::with_config(ops)))
 });

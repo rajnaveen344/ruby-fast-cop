@@ -63,13 +63,19 @@ impl NegativeArrayIndex {
         }
     }
 
-    fn receivers_match(source: &str, array_receiver: &Node, length_receiver: Option<&Node>) -> bool {
+    fn receivers_match(
+        source: &str,
+        array_receiver: &Node,
+        length_receiver: Option<&Node>,
+    ) -> bool {
         match length_receiver {
             None => {
                 matches!(array_receiver, Node::SelfNode { .. })
             }
             Some(len_recv) => {
-                if !Self::is_preserving_chain(array_receiver) || !Self::is_preserving_chain(len_recv) {
+                if !Self::is_preserving_chain(array_receiver)
+                    || !Self::is_preserving_chain(len_recv)
+                {
                     return false;
                 }
                 let arr_src = Self::src(source, array_receiver);
@@ -115,35 +121,67 @@ impl NegativeArrayIndex {
     }
 
     fn receivers_match_strict(source: &str, array_receiver: &Node, length_receiver: &Node) -> bool {
-        Self::is_preserving_chain(array_receiver) && Self::src(source, array_receiver) == Self::src(source, length_receiver)
+        Self::is_preserving_chain(array_receiver)
+            && Self::src(source, array_receiver) == Self::src(source, length_receiver)
     }
 
     fn parse_int_from_source(source: &str, node: &Node) -> Option<i64> {
-        if !matches!(node, Node::IntegerNode { .. }) { return None; }
-        Self::src(source, node).chars().filter(|c| *c != '_').collect::<String>().parse::<i64>().ok()
+        if !matches!(node, Node::IntegerNode { .. }) {
+            return None;
+        }
+        Self::src(source, node)
+            .chars()
+            .filter(|c| *c != '_')
+            .collect::<String>()
+            .parse::<i64>()
+            .ok()
     }
 
-    fn check_length_subtraction(source: &str, node: &Node, array_receiver: &Node, strict: bool) -> Option<i64> {
+    fn check_length_subtraction(
+        source: &str,
+        node: &Node,
+        array_receiver: &Node,
+        strict: bool,
+    ) -> Option<i64> {
         let call = node.as_call_node()?;
-        if node_name!(call) != "-" { return None; }
+        if node_name!(call) != "-" {
+            return None;
+        }
 
         let recv = call.receiver()?;
         let length_call = recv.as_call_node()?;
-        if !LENGTH_METHODS.contains(&node_name!(length_call).as_ref()) { return None; }
-        if length_call.arguments().map_or(false, |a| a.arguments().iter().count() > 0) { return None; }
-        if length_call.block().is_some() { return None; }
+        if !LENGTH_METHODS.contains(&node_name!(length_call).as_ref()) {
+            return None;
+        }
+        if length_call
+            .arguments()
+            .map_or(false, |a| a.arguments().iter().count() > 0)
+        {
+            return None;
+        }
+        if length_call.block().is_some() {
+            return None;
+        }
 
         let args = call.arguments()?;
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.len() != 1 { return None; }
+        if arg_list.len() != 1 {
+            return None;
+        }
         let value = Self::parse_int_from_source(source, &arg_list[0])?;
-        if value <= 0 { return None; }
+        if value <= 0 {
+            return None;
+        }
 
         if strict {
             let lr = length_call.receiver()?;
-            if !Self::receivers_match_strict(source, array_receiver, &lr) { return None; }
+            if !Self::receivers_match_strict(source, array_receiver, &lr) {
+                return None;
+            }
         } else {
-            if !Self::receivers_match(source, array_receiver, length_call.receiver().as_ref()) { return None; }
+            if !Self::receivers_match(source, array_receiver, length_call.receiver().as_ref()) {
+                return None;
+            }
         }
         Some(value)
     }
@@ -153,11 +191,7 @@ impl NegativeArrayIndex {
         method.as_ref() == "[]"
     }
 
-    fn check_simple_index(
-        &self,
-        call: &ruby_prism::CallNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_simple_index(&self, call: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let receiver = match call.receiver() {
             Some(r) => r,
             None => return vec![],
@@ -181,10 +215,11 @@ impl NegativeArrayIndex {
         }
 
         // Check for simple subtraction pattern
-        let neg_index = match Self::check_length_subtraction(ctx.source, index_arg, &receiver, false) {
-            Some(v) => v,
-            None => return vec![],
-        };
+        let neg_index =
+            match Self::check_length_subtraction(ctx.source, index_arg, &receiver, false) {
+                Some(v) => v,
+                None => return vec![],
+            };
 
         let receiver_source = Self::src(ctx.source, &receiver);
         let index_source = Self::src(ctx.source, index_arg);
@@ -226,7 +261,9 @@ impl NegativeArrayIndex {
 
         let range_start = range_node.left()?;
         let range_end = range_node.right()?;
-        if !Self::is_preserving_expression(&range_start) { return None; }
+        if !Self::is_preserving_expression(&range_start) {
+            return None;
+        }
 
         let op = range_node.operator_loc();
         let range_op = &ctx.source[op.start_offset()..op.end_offset()];
@@ -235,12 +272,28 @@ impl NegativeArrayIndex {
         let receiver_source = Self::src(ctx.source, array_receiver);
         let range_start_source = Self::src(ctx.source, &range_start);
         let range_end_src = Self::src(ctx.source, &range_end);
-        let current = format!("{}[({}{}{})]", receiver_source, range_start_source, range_op, range_end_src);
-        let message = format!("Use `{}[({}{}-{})]` instead of `{}`.", receiver_source, range_start_source, range_op, neg_index, current);
+        let current = format!(
+            "{}[({}{}{})]",
+            receiver_source, range_start_source, range_op, range_end_src
+        );
+        let message = format!(
+            "Use `{}[({}{}-{})]` instead of `{}`.",
+            receiver_source, range_start_source, range_op, neg_index, current
+        );
 
-        let offense = ctx.offense_with_range(self.name(), &message, self.severity(), range_end.location().start_offset(), range_end.location().end_offset());
+        let offense = ctx.offense_with_range(
+            self.name(),
+            &message,
+            self.severity(),
+            range_end.location().start_offset(),
+            range_end.location().end_offset(),
+        );
         let replacement = format!("({}{}-{})", range_start_source, range_op, neg_index);
-        let correction = Correction::replace(index_arg.location().start_offset(), index_arg.location().end_offset(), &replacement);
+        let correction = Correction::replace(
+            index_arg.location().start_offset(),
+            index_arg.location().end_offset(),
+            &replacement,
+        );
 
         Some(vec![offense.with_correction(correction)])
     }
@@ -249,7 +302,12 @@ impl NegativeArrayIndex {
     /// The range_end may be:
     /// 1. A direct subtraction: `arr.length - 2`
     /// 2. Wrapped in parens: `(arr.length - 2)`
-    fn extract_range_end_index(&self, source: &str, range_end: &Node, array_receiver: &Node) -> Option<i64> {
+    fn extract_range_end_index(
+        &self,
+        source: &str,
+        range_end: &Node,
+        array_receiver: &Node,
+    ) -> Option<i64> {
         if let Some(v) = Self::check_length_subtraction(source, range_end, array_receiver, true) {
             return Some(v);
         }
@@ -258,7 +316,9 @@ impl NegativeArrayIndex {
         match &body {
             Node::StatementsNode { .. } => {
                 for inner in body.as_statements_node().unwrap().body().iter() {
-                    if let Some(v) = Self::check_length_subtraction(source, &inner, array_receiver, true) {
+                    if let Some(v) =
+                        Self::check_length_subtraction(source, &inner, array_receiver, true)
+                    {
                         return Some(v);
                     }
                 }

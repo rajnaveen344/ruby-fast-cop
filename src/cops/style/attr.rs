@@ -76,7 +76,11 @@ impl Cop for Attr {
 
         // Build correction
         let is_accessor = msg.contains("attr_accessor");
-        let replacement = if is_accessor { "attr_accessor" } else { "attr_reader" };
+        let replacement = if is_accessor {
+            "attr_accessor"
+        } else {
+            "attr_reader"
+        };
 
         let mut edits = vec![Edit {
             start_offset: method_loc.start_offset(),
@@ -103,7 +107,8 @@ impl Cop for Attr {
         }
 
         let correction = Correction { edits };
-        vec![ctx.offense(self.name(), &msg, self.severity(), &method_loc)
+        vec![ctx
+            .offense(self.name(), &msg, self.severity(), &method_loc)
             .with_correction(correction)]
     }
 }

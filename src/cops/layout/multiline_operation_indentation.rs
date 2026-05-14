@@ -15,13 +15,20 @@ pub struct MultilineOperationIndentation {
 
 impl MultilineOperationIndentation {
     pub fn new(style: Style, width: Option<usize>) -> Self {
-        Self { style, indentation_width: width.unwrap_or(2) }
+        Self {
+            style,
+            indentation_width: width.unwrap_or(2),
+        }
     }
 }
 
 impl Cop for MultilineOperationIndentation {
-    fn name(&self) -> &'static str { "Layout/MultilineOperationIndentation" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/MultilineOperationIndentation"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = OpVisitor {
@@ -40,7 +47,11 @@ impl Cop for MultilineOperationIndentation {
 #[derive(Debug, Clone, Copy)]
 enum Ancestor {
     /// Inside a keyword condition (if/unless/while/until/for)
-    KeywordCondition { kw_offset: usize, kw_len: usize, is_for: bool },
+    KeywordCondition {
+        kw_offset: usize,
+        kw_len: usize,
+        is_for: bool,
+    },
     /// Inside a block body (do..end or { })
     BlockBody,
     /// Inside an assignment RHS
@@ -66,13 +77,19 @@ struct OpVisitor<'a> {
 impl<'a> OpVisitor<'a> {
     fn check_operation(&mut self, lhs: &Node, rhs_off: usize, rhs_end: usize) {
         // Only check if RHS begins its own line
-        if !self.ctx.begins_its_line(rhs_off) { return; }
+        if !self.ctx.begins_its_line(rhs_off) {
+            return;
+        }
 
         let lhs_off = lhs.location().start_offset();
-        if self.ctx.line_of(lhs_off) == self.ctx.line_of(rhs_off) { return; }
+        if self.ctx.line_of(lhs_off) == self.ctx.line_of(rhs_off) {
+            return;
+        }
 
         // Skip operations inside grouped expressions or parenthesized method call args
-        if self.is_inside_grouped_or_paren_args() { return; }
+        if self.is_inside_grouped_or_paren_args() {
+            return;
+        }
 
         let rhs_col = self.ctx.col_of(rhs_off);
         let kw_ancestor = self.find_keyword_ancestor();
@@ -83,7 +100,9 @@ impl<'a> OpVisitor<'a> {
         if should_align {
             let correct_col = self.ctx.col_of(lhs_off);
             let delta = correct_col as isize - rhs_col as isize;
-            if delta == 0 { return; }
+            if delta == 0 {
+                return;
+            }
 
             let what = self.operation_description(&kw_ancestor, &assign_ancestor);
             let msg = format!("Align the operands of {} spanning multiple lines.", what);
@@ -101,7 +120,9 @@ impl<'a> OpVisitor<'a> {
             };
 
             let delta = correct_col as isize - rhs_col as isize;
-            if delta == 0 { return; }
+            if delta == 0 {
+                return;
+            }
 
             let what = self.operation_description(&kw_ancestor, &assign_ancestor);
             let li = self.ctx.indentation_of(self.ctx.line_start(lhs_off));
@@ -122,21 +143,40 @@ impl<'a> OpVisitor<'a> {
         }
     }
 
-    fn should_align(&self, kw: &Option<KwInfo>, assign: &Option<AssignAncestor>, in_method_args: bool) -> bool {
+    fn should_align(
+        &self,
+        kw: &Option<KwInfo>,
+        assign: &Option<AssignAncestor>,
+        in_method_args: bool,
+    ) -> bool {
         if let Some(a) = assign {
-            if a.rhs_begins_its_line { return true; }
+            if a.rhs_begins_its_line {
+                return true;
+            }
         }
 
-        if self.style != Style::Aligned { return false; }
+        if self.style != Style::Aligned {
+            return false;
+        }
 
-        if kw.as_ref().map_or(false, |k| !k.is_modifier) { return true; }
-        if assign.is_some() { return true; }
-        if in_method_args { return true; }
+        if kw.as_ref().map_or(false, |k| !k.is_modifier) {
+            return true;
+        }
+        if assign.is_some() {
+            return true;
+        }
+        if in_method_args {
+            return true;
+        }
 
         false
     }
 
-    fn operation_description(&self, kw: &Option<KwInfo>, assign: &Option<AssignAncestor>) -> String {
+    fn operation_description(
+        &self,
+        kw: &Option<KwInfo>,
+        assign: &Option<AssignAncestor>,
+    ) -> String {
         if let Some(k) = kw {
             if !k.is_modifier {
                 return kw_message_tail(&k.keyword);
@@ -173,13 +213,19 @@ impl<'a> OpVisitor<'a> {
     fn find_keyword_ancestor(&self) -> Option<KwInfo> {
         for a in self.ancestors.iter().rev() {
             match a {
-                Ancestor::KeywordCondition { kw_offset, kw_len, is_for } => {
+                Ancestor::KeywordCondition {
+                    kw_offset,
+                    kw_len,
+                    is_for,
+                } => {
                     let kw_text = if *is_for {
                         "for".to_string()
                     } else {
                         let s = self.ctx.bytes();
                         let end = (*kw_offset + kw_len).min(s.len());
-                        String::from_utf8_lossy(&s[*kw_offset..end]).trim().to_string()
+                        String::from_utf8_lossy(&s[*kw_offset..end])
+                            .trim()
+                            .to_string()
                     };
                     return Some(KwInfo {
                         kw_offset: *kw_offset,
@@ -197,10 +243,16 @@ impl<'a> OpVisitor<'a> {
     fn find_assignment_ancestor(&self) -> Option<AssignAncestor> {
         for a in self.ancestors.iter().rev() {
             match a {
-                Ancestor::Assignment { rhs_begins_its_line } => {
-                    return Some(AssignAncestor { rhs_begins_its_line: *rhs_begins_its_line });
+                Ancestor::Assignment {
+                    rhs_begins_its_line,
+                } => {
+                    return Some(AssignAncestor {
+                        rhs_begins_its_line: *rhs_begins_its_line,
+                    });
                 }
-                Ancestor::BlockBody | Ancestor::KeywordCondition { .. } | Ancestor::ArrayLiteral => return None,
+                Ancestor::BlockBody
+                | Ancestor::KeywordCondition { .. }
+                | Ancestor::ArrayLiteral => return None,
                 _ => {}
             }
         }
@@ -209,20 +261,28 @@ impl<'a> OpVisitor<'a> {
 
     fn offense(&mut self, rhs_off: usize, rhs_end: usize, msg: &str, delta: isize) {
         let off = self.ctx.offense_with_range(
-            "Layout/MultilineOperationIndentation", msg,
-            Severity::Convention, rhs_off, rhs_end,
+            "Layout/MultilineOperationIndentation",
+            msg,
+            Severity::Convention,
+            rhs_off,
+            rhs_end,
         );
         let ls = self.ctx.line_start(rhs_off);
         let cur = rhs_off - ls;
         let new = (cur as isize + delta).max(0) as usize;
         let edits = vec![Edit {
-            start_offset: ls, end_offset: rhs_off, replacement: " ".repeat(new),
+            start_offset: ls,
+            end_offset: rhs_off,
+            replacement: " ".repeat(new),
         }];
-        self.offenses.push(off.with_correction(Correction { edits }));
+        self.offenses
+            .push(off.with_correction(Correction { edits }));
     }
 
     fn with_ancestor<F>(&mut self, kind: Ancestor, f: F)
-    where F: FnOnce(&mut Self) {
+    where
+        F: FnOnce(&mut Self),
+    {
         self.ancestors.push(kind);
         f(self);
         self.ancestors.pop();
@@ -239,18 +299,26 @@ impl<'a> OpVisitor<'a> {
         };
 
         let name = String::from_utf8_lossy(node.name().as_slice());
-        if name.as_ref() == "[]" || name.as_ref() == "[]=" { return; }
-        if node.arguments().is_none() && (name.as_ref() == "-@" || name.as_ref() == "+@" || name.as_ref() == "~") {
+        if name.as_ref() == "[]" || name.as_ref() == "[]=" {
+            return;
+        }
+        if node.arguments().is_none()
+            && (name.as_ref() == "-@" || name.as_ref() == "+@" || name.as_ref() == "~")
+        {
             return;
         }
 
         // Must NOT have a dot operator — this cop handles binary operators, not method calls
-        if node.call_operator_loc().is_some() { return; }
+        if node.call_operator_loc().is_some() {
+            return;
+        }
 
         let rhs = match node.arguments() {
             Some(args) => {
                 let arguments = args.arguments();
-                if arguments.is_empty() { return; }
+                if arguments.is_empty() {
+                    return;
+                }
                 arguments.iter().next().unwrap()
             }
             None => return,
@@ -280,13 +348,19 @@ impl<'a> OpVisitor<'a> {
                 let last_arg = args.arguments().iter().last();
                 if let Some(last) = last_arg {
                     let rhs_begins = if let Some(op) = node.message_loc() {
-                        self.ctx.line_of(op.end_offset()) != self.ctx.line_of(last.location().start_offset())
+                        self.ctx.line_of(op.end_offset())
+                            != self.ctx.line_of(last.location().start_offset())
                     } else {
                         false
                     };
-                    self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-                        this.visit_arguments_node(&args);
-                    });
+                    self.with_ancestor(
+                        Ancestor::Assignment {
+                            rhs_begins_its_line: rhs_begins,
+                        },
+                        |this| {
+                            this.visit_arguments_node(&args);
+                        },
+                    );
                 } else {
                     self.visit_arguments_node(&args);
                 }
@@ -327,17 +401,32 @@ struct AssignAncestor {
 }
 
 fn kw_message_tail(keyword: &str) -> String {
-    let kind = if keyword == "for" { "collection" } else { "condition" };
-    let article = if keyword.starts_with('i') || keyword.starts_with('u') { "an" } else { "a" };
+    let kind = if keyword == "for" {
+        "collection"
+    } else {
+        "condition"
+    };
+    let article = if keyword.starts_with('i') || keyword.starts_with('u') {
+        "an"
+    } else {
+        "a"
+    };
     format!("a {} in {} `{}` statement", kind, article, keyword)
 }
 
 fn is_def_modifier(node: &ruby_prism::CallNode) -> bool {
     // Check if this is a call like `private def ...`, `protected def ...`, etc.
-    if node.receiver().is_some() { return false; }
+    if node.receiver().is_some() {
+        return false;
+    }
     let name = String::from_utf8_lossy(node.name().as_slice());
-    let is_access = matches!(name.as_ref(), "private" | "protected" | "public" | "module_function");
-    if !is_access { return false; }
+    let is_access = matches!(
+        name.as_ref(),
+        "private" | "protected" | "public" | "module_function"
+    );
+    if !is_access {
+        return false;
+    }
     // Check if the first argument is a DefNode
     if let Some(args) = node.arguments() {
         let arguments = args.arguments();
@@ -350,8 +439,11 @@ fn is_def_modifier(node: &ruby_prism::CallNode) -> bool {
 
 fn is_setter_method(node: &ruby_prism::CallNode) -> bool {
     let name = String::from_utf8_lossy(node.name().as_slice());
-    name.ends_with('=') && name.as_ref() != "==" && name.as_ref() != "!="
-        && name.as_ref() != "<=" && name.as_ref() != ">="
+    name.ends_with('=')
+        && name.as_ref() != "=="
+        && name.as_ref() != "!="
+        && name.as_ref() != "<="
+        && name.as_ref() != ">="
 }
 
 fn is_ternary(node: &ruby_prism::IfNode) -> bool {
@@ -369,13 +461,21 @@ fn is_modifier_form(ctx: &CheckContext, kw_off: usize) -> bool {
 impl<'a> Visit<'_> for OpVisitor<'a> {
     fn visit_and_node(&mut self, node: &ruby_prism::AndNode) {
         let rhs = node.right();
-        self.check_operation(&node.left(), rhs.location().start_offset(), rhs.location().end_offset());
+        self.check_operation(
+            &node.left(),
+            rhs.location().start_offset(),
+            rhs.location().end_offset(),
+        );
         ruby_prism::visit_and_node(self, node);
     }
 
     fn visit_or_node(&mut self, node: &ruby_prism::OrNode) {
         let rhs = node.right();
-        self.check_operation(&node.left(), rhs.location().start_offset(), rhs.location().end_offset());
+        self.check_operation(
+            &node.left(),
+            rhs.location().start_offset(),
+            rhs.location().end_offset(),
+        );
         ruby_prism::visit_or_node(self, node);
     }
 
@@ -389,8 +489,14 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
             if !is_modifier_form(self.ctx, kw_off) && !is_ternary(node) {
                 let kw_len = kw.end_offset() - kw_off;
                 self.with_ancestor(
-                    Ancestor::KeywordCondition { kw_offset: kw_off, kw_len, is_for: false },
-                    |this| { this.visit(&node.predicate()); },
+                    Ancestor::KeywordCondition {
+                        kw_offset: kw_off,
+                        kw_len,
+                        is_for: false,
+                    },
+                    |this| {
+                        this.visit(&node.predicate());
+                    },
                 );
                 if let Some(stmts) = node.statements() {
                     self.visit_statements_node(&stmts);
@@ -409,11 +515,21 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
         if !is_modifier_form(self.ctx, kw_off) {
             let kw_len = node.keyword_loc().end_offset() - kw_off;
             self.with_ancestor(
-                Ancestor::KeywordCondition { kw_offset: kw_off, kw_len, is_for: false },
-                |this| { this.visit(&node.predicate()); },
+                Ancestor::KeywordCondition {
+                    kw_offset: kw_off,
+                    kw_len,
+                    is_for: false,
+                },
+                |this| {
+                    this.visit(&node.predicate());
+                },
             );
-            if let Some(stmts) = node.statements() { self.visit_statements_node(&stmts); }
-            if let Some(ec) = node.else_clause() { self.visit_else_node(&ec); }
+            if let Some(stmts) = node.statements() {
+                self.visit_statements_node(&stmts);
+            }
+            if let Some(ec) = node.else_clause() {
+                self.visit_else_node(&ec);
+            }
             return;
         }
         ruby_prism::visit_unless_node(self, node);
@@ -424,10 +540,18 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
         if !is_modifier_form(self.ctx, kw_off) {
             let kw_len = node.keyword_loc().end_offset() - kw_off;
             self.with_ancestor(
-                Ancestor::KeywordCondition { kw_offset: kw_off, kw_len, is_for: false },
-                |this| { this.visit(&node.predicate()); },
+                Ancestor::KeywordCondition {
+                    kw_offset: kw_off,
+                    kw_len,
+                    is_for: false,
+                },
+                |this| {
+                    this.visit(&node.predicate());
+                },
             );
-            if let Some(stmts) = node.statements() { self.visit_statements_node(&stmts); }
+            if let Some(stmts) = node.statements() {
+                self.visit_statements_node(&stmts);
+            }
             return;
         }
         ruby_prism::visit_while_node(self, node);
@@ -438,10 +562,18 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
         if !is_modifier_form(self.ctx, kw_off) {
             let kw_len = node.keyword_loc().end_offset() - kw_off;
             self.with_ancestor(
-                Ancestor::KeywordCondition { kw_offset: kw_off, kw_len, is_for: false },
-                |this| { this.visit(&node.predicate()); },
+                Ancestor::KeywordCondition {
+                    kw_offset: kw_off,
+                    kw_len,
+                    is_for: false,
+                },
+                |this| {
+                    this.visit(&node.predicate());
+                },
             );
-            if let Some(stmts) = node.statements() { self.visit_statements_node(&stmts); }
+            if let Some(stmts) = node.statements() {
+                self.visit_statements_node(&stmts);
+            }
             return;
         }
         ruby_prism::visit_until_node(self, node);
@@ -451,11 +583,19 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
         let kw_off = node.for_keyword_loc().start_offset();
         let kw_len = node.for_keyword_loc().end_offset() - kw_off;
         self.with_ancestor(
-            Ancestor::KeywordCondition { kw_offset: kw_off, kw_len, is_for: true },
-            |this| { this.visit(&node.collection()); },
+            Ancestor::KeywordCondition {
+                kw_offset: kw_off,
+                kw_len,
+                is_for: true,
+            },
+            |this| {
+                this.visit(&node.collection());
+            },
         );
         self.visit(&node.index());
-        if let Some(stmts) = node.statements() { self.visit_statements_node(&stmts); }
+        if let Some(stmts) = node.statements() {
+            self.visit_statements_node(&stmts);
+        }
     }
 
     fn visit_parentheses_node(&mut self, node: &ruby_prism::ParenthesesNode) {
@@ -472,74 +612,148 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
 
     fn visit_local_variable_write_node(&mut self, node: &ruby_prism::LocalVariableWriteNode) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.name_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.name_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 
     fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.name_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.name_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 
     fn visit_class_variable_write_node(&mut self, node: &ruby_prism::ClassVariableWriteNode) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.name_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.name_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 
     fn visit_global_variable_write_node(&mut self, node: &ruby_prism::GlobalVariableWriteNode) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.name_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.name_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 
     fn visit_constant_write_node(&mut self, node: &ruby_prism::ConstantWriteNode) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.name_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.name_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.binary_operator_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.binary_operator_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 
     fn visit_constant_path_write_node(&mut self, node: &ruby_prism::ConstantPathWriteNode) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.operator_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.operator_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 
     fn visit_multi_write_node(&mut self, node: &ruby_prism::MultiWriteNode) {
         let value = node.value();
-        let rhs_begins = self.rhs_begins_its_line(node.operator_loc().end_offset(), value.location().start_offset());
-        self.with_ancestor(Ancestor::Assignment { rhs_begins_its_line: rhs_begins }, |this| {
-            this.visit(&value);
-        });
+        let rhs_begins = self.rhs_begins_its_line(
+            node.operator_loc().end_offset(),
+            value.location().start_offset(),
+        );
+        self.with_ancestor(
+            Ancestor::Assignment {
+                rhs_begins_its_line: rhs_begins,
+            },
+            |this| {
+                this.visit(&value);
+            },
+        );
     }
 }
 
-
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
-impl Default for Cfg { fn default() -> Self { Self { enforced_style: "aligned".into() } } }
+struct Cfg {
+    enforced_style: String,
+}
+impl Default for Cfg {
+    fn default() -> Self {
+        Self {
+            enforced_style: "aligned".into(),
+        }
+    }
+}
 
 crate::register_cop!("Layout/MultilineOperationIndentation", |cfg| {
     let c: Cfg = cfg.typed("Layout/MultilineOperationIndentation");
@@ -547,7 +761,8 @@ crate::register_cop!("Layout/MultilineOperationIndentation", |cfg| {
         "indented" => Style::Indented,
         _ => Style::Aligned,
     };
-    let width = cfg.get_cop_config("Layout/MultilineOperationIndentation")
+    let width = cfg
+        .get_cop_config("Layout/MultilineOperationIndentation")
         .and_then(|c| c.raw.get("IndentationWidth"))
         .and_then(|v| v.as_i64())
         .map(|v| v as usize);

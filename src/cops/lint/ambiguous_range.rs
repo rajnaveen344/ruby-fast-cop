@@ -12,19 +12,27 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
-pub struct AmbiguousRange { require_parens_for_chains: bool }
+pub struct AmbiguousRange {
+    require_parens_for_chains: bool,
+}
 
 impl AmbiguousRange {
     pub fn new(require_parens_for_chains: bool) -> Self {
-        Self { require_parens_for_chains }
+        Self {
+            require_parens_for_chains,
+        }
     }
 }
 
 const MSG: &str = "Wrap complex range boundaries with parentheses to avoid ambiguity.";
 
 impl Cop for AmbiguousRange {
-    fn name(&self) -> &'static str { "Lint/AmbiguousRange" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/AmbiguousRange"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -46,34 +54,54 @@ struct V<'a, 'b> {
 
 impl<'a, 'b> V<'a, 'b> {
     fn check_boundary(&mut self, node: &Node) {
-        if self.acceptable(node) { return; }
+        if self.acceptable(node) {
+            return;
+        }
         let l = node.location();
         self.out.push(
-            self.ctx.offense_with_range(
-                "Lint/AmbiguousRange",
-                MSG,
-                Severity::Warning,
-                l.start_offset(), l.end_offset(),
-            ).with_correction({
-                let mut c = Correction::insert(l.start_offset(), "(");
-                c.edits.push(crate::offense::Edit {
-                    start_offset: l.end_offset(),
-                    end_offset: l.end_offset(),
-                    replacement: ")".to_string(),
-                });
-                c
-            }),
+            self.ctx
+                .offense_with_range(
+                    "Lint/AmbiguousRange",
+                    MSG,
+                    Severity::Warning,
+                    l.start_offset(),
+                    l.end_offset(),
+                )
+                .with_correction({
+                    let mut c = Correction::insert(l.start_offset(), "(");
+                    c.edits.push(crate::offense::Edit {
+                        start_offset: l.end_offset(),
+                        end_offset: l.end_offset(),
+                        replacement: ")".to_string(),
+                    });
+                    c
+                }),
         );
     }
 
     fn acceptable(&self, node: &Node) -> bool {
         // Parenthesized => begin_type? in RuboCop -> ParenthesesNode
-        if matches!(node, Node::ParenthesesNode { .. }) { return true; }
-        if is_literal(node) { return true; }
-        if is_rational_literal(node) { return true; }
-        if is_variable(node) { return true; }
-        if matches!(node, Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }) { return true; }
-        if matches!(node, Node::SelfNode { .. }) { return true; }
+        if matches!(node, Node::ParenthesesNode { .. }) {
+            return true;
+        }
+        if is_literal(node) {
+            return true;
+        }
+        if is_rational_literal(node) {
+            return true;
+        }
+        if is_variable(node) {
+            return true;
+        }
+        if matches!(
+            node,
+            Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
+        ) {
+            return true;
+        }
+        if matches!(node, Node::SelfNode { .. }) {
+            return true;
+        }
 
         if let Node::CallNode { .. } = node {
             return self.acceptable_call(node);
@@ -86,7 +114,9 @@ impl<'a, 'b> V<'a, 'b> {
         let method_name = String::from_utf8_lossy(call.name().as_slice()).into_owned();
 
         // Element reference `x[1]`
-        if method_name == "[]" { return true; }
+        if method_name == "[]" {
+            return true;
+        }
 
         // Unary +/- /! / ~ on a value: Prism represents `+a` as a CallNode
         // with method name "+@" / "-@" / "!" / "~" and the receiver being
@@ -97,11 +127,15 @@ impl<'a, 'b> V<'a, 'b> {
 
         // Method on a basic literal => not acceptable (`1..2.to_a`).
         if let Some(recv) = call.receiver() {
-            if is_basic_literal(&recv) { return false; }
+            if is_basic_literal(&recv) {
+                return false;
+            }
         }
 
         // Operator method (binary): not acceptable unless it's `[]`.
-        if is_operator_method(&method_name) { return false; }
+        if is_operator_method(&method_name) {
+            return false;
+        }
 
         // Method call:
         //   - if `RequireParenthesesForMethodChains` true: only acceptable
@@ -145,7 +179,9 @@ fn is_literal(node: &Node) -> bool {
 
 /// Recognize `1/3r`, `1/10r`, etc. RuboCop's RationalLiteral concern.
 fn is_rational_literal(node: &Node) -> bool {
-    if matches!(node, Node::RationalNode { .. }) { return true; }
+    if matches!(node, Node::RationalNode { .. }) {
+        return true;
+    }
     // `1/3r` parses as `(/ 1 3r)` -- a CallNode `/` with rational rhs.
     if let Node::CallNode { .. } = node {
         let call = node.as_call_node().unwrap();
@@ -167,48 +203,72 @@ fn is_rational_literal(node: &Node) -> bool {
 }
 
 fn is_variable(node: &Node) -> bool {
-    matches!(node,
+    matches!(
+        node,
         Node::LocalVariableReadNode { .. }
-        | Node::InstanceVariableReadNode { .. }
-        | Node::ClassVariableReadNode { .. }
-        | Node::GlobalVariableReadNode { .. }
-        | Node::NumberedReferenceReadNode { .. }
-        | Node::BackReferenceReadNode { .. }
-        | Node::ItLocalVariableReadNode { .. }
+            | Node::InstanceVariableReadNode { .. }
+            | Node::ClassVariableReadNode { .. }
+            | Node::GlobalVariableReadNode { .. }
+            | Node::NumberedReferenceReadNode { .. }
+            | Node::BackReferenceReadNode { .. }
+            | Node::ItLocalVariableReadNode { .. }
     )
 }
 
 /// "basic_literal" in RuboCop is a node responding to true to `basic_literal?`.
 /// Mainly numbers, strings, symbols, true/false/nil, regexp.
 fn is_basic_literal(node: &Node) -> bool {
-    matches!(node,
+    matches!(
+        node,
         Node::IntegerNode { .. }
-        | Node::FloatNode { .. }
-        | Node::RationalNode { .. }
-        | Node::ImaginaryNode { .. }
-        | Node::StringNode { .. }
-        | Node::SymbolNode { .. }
-        | Node::TrueNode { .. }
-        | Node::FalseNode { .. }
-        | Node::NilNode { .. }
-        | Node::RegularExpressionNode { .. }
+            | Node::FloatNode { .. }
+            | Node::RationalNode { .. }
+            | Node::ImaginaryNode { .. }
+            | Node::StringNode { .. }
+            | Node::SymbolNode { .. }
+            | Node::TrueNode { .. }
+            | Node::FalseNode { .. }
+            | Node::NilNode { .. }
+            | Node::RegularExpressionNode { .. }
     )
 }
 
 fn is_operator_method(name: &str) -> bool {
-    matches!(name,
-        "+" | "-" | "*" | "/" | "%" | "**"
-        | "==" | "!=" | "<" | ">" | "<=" | ">=" | "<=>"
-        | "===" | "!~" | "=~"
-        | "<<" | ">>" | "&" | "|" | "^"
-        | "&&" | "||"
+    matches!(
+        name,
+        "+" | "-"
+            | "*"
+            | "/"
+            | "%"
+            | "**"
+            | "=="
+            | "!="
+            | "<"
+            | ">"
+            | "<="
+            | ">="
+            | "<=>"
+            | "==="
+            | "!~"
+            | "=~"
+            | "<<"
+            | ">>"
+            | "&"
+            | "|"
+            | "^"
+            | "&&"
+            | "||"
     )
 }
 
 impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     fn visit_range_node(&mut self, node: &ruby_prism::RangeNode) {
-        if let Some(left) = node.left() { self.check_boundary(&left); }
-        if let Some(right) = node.right() { self.check_boundary(&right); }
+        if let Some(left) = node.left() {
+            self.check_boundary(&left);
+        }
+        if let Some(right) = node.right() {
+            self.check_boundary(&right);
+        }
         ruby_prism::visit_range_node(self, node);
     }
 }

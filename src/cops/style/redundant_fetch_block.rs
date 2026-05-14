@@ -22,7 +22,12 @@ impl RedundantFetchBlock {
     }
 
     /// Check if a block body is a simple literal safe to hoist.
-    fn block_literal_src<'a>(block: &ruby_prism::BlockNode, source: &'a str, safe_for_constants: bool, frozen_strings: bool) -> Option<&'a str> {
+    fn block_literal_src<'a>(
+        block: &ruby_prism::BlockNode,
+        source: &'a str,
+        safe_for_constants: bool,
+        frozen_strings: bool,
+    ) -> Option<&'a str> {
         // Block must have no parameters
         if block.parameters().is_some() {
             return None;
@@ -42,8 +47,11 @@ impl RedundantFetchBlock {
         let node = &parts[0];
         // Check if node is a safe literal
         let ok = match node {
-            Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::SymbolNode { .. }
-            | Node::RationalNode { .. } | Node::ImaginaryNode { .. } => true,
+            Node::IntegerNode { .. }
+            | Node::FloatNode { .. }
+            | Node::SymbolNode { .. }
+            | Node::RationalNode { .. }
+            | Node::ImaginaryNode { .. } => true,
             Node::StringNode { .. } => {
                 // Only safe if strings are frozen (frozen_string_literal: true)
                 frozen_strings
@@ -62,8 +70,12 @@ impl RedundantFetchBlock {
     fn has_frozen_string_literal(source: &str) -> bool {
         for line in source.lines() {
             let trimmed = line.trim();
-            if trimmed.is_empty() { continue; }
-            if !trimmed.starts_with('#') { break; }
+            if trimmed.is_empty() {
+                continue;
+            }
+            if !trimmed.starts_with('#') {
+                break;
+            }
             let content = trimmed[1..].trim();
             if let Some((key, val)) = content.split_once(':') {
                 let key_norm = key.trim().to_lowercase().replace(['-', '_'], "");
@@ -121,10 +133,11 @@ impl Cop for RedundantFetchBlock {
         }
 
         let frozen = Self::has_frozen_string_literal(ctx.source);
-        let lit_src = match Self::block_literal_src(&block, ctx.source, self.safe_for_constants, frozen) {
-            Some(s) => s,
-            None => return vec![],
-        };
+        let lit_src =
+            match Self::block_literal_src(&block, ctx.source, self.safe_for_constants, frozen) {
+                Some(s) => s,
+                None => return vec![],
+            };
 
         // Empty block → nil; else use literal
         let replacement_val = if node.block().map_or(false, |b| {
@@ -135,18 +148,22 @@ impl Cop for RedundantFetchBlock {
             lit_src
         };
 
-        let key_src = &ctx.source[arg_list[0].location().start_offset()..arg_list[0].location().end_offset()];
+        let key_src =
+            &ctx.source[arg_list[0].location().start_offset()..arg_list[0].location().end_offset()];
         let new_call = format!("fetch({}, {})", key_src, replacement_val);
 
         // Offense: from method name start to block end
-        let method_start = node.message_loc().map_or(node.location().start_offset(), |l| l.start_offset());
+        let method_start = node
+            .message_loc()
+            .map_or(node.location().start_offset(), |l| l.start_offset());
         let call_end = node.location().end_offset();
         let old_src = &ctx.source[method_start..call_end];
         let msg = format!("Use `{}` instead of `{}`.", new_call, old_src);
 
         let correction = Correction::replace(method_start, call_end, new_call);
 
-        vec![ctx.offense_with_range(self.name(), &msg, self.severity(), method_start, call_end)
+        vec![ctx
+            .offense_with_range(self.name(), &msg, self.severity(), method_start, call_end)
             .with_correction(correction)]
     }
 }
@@ -159,5 +176,7 @@ struct Cfg {
 
 crate::register_cop!("Style/RedundantFetchBlock", |cfg| {
     let c: Cfg = cfg.typed("Style/RedundantFetchBlock");
-    Some(Box::new(RedundantFetchBlock::with_config(c.safe_for_constants)))
+    Some(Box::new(RedundantFetchBlock::with_config(
+        c.safe_for_constants,
+    )))
 });

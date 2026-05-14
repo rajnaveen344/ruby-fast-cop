@@ -43,17 +43,21 @@ struct MultilineBlockChainVisitor<'a> {
 }
 
 impl<'a> MultilineBlockChainVisitor<'a> {
+    fn is_rubocop_block(node: &Node) -> bool {
+        node.as_block_node().is_some()
+            || matches!(
+                node,
+                Node::NumberedParametersNode { .. } | Node::ItParametersNode { .. }
+            )
+    }
+
     /// Returns the block node if `node` is a call that has a block as its block argument.
     /// Handles CallNode (do/end and {}) cases.
     fn block_of_call<'pr>(node: &Node<'pr>) -> Option<Node<'pr>> {
         let call = node.as_call_node()?;
         let block = call.block()?;
         // Must be a BlockNode (do...end or {...})
-        if block.as_block_node().is_some() {
-            return Some(block);
-        }
-        // NumberedParametersNode / ItParametersNode also count
-        if matches!(block, Node::NumberedParametersNode { .. } | Node::ItParametersNode { .. }) {
+        if Self::is_rubocop_block(&block) {
             return Some(block);
         }
         None
@@ -123,13 +127,21 @@ fn closing_loc_start(block: &Node) -> Option<usize> {
 
 impl Visit<'_> for MultilineBlockChainVisitor<'_> {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
-        // Only check calls that have a block (do...end or {...})
-        if node.block().is_some() {
+        // RuboCop dispatches from on_block/on_numblock/on_itblock; block-pass calls are sends.
+        if node
+            .block()
+            .as_ref()
+            .is_some_and(|block| Self::is_rubocop_block(block))
+        {
             if let Some((end_kw_start, msg_end)) =
                 Self::find_multiline_block_in_receiver_chain(node, self.ctx)
             {
                 let offense = self.ctx.offense_with_range(
-                    COP_NAME, MSG, Severity::Convention, end_kw_start, msg_end,
+                    COP_NAME,
+                    MSG,
+                    Severity::Convention,
+                    end_kw_start,
+                    msg_end,
                 );
                 self.offenses.push(offense);
             }

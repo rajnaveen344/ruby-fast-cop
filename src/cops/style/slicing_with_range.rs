@@ -11,7 +11,9 @@ use ruby_prism::{Node, Visit};
 pub struct SlicingWithRange;
 
 impl SlicingWithRange {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 fn integer_value_text(node: &Node, source: &str) -> Option<i64> {
@@ -50,7 +52,9 @@ impl Cop for SlicingWithRange {
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Only apply if ruby >= 2.6
-        if ctx.target_ruby_version < 2.6 { return vec![]; }
+        if ctx.target_ruby_version < 2.6 {
+            return vec![];
+        }
         let mut visitor = SlicingVisitor {
             ctx,
             offenses: Vec::new(),
@@ -70,7 +74,9 @@ impl<'a> SlicingVisitor<'a> {
     fn check_index_call(&mut self, node: &ruby_prism::CallNode) {
         // Must be `[]` method call (index access without dot notation OR with dot `[]`)
         let method = node_name!(node);
-        if method != "[]" { return; }
+        if method != "[]" {
+            return;
+        }
 
         // Check if it uses parentheses-less style (bracket notation `ary[range]`)
         // vs dot style `ary.[](range)` — we check by looking at call_operator_loc
@@ -82,7 +88,9 @@ impl<'a> SlicingVisitor<'a> {
             None => return,
         };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.len() != 1 { return; }
+        if arg_list.len() != 1 {
+            return;
+        }
 
         let arg = &arg_list[0];
         let range = match arg.as_range_node() {
@@ -120,7 +128,8 @@ impl<'a> SlicingVisitor<'a> {
             Some(r) => r,
             None => return,
         };
-        let recv_src = &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
+        let recv_src =
+            &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
 
         // Full range source
         let range_start = range.location().start_offset();
@@ -140,8 +149,7 @@ impl<'a> SlicingVisitor<'a> {
         if let Some(ref f) = from {
             if is_zero(f, self.ctx.source) {
                 let should_flag = match &to {
-                    Some(t) => is_negative_one(t, self.ctx.source) && !exclusive
-                                || is_nil(t),
+                    Some(t) => is_negative_one(t, self.ctx.source) && !exclusive || is_nil(t),
                     None => false,
                 };
                 if should_flag {
@@ -149,10 +157,20 @@ impl<'a> SlicingVisitor<'a> {
                     let msg = format!("Remove the useless `{}`.", range_src_display);
                     let call_start = call_node.location().start_offset();
                     let call_end = call_node.location().end_offset();
-                    let offense = self.ctx.offense_with_range(
-                        "Style/SlicingWithRange", &msg, Severity::Convention,
-                        bracket_start, bracket_end,
-                    ).with_correction(Correction::replace(call_start, call_end, recv_src.to_string()));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/SlicingWithRange",
+                            &msg,
+                            Severity::Convention,
+                            bracket_start,
+                            bracket_end,
+                        )
+                        .with_correction(Correction::replace(
+                            call_start,
+                            call_end,
+                            recv_src.to_string(),
+                        ));
                     self.offenses.push(offense);
                     return;
                 }
@@ -165,15 +183,25 @@ impl<'a> SlicingVisitor<'a> {
                 if is_nil(f) {
                     if let Some(ref t) = to {
                         if !is_nil(t) {
-                            let to_src = &self.ctx.source[t.location().start_offset()..t.location().end_offset()];
+                            let to_src = &self.ctx.source
+                                [t.location().start_offset()..t.location().end_offset()];
                             let op = if exclusive { "..." } else { ".." };
                             let msg = format!("Prefer `[{op}{to_src}]` over `[nil{op}{to_src}]`.");
                             let new_range = format!("{op}{to_src}");
-                            let offense = self.ctx.offense_with_range(
-                                "Style/SlicingWithRange", &msg, Severity::Convention,
-                                bracket_start, bracket_end,
-                            ).with_correction(Correction::replace(bracket_start, bracket_end,
-                                format!("[{new_range}]")));
+                            let offense = self
+                                .ctx
+                                .offense_with_range(
+                                    "Style/SlicingWithRange",
+                                    &msg,
+                                    Severity::Convention,
+                                    bracket_start,
+                                    bracket_end,
+                                )
+                                .with_correction(Correction::replace(
+                                    bracket_start,
+                                    bracket_end,
+                                    format!("[{new_range}]"),
+                                ));
                             self.offenses.push(offense);
                             return;
                         }
@@ -186,25 +214,44 @@ impl<'a> SlicingVisitor<'a> {
         // Only if from is NOT nil and to is -1 or nil
         if let Some(ref f) = from {
             if !is_nil(f) && !is_zero(f, self.ctx.source) {
-                let from_src = &self.ctx.source[f.location().start_offset()..f.location().end_offset()];
+                let from_src =
+                    &self.ctx.source[f.location().start_offset()..f.location().end_offset()];
                 match &to {
                     Some(t) if is_negative_one(t, self.ctx.source) && !exclusive => {
                         let msg = format!("Prefer `[{from_src}..]` over `[{from_src}..-1]`.");
-                        let offense = self.ctx.offense_with_range(
-                            "Style/SlicingWithRange", &msg, Severity::Convention,
-                            bracket_start, bracket_end,
-                        ).with_correction(Correction::replace(bracket_start, bracket_end,
-                            format!("[{from_src}..]")));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/SlicingWithRange",
+                                &msg,
+                                Severity::Convention,
+                                bracket_start,
+                                bracket_end,
+                            )
+                            .with_correction(Correction::replace(
+                                bracket_start,
+                                bracket_end,
+                                format!("[{from_src}..]"),
+                            ));
                         self.offenses.push(offense);
                     }
                     Some(t) if is_nil(t) => {
                         let op = if exclusive { "..." } else { ".." };
                         let msg = format!("Prefer `[{from_src}{op}]` over `[{from_src}{op}nil]`.");
-                        let offense = self.ctx.offense_with_range(
-                            "Style/SlicingWithRange", &msg, Severity::Convention,
-                            bracket_start, bracket_end,
-                        ).with_correction(Correction::replace(bracket_start, bracket_end,
-                            format!("[{from_src}{op}]")));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/SlicingWithRange",
+                                &msg,
+                                Severity::Convention,
+                                bracket_start,
+                                bracket_end,
+                            )
+                            .with_correction(Correction::replace(
+                                bracket_start,
+                                bracket_end,
+                                format!("[{from_src}{op}]"),
+                            ));
                         self.offenses.push(offense);
                     }
                     None => {
@@ -230,14 +277,16 @@ impl<'a> SlicingVisitor<'a> {
             Some(r) => r,
             None => return,
         };
-        let recv_src = &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
+        let recv_src =
+            &self.ctx.source[recv.location().start_offset()..recv.location().end_offset()];
 
         let has_paren = call_node.opening_loc().is_some();
         let call_start = call_node.location().start_offset();
         let call_end = call_node.location().end_offset();
 
         // The dot+method span: from `.` to end of call
-        let dot_start = call_node.call_operator_loc()
+        let dot_start = call_node
+            .call_operator_loc()
             .map(|l| l.start_offset())
             .unwrap_or(recv.location().end_offset());
 
@@ -251,10 +300,20 @@ impl<'a> SlicingVisitor<'a> {
                 if should_flag {
                     let method_span_src = &self.ctx.source[dot_start..call_end];
                     let msg = format!("Remove the useless `{}`.", method_span_src);
-                    let offense = self.ctx.offense_with_range(
-                        "Style/SlicingWithRange", &msg, Severity::Convention,
-                        dot_start, call_end,
-                    ).with_correction(Correction::replace(call_start, call_end, recv_src.to_string()));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/SlicingWithRange",
+                            &msg,
+                            Severity::Convention,
+                            dot_start,
+                            call_end,
+                        )
+                        .with_correction(Correction::replace(
+                            call_start,
+                            call_end,
+                            recv_src.to_string(),
+                        ));
                     self.offenses.push(offense);
                     return;
                 }
@@ -262,7 +321,9 @@ impl<'a> SlicingVisitor<'a> {
         }
 
         // Patterns 2 and 3 require parentheses for correction
-        if !has_paren { return; }
+        if !has_paren {
+            return;
+        }
 
         // Pattern 2: nil..n at Ruby 2.7+
         if self.ctx.target_ruby_version >= 2.7 {
@@ -270,16 +331,29 @@ impl<'a> SlicingVisitor<'a> {
                 if is_nil(f) {
                     if let Some(ref t) = to {
                         if !is_nil(t) {
-                            let to_src = &self.ctx.source[t.location().start_offset()..t.location().end_offset()];
+                            let to_src = &self.ctx.source
+                                [t.location().start_offset()..t.location().end_offset()];
                             let op = if exclusive { "..." } else { ".." };
                             let msg = format!("Prefer `{op}{to_src}` over `nil{op}{to_src}`.");
                             let paren_start = call_node.opening_loc().unwrap().start_offset();
-                            let paren_end = call_node.closing_loc().unwrap_or(call_node.location()).end_offset();
-                            let offense = self.ctx.offense_with_range(
-                                "Style/SlicingWithRange", &msg, Severity::Convention,
-                                dot_start, call_end,
-                            ).with_correction(Correction::replace(paren_start, paren_end,
-                                format!("({op}{to_src})")));
+                            let paren_end = call_node
+                                .closing_loc()
+                                .unwrap_or(call_node.location())
+                                .end_offset();
+                            let offense = self
+                                .ctx
+                                .offense_with_range(
+                                    "Style/SlicingWithRange",
+                                    &msg,
+                                    Severity::Convention,
+                                    dot_start,
+                                    call_end,
+                                )
+                                .with_correction(Correction::replace(
+                                    paren_start,
+                                    paren_end,
+                                    format!("({op}{to_src})"),
+                                ));
                             self.offenses.push(offense);
                             return;
                         }
@@ -291,17 +365,30 @@ impl<'a> SlicingVisitor<'a> {
         // Pattern 3: .[](n..-1) → .[](n..)
         if let Some(ref f) = from {
             if !is_nil(f) {
-                let from_src = &self.ctx.source[f.location().start_offset()..f.location().end_offset()];
+                let from_src =
+                    &self.ctx.source[f.location().start_offset()..f.location().end_offset()];
                 match &to {
                     Some(t) if is_negative_one(t, self.ctx.source) && !exclusive => {
                         let msg = format!("Prefer `{from_src}..` over `{from_src}..-1`.");
                         let paren_start = call_node.opening_loc().unwrap().start_offset();
-                        let paren_end = call_node.closing_loc().unwrap_or(call_node.location()).end_offset();
-                        let offense = self.ctx.offense_with_range(
-                            "Style/SlicingWithRange", &msg, Severity::Convention,
-                            dot_start, call_end,
-                        ).with_correction(Correction::replace(paren_start, paren_end,
-                            format!("({from_src}..)")));
+                        let paren_end = call_node
+                            .closing_loc()
+                            .unwrap_or(call_node.location())
+                            .end_offset();
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/SlicingWithRange",
+                                &msg,
+                                Severity::Convention,
+                                dot_start,
+                                call_end,
+                            )
+                            .with_correction(Correction::replace(
+                                paren_start,
+                                paren_end,
+                                format!("({from_src}..)"),
+                            ));
                         self.offenses.push(offense);
                     }
                     _ => {}

@@ -14,19 +14,74 @@ const MSG: &str = "This loop will have at most one iteration.";
 /// `enumerable_method?` + `enumerator_method?` + explicit `:loop`).
 const LOOP_METHODS: &[&str] = &[
     // Enumerable instance methods
-    "all?", "any?", "chunk", "chunk_while", "collect", "collect_concat", "count",
-    "cycle", "detect", "drop", "drop_while", "each", "each_cons", "each_entry",
-    "each_slice", "each_with_index", "each_with_object", "entries", "filter",
-    "filter_map", "find", "find_all", "find_index", "first", "flat_map", "grep",
-    "grep_v", "group_by", "include?", "inject", "lazy", "map", "max", "max_by",
-    "member?", "min", "min_by", "minmax", "minmax_by", "none?", "one?", "partition",
-    "reduce", "reject", "reverse_each", "select", "slice_after", "slice_before",
-    "slice_when", "sort", "sort_by", "sum", "take", "take_while", "tally",
-    "to_a", "to_h", "uniq", "zip",
+    "all?",
+    "any?",
+    "chunk",
+    "chunk_while",
+    "collect",
+    "collect_concat",
+    "count",
+    "cycle",
+    "detect",
+    "drop",
+    "drop_while",
+    "each",
+    "each_cons",
+    "each_entry",
+    "each_slice",
+    "each_with_index",
+    "each_with_object",
+    "entries",
+    "filter",
+    "filter_map",
+    "find",
+    "find_all",
+    "find_index",
+    "first",
+    "flat_map",
+    "grep",
+    "grep_v",
+    "group_by",
+    "include?",
+    "inject",
+    "lazy",
+    "map",
+    "max",
+    "max_by",
+    "member?",
+    "min",
+    "min_by",
+    "minmax",
+    "minmax_by",
+    "none?",
+    "one?",
+    "partition",
+    "reduce",
+    "reject",
+    "reverse_each",
+    "select",
+    "slice_after",
+    "slice_before",
+    "slice_when",
+    "sort",
+    "sort_by",
+    "sum",
+    "take",
+    "take_while",
+    "tally",
+    "to_a",
+    "to_h",
+    "uniq",
+    "zip",
     // Enumerator generators on core types
-    "downto", "step", "times", "upto",
+    "downto",
+    "step",
+    "times",
+    "upto",
     // Hash-specific
-    "each_key", "each_pair", "each_value",
+    "each_key",
+    "each_pair",
+    "each_value",
     // Plain loop
     "loop",
 ];
@@ -98,7 +153,12 @@ impl<'a> Visitor<'a> {
     fn loop_receiver_allowed(&self, send: &ruby_prism::CallNode) -> bool {
         let loc = send.location();
         let src = &self.ctx.source[loc.start_offset()..loc.end_offset()];
-        is_method_allowed(&[], &self.cop.allowed_patterns, &node_name!(send), Some(src))
+        is_method_allowed(
+            &[],
+            &self.cop.allowed_patterns,
+            &node_name!(send),
+            Some(src),
+        )
     }
 
     fn is_loop_block(&self, call: &ruby_prism::CallNode) -> bool {
@@ -173,7 +233,9 @@ impl<'a> Visitor<'a> {
             Node::IfNode { .. } => self.check_if(&node.as_if_node().unwrap()),
             Node::UnlessNode { .. } => self.check_unless(&node.as_unless_node().unwrap()),
             Node::CaseNode { .. } => self.check_case(&node.as_case_node().unwrap()),
-            Node::CaseMatchNode { .. } => self.check_case_match(&node.as_case_match_node().unwrap()),
+            Node::CaseMatchNode { .. } => {
+                self.check_case_match(&node.as_case_match_node().unwrap())
+            }
             _ => false,
         }
     }

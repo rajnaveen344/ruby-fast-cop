@@ -404,3 +404,33 @@ message = "Add an empty line after attribute accessor."
 [tests.config]
 AllowAliasSyntax = true
 AllowedMethods = []
+
+[[tests]]
+name = "accepts_documented_grouped_attribute_accessors_without_blank_lines"
+source = '''
+class JobRecord
+  # the parsed Hash of job data
+  # @!attribute [r] Item
+  attr_reader :item
+  # the underlying String in Redis
+  # @!attribute [r] Value
+  attr_reader :value
+  # the queue associated with this job
+  # @!attribute [r] Queue
+  attr_reader :queue
+
+  def initialize
+  end
+end
+'''
+offenses = []
+
+[[tests]]
+name = "accepts_attribute_accessor_followed_only_by_comment"
+source = '''
+class JobRecord
+  attr_reader :queue
+  # documented above generated API
+end
+'''
+offenses = []

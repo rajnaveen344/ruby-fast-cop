@@ -133,11 +133,7 @@ impl Cop for AutoResourceCleanup {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = ResourceVisitor::new(ctx, self.name());
         visitor.visit_program_node(node);
         visitor.offenses

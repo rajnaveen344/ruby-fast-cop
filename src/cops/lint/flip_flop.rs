@@ -9,15 +9,24 @@ use ruby_prism::Visit;
 pub struct FlipFlop;
 
 impl FlipFlop {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for FlipFlop {
-    fn name(&self) -> &'static str { "Lint/FlipFlop" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/FlipFlop"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = FlipFlopVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = FlipFlopVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -42,6 +51,4 @@ impl<'a> Visit<'_> for FlipFlopVisitor<'a> {
     }
 }
 
-crate::register_cop!("Lint/FlipFlop", |_cfg| {
-    Some(Box::new(FlipFlop::new()))
-});
+crate::register_cop!("Lint/FlipFlop", |_cfg| { Some(Box::new(FlipFlop::new())) });

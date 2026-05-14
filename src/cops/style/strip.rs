@@ -74,10 +74,12 @@ impl<'a> StripVisitor<'a> {
 
         // Build the dot notation string for the message
         // inner: is it safe nav? outer: is it safe nav?
-        let inner_safe = inner_call.call_operator_loc()
+        let inner_safe = inner_call
+            .call_operator_loc()
             .map(|l| &self.ctx.source[l.start_offset()..l.end_offset()] == "&.")
             .unwrap_or(false);
-        let outer_safe = node.call_operator_loc()
+        let outer_safe = node
+            .call_operator_loc()
             .map(|l| &self.ctx.source[l.start_offset()..l.end_offset()] == "&.")
             .unwrap_or(false);
 
@@ -88,10 +90,12 @@ impl<'a> StripVisitor<'a> {
         let msg = format!("Use `strip` instead of `{}`.", methods_str);
 
         // Range: from inner method loc to end of outer
-        let start = inner_call.message_loc()
+        let start = inner_call
+            .message_loc()
             .unwrap_or_else(|| inner_call.location())
             .start_offset();
-        let end = node.message_loc()
+        let end = node
+            .message_loc()
             .unwrap_or_else(|| node.location())
             .end_offset();
 
@@ -105,13 +109,11 @@ impl<'a> StripVisitor<'a> {
             Correction::replace(start, outer_end, "strip".to_string())
         };
 
-        self.offenses.push(self.ctx.offense_with_range(
-            "Style/Strip",
-            &msg,
-            Severity::Convention,
-            start,
-            end,
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range("Style/Strip", &msg, Severity::Convention, start, end)
+                .with_correction(correction),
+        );
     }
 }
 
@@ -122,6 +124,4 @@ impl Visit<'_> for StripVisitor<'_> {
     }
 }
 
-crate::register_cop!("Style/Strip", |_cfg| {
-    Some(Box::new(Strip::new()))
-});
+crate::register_cop!("Style/Strip", |_cfg| { Some(Box::new(Strip::new())) });

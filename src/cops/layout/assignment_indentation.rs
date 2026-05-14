@@ -19,7 +19,9 @@ impl AssignmentIndentation {
 
 impl Default for AssignmentIndentation {
     fn default() -> Self {
-        Self { indentation_width: 2 }
+        Self {
+            indentation_width: 2,
+        }
     }
 }
 
@@ -37,7 +39,10 @@ impl<'a> Visitor<'a> {
         // Find line start
         let line_start = source[..node_start].rfind('\n').map_or(0, |p| p + 1);
         // Find line end (the newline char after the operator)
-        let line_end = op_offset + source[op_offset..].find('\n').unwrap_or(source.len() - op_offset);
+        let line_end = op_offset
+            + source[op_offset..]
+                .find('\n')
+                .unwrap_or(source.len() - op_offset);
         let line = &source[line_start..line_end];
 
         // Find all `= ` or `=\n` positions on this line (assignment ops, not ==, !=, etc.)
@@ -55,7 +60,9 @@ impl<'a> Visitor<'a> {
                     // Find start of identifier before '='
                     let mut j = i;
                     // Skip space before '='
-                    while j > 0 && bytes[j - 1] == b' ' { j -= 1; }
+                    while j > 0 && bytes[j - 1] == b' ' {
+                        j -= 1;
+                    }
                     // Skip identifier chars
                     while j > 0 && (bytes[j - 1].is_ascii_alphanumeric() || bytes[j - 1] == b'_') {
                         j -= 1;
@@ -93,7 +100,8 @@ impl<'a> Visitor<'a> {
         }
 
         // Find end of rhs first line
-        let rhs_line_end = source[rhs_offset..].find('\n')
+        let rhs_line_end = source[rhs_offset..]
+            .find('\n')
             .map(|p| rhs_offset + p)
             .unwrap_or(source.len());
 
@@ -120,7 +128,8 @@ impl<'a> Visitor<'a> {
                 Severity::Convention,
                 Location::from_offsets(source, rhs_offset, rhs_line_end),
                 self.ctx.filename,
-            ).with_correction(correction)
+            )
+            .with_correction(correction),
         );
     }
 }
@@ -131,7 +140,9 @@ fn display_col_at_offset(source: &str, offset: usize) -> u32 {
     let line = &source[line_start..offset];
     let mut col = 0u32;
     for ch in line.chars() {
-        if ch == '\u{FEFF}' { continue; }
+        if ch == '\u{FEFF}' {
+            continue;
+        }
         // CJK fullwidth: approximate using Unicode ranges
         col += char_display_width(ch);
     }
@@ -152,7 +163,8 @@ fn char_display_width(ch: char) -> u32 {
         || (0xFE10..=0xFE19).contains(&c) // Vertical forms
         || (0xFE30..=0xFE4F).contains(&c) // CJK Compatibility
         || (0xFF01..=0xFF60).contains(&c) // Fullwidth
-        || (0xFFE0..=0xFFE6).contains(&c) // Fullwidth Signs
+        || (0xFFE0..=0xFFE6).contains(&c)
+    // Fullwidth Signs
     {
         2
     } else {
@@ -171,12 +183,16 @@ impl<'a> Visit<'a> for Visitor<'a> {
         }
         let rhs = node.value();
         let rhs_offset = rhs.location().start_offset();
-        let lhs_col = self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
+        let lhs_col =
+            self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
         self.check_assignment(op_loc.start_offset(), rhs_offset, lhs_col);
         ruby_prism::visit_local_variable_write_node(self, node);
     }
 
-    fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode<'a>) {
+    fn visit_instance_variable_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableWriteNode<'a>,
+    ) {
         let source = self.ctx.source;
         let op_loc = node.operator_loc();
         if &source[op_loc.start_offset()..op_loc.end_offset()] != "=" {
@@ -184,8 +200,13 @@ impl<'a> Visit<'a> for Visitor<'a> {
             return;
         }
         let rhs = node.value();
-        let lhs_col = self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
-        self.check_assignment(op_loc.start_offset(), rhs.location().start_offset(), lhs_col);
+        let lhs_col =
+            self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
+        self.check_assignment(
+            op_loc.start_offset(),
+            rhs.location().start_offset(),
+            lhs_col,
+        );
         ruby_prism::visit_instance_variable_write_node(self, node);
     }
 
@@ -197,8 +218,13 @@ impl<'a> Visit<'a> for Visitor<'a> {
             return;
         }
         let rhs = node.value();
-        let lhs_col = self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
-        self.check_assignment(op_loc.start_offset(), rhs.location().start_offset(), lhs_col);
+        let lhs_col =
+            self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
+        self.check_assignment(
+            op_loc.start_offset(),
+            rhs.location().start_offset(),
+            lhs_col,
+        );
         ruby_prism::visit_class_variable_write_node(self, node);
     }
 
@@ -210,8 +236,13 @@ impl<'a> Visit<'a> for Visitor<'a> {
             return;
         }
         let rhs = node.value();
-        let lhs_col = self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
-        self.check_assignment(op_loc.start_offset(), rhs.location().start_offset(), lhs_col);
+        let lhs_col =
+            self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
+        self.check_assignment(
+            op_loc.start_offset(),
+            rhs.location().start_offset(),
+            lhs_col,
+        );
         ruby_prism::visit_global_variable_write_node(self, node);
     }
 
@@ -223,8 +254,13 @@ impl<'a> Visit<'a> for Visitor<'a> {
             return;
         }
         let rhs = node.value();
-        let lhs_col = self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
-        self.check_assignment(op_loc.start_offset(), rhs.location().start_offset(), lhs_col);
+        let lhs_col =
+            self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
+        self.check_assignment(
+            op_loc.start_offset(),
+            rhs.location().start_offset(),
+            lhs_col,
+        );
         ruby_prism::visit_constant_write_node(self, node);
     }
 
@@ -236,8 +272,13 @@ impl<'a> Visit<'a> for Visitor<'a> {
             return;
         }
         let rhs = node.value();
-        let lhs_col = self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
-        self.check_assignment(op_loc.start_offset(), rhs.location().start_offset(), lhs_col);
+        let lhs_col =
+            self.leftmost_assignment_col(node.location().start_offset(), op_loc.start_offset());
+        self.check_assignment(
+            op_loc.start_offset(),
+            rhs.location().start_offset(),
+            lhs_col,
+        );
         ruby_prism::visit_multi_write_node(self, node);
     }
 }

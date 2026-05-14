@@ -69,32 +69,49 @@ impl AssignmentInCondition {
     ) {
         // Extract operator_loc for simple assignment nodes
         let operator_loc = match node {
-            ruby_prism::Node::LocalVariableWriteNode { .. } =>
-                Some(node.as_local_variable_write_node().unwrap().operator_loc()),
-            ruby_prism::Node::InstanceVariableWriteNode { .. } =>
-                Some(node.as_instance_variable_write_node().unwrap().operator_loc()),
-            ruby_prism::Node::ClassVariableWriteNode { .. } =>
-                Some(node.as_class_variable_write_node().unwrap().operator_loc()),
-            ruby_prism::Node::GlobalVariableWriteNode { .. } =>
-                Some(node.as_global_variable_write_node().unwrap().operator_loc()),
-            ruby_prism::Node::ConstantWriteNode { .. } =>
-                Some(node.as_constant_write_node().unwrap().operator_loc()),
-            ruby_prism::Node::IndexOperatorWriteNode { .. } =>
-                Some(node.as_index_operator_write_node().unwrap().binary_operator_loc()),
-            ruby_prism::Node::CallOperatorWriteNode { .. } =>
-                Some(node.as_call_operator_write_node().unwrap().binary_operator_loc()),
+            ruby_prism::Node::LocalVariableWriteNode { .. } => {
+                Some(node.as_local_variable_write_node().unwrap().operator_loc())
+            }
+            ruby_prism::Node::InstanceVariableWriteNode { .. } => Some(
+                node.as_instance_variable_write_node()
+                    .unwrap()
+                    .operator_loc(),
+            ),
+            ruby_prism::Node::ClassVariableWriteNode { .. } => {
+                Some(node.as_class_variable_write_node().unwrap().operator_loc())
+            }
+            ruby_prism::Node::GlobalVariableWriteNode { .. } => {
+                Some(node.as_global_variable_write_node().unwrap().operator_loc())
+            }
+            ruby_prism::Node::ConstantWriteNode { .. } => {
+                Some(node.as_constant_write_node().unwrap().operator_loc())
+            }
+            ruby_prism::Node::IndexOperatorWriteNode { .. } => Some(
+                node.as_index_operator_write_node()
+                    .unwrap()
+                    .binary_operator_loc(),
+            ),
+            ruby_prism::Node::CallOperatorWriteNode { .. } => Some(
+                node.as_call_operator_write_node()
+                    .unwrap()
+                    .binary_operator_loc(),
+            ),
             _ => None,
         };
 
         if let Some(op_loc) = operator_loc {
             let is_safe = match node {
-                ruby_prism::Node::LocalVariableWriteNode { .. } =>
-                    self.is_safe_assignment_lvar(&node.as_local_variable_write_node().unwrap(), ctx),
+                ruby_prism::Node::LocalVariableWriteNode { .. } => {
+                    self.is_safe_assignment_lvar(&node.as_local_variable_write_node().unwrap(), ctx)
+                }
                 _ => self.is_safe_assignment_node(node, ctx),
             };
             if !is_safe {
                 offenses.push(self.create_offense_at_operator_with_correction(
-                    op_loc, node.location().start_offset(), node.location().end_offset(), ctx,
+                    op_loc,
+                    node.location().start_offset(),
+                    node.location().end_offset(),
+                    ctx,
                 ));
             }
             return;
@@ -172,7 +189,11 @@ impl AssignmentInCondition {
         }
     }
 
-    fn is_safe_assignment_lvar(&self, node: &ruby_prism::LocalVariableWriteNode, ctx: &CheckContext) -> bool {
+    fn is_safe_assignment_lvar(
+        &self,
+        node: &ruby_prism::LocalVariableWriteNode,
+        ctx: &CheckContext,
+    ) -> bool {
         self.allow_safe_assignment && self.is_wrapped_in_parens(node.location().start_offset(), ctx)
     }
 
@@ -191,9 +212,12 @@ impl AssignmentInCondition {
     ) -> Option<usize> {
         let method_name = node_name!(call);
         if method_name == "[]=" {
-            return call.closing_loc().and_then(|loc| self.find_equals_after(loc.end_offset(), ctx));
+            return call
+                .closing_loc()
+                .and_then(|loc| self.find_equals_after(loc.end_offset(), ctx));
         }
-        call.message_loc().and_then(|loc| self.find_equals_after(loc.end_offset(), ctx))
+        call.message_loc()
+            .and_then(|loc| self.find_equals_after(loc.end_offset(), ctx))
     }
 
     fn find_equals_after(&self, start: usize, ctx: &CheckContext) -> Option<usize> {
@@ -233,7 +257,12 @@ impl AssignmentInCondition {
         node_end: usize,
         ctx: &CheckContext,
     ) -> Offense {
-        let mut offense = ctx.offense(self.name(), self.get_message(), self.severity(), &operator_loc);
+        let mut offense = ctx.offense(
+            self.name(),
+            self.get_message(),
+            self.severity(),
+            &operator_loc,
+        );
         if self.allow_safe_assignment {
             let correction = Correction {
                 edits: vec![
@@ -263,11 +292,15 @@ struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Self { allow_safe_assignment: true }
+        Self {
+            allow_safe_assignment: true,
+        }
     }
 }
 
 crate::register_cop!("Lint/AssignmentInCondition", |cfg| {
     let c: Cfg = cfg.typed("Lint/AssignmentInCondition");
-    Some(Box::new(AssignmentInCondition::new(c.allow_safe_assignment)))
+    Some(Box::new(AssignmentInCondition::new(
+        c.allow_safe_assignment,
+    )))
 });

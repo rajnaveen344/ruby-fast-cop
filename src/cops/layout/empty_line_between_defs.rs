@@ -47,7 +47,11 @@ impl Cop for EmptyLineBetweenDefs {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { cop: self, ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -160,7 +164,9 @@ impl<'a> Visitor<'a> {
         let cur_start = cur.location().start_offset();
 
         // Find the \n immediately after prev_def's end
-        let newline_pos = source[prev_end..].iter().position(|&b| b == b'\n')
+        let newline_pos = source[prev_end..]
+            .iter()
+            .position(|&b| b == b'\n')
             .map(|p| prev_end + p)?;
 
         // If the \n is beyond the start of cur (same-line case), use begin_pos - 1
@@ -186,19 +192,26 @@ impl<'a> Visitor<'a> {
             let difference = (min - count) as usize;
             let insert_at = newline_pos + 1;
             let extra = if newline_is_real { 0 } else { 1 };
-            Some(Correction::insert(insert_at, &"\n".repeat(difference + extra)))
+            Some(Correction::insert(
+                insert_at,
+                &"\n".repeat(difference + extra),
+            ))
         }
     }
 
     fn node_start_line(&self, node: &Node) -> usize {
         let off = match node {
             Node::DefNode { .. } => node.as_def_node().unwrap().def_keyword_loc().start_offset(),
-            Node::ClassNode { .. } => {
-                node.as_class_node().unwrap().class_keyword_loc().start_offset()
-            }
-            Node::ModuleNode { .. } => {
-                node.as_module_node().unwrap().module_keyword_loc().start_offset()
-            }
+            Node::ClassNode { .. } => node
+                .as_class_node()
+                .unwrap()
+                .class_keyword_loc()
+                .start_offset(),
+            Node::ModuleNode { .. } => node
+                .as_module_node()
+                .unwrap()
+                .module_keyword_loc()
+                .start_offset(),
             _ => node.location().start_offset(),
         };
         self.ctx.line_of(off)
@@ -300,8 +313,12 @@ impl<'a> Visitor<'a> {
                 non_blank_indices.push(i);
             }
         }
-        let Some(&blank_max) = blank_indices.iter().max() else { return false };
-        let Some(&nb_min) = non_blank_indices.iter().min() else { return false };
+        let Some(&blank_max) = blank_indices.iter().max() else {
+            return false;
+        };
+        let Some(&nb_min) = non_blank_indices.iter().min() else {
+            return false;
+        };
         blank_max > nb_min
     }
 
@@ -409,20 +426,37 @@ crate::register_cop!("Layout/EmptyLineBetweenDefs", |cfg| {
     let cop_config = cfg.get_cop_config("Layout/EmptyLineBetweenDefs");
     let mut cop = EmptyLineBetweenDefs::new();
     if let Some(c) = cop_config {
-        if let Some(v) = c.raw.get("AllowAdjacentOneLineDefs").and_then(|v| v.as_bool()) {
+        if let Some(v) = c
+            .raw
+            .get("AllowAdjacentOneLineDefs")
+            .and_then(|v| v.as_bool())
+        {
             cop.allow_adjacent_one_line_defs = v;
         }
-        if let Some(v) = c.raw.get("EmptyLineBetweenMethodDefs").and_then(|v| v.as_bool()) {
+        if let Some(v) = c
+            .raw
+            .get("EmptyLineBetweenMethodDefs")
+            .and_then(|v| v.as_bool())
+        {
             cop.empty_line_between_method_defs = v;
         }
-        if let Some(v) = c.raw.get("EmptyLineBetweenClassDefs").and_then(|v| v.as_bool()) {
+        if let Some(v) = c
+            .raw
+            .get("EmptyLineBetweenClassDefs")
+            .and_then(|v| v.as_bool())
+        {
             cop.empty_line_between_class_defs = v;
         }
-        if let Some(v) = c.raw.get("EmptyLineBetweenModuleDefs").and_then(|v| v.as_bool()) {
+        if let Some(v) = c
+            .raw
+            .get("EmptyLineBetweenModuleDefs")
+            .and_then(|v| v.as_bool())
+        {
             cop.empty_line_between_module_defs = v;
         }
         if let Some(v) = c.raw.get("DefLikeMacros").and_then(|v| v.as_sequence()) {
-            cop.def_like_macros = v.iter()
+            cop.def_like_macros = v
+                .iter()
                 .filter_map(|x| x.as_str().map(|s| s.to_string()))
                 .collect();
         }
@@ -431,7 +465,8 @@ crate::register_cop!("Layout/EmptyLineBetweenDefs", |cfg| {
                 cop.number_of_empty_lines_min = n as u32;
                 cop.number_of_empty_lines_max = n as u32;
             } else if let Some(seq) = v.as_sequence() {
-                let nums: Vec<u32> = seq.iter()
+                let nums: Vec<u32> = seq
+                    .iter()
                     .filter_map(|x| x.as_u64().map(|n| n as u32))
                     .collect();
                 if let (Some(&min), Some(&max)) = (nums.first(), nums.last()) {

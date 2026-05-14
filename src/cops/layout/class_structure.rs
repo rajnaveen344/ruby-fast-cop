@@ -156,7 +156,9 @@ impl ClassStructure {
         // Walk upward through preceding comment lines
         let mut result = line_start;
         loop {
-            if result == 0 { break; }
+            if result == 0 {
+                break;
+            }
             // Previous line end (the \n before result)
             let prev_line_end = result - 1; // points to the \n
             let mut prev_line_start = prev_line_end;
@@ -182,15 +184,21 @@ impl ClassStructure {
 
         let node_end = node.location().end_offset();
         let bytes = source.as_bytes();
-        if node_end == 0 { return 0; }
+        if node_end == 0 {
+            return 0;
+        }
         // If node_end already points past a '\n', return it as-is
         if node_end > 0 && node_end <= bytes.len() && bytes[node_end.saturating_sub(1)] == b'\n' {
             return node_end;
         }
         // Find end of current line
         let mut end = node_end;
-        while end < bytes.len() && bytes[end] != b'\n' { end += 1; }
-        if end < bytes.len() && bytes[end] == b'\n' { end += 1; }
+        while end < bytes.len() && bytes[end] != b'\n' {
+            end += 1;
+        }
+        if end < bytes.len() && bytes[end] == b'\n' {
+            end += 1;
+        }
         end
     }
 
@@ -204,7 +212,9 @@ impl ClassStructure {
         // Find the heredoc marker in value's source
         let val_src = &source[value.location().start_offset()..value.location().end_offset()];
         let is_heredoc = val_src.starts_with("<<");
-        if !is_heredoc { return None; }
+        if !is_heredoc {
+            return None;
+        }
 
         // Extract the delimiter from `<<~DELIM`, `<<-DELIM`, `<<DELIM`, `<<~"DELIM"`, etc.
         let re = regex::Regex::new(r#"<<([~-])?(['"`]?)(\w+)(['"`]?)"#).ok()?;
@@ -217,12 +227,13 @@ impl ClassStructure {
             Some(pos) => val_end + pos + 1,
             None => return None,
         };
-        if body_start >= source.len() { return None; }
+        if body_start >= source.len() {
+            return None;
+        }
 
         // Find closing delimiter line
-        let closing_re = regex::Regex::new(
-            &format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter))
-        ).ok()?;
+        let closing_re =
+            regex::Regex::new(&format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter))).ok()?;
         let m = closing_re.find(&source[body_start..])?;
         // closing line ends at body_start + m.end()
         let closing_end = body_start + m.end();
@@ -245,7 +256,9 @@ impl ClassStructure {
 
     /// `dynamic_constant?`: a constant assignment whose value is a send (non-freeze/non-literal)
     fn is_dynamic_constant(node: &Node) -> bool {
-        let Some(cw) = node.as_constant_write_node() else { return false; };
+        let Some(cw) = node.as_constant_write_node() else {
+            return false;
+        };
         let value = cw.value();
         // Dynamic if value is a send that's not `something.freeze` where receiver is basic literal
         match &value {
@@ -266,12 +279,18 @@ impl ClassStructure {
 
     fn is_recursive_basic_literal(node: &Node) -> bool {
         match node {
-            Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::StringNode { .. }
-            | Node::SymbolNode { .. } | Node::NilNode { .. } | Node::TrueNode { .. }
+            Node::IntegerNode { .. }
+            | Node::FloatNode { .. }
+            | Node::StringNode { .. }
+            | Node::SymbolNode { .. }
+            | Node::NilNode { .. }
+            | Node::TrueNode { .. }
             | Node::FalseNode { .. } => true,
             Node::ArrayNode { .. } => {
                 let arr = node.as_array_node().unwrap();
-                arr.elements().iter().all(|e| Self::is_recursive_basic_literal(&e))
+                arr.elements()
+                    .iter()
+                    .all(|e| Self::is_recursive_basic_literal(&e))
             }
             Node::HashNode { .. } => {
                 let hash = node.as_hash_node().unwrap();
@@ -309,15 +328,32 @@ impl ClassStructure {
         protected_named: &std::collections::HashSet<String>,
     ) -> bool {
         // If sibling is not classified / not in expected order → ignore
-        let sibling_cat = match self.classify(sibling, visibility, private_constants, private_named, protected_named) {
+        let sibling_cat = match self.classify(
+            sibling,
+            visibility,
+            private_constants,
+            private_named,
+            protected_named,
+        ) {
             Some(c) => c,
             None => return true,
         };
-        if self.expected_order.iter().position(|e| e == &sibling_cat).is_none() {
+        if self
+            .expected_order
+            .iter()
+            .position(|e| e == &sibling_cat)
+            .is_none()
+        {
             return true;
         }
         // If same category as current → ignore
-        let current_cat = match self.classify(current, visibility, private_constants, private_named, protected_named) {
+        let current_cat = match self.classify(
+            current,
+            visibility,
+            private_constants,
+            private_named,
+            protected_named,
+        ) {
             Some(c) => c,
             None => return true,
         };
@@ -340,8 +376,7 @@ impl ClassStructure {
         // First pass: collect private_constants list and private/protected method names
         let mut private_constants: std::collections::HashSet<String> =
             std::collections::HashSet::new();
-        let mut private_named: std::collections::HashSet<String> =
-            std::collections::HashSet::new();
+        let mut private_named: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut protected_named: std::collections::HashSet<String> =
             std::collections::HashSet::new();
         for child in children {
@@ -411,9 +446,7 @@ impl ClassStructure {
                         .arguments()
                         .map(|a| a.arguments().iter().count())
                         .unwrap_or(0);
-                    if arg_count == 0
-                        && matches!(n.as_ref(), "private" | "protected" | "public")
-                    {
+                    if arg_count == 0 && matches!(n.as_ref(), "private" | "protected" | "public") {
                         visibility = match n.as_ref() {
                             "private" => Visibility::Private,
                             "protected" => Visibility::Protected,
@@ -440,10 +473,7 @@ impl ClassStructure {
 
             if idx < prev_index {
                 let prev = &self.expected_order[prev_index as usize];
-                let message = format!(
-                    "`{}` is supposed to appear before `{}`.",
-                    category, prev
-                );
+                let message = format!("`{}` is supposed to appear before `{}`.", category, prev);
                 let loc = child.location();
 
                 // Build correction: find previous classified sibling that we shouldn't ignore
@@ -451,17 +481,28 @@ impl ClassStructure {
                     // Find "previous" = first classified child (in left-sibling order) that's not ignored
                     // Use "first forward" (not "last reverse") so that single-pass correction
                     // reproduces RuboCop's multi-pass final stable state.
-                    let previous = classified_children.iter().find(|(pi, _, _)| {
-                        let prev_node = &children[*pi];
-                        !self.ignore_for_autocorrect(
-                            child, prev_node, visibility,
-                            &private_constants, &private_named, &protected_named
-                        )
-                    }).map(|(pi, _, _)| &children[*pi]);
+                    let previous = classified_children
+                        .iter()
+                        .find(|(pi, _, _)| {
+                            let prev_node = &children[*pi];
+                            !self.ignore_for_autocorrect(
+                                child,
+                                prev_node,
+                                visibility,
+                                &private_constants,
+                                &private_named,
+                                &protected_named,
+                            )
+                        })
+                        .map(|(pi, _, _)| &children[*pi]);
 
                     if let Some(prev_node) = previous {
-                        let (prev_start, _prev_end) = Self::source_range_with_comment(ctx.source, prev_node);
-                        let current_start = Self::begin_pos_with_comment(ctx.source, child.location().start_offset());
+                        let (prev_start, _prev_end) =
+                            Self::source_range_with_comment(ctx.source, prev_node);
+                        let current_start = Self::begin_pos_with_comment(
+                            ctx.source,
+                            child.location().start_offset(),
+                        );
                         let mut group_end = Self::end_position_for(ctx.source, child);
 
                         // Scan forward from ci+1 for contiguous same-category non-dynamic siblings.
@@ -475,8 +516,13 @@ impl ClassStructure {
                             if let Some(call) = next.as_call_node() {
                                 if call.receiver().is_none() {
                                     let nm = node_name!(call);
-                                    let ac = call.arguments().map(|a| a.arguments().iter().count()).unwrap_or(0);
-                                    if ac == 0 && matches!(nm.as_ref(), "private"|"protected"|"public") {
+                                    let ac = call
+                                        .arguments()
+                                        .map(|a| a.arguments().iter().count())
+                                        .unwrap_or(0);
+                                    if ac == 0
+                                        && matches!(nm.as_ref(), "private" | "protected" | "public")
+                                    {
                                         local_vis = match nm.as_ref() {
                                             "private" => Visibility::Private,
                                             "protected" => Visibility::Protected,
@@ -489,9 +535,17 @@ impl ClassStructure {
                             }
 
                             // Classify this node
-                            let next_cat = self.classify(next, local_vis, &private_constants, &private_named, &protected_named);
+                            let next_cat = self.classify(
+                                next,
+                                local_vis,
+                                &private_constants,
+                                &private_named,
+                                &protected_named,
+                            );
                             match next_cat {
-                                Some(ref nc) if nc == &category && !Self::is_dynamic_constant(next) => {
+                                Some(ref nc)
+                                    if nc == &category && !Self::is_dynamic_constant(next) =>
+                                {
                                     // Same category, non-dynamic → extend group to include this sibling
                                     group_end = Self::end_position_for(ctx.source, next);
                                     j += 1;
@@ -524,7 +578,10 @@ impl ClassStructure {
                             let text = raw.to_string() + "\n";
                             (current_start - 1, text)
                         } else {
-                            (current_start, ctx.source[current_start..group_end].to_string())
+                            (
+                                current_start,
+                                ctx.source[current_start..group_end].to_string(),
+                            )
                         };
 
                         let edits = vec![
@@ -595,14 +652,16 @@ struct ClassStructureVisitor<'a, 'src> {
 impl<'a, 'src> Visit<'src> for ClassStructureVisitor<'a, 'src> {
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode<'src>) {
         if let Some(body) = node.body() {
-            self.cop.check_body_node(&body, self.ctx, &mut self.offenses);
+            self.cop
+                .check_body_node(&body, self.ctx, &mut self.offenses);
         }
         ruby_prism::visit_class_node(self, node);
     }
 
     fn visit_singleton_class_node(&mut self, node: &ruby_prism::SingletonClassNode<'src>) {
         if let Some(body) = node.body() {
-            self.cop.check_body_node(&body, self.ctx, &mut self.offenses);
+            self.cop
+                .check_body_node(&body, self.ctx, &mut self.offenses);
         }
         ruby_prism::visit_singleton_class_node(self, node);
     }

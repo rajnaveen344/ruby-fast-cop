@@ -7,7 +7,9 @@ use crate::offense::{Correction, Offense, Severity};
 pub struct JSONLoad;
 
 impl JSONLoad {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     fn is_json_const(node: &ruby_prism::Node) -> bool {
         match node {
@@ -83,8 +85,12 @@ impl JSONLoad {
 }
 
 impl Cop for JSONLoad {
-    fn name(&self) -> &'static str { "Security/JSONLoad" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Security/JSONLoad"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -107,8 +113,13 @@ impl Cop for JSONLoad {
 
         let msg = format!("Prefer `JSON.parse` over `JSON.{}`.", method);
         let msg_loc = node.message_loc().unwrap();
-        vec![ctx.offense(self.name(), &msg, self.severity(), &msg_loc)
-            .with_correction(Correction::replace(msg_loc.start_offset(), msg_loc.end_offset(), String::from("parse")))]
+        vec![ctx
+            .offense(self.name(), &msg, self.severity(), &msg_loc)
+            .with_correction(Correction::replace(
+                msg_loc.start_offset(),
+                msg_loc.end_offset(),
+                String::from("parse"),
+            ))]
     }
 }
 

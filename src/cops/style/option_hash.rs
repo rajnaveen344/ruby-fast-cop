@@ -21,7 +21,10 @@ impl OptionHash {
     }
 
     pub fn with_config(allowlist: Vec<String>, suspicious_param_names: Vec<String>) -> Self {
-        Self { allowlist, suspicious_param_names }
+        Self {
+            allowlist,
+            suspicious_param_names,
+        }
     }
 }
 
@@ -109,6 +112,8 @@ struct Cfg {
 
 crate::register_cop!("Style/OptionHash", |cfg| {
     let c: Cfg = cfg.typed("Style/OptionHash");
-    let suspicious = c.suspicious_param_names.unwrap_or_else(|| vec!["options".to_string()]);
+    let suspicious = c
+        .suspicious_param_names
+        .unwrap_or_else(|| vec!["options".to_string()]);
     Some(Box::new(OptionHash::with_config(c.allowlist, suspicious)))
 });

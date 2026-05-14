@@ -3,8 +3,8 @@
 //! Ensures eval methods include proper filename and line number values.
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Offense, Severity};
 use crate::helpers::source::line_byte_offset;
+use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const MSG_MISSING: &str = "Pass `__FILE__` and `__LINE__` to `%method%`.";
@@ -33,7 +33,10 @@ impl Cop for EvalWithLocation {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = EvalWithLocationVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = EvalWithLocationVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -138,7 +141,9 @@ impl<'a> EvalWithLocationVisitor<'a> {
         let bytes = self.ctx.source.as_bytes();
         let mut line = 1usize;
         for &b in &bytes[..offset.min(bytes.len())] {
-            if b == b'\n' { line += 1; }
+            if b == b'\n' {
+                line += 1;
+            }
         }
         line
     }
@@ -148,7 +153,10 @@ impl<'a> EvalWithLocationVisitor<'a> {
         let method_bytes = method.as_slice();
 
         let is_plain_eval = method_bytes == b"eval";
-        let is_eval_variant = matches!(method_bytes, b"class_eval" | b"module_eval" | b"instance_eval");
+        let is_eval_variant = matches!(
+            method_bytes,
+            b"class_eval" | b"module_eval" | b"instance_eval"
+        );
 
         if !is_plain_eval && !is_eval_variant {
             return;
@@ -165,7 +173,8 @@ impl<'a> EvalWithLocationVisitor<'a> {
         }
 
         // Get arguments
-        let args: Vec<_> = node.arguments()
+        let args: Vec<_> = node
+            .arguments()
             .map(|a| a.arguments().iter().collect())
             .unwrap_or_default();
 
@@ -174,7 +183,10 @@ impl<'a> EvalWithLocationVisitor<'a> {
             return;
         }
         let code = &args[0];
-        if !matches!(code, Node::StringNode { .. } | Node::InterpolatedStringNode { .. }) {
+        if !matches!(
+            code,
+            Node::StringNode { .. } | Node::InterpolatedStringNode { .. }
+        ) {
             return;
         }
 
@@ -219,13 +231,16 @@ impl<'a> EvalWithLocationVisitor<'a> {
                         format!(", __FILE__, {}", line_str)
                     };
                     let correction = self.insert_after_last_arg(node, last_arg, &insert_text);
-                    let off = self.ctx.offense_with_range(
-                        "Style/EvalWithLocation",
-                        &msg,
-                        Severity::Convention,
-                        start,
-                        end,
-                    ).with_correction(correction);
+                    let off = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/EvalWithLocation",
+                            &msg,
+                            Severity::Convention,
+                            start,
+                            end,
+                        )
+                        .with_correction(correction);
                     self.offenses.push(off);
                 }
             }
@@ -244,13 +259,16 @@ impl<'a> EvalWithLocationVisitor<'a> {
                 let line_str = self.missing_line(code);
                 let insert_text = format!(", {}", line_str);
                 let correction = self.insert_after_last_arg(node, file_node, &insert_text);
-                let off = self.ctx.offense_with_range(
-                    "Style/EvalWithLocation",
-                    &msg,
-                    Severity::Convention,
-                    start,
-                    end,
-                ).with_correction(correction);
+                let off = self
+                    .ctx
+                    .offense_with_range(
+                        "Style/EvalWithLocation",
+                        &msg,
+                        Severity::Convention,
+                        start,
+                        end,
+                    )
+                    .with_correction(correction);
                 self.offenses.push(off);
             }
             (Some(file_node), Some(line_node)) => {
@@ -299,7 +317,12 @@ impl<'a> EvalWithLocationVisitor<'a> {
     }
 
     /// Build a correction that inserts `text` after the last argument (before closing paren if present)
-    fn insert_after_last_arg(&self, call: &ruby_prism::CallNode, last_arg: &Node, text: &str) -> Correction {
+    fn insert_after_last_arg(
+        &self,
+        call: &ruby_prism::CallNode,
+        last_arg: &Node,
+        text: &str,
+    ) -> Correction {
         let last_arg_end = last_arg.location().end_offset();
         // Check if call has closing paren
         let closing = call.closing_loc();
@@ -324,13 +347,16 @@ impl<'a> EvalWithLocationVisitor<'a> {
         );
         let start = file_node.location().start_offset();
         let end = file_node.location().end_offset();
-        let off = self.ctx.offense_with_range(
-            "Style/EvalWithLocation",
-            &msg,
-            Severity::Convention,
-            start,
-            end,
-        ).with_correction(Correction::replace(start, end, "__FILE__".to_string()));
+        let off = self
+            .ctx
+            .offense_with_range(
+                "Style/EvalWithLocation",
+                &msg,
+                Severity::Convention,
+                start,
+                end,
+            )
+            .with_correction(Correction::replace(start, end, "__FILE__".to_string()));
         self.offenses.push(off);
     }
 
@@ -366,13 +392,16 @@ impl<'a> EvalWithLocationVisitor<'a> {
         );
         let start = line_node.location().start_offset();
         let end = line_node.location().end_offset();
-        let off = self.ctx.offense_with_range(
-            "Style/EvalWithLocation",
-            &msg,
-            Severity::Convention,
-            start,
-            end,
-        ).with_correction(Correction::replace(start, end, expected.clone()));
+        let off = self
+            .ctx
+            .offense_with_range(
+                "Style/EvalWithLocation",
+                &msg,
+                Severity::Convention,
+                start,
+                end,
+            )
+            .with_correction(Correction::replace(start, end, expected.clone()));
         self.offenses.push(off);
     }
 }

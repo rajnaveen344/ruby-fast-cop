@@ -19,7 +19,9 @@ pub struct HashAsLastArrayItem {
 
 impl Default for HashAsLastArrayItem {
     fn default() -> Self {
-        Self { style: Style::Braces }
+        Self {
+            style: Style::Braces,
+        }
     }
 }
 
@@ -36,7 +38,7 @@ impl HashAsLastArrayItem {
     /// All elements are hashes already in the correct style → skip (RuboCop ignores this case)
     fn all_hashes_correct_style(elements: &[Node], braces_expected: bool) -> bool {
         elements.iter().all(|n| match n {
-            Node::HashNode { .. } => braces_expected,         // has braces, wanted braces
+            Node::HashNode { .. } => braces_expected, // has braces, wanted braces
             Node::KeywordHashNode { .. } => !braces_expected, // no braces, wanted no braces
             _ => false,
         })
@@ -57,7 +59,10 @@ impl HashAsLastArrayItem {
         // Skip if second-to-last is also a hash (multiple consecutive hashes)
         if elements.len() >= 2 {
             let second_last = &elements[elements.len() - 2];
-            if matches!(second_last, Node::HashNode { .. } | Node::KeywordHashNode { .. }) {
+            if matches!(
+                second_last,
+                Node::HashNode { .. } | Node::KeywordHashNode { .. }
+            ) {
                 return vec![];
             }
         }
@@ -69,9 +74,10 @@ impl HashAsLastArrayItem {
                     Node::KeywordHashNode { .. } => {
                         // Skip if it has a kwsplat
                         let kh = last.as_keyword_hash_node().unwrap();
-                        let has_kwsplat = kh.elements().iter().any(|e| {
-                            matches!(e, Node::AssocSplatNode { .. })
-                        });
+                        let has_kwsplat = kh
+                            .elements()
+                            .iter()
+                            .any(|e| matches!(e, Node::AssocSplatNode { .. }));
                         if has_kwsplat {
                             return vec![];
                         }
@@ -85,15 +91,24 @@ impl HashAsLastArrayItem {
                         let array_start = node.location().start_offset();
                         let hash_line = line_at_offset(ctx.source, start);
                         let array_line = line_at_offset(ctx.source, array_start);
-                        let is_single_line = hash_line == line_at_offset(ctx.source, end.saturating_sub(1));
+                        let is_single_line =
+                            hash_line == line_at_offset(ctx.source, end.saturating_sub(1));
                         let same_line_as_array = hash_line == array_line;
 
                         let correction = if is_single_line || same_line_as_array {
                             // wrap with { and }
                             Correction {
                                 edits: vec![
-                                    Edit { start_offset: start, end_offset: start, replacement: "{".into() },
-                                    Edit { start_offset: end, end_offset: end, replacement: "}".into() },
+                                    Edit {
+                                        start_offset: start,
+                                        end_offset: start,
+                                        replacement: "{".into(),
+                                    },
+                                    Edit {
+                                        start_offset: end,
+                                        end_offset: end,
+                                        replacement: "}".into(),
+                                    },
                                 ],
                             }
                         } else {
@@ -102,19 +117,29 @@ impl HashAsLastArrayItem {
                             let indent = " ".repeat(col);
                             Correction {
                                 edits: vec![
-                                    Edit { start_offset: start, end_offset: start, replacement: format!("{{\n{}", indent) },
-                                    Edit { start_offset: end, end_offset: end, replacement: format!("\n{}}}", indent) },
+                                    Edit {
+                                        start_offset: start,
+                                        end_offset: start,
+                                        replacement: format!("{{\n{}", indent),
+                                    },
+                                    Edit {
+                                        start_offset: end,
+                                        end_offset: end,
+                                        replacement: format!("\n{}}}", indent),
+                                    },
                                 ],
                             }
                         };
 
-                        vec![ctx.offense_with_range(
-                            self.name(),
-                            "Wrap hash in `{` and `}`.",
-                            self.severity(),
-                            start,
-                            end,
-                        ).with_correction(correction)]
+                        vec![ctx
+                            .offense_with_range(
+                                self.name(),
+                                "Wrap hash in `{` and `}`.",
+                                self.severity(),
+                                start,
+                                end,
+                            )
+                            .with_correction(correction)]
                     }
                     Node::HashNode { .. } => {
                         // Already has braces — ok
@@ -165,7 +190,9 @@ impl HashAsLastArrayItem {
                             let source_bytes = ctx.source.as_bytes();
                             let mut pos = close.end_offset();
                             // skip whitespace
-                            while pos < source_bytes.len() && (source_bytes[pos] == b' ' || source_bytes[pos] == b'\t') {
+                            while pos < source_bytes.len()
+                                && (source_bytes[pos] == b' ' || source_bytes[pos] == b'\t')
+                            {
                                 pos += 1;
                             }
                             // Actually: RuboCop removes only the immediate trailing `,` after the hash element
@@ -181,13 +208,15 @@ impl HashAsLastArrayItem {
                             Correction { edits }
                         };
 
-                        vec![ctx.offense_with_range(
-                            self.name(),
-                            "Omit the braces around the hash.",
-                            self.severity(),
-                            start,
-                            end,
-                        ).with_correction(correction)]
+                        vec![ctx
+                            .offense_with_range(
+                                self.name(),
+                                "Omit the braces around the hash.",
+                                self.severity(),
+                                start,
+                                end,
+                            )
+                            .with_correction(correction)]
                     }
                     _ => vec![],
                 }

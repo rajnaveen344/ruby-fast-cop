@@ -25,7 +25,11 @@ fn match_mode(s: &str) -> bool {
 }
 
 fn write_method_for(mode: &str) -> &'static str {
-    if mode.ends_with('b') { "binwrite" } else { "write" }
+    if mode.ends_with('b') {
+        "binwrite"
+    } else {
+        "write"
+    }
 }
 
 fn arg_src<'s>(node: &Node, src: &'s str) -> &'s str {
@@ -154,8 +158,18 @@ impl Cop for FileWrite {
                 replacement.push_str(trail);
             }
             return vec![ctx
-                .offense_with_range(self.name(), &msg, self.severity(), offense_start, offense_end)
-                .with_correction(Correction::replace(selector_start, offense_end, replacement))];
+                .offense_with_range(
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    offense_start,
+                    offense_end,
+                )
+                .with_correction(Correction::replace(
+                    selector_start,
+                    offense_end,
+                    replacement,
+                ))];
         }
 
         // Pattern 2: `File.open(f, 'w') { |x| x.write(content) }`
@@ -174,14 +188,26 @@ impl Cop for FileWrite {
                 None => return vec![],
             };
             // Parameters: exactly 1 required.
-            let params = match blk.parameters() { Some(p) => p, None => return vec![] };
-            let bp = match params.as_block_parameters_node() { Some(b) => b, None => return vec![] };
-            let pn = match bp.parameters() { Some(p) => p, None => return vec![] };
+            let params = match blk.parameters() {
+                Some(p) => p,
+                None => return vec![],
+            };
+            let bp = match params.as_block_parameters_node() {
+                Some(b) => b,
+                None => return vec![],
+            };
+            let pn = match bp.parameters() {
+                Some(p) => p,
+                None => return vec![],
+            };
             let reqs: Vec<_> = pn.requireds().iter().collect();
             if reqs.len() != 1 {
                 return vec![];
             }
-            let r = match reqs[0].as_required_parameter_node() { Some(r) => r, None => return vec![] };
+            let r = match reqs[0].as_required_parameter_node() {
+                Some(r) => r,
+                None => return vec![],
+            };
             let pname: String = node_name!(r).into_owned();
             // Body: single statement `pname.write(content)`.
             let body = match blk.body() {
@@ -240,8 +266,18 @@ impl Cop for FileWrite {
                 replacement.push_str(trail);
             }
             return vec![ctx
-                .offense_with_range(self.name(), &msg, self.severity(), offense_start, offense_end)
-                .with_correction(Correction::replace(selector_start, offense_end, replacement))];
+                .offense_with_range(
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    offense_start,
+                    offense_end,
+                )
+                .with_correction(Correction::replace(
+                    selector_start,
+                    offense_end,
+                    replacement,
+                ))];
         }
 
         vec![]

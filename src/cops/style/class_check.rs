@@ -50,12 +50,10 @@ impl Cop for ClassCheck {
             Some(l) => l,
             None => return vec![],
         };
-        let correction = Correction::replace(
-            sel.start_offset(),
-            sel.end_offset(),
-            prefer.to_string(),
-        );
-        vec![ctx.offense(self.name(), &msg, self.severity(), &sel)
+        let correction =
+            Correction::replace(sel.start_offset(), sel.end_offset(), prefer.to_string());
+        vec![ctx
+            .offense(self.name(), &msg, self.severity(), &sel)
             .with_correction(correction)]
     }
 }

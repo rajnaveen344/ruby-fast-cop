@@ -77,9 +77,16 @@ impl Cop for RaiseArgs {
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method_name = node_name!(node);
-        if method_name != "raise" && method_name != "fail" { return vec![]; }
-        if node.receiver().is_some() { return vec![]; }
-        let arguments = match node.arguments() { Some(args) => args, None => return vec![] };
+        if method_name != "raise" && method_name != "fail" {
+            return vec![];
+        }
+        if node.receiver().is_some() {
+            return vec![];
+        }
+        let arguments = match node.arguments() {
+            Some(args) => args,
+            None => return vec![],
+        };
 
         let args: Vec<_> = arguments.arguments().iter().collect();
 
@@ -119,17 +126,20 @@ impl Cop for RaiseArgs {
                         let correction = if args.len() == 2 {
                             let first_arg = &args[0];
                             let second_arg = &args[1];
-                            let exception_src = &ctx.source[first_arg.location().start_offset()..first_arg.location().end_offset()];
-                            let msg_src = &ctx.source[second_arg.location().start_offset()..second_arg.location().end_offset()];
+                            let exception_src = &ctx.source[first_arg.location().start_offset()
+                                ..first_arg.location().end_offset()];
+                            let msg_src = &ctx.source[second_arg.location().start_offset()
+                                ..second_arg.location().end_offset()];
 
                             // Check if the first arg is already a .new call (without args)
-                            let first_is_bare_new = if let ruby_prism::Node::CallNode { .. } = first_arg {
-                                let call = first_arg.as_call_node().unwrap();
-                                let name = node_name!(call);
-                                name == "new" && call.arguments().is_none()
-                            } else {
-                                false
-                            };
+                            let first_is_bare_new =
+                                if let ruby_prism::Node::CallNode { .. } = first_arg {
+                                    let call = first_arg.as_call_node().unwrap();
+                                    let name = node_name!(call);
+                                    name == "new" && call.arguments().is_none()
+                                } else {
+                                    false
+                                };
 
                             let new_src = if first_is_bare_new {
                                 // raise Ex.new, msg → raise Ex.new(msg)
@@ -206,7 +216,9 @@ impl Cop for RaiseArgs {
                                 if should_flag {
                                     // Correction: raise Ex.new(msg) → raise Ex, msg
                                     //             raise Ex.new → raise Ex
-                                    let receiver_src = &ctx.source[receiver.location().start_offset()..receiver.location().end_offset()];
+                                    let receiver_src =
+                                        &ctx.source[receiver.location().start_offset()
+                                            ..receiver.location().end_offset()];
                                     let correction = match &new_args {
                                         None => {
                                             // raise Ex.new → raise Ex
@@ -218,10 +230,13 @@ impl Cop for RaiseArgs {
                                             ))
                                         }
                                         Some(new_args_node) => {
-                                            let arg_list: Vec<_> = new_args_node.arguments().iter().collect();
+                                            let arg_list: Vec<_> =
+                                                new_args_node.arguments().iter().collect();
                                             if arg_list.len() == 1 {
                                                 let msg_arg = &arg_list[0];
-                                                let msg_src = &ctx.source[msg_arg.location().start_offset()..msg_arg.location().end_offset()];
+                                                let msg_src =
+                                                    &ctx.source[msg_arg.location().start_offset()
+                                                        ..msg_arg.location().end_offset()];
                                                 // raise Ex.new(msg) → raise Ex, msg
                                                 let has_parens = node.opening_loc().is_some();
                                                 let new_src = if has_parens {
@@ -273,7 +288,10 @@ impl Cop for RaiseArgs {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String, allowed_compact_types: Vec<String> }
+struct Cfg {
+    enforced_style: String,
+    allowed_compact_types: Vec<String>,
+}
 
 crate::register_cop!("Style/RaiseArgs", |cfg| {
     let c: Cfg = cfg.typed("Style/RaiseArgs");
@@ -281,5 +299,8 @@ crate::register_cop!("Style/RaiseArgs", |cfg| {
         "compact" => EnforcedStyle::Compact,
         _ => EnforcedStyle::Explode,
     };
-    Some(Box::new(RaiseArgs::with_allowed_compact_types(style, c.allowed_compact_types)))
+    Some(Box::new(RaiseArgs::with_allowed_compact_types(
+        style,
+        c.allowed_compact_types,
+    )))
 });

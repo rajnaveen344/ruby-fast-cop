@@ -9,14 +9,21 @@ use ruby_prism::Visit;
 pub struct MultilineInPatternThen;
 
 impl MultilineInPatternThen {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for MultilineInPatternThen {
-    fn name(&self) -> &'static str { "Style/MultilineInPatternThen" }
+    fn name(&self) -> &'static str {
+        "Style/MultilineInPatternThen"
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -69,13 +76,16 @@ impl<'a> Visit<'_> for Visitor<'a> {
             del_start -= 1;
         }
 
-        let off = self.ctx.offense_with_range(
-            "Style/MultilineInPatternThen",
-            "Do not use `then` for multiline `in` statement.",
-            Severity::Convention,
-            then_start,
-            then_end,
-        ).with_correction(Correction::delete(del_start, then_end));
+        let off = self
+            .ctx
+            .offense_with_range(
+                "Style/MultilineInPatternThen",
+                "Do not use `then` for multiline `in` statement.",
+                Severity::Convention,
+                then_start,
+                then_end,
+            )
+            .with_correction(Correction::delete(del_start, then_end));
         self.offenses.push(off);
 
         ruby_prism::visit_in_node(self, node);

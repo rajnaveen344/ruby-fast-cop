@@ -16,11 +16,15 @@ pub struct RescueStandardError {
 }
 
 impl RescueStandardError {
-    pub fn new(enforced_style: EnforcedStyle) -> Self { Self { enforced_style } }
+    pub fn new(enforced_style: EnforcedStyle) -> Self {
+        Self { enforced_style }
+    }
 }
 
 impl Default for RescueStandardError {
-    fn default() -> Self { Self::new(EnforcedStyle::Explicit) }
+    fn default() -> Self {
+        Self::new(EnforcedStyle::Explicit)
+    }
 }
 
 struct RescueVisitor<'a> {
@@ -51,10 +55,19 @@ impl Visit<'_> for RescueVisitor<'_> {
             }
             EnforcedStyle::Explicit => {
                 if exceptions.is_empty() {
-                    self.offenses.push(self.ctx.offense(
-                        self.cop_name, "Avoid rescuing without specifying an error class.",
-                        Severity::Convention, &keyword_loc,
-                    ).with_correction(Correction::insert(keyword_loc.end_offset(), " StandardError")));
+                    self.offenses.push(
+                        self.ctx
+                            .offense(
+                                self.cop_name,
+                                "Avoid rescuing without specifying an error class.",
+                                Severity::Convention,
+                                &keyword_loc,
+                            )
+                            .with_correction(Correction::insert(
+                                keyword_loc.end_offset(),
+                                " StandardError",
+                            )),
+                    );
                 }
             }
         }
@@ -63,11 +76,20 @@ impl Visit<'_> for RescueVisitor<'_> {
 }
 
 impl Cop for RescueStandardError {
-    fn name(&self) -> &'static str { "Style/RescueStandardError" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/RescueStandardError"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = RescueVisitor { ctx, enforced_style: self.enforced_style, cop_name: self.name(), offenses: Vec::new() };
+        let mut visitor = RescueVisitor {
+            ctx,
+            enforced_style: self.enforced_style,
+            cop_name: self.name(),
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -75,7 +97,9 @@ impl Cop for RescueStandardError {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/RescueStandardError", |cfg| {
     let c: Cfg = cfg.typed("Style/RescueStandardError");

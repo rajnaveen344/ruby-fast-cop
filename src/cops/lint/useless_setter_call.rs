@@ -1,8 +1,8 @@
 //! Lint/UselessSetterCall - Checks for setter call to local variable as final expression of a method.
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Offense, Severity};
 use crate::node_name;
+use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, Visit};
 use std::collections::HashMap;
 
@@ -10,15 +10,24 @@ use std::collections::HashMap;
 pub struct UselessSetterCall;
 
 impl UselessSetterCall {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UselessSetterCall {
-    fn name(&self) -> &'static str { "Lint/UselessSetterCall" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessSetterCall"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -43,10 +52,11 @@ impl<'a> Visitor<'a> {
         };
 
         // Check if last_expr is a setter call on a local variable
-        let (var_name, var_name_start, var_name_end) = match extract_setter_receiver(&last_expr, source) {
-            Some(x) => x,
-            None => return,
-        };
+        let (var_name, var_name_start, var_name_end) =
+            match extract_setter_receiver(&last_expr, source) {
+                Some(x) => x,
+                None => return,
+            };
 
         // Track variable assignments in the body
         let mut tracker = MethodVariableTracker::new();
@@ -69,7 +79,9 @@ impl<'a> Visitor<'a> {
 
         // Correction: insert "\n{indent}{var_name}" after last_expr
         let last_end = last_expr.location().end_offset();
-        let line_start = source[..last_expr.location().start_offset()].rfind('\n').map_or(0, |p| p + 1);
+        let line_start = source[..last_expr.location().start_offset()]
+            .rfind('\n')
+            .map_or(0, |p| p + 1);
         let indent = &source[line_start..last_expr.location().start_offset()];
         let insertion = format!("\n{}{}", indent, var_name);
         offense.correction = Some(Correction::insert(last_end, insertion));
@@ -140,7 +152,9 @@ struct MethodVariableTracker {
 
 impl MethodVariableTracker {
     fn new() -> Self {
-        Self { local: HashMap::new() }
+        Self {
+            local: HashMap::new(),
+        }
     }
 
     fn contains_local_object(&self, var_name: &str) -> bool {
@@ -323,4 +337,6 @@ impl Visit<'_> for Visitor<'_> {
     }
 }
 
-crate::register_cop!("Lint/UselessSetterCall", |_cfg| Some(Box::new(UselessSetterCall::new())));
+crate::register_cop!("Lint/UselessSetterCall", |_cfg| Some(Box::new(
+    UselessSetterCall::new()
+)));

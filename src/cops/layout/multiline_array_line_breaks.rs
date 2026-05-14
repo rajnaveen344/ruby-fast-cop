@@ -16,17 +16,29 @@ pub struct MultilineArrayLineBreaks {
 
 impl MultilineArrayLineBreaks {
     pub fn new(allow_multiline_final_element: bool) -> Self {
-        Self { allow_multiline_final_element }
+        Self {
+            allow_multiline_final_element,
+        }
     }
 }
 
 impl Cop for MultilineArrayLineBreaks {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_array(&self, node: &ruby_prism::ArrayNode, ctx: &CheckContext) -> Vec<Offense> {
         let children: Vec<ruby_prism::Node> = node.elements().iter().collect();
-        h::check_multiline_breaks(ctx, COP_NAME, MSG, &children, self.allow_multiline_final_element)
+        h::check_multiline_breaks(
+            ctx,
+            COP_NAME,
+            MSG,
+            &children,
+            self.allow_multiline_final_element,
+        )
     }
 }
 
@@ -38,5 +50,7 @@ struct Cfg {
 
 crate::register_cop!("Layout/MultilineArrayLineBreaks", |cfg| {
     let c: Cfg = cfg.typed("Layout/MultilineArrayLineBreaks");
-    Some(Box::new(MultilineArrayLineBreaks::new(c.allow_multiline_final_element)))
+    Some(Box::new(MultilineArrayLineBreaks::new(
+        c.allow_multiline_final_element,
+    )))
 });

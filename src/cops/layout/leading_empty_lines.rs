@@ -8,11 +8,15 @@ use crate::offense::{Correction, Offense, Severity};
 pub struct LeadingEmptyLines;
 
 impl LeadingEmptyLines {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for LeadingEmptyLines {
-    fn name(&self) -> &'static str { "Layout/LeadingEmptyLines" }
+    fn name(&self) -> &'static str {
+        "Layout/LeadingEmptyLines"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
@@ -58,16 +62,24 @@ impl Cop for LeadingEmptyLines {
         let token_end = if line_content.starts_with('#') {
             line_content.len()
         } else {
-            line_content.find(|c: char| c.is_whitespace()).unwrap_or(line_content.len())
+            line_content
+                .find(|c: char| c.is_whitespace())
+                .unwrap_or(line_content.len())
         };
-        let offense = ctx.offense_with_range(
-            self.name(), msg, self.severity(),
-            first_line_start,
-            first_line_start + token_end,
-        ).with_correction(Correction::delete(start, first_line_start));
+        let offense = ctx
+            .offense_with_range(
+                self.name(),
+                msg,
+                self.severity(),
+                first_line_start,
+                first_line_start + token_end,
+            )
+            .with_correction(Correction::delete(start, first_line_start));
 
         vec![offense]
     }
 }
 
-crate::register_cop!("Layout/LeadingEmptyLines", |_cfg| Some(Box::new(LeadingEmptyLines::new())));
+crate::register_cop!("Layout/LeadingEmptyLines", |_cfg| Some(Box::new(
+    LeadingEmptyLines::new()
+)));

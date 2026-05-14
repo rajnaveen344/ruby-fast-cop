@@ -2,8 +2,8 @@
 //!
 //! `<<~EOS\nEOS\n` → `''`. Empty heredoc body → string literal.
 
-use crate::cops::{CheckContext, Cop};
 use crate::config::Config;
+use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Edit, Offense, Severity};
 
 const MSG: &str = "Use an empty string literal instead of heredoc.";
@@ -14,7 +14,9 @@ pub struct EmptyHeredoc {
 
 impl EmptyHeredoc {
     pub fn new() -> Self {
-        Self { double_quotes: false }
+        Self {
+            double_quotes: false,
+        }
     }
 
     pub fn with_config(double_quotes: bool) -> Self {
@@ -57,11 +59,7 @@ impl Cop for EmptyHeredoc {
         Severity::Convention
     }
 
-    fn check_string(
-        &self,
-        node: &ruby_prism::StringNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_string(&self, node: &ruby_prism::StringNode, ctx: &CheckContext) -> Vec<Offense> {
         let (open, close) = match (node.opening_loc(), node.closing_loc()) {
             (Some(o), Some(c)) => (o, c),
             _ => return vec![],

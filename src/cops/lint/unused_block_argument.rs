@@ -3,9 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/unused_block_argument.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::variable_force::{
-    Scope, Variable, VariableForceDispatcher, VariableForceHook,
-};
+use crate::helpers::variable_force::{Scope, Variable, VariableForceDispatcher, VariableForceHook};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Visit;
 
@@ -79,13 +77,17 @@ impl<'a> UnusedBlockArgumentHook<'a> {
             // Flag unused block local variable
             let message = format!("Unused block local variable - `{}`.", variable.name);
             let correction = Correction::insert(variable.declaration_start, "_");
-            self.offenses.push(self.ctx.offense_with_range(
-                "Lint/UnusedBlockArgument",
-                &message,
-                Severity::Warning,
-                variable.declaration_start,
-                variable.declaration_end,
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        "Lint/UnusedBlockArgument",
+                        &message,
+                        Severity::Warning,
+                        variable.declaration_start,
+                        variable.declaration_end,
+                    )
+                    .with_correction(correction),
+            );
             return;
         }
 
@@ -112,13 +114,17 @@ impl<'a> UnusedBlockArgumentHook<'a> {
         let message = self.build_message(variable, scope);
         let correction = Correction::insert(variable.declaration_start, "_");
 
-        self.offenses.push(self.ctx.offense_with_range(
-            "Lint/UnusedBlockArgument",
-            &message,
-            Severity::Warning,
-            variable.declaration_start,
-            variable.declaration_end,
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    "Lint/UnusedBlockArgument",
+                    &message,
+                    Severity::Warning,
+                    variable.declaration_start,
+                    variable.declaration_end,
+                )
+                .with_correction(correction),
+        );
     }
 
     fn has_implicit_binding_reference(&self, scope: &Scope) -> bool {
@@ -294,11 +300,17 @@ struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Self { allow_unused_keyword_arguments: false, ignore_empty_blocks: true }
+        Self {
+            allow_unused_keyword_arguments: false,
+            ignore_empty_blocks: true,
+        }
     }
 }
 
 crate::register_cop!("Lint/UnusedBlockArgument", |cfg| {
     let c: Cfg = cfg.typed("Lint/UnusedBlockArgument");
-    Some(Box::new(UnusedBlockArgument::with_config(c.allow_unused_keyword_arguments, c.ignore_empty_blocks)))
+    Some(Box::new(UnusedBlockArgument::with_config(
+        c.allow_unused_keyword_arguments,
+        c.ignore_empty_blocks,
+    )))
 });

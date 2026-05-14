@@ -42,11 +42,7 @@ impl Cop for AndOr {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = AndOrVisitor {
             ctx,
             style: self.style,
@@ -71,21 +67,27 @@ impl<'a> AndOrVisitor<'a> {
                 let n = node.as_and_node().unwrap();
                 let ol = n.operator_loc();
                 let op = self.ctx.src(ol.start_offset(), ol.end_offset());
-                if op != "and" { return; }
+                if op != "and" {
+                    return;
+                }
                 (ol, "and", "&&")
             }
             Node::OrNode { .. } => {
                 let n = node.as_or_node().unwrap();
                 let ol = n.operator_loc();
                 let op = self.ctx.src(ol.start_offset(), ol.end_offset());
-                if op != "or" { return; }
+                if op != "or" {
+                    return;
+                }
                 (ol, "or", "||")
             }
             _ => return,
         };
 
         let message = format!("Use `{}` instead of `{}`.", prefer, op_text);
-        let mut offense = self.ctx.offense(COP_NAME, &message, Severity::Convention, &operator_loc);
+        let mut offense = self
+            .ctx
+            .offense(COP_NAME, &message, Severity::Convention, &operator_loc);
 
         // Build correction edits
         let mut edits = Vec::new();
@@ -317,7 +319,9 @@ impl<'a> AndOrVisitor<'a> {
     fn is_correctable_send(&self, call: &ruby_prism::CallNode) -> bool {
         let method_name = node_name!(call);
         call.opening_loc().is_none()
-            && call.arguments().map_or(false, |a| a.arguments().iter().count() > 0)
+            && call
+                .arguments()
+                .map_or(false, |a| a.arguments().iter().count() > 0)
             && method_name != "[]"
     }
 
@@ -331,7 +335,10 @@ impl<'a> AndOrVisitor<'a> {
         match node {
             Node::AndNode { .. } => {
                 let n = node.as_and_node().unwrap();
-                let op = self.ctx.src(n.operator_loc().start_offset(), n.operator_loc().end_offset());
+                let op = self.ctx.src(
+                    n.operator_loc().start_offset(),
+                    n.operator_loc().end_offset(),
+                );
                 if op == "and" || op == "or" {
                     self.process_logical_operator(node);
                 }
@@ -340,7 +347,10 @@ impl<'a> AndOrVisitor<'a> {
             }
             Node::OrNode { .. } => {
                 let n = node.as_or_node().unwrap();
-                let op = self.ctx.src(n.operator_loc().start_offset(), n.operator_loc().end_offset());
+                let op = self.ctx.src(
+                    n.operator_loc().start_offset(),
+                    n.operator_loc().end_offset(),
+                );
                 if op == "or" || op == "and" {
                     self.process_logical_operator(node);
                 }
@@ -414,12 +424,17 @@ fn wrap_node(node: &Node, edits: &mut Vec<Edit>) {
 }
 
 fn is_comparison_method(name: &str) -> bool {
-    matches!(name, "==" | "!=" | "<" | ">" | "<=" | ">=" | "<=>" | "===" | "=~" | "!~")
+    matches!(
+        name,
+        "==" | "!=" | "<" | ">" | "<=" | ">=" | "<=>" | "===" | "=~" | "!~"
+    )
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/AndOr", |cfg| {
     let c: Cfg = cfg.typed("Style/AndOr");

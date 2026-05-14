@@ -92,13 +92,16 @@ impl<'a> MultilineIfThenVisitor<'a> {
         // Remove `then`: include space or newline before `then` to avoid trailing whitespace
         let correction = build_then_correction(&then_loc, self.ctx.source);
 
-        let offense = self.ctx.offense_with_range(
-            COP_NAME,
-            &msg,
-            Severity::Convention,
-            then_loc.start_offset(),
-            then_loc.end_offset(),
-        ).with_correction(correction);
+        let offense = self
+            .ctx
+            .offense_with_range(
+                COP_NAME,
+                &msg,
+                Severity::Convention,
+                then_loc.start_offset(),
+                then_loc.end_offset(),
+            )
+            .with_correction(correction);
         self.offenses.push(offense);
     }
 
@@ -138,13 +141,16 @@ impl<'a> MultilineIfThenVisitor<'a> {
 
         let msg = "Do not use `then` for multi-line `unless`.";
         let correction = build_then_correction(&then_loc, self.ctx.source);
-        let offense = self.ctx.offense_with_range(
-            COP_NAME,
-            msg,
-            Severity::Convention,
-            then_loc.start_offset(),
-            then_loc.end_offset(),
-        ).with_correction(correction);
+        let offense = self
+            .ctx
+            .offense_with_range(
+                COP_NAME,
+                msg,
+                Severity::Convention,
+                then_loc.start_offset(),
+                then_loc.end_offset(),
+            )
+            .with_correction(correction);
         self.offenses.push(offense);
     }
 
@@ -175,7 +181,11 @@ fn build_then_correction(then_loc: &ruby_prism::Location, source: &str) -> Corre
     };
 
     Correction {
-        edits: vec![Edit { start_offset: remove_start, end_offset: then_end, replacement: String::new() }],
+        edits: vec![Edit {
+            start_offset: remove_start,
+            end_offset: then_end,
+            replacement: String::new(),
+        }],
     }
 }
 

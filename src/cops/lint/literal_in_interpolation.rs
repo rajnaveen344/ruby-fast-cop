@@ -10,16 +10,25 @@ const MSG: &str = "Literal interpolation detected.";
 pub struct LiteralInInterpolation;
 
 impl LiteralInInterpolation {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for LiteralInInterpolation {
-    fn name(&self) -> &'static str { "Lint/LiteralInInterpolation" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/LiteralInInterpolation"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = LiteralInInterpolationVisitor {
-            ctx, cop: self, offenses: Vec::new(), in_percent_w_or_i: false,
+            ctx,
+            cop: self,
+            offenses: Vec::new(),
+            in_percent_w_or_i: false,
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -34,26 +43,38 @@ struct LiteralInInterpolationVisitor<'a> {
 }
 
 impl<'a> LiteralInInterpolationVisitor<'a> {
-    fn check_embedded_statements(&mut self, node: &ruby_prism::EmbeddedStatementsNode, parent_is_regexp_slash: bool) {
+    fn check_embedded_statements(
+        &mut self,
+        node: &ruby_prism::EmbeddedStatementsNode,
+        parent_is_regexp_slash: bool,
+    ) {
         let statements = match node.statements() {
             Some(stmts) => stmts,
             None => return,
         };
 
         let body: Vec<_> = statements.body().iter().collect();
-        if body.is_empty() { return; }
+        if body.is_empty() {
+            return;
+        }
 
         let final_node = &body[body.len() - 1];
-        if !self.is_offending(final_node) { return; }
+        if !self.is_offending(final_node) {
+            return;
+        }
 
         if self.in_percent_w_or_i {
             let expanded = autocorrected_value(final_node, self.ctx, false);
-            if expanded.is_empty() || expanded.contains(|c: char| c.is_whitespace()) { return; }
+            if expanded.is_empty() || expanded.contains(|c: char| c.is_whitespace()) {
+                return;
+            }
         }
 
         let start = final_node.location().start_offset();
         let end = final_node.location().end_offset();
-        let mut offense = self.ctx.offense_with_range(self.cop.name(), MSG, self.cop.severity(), start, end);
+        let mut offense =
+            self.ctx
+                .offense_with_range(self.cop.name(), MSG, self.cop.severity(), start, end);
 
         if !matches!(final_node, ruby_prism::Node::InterpolatedStringNode { .. }) {
             let embed_start = node.location().start_offset();
@@ -69,24 +90,33 @@ impl<'a> LiteralInInterpolationVisitor<'a> {
                 expanded
             };
 
-            offense = offense.with_correction(Correction::replace(embed_start, embed_end, replacement));
+            offense =
+                offense.with_correction(Correction::replace(embed_start, embed_end, replacement));
         }
 
         self.offenses.push(offense);
     }
 
     fn is_offending(&self, node: &ruby_prism::Node) -> bool {
-        !self.is_special_keyword(node) && prints_as_self(node) && !self.is_space_literal_at_end_of_heredoc(node)
+        !self.is_special_keyword(node)
+            && prints_as_self(node)
+            && !self.is_space_literal_at_end_of_heredoc(node)
     }
 
     fn is_special_keyword(&self, node: &ruby_prism::Node) -> bool {
         match node {
-            ruby_prism::Node::StringNode { .. } => node.as_string_node().unwrap().opening_loc().is_none(),
-            ruby_prism::Node::SourceLineNode { .. } | ruby_prism::Node::SourceFileNode { .. }
+            ruby_prism::Node::StringNode { .. } => {
+                node.as_string_node().unwrap().opening_loc().is_none()
+            }
+            ruby_prism::Node::SourceLineNode { .. }
+            | ruby_prism::Node::SourceFileNode { .. }
             | ruby_prism::Node::SourceEncodingNode { .. } => true,
             _ => {
                 let src = source_text(node, self.ctx);
-                matches!(src.as_str(), "__LINE__" | "__END__" | "__FILE__" | "__ENCODING__")
+                matches!(
+                    src.as_str(),
+                    "__LINE__" | "__END__" | "__FILE__" | "__ENCODING__"
+                )
             }
         }
     }
@@ -96,14 +126,17 @@ impl<'a> LiteralInInterpolationVisitor<'a> {
             let str_node = node.as_string_node().unwrap();
             let content_loc = str_node.content_loc();
             let content = &self.ctx.source[content_loc.start_offset()..content_loc.end_offset()];
-            if content.is_empty() || !content.chars().all(|c| c == ' ' || c == '\t') { return false; }
+            if content.is_empty() || !content.chars().all(|c| c == ' ' || c == '\t') {
+                return false;
+            }
             let after_brace = node.location().end_offset() + 1;
-            if after_brace >= self.ctx.source.len() { return true; }
+            if after_brace >= self.ctx.source.len() {
+                return true;
+            }
             return self.ctx.source.as_bytes()[after_brace] == b'\n';
         }
         false
     }
-
 }
 
 /// Check all EmbeddedStatementsNode parts for literal interpolation (non-regexp context).
@@ -111,7 +144,8 @@ macro_rules! check_parts {
     ($self:expr, $node:expr) => {
         for part in $node.parts().iter() {
             if let ruby_prism::Node::EmbeddedStatementsNode { .. } = &part {
-                $self.check_embedded_statements(&part.as_embedded_statements_node().unwrap(), false);
+                $self
+                    .check_embedded_statements(&part.as_embedded_statements_node().unwrap(), false);
             }
         }
     };
@@ -128,14 +162,19 @@ impl Visit<'_> for LiteralInInterpolationVisitor<'_> {
         ruby_prism::visit_interpolated_symbol_node(self, node);
     }
 
-    fn visit_interpolated_regular_expression_node(&mut self, node: &ruby_prism::InterpolatedRegularExpressionNode) {
+    fn visit_interpolated_regular_expression_node(
+        &mut self,
+        node: &ruby_prism::InterpolatedRegularExpressionNode,
+    ) {
         let is_slash = self.ctx.source.as_bytes()[node.opening_loc().start_offset()] == b'/';
         for part in node.parts().iter() {
             if let ruby_prism::Node::EmbeddedStatementsNode { .. } = &part {
                 let embed = part.as_embedded_statements_node().unwrap();
                 if let Some(stmts) = embed.statements() {
                     let body: Vec<_> = stmts.body().iter().collect();
-                    if body.last().map_or(false, |last| matches!(last, ruby_prism::Node::ArrayNode { .. })) {
+                    if body.last().map_or(false, |last| {
+                        matches!(last, ruby_prism::Node::ArrayNode { .. })
+                    }) {
                         continue;
                     }
                 }
@@ -153,8 +192,10 @@ impl Visit<'_> for LiteralInInterpolationVisitor<'_> {
     fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode) {
         let loc = node.location();
         let src = &self.ctx.source[loc.start_offset()..loc.end_offset()];
-        let is_percent = src.starts_with("%W") || src.starts_with("%w")
-            || src.starts_with("%I") || src.starts_with("%i");
+        let is_percent = src.starts_with("%W")
+            || src.starts_with("%w")
+            || src.starts_with("%I")
+            || src.starts_with("%i");
 
         if is_percent {
             let prev = self.in_percent_w_or_i;
@@ -169,16 +210,19 @@ impl Visit<'_> for LiteralInInterpolationVisitor<'_> {
 
 fn prints_as_self(node: &ruby_prism::Node) -> bool {
     match node {
-        ruby_prism::Node::IntegerNode { .. } | ruby_prism::Node::FloatNode { .. }
-        | ruby_prism::Node::StringNode { .. } | ruby_prism::Node::SymbolNode { .. }
-        | ruby_prism::Node::TrueNode { .. } | ruby_prism::Node::FalseNode { .. }
-        | ruby_prism::Node::NilNode { .. } | ruby_prism::Node::ImaginaryNode { .. }
+        ruby_prism::Node::IntegerNode { .. }
+        | ruby_prism::Node::FloatNode { .. }
+        | ruby_prism::Node::StringNode { .. }
+        | ruby_prism::Node::SymbolNode { .. }
+        | ruby_prism::Node::TrueNode { .. }
+        | ruby_prism::Node::FalseNode { .. }
+        | ruby_prism::Node::NilNode { .. }
+        | ruby_prism::Node::ImaginaryNode { .. }
         | ruby_prism::Node::RationalNode { .. } => true,
 
         ruby_prism::Node::CallNode { .. } => {
             let call = node.as_call_node().unwrap();
-            node_name!(call) == "-@"
-                && call.receiver().map_or(false, |r| prints_as_self(&r))
+            node_name!(call) == "-@" && call.receiver().map_or(false, |r| prints_as_self(&r))
         }
 
         ruby_prism::Node::RangeNode { .. } => {
@@ -187,9 +231,12 @@ fn prints_as_self(node: &ruby_prism::Node) -> bool {
                 && range.right().map_or(true, |r| prints_as_self(&r))
         }
 
-        ruby_prism::Node::ArrayNode { .. } => {
-            node.as_array_node().unwrap().elements().iter().all(|e| prints_as_self(&e))
-        }
+        ruby_prism::Node::ArrayNode { .. } => node
+            .as_array_node()
+            .unwrap()
+            .elements()
+            .iter()
+            .all(|e| prints_as_self(&e)),
 
         ruby_prism::Node::HashNode { .. } => {
             node.as_hash_node().unwrap().elements().iter().all(|e| {
@@ -238,7 +285,13 @@ fn autocorrected_value(node: &ruby_prism::Node, ctx: &CheckContext, in_hash: boo
             parse_integer_literal(&source_text(node, ctx)).to_string()
         }
         ruby_prism::Node::FloatNode { .. } => format_float_literal(&source_text(node, ctx)),
-        ruby_prism::Node::NilNode { .. } => if in_hash { "nil".to_string() } else { String::new() },
+        ruby_prism::Node::NilNode { .. } => {
+            if in_hash {
+                "nil".to_string()
+            } else {
+                String::new()
+            }
+        }
         ruby_prism::Node::TrueNode { .. } => "true".to_string(),
         ruby_prism::Node::FalseNode { .. } => "false".to_string(),
 
@@ -287,10 +340,15 @@ fn autocorrected_value_for_string(node: &ruby_prism::Node, ctx: &CheckContext) -
 }
 
 fn autocorrected_value_for_string_in_hash(node: &ruby_prism::Node) -> String {
-    let value = String::from_utf8_lossy(node.as_string_node().unwrap().unescaped().as_ref()).to_string();
+    let value =
+        String::from_utf8_lossy(node.as_string_node().unwrap().unescaped().as_ref()).to_string();
     let mut result = String::from("\\\"");
     for ch in value.chars() {
-        if ch == '"' { result.push_str("\\\\\\\""); } else { result.push(ch); }
+        if ch == '"' {
+            result.push_str("\\\\\\\"");
+        } else {
+            result.push(ch);
+        }
     }
     result.push_str("\\\"");
     result
@@ -321,7 +379,11 @@ fn autocorrected_value_for_symbol_in_hash(node: &ruby_prism::Node, ctx: &CheckCo
         if value.contains(' ') || value.contains('"') || value.contains('\'') {
             let mut result = String::from(":\\\"");
             for ch in value.chars() {
-                if ch == '"' { result.push_str("\\\\\\\""); } else { result.push(ch); }
+                if ch == '"' {
+                    result.push_str("\\\\\\\"");
+                } else {
+                    result.push(ch);
+                }
             }
             result.push_str("\\\"");
             return result;
@@ -336,12 +398,21 @@ fn autocorrected_value_for_array(node: &ruby_prism::Node, ctx: &CheckContext) ->
     let arr = node.as_array_node().unwrap();
     let src = source_text(node, ctx);
 
-    if src.starts_with("%w") || src.starts_with("%W") || src.starts_with("%i") || src.starts_with("%I") {
+    if src.starts_with("%w")
+        || src.starts_with("%W")
+        || src.starts_with("%i")
+        || src.starts_with("%I")
+    {
         let open_loc = arr.opening_loc().unwrap();
         let close_loc = arr.closing_loc().unwrap();
         let content = ctx.source[open_loc.end_offset()..close_loc.start_offset()].trim();
-        if content.is_empty() { return "[]".to_string(); }
-        let formatted: Vec<String> = content.split_whitespace().map(|w| format!("\\\"{}\\\"", w)).collect();
+        if content.is_empty() {
+            return "[]".to_string();
+        }
+        let formatted: Vec<String> = content
+            .split_whitespace()
+            .map(|w| format!("\\\"{}\\\"", w))
+            .collect();
         return format!("[{}]", formatted.join(", "));
     }
     source_text(node, ctx).replace('"', "\\\"")
@@ -349,24 +420,38 @@ fn autocorrected_value_for_array(node: &ruby_prism::Node, ctx: &CheckContext) ->
 
 fn autocorrected_value_for_hash(node: &ruby_prism::Node, ctx: &CheckContext) -> String {
     let hash = node.as_hash_node().unwrap();
-    let pairs: Vec<String> = hash.elements().iter().map(|e| {
-        if let ruby_prism::Node::AssocNode { .. } = &e {
-            let assoc = e.as_assoc_node().unwrap();
-            format!("{}=>{}", autocorrected_value(&assoc.key(), ctx, true), autocorrected_value(&assoc.value(), ctx, true))
-        } else {
-            source_text(&e, ctx)
-        }
-    }).collect();
+    let pairs: Vec<String> = hash
+        .elements()
+        .iter()
+        .map(|e| {
+            if let ruby_prism::Node::AssocNode { .. } = &e {
+                let assoc = e.as_assoc_node().unwrap();
+                format!(
+                    "{}=>{}",
+                    autocorrected_value(&assoc.key(), ctx, true),
+                    autocorrected_value(&assoc.value(), ctx, true)
+                )
+            } else {
+                source_text(&e, ctx)
+            }
+        })
+        .collect();
     format!("{{{}}}", pairs.join(", "))
 }
 
 fn parse_integer_literal(src: &str) -> i128 {
     let s = src.replace('_', "");
-    if s.starts_with("0x") || s.starts_with("0X") { i128::from_str_radix(&s[2..], 16).unwrap_or(0) }
-    else if s.starts_with("0o") || s.starts_with("0O") { i128::from_str_radix(&s[2..], 8).unwrap_or(0) }
-    else if s.starts_with("0b") || s.starts_with("0B") { i128::from_str_radix(&s[2..], 2).unwrap_or(0) }
-    else if s.starts_with("0d") || s.starts_with("0D") { s[2..].parse().unwrap_or(0) }
-    else { s.parse().unwrap_or(0) }
+    if s.starts_with("0x") || s.starts_with("0X") {
+        i128::from_str_radix(&s[2..], 16).unwrap_or(0)
+    } else if s.starts_with("0o") || s.starts_with("0O") {
+        i128::from_str_radix(&s[2..], 8).unwrap_or(0)
+    } else if s.starts_with("0b") || s.starts_with("0B") {
+        i128::from_str_radix(&s[2..], 2).unwrap_or(0)
+    } else if s.starts_with("0d") || s.starts_with("0D") {
+        s[2..].parse().unwrap_or(0)
+    } else {
+        s.parse().unwrap_or(0)
+    }
 }
 
 fn format_float_literal(src: &str) -> String {
@@ -406,7 +491,9 @@ fn handle_special_regexp_chars(value: &str) -> String {
             }
             result.truncate(result.len() - backslash_count);
             let needed = (2 * ((backslash_count + 1) / 4)) + 1;
-            for _ in 0..needed { result.push('\\'); }
+            for _ in 0..needed {
+                result.push('\\');
+            }
             result.push('/');
         } else {
             result.push(chars[i]);

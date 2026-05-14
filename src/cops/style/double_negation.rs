@@ -21,19 +21,35 @@ pub struct DoubleNegation {
 }
 
 impl Default for DoubleNegation {
-    fn default() -> Self { Self { style: EnforcedStyle::AllowedInReturns } }
+    fn default() -> Self {
+        Self {
+            style: EnforcedStyle::AllowedInReturns,
+        }
+    }
 }
 
 impl DoubleNegation {
-    pub fn new(style: EnforcedStyle) -> Self { Self { style } }
+    pub fn new(style: EnforcedStyle) -> Self {
+        Self { style }
+    }
 }
 
 impl Cop for DoubleNegation {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Finder { ctx, style: self.style, stack: Vec::new(), offenses: Vec::new(), next_block_is_define_method: false };
+        let mut v = Finder {
+            ctx,
+            style: self.style,
+            stack: Vec::new(),
+            offenses: Vec::new(),
+            next_block_is_define_method: false,
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -42,13 +58,29 @@ impl Cop for DoubleNegation {
 #[derive(Debug, Clone, Copy)]
 enum Frame {
     /// Def-scope: tracks body range + last-statement line info.
-    DefScope { body_last_first_line: u32, last_is_enum: bool, body_last_line: u32 },
-    If { end: usize },
-    Unless { end: usize },
-    Case { end: usize },
-    CaseMatch { end: usize },
-    Begin { end: usize },
-    Stmts { last_line: u32 }, // Prism StatementsNode (treated like RuboCop's begin)
+    DefScope {
+        body_last_first_line: u32,
+        last_is_enum: bool,
+        body_last_line: u32,
+    },
+    If {
+        end: usize,
+    },
+    Unless {
+        end: usize,
+    },
+    Case {
+        end: usize,
+    },
+    CaseMatch {
+        end: usize,
+    },
+    Begin {
+        end: usize,
+    },
+    Stmts {
+        last_line: u32,
+    }, // Prism StatementsNode (treated like RuboCop's begin)
     Enum, // array/hash/keyword_hash/assoc
     Return,
 }
@@ -62,12 +94,18 @@ struct Finder<'a, 'b> {
 }
 
 impl<'a, 'b> Finder<'a, 'b> {
-    fn src(&self) -> &str { self.ctx.source }
+    fn src(&self) -> &str {
+        self.ctx.source
+    }
 
     fn is_prefix_bang(&self, call: &ruby_prism::CallNode) -> bool {
         let name = node_name!(call);
-        if name != "!" { return false; }
-        let Some(msg) = call.message_loc() else { return false; };
+        if name != "!" {
+            return false;
+        }
+        let Some(msg) = call.message_loc() else {
+            return false;
+        };
         &self.src()[msg.start_offset()..msg.end_offset()] == "!"
     }
 
@@ -75,30 +113,66 @@ impl<'a, 'b> Finder<'a, 'b> {
         let msg = node.message_loc().unwrap();
         let (start, end) = (msg.start_offset(), msg.end_offset());
         let node_end = node.location().end_offset();
-        let correction = Correction { edits: vec![
-            Edit { start_offset: start, end_offset: end, replacement: String::new() },
-            Edit { start_offset: node_end, end_offset: node_end, replacement: ".nil?".into() },
-        ]};
+        let correction = Correction {
+            edits: vec![
+                Edit {
+                    start_offset: start,
+                    end_offset: end,
+                    replacement: String::new(),
+                },
+                Edit {
+                    start_offset: node_end,
+                    end_offset: node_end,
+                    replacement: ".nil?".into(),
+                },
+            ],
+        };
         self.offenses.push(
-            self.ctx.offense_with_range(COP_NAME, MSG, Severity::Convention, start, end)
-                .with_correction(correction)
+            self.ctx
+                .offense_with_range(COP_NAME, MSG, Severity::Convention, start, end)
+                .with_correction(correction),
         );
     }
 
     fn allowed_in_returns(&self, node: &ruby_prism::CallNode) -> bool {
         // Check immediate parent = Return
-        if matches!(self.stack.last(), Some(Frame::Return)) { return true; }
+        if matches!(self.stack.last(), Some(Frame::Return)) {
+            return true;
+        }
 
         // Find DefScope
-        let def_idx = match self.stack.iter().rposition(|f| matches!(f, Frame::DefScope { .. })) {
+        let def_idx = match self
+            .stack
+            .iter()
+            .rposition(|f| matches!(f, Frame::DefScope { .. }))
+        {
             Some(i) => i,
             None => return false,
         };
-        let Frame::DefScope { body_last_first_line, last_is_enum, body_last_line } = self.stack[def_idx] else { unreachable!() };
+        let Frame::DefScope {
+            body_last_first_line,
+            last_is_enum,
+            body_last_line,
+        } = self.stack[def_idx]
+        else {
+            unreachable!()
+        };
 
         // Find nearest conditional strictly inside def
-        let cond_idx = self.stack.iter().enumerate().skip(def_idx + 1)
-            .rfind(|(_, f)| matches!(f, Frame::If { .. } | Frame::Unless { .. } | Frame::Case { .. } | Frame::CaseMatch { .. }))
+        let cond_idx = self
+            .stack
+            .iter()
+            .enumerate()
+            .skip(def_idx + 1)
+            .rfind(|(_, f)| {
+                matches!(
+                    f,
+                    Frame::If { .. }
+                        | Frame::Unless { .. }
+                        | Frame::Case { .. }
+                        | Frame::CaseMatch { .. }
+                )
+            })
             .map(|(i, _)| i);
 
         let tline = line_of(node.location().start_offset(), self.src());
@@ -106,14 +180,22 @@ impl<'a, 'b> Finder<'a, 'b> {
 
         if let Some(ci) = cond_idx {
             let cond_end = match self.stack[ci] {
-                Frame::If { end } | Frame::Unless { end } | Frame::Case { end } | Frame::CaseMatch { end } => end,
+                Frame::If { end }
+                | Frame::Unless { end }
+                | Frame::Case { end }
+                | Frame::CaseMatch { end } => end,
                 _ => unreachable!(),
             };
             let cond_last_line = line_of(cond_end, self.src());
             // find_parent_not_enumerable: nearest ancestor (from target outward) not being Enum.
             // Stack index ci is conditional; frames after ci are between conditional and target.
             // Walk from innermost (end of stack) toward ci, pick first non-enum.
-            let parent_not_enum = self.stack.iter().skip(ci + 1).rev().find(|f| !matches!(f, Frame::Enum));
+            let parent_not_enum = self
+                .stack
+                .iter()
+                .skip(ci + 1)
+                .rev()
+                .find(|f| !matches!(f, Frame::Enum));
             match parent_not_enum {
                 Some(Frame::Stmts { last_line }) => tline == *last_line,
                 Some(Frame::Begin { end }) => tline == line_of(*end, self.src()),
@@ -123,7 +205,11 @@ impl<'a, 'b> Finder<'a, 'b> {
             // No conditional; last stmt of def must be at/after target
             if last_is_enum {
                 // target may still be allowed if it IS inside that enum AND at the last stmt line
-                let inside_enum = self.stack.iter().skip(def_idx + 1).any(|f| matches!(f, Frame::Enum));
+                let inside_enum = self
+                    .stack
+                    .iter()
+                    .skip(def_idx + 1)
+                    .any(|f| matches!(f, Frame::Enum));
                 if inside_enum {
                     // RuboCop returns false for enum last-child; but fixture says "at return location" with
                     // array/hash containing `!!foo` is allowed. Hmm. Re-read:
@@ -141,7 +227,10 @@ impl<'a, 'b> Finder<'a, 'b> {
 }
 
 fn line_of(offset: usize, source: &str) -> u32 {
-    1 + source.as_bytes()[..offset.min(source.len())].iter().filter(|&&b| b == b'\n').count() as u32
+    1 + source.as_bytes()[..offset.min(source.len())]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count() as u32
 }
 
 /// Given a body node (StatementsNode/BeginNode/leaf), return (last_stmt_first_line, last_stmt_last_line, last_is_enum).
@@ -152,7 +241,9 @@ fn analyze_body(body: &Node) -> (u32, u32, bool) {
             let stmts: Vec<_> = s.body().iter().collect();
             if let Some(last) = stmts.last() {
                 analyze_last_stmt(last)
-            } else { (0, 0, false) }
+            } else {
+                (0, 0, false)
+            }
         }
         Node::BeginNode { .. } => {
             let bn = body.as_begin_node().unwrap();
@@ -169,8 +260,12 @@ fn analyze_body(body: &Node) -> (u32, u32, bool) {
 }
 
 fn analyze_last_stmt(node: &Node) -> (u32, u32, bool) {
-    let is_enum = matches!(node,
-        Node::ArrayNode { .. } | Node::HashNode { .. } | Node::KeywordHashNode { .. } | Node::AssocNode { .. }
+    let is_enum = matches!(
+        node,
+        Node::ArrayNode { .. }
+            | Node::HashNode { .. }
+            | Node::KeywordHashNode { .. }
+            | Node::AssocNode { .. }
     );
     // Note: Can't easily get source here without passing it in. We use raw byte offsets stored
     // later. Caller provides source.
@@ -186,7 +281,8 @@ impl<'a, 'b> Visit<'_> for Finder<'a, 'b> {
             if let Some(recv) = node.receiver() {
                 if let Some(inner) = recv.as_call_node() {
                     if self.is_prefix_bang(&inner) {
-                        let allow = self.style == EnforcedStyle::AllowedInReturns && self.allowed_in_returns(node);
+                        let allow = self.style == EnforcedStyle::AllowedInReturns
+                            && self.allowed_in_returns(node);
                         if !allow {
                             self.record(node);
                         }
@@ -223,7 +319,11 @@ impl<'a, 'b> Visit<'_> for Finder<'a, 'b> {
         if self.next_block_is_define_method {
             self.next_block_is_define_method = false;
             let (start, end, enum_, last_first) = compute_block_body_info(node, self.src());
-            self.stack.push(Frame::DefScope { body_last_first_line: last_first, last_is_enum: enum_, body_last_line: end });
+            self.stack.push(Frame::DefScope {
+                body_last_first_line: last_first,
+                last_is_enum: enum_,
+                body_last_line: end,
+            });
             let _ = start;
             ruby_prism::visit_block_node(self, node);
             self.stack.pop();
@@ -233,31 +333,41 @@ impl<'a, 'b> Visit<'_> for Finder<'a, 'b> {
     }
 
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
-        self.stack.push(Frame::If { end: node.location().end_offset() });
+        self.stack.push(Frame::If {
+            end: node.location().end_offset(),
+        });
         ruby_prism::visit_if_node(self, node);
         self.stack.pop();
     }
 
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
-        self.stack.push(Frame::Unless { end: node.location().end_offset() });
+        self.stack.push(Frame::Unless {
+            end: node.location().end_offset(),
+        });
         ruby_prism::visit_unless_node(self, node);
         self.stack.pop();
     }
 
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode) {
-        self.stack.push(Frame::Case { end: node.location().end_offset() });
+        self.stack.push(Frame::Case {
+            end: node.location().end_offset(),
+        });
         ruby_prism::visit_case_node(self, node);
         self.stack.pop();
     }
 
     fn visit_case_match_node(&mut self, node: &ruby_prism::CaseMatchNode) {
-        self.stack.push(Frame::CaseMatch { end: node.location().end_offset() });
+        self.stack.push(Frame::CaseMatch {
+            end: node.location().end_offset(),
+        });
         ruby_prism::visit_case_match_node(self, node);
         self.stack.pop();
     }
 
     fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode) {
-        self.stack.push(Frame::Begin { end: node.location().end_offset() });
+        self.stack.push(Frame::Begin {
+            end: node.location().end_offset(),
+        });
         ruby_prism::visit_begin_node(self, node);
         self.stack.pop();
     }
@@ -265,7 +375,8 @@ impl<'a, 'b> Visit<'_> for Finder<'a, 'b> {
     fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode) {
         // Track last statement's start line as "last_line" to compare against target line
         let body: Vec<_> = node.body().iter().collect();
-        let last_line = body.last()
+        let last_line = body
+            .last()
             .map(|n| line_of(n.location().start_offset(), self.src()))
             .unwrap_or(0);
         self.stack.push(Frame::Stmts { last_line });
@@ -306,12 +417,16 @@ impl<'a, 'b> Visit<'_> for Finder<'a, 'b> {
 
 /// Returns (start_line, end_line, last_is_enum, last_stmt_first_line)
 fn compute_def_body_info(node: &ruby_prism::DefNode, source: &str) -> (u32, u32, bool, u32) {
-    let Some(body) = node.body() else { return (0, 0, false, 0); };
+    let Some(body) = node.body() else {
+        return (0, 0, false, 0);
+    };
     compute_body_inner(&body, source)
 }
 
 fn compute_block_body_info(node: &ruby_prism::BlockNode, source: &str) -> (u32, u32, bool, u32) {
-    let Some(body) = node.body() else { return (0, 0, false, 0); };
+    let Some(body) = node.body() else {
+        return (0, 0, false, 0);
+    };
     compute_body_inner(&body, source)
 }
 
@@ -322,10 +437,18 @@ fn compute_body_inner(body: &Node, source: &str) -> (u32, u32, bool, u32) {
             let s = body.as_statements_node().unwrap();
             let v: Vec<_> = s.body().iter().collect();
             v.last().map(|n| {
-                let is_enum = matches!(n,
-                    Node::ArrayNode { .. } | Node::HashNode { .. } | Node::KeywordHashNode { .. } | Node::AssocNode { .. }
+                let is_enum = matches!(
+                    n,
+                    Node::ArrayNode { .. }
+                        | Node::HashNode { .. }
+                        | Node::KeywordHashNode { .. }
+                        | Node::AssocNode { .. }
                 );
-                (n.location().start_offset(), n.location().end_offset(), is_enum)
+                (
+                    n.location().start_offset(),
+                    n.location().end_offset(),
+                    is_enum,
+                )
             })
         }
         Node::BeginNode { .. } => {
@@ -333,10 +456,18 @@ fn compute_body_inner(body: &Node, source: &str) -> (u32, u32, bool, u32) {
             bn.statements().and_then(|s| {
                 let v: Vec<_> = s.body().iter().collect();
                 v.last().map(|n| {
-                    let is_enum = matches!(n,
-                        Node::ArrayNode { .. } | Node::HashNode { .. } | Node::KeywordHashNode { .. } | Node::AssocNode { .. }
+                    let is_enum = matches!(
+                        n,
+                        Node::ArrayNode { .. }
+                            | Node::HashNode { .. }
+                            | Node::KeywordHashNode { .. }
+                            | Node::AssocNode { .. }
                     );
-                    (n.location().start_offset(), n.location().end_offset(), is_enum)
+                    (
+                        n.location().start_offset(),
+                        n.location().end_offset(),
+                        is_enum,
+                    )
                 })
             })
         }
@@ -347,7 +478,13 @@ fn compute_body_inner(body: &Node, source: &str) -> (u32, u32, bool, u32) {
         None => {
             let s = body.location().start_offset();
             let e = body.location().end_offset();
-            let is_enum = matches!(body, Node::ArrayNode { .. } | Node::HashNode { .. } | Node::KeywordHashNode { .. } | Node::AssocNode { .. });
+            let is_enum = matches!(
+                body,
+                Node::ArrayNode { .. }
+                    | Node::HashNode { .. }
+                    | Node::KeywordHashNode { .. }
+                    | Node::AssocNode { .. }
+            );
             (s, e, is_enum)
         }
     };
@@ -358,7 +495,9 @@ fn compute_body_inner(body: &Node, source: &str) -> (u32, u32, bool, u32) {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/DoubleNegation", |cfg| {
     let c: Cfg = cfg.typed("Style/DoubleNegation");

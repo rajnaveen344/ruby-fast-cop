@@ -10,18 +10,28 @@ use ruby_prism::Node;
 pub struct DuplicateHashKey;
 
 impl DuplicateHashKey {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicateHashKey {
-    fn name(&self) -> &'static str { "Lint/DuplicateHashKey" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateHashKey"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_hash(&self, node: &ruby_prism::HashNode, ctx: &CheckContext) -> Vec<Offense> {
         check_elements_for_duplicates(node.elements().iter().collect::<Vec<_>>(), ctx)
     }
 
-    fn check_keyword_hash(&self, node: &ruby_prism::KeywordHashNode, ctx: &CheckContext) -> Vec<Offense> {
+    fn check_keyword_hash(
+        &self,
+        node: &ruby_prism::KeywordHashNode,
+        ctx: &CheckContext,
+    ) -> Vec<Offense> {
         check_elements_for_duplicates(node.elements().iter().collect::<Vec<_>>(), ctx)
     }
 }
@@ -80,21 +90,39 @@ fn check_elements_for_duplicates(elements: Vec<Node>, ctx: &CheckContext) -> Vec
 /// of literals, operator calls on literals, etc.).
 fn is_recursive_basic_literal(node: &Node) -> bool {
     match node {
-        Node::NilNode { .. } | Node::TrueNode { .. } | Node::FalseNode { .. }
-        | Node::IntegerNode { .. } | Node::FloatNode { .. }
-        | Node::RationalNode { .. } | Node::ImaginaryNode { .. }
-        | Node::SymbolNode { .. } | Node::SourceFileNode { .. }
-        | Node::SourceLineNode { .. } | Node::SourceEncodingNode { .. } => true,
+        Node::NilNode { .. }
+        | Node::TrueNode { .. }
+        | Node::FalseNode { .. }
+        | Node::IntegerNode { .. }
+        | Node::FloatNode { .. }
+        | Node::RationalNode { .. }
+        | Node::ImaginaryNode { .. }
+        | Node::SymbolNode { .. }
+        | Node::SourceFileNode { .. }
+        | Node::SourceLineNode { .. }
+        | Node::SourceEncodingNode { .. } => true,
 
         Node::StringNode { .. } => true,
         Node::RegularExpressionNode { .. } => true,
 
-        Node::InterpolatedStringNode { .. } => node.as_interpolated_string_node().unwrap()
-            .parts().iter().all(|p| is_recursive_basic_literal(&p)),
-        Node::InterpolatedSymbolNode { .. } => node.as_interpolated_symbol_node().unwrap()
-            .parts().iter().all(|p| is_recursive_basic_literal(&p)),
-        Node::InterpolatedRegularExpressionNode { .. } => node.as_interpolated_regular_expression_node().unwrap()
-            .parts().iter().all(|p| is_recursive_basic_literal(&p)),
+        Node::InterpolatedStringNode { .. } => node
+            .as_interpolated_string_node()
+            .unwrap()
+            .parts()
+            .iter()
+            .all(|p| is_recursive_basic_literal(&p)),
+        Node::InterpolatedSymbolNode { .. } => node
+            .as_interpolated_symbol_node()
+            .unwrap()
+            .parts()
+            .iter()
+            .all(|p| is_recursive_basic_literal(&p)),
+        Node::InterpolatedRegularExpressionNode { .. } => node
+            .as_interpolated_regular_expression_node()
+            .unwrap()
+            .parts()
+            .iter()
+            .all(|p| is_recursive_basic_literal(&p)),
         Node::EmbeddedStatementsNode { .. } => {
             let esn = node.as_embedded_statements_node().unwrap();
             match esn.statements() {
@@ -102,15 +130,25 @@ fn is_recursive_basic_literal(node: &Node) -> bool {
                 None => true,
             }
         }
-        Node::StatementsNode { .. } => node.as_statements_node().unwrap()
-            .body().iter().all(|s| is_recursive_basic_literal(&s)),
+        Node::StatementsNode { .. } => node
+            .as_statements_node()
+            .unwrap()
+            .body()
+            .iter()
+            .all(|s| is_recursive_basic_literal(&s)),
 
-        Node::ArrayNode { .. } => node.as_array_node().unwrap().elements().iter()
+        Node::ArrayNode { .. } => node
+            .as_array_node()
+            .unwrap()
+            .elements()
+            .iter()
             .all(|e| is_recursive_basic_literal(&e)),
         Node::HashNode { .. } => node.as_hash_node().unwrap().elements().iter().all(|e| {
             if let Some(a) = e.as_assoc_node() {
                 is_recursive_basic_literal(&a.key()) && is_recursive_basic_literal(&a.value())
-            } else { false }
+            } else {
+                false
+            }
         }),
         Node::RangeNode { .. } => {
             let r = node.as_range_node().unwrap();
@@ -134,9 +172,14 @@ fn is_recursive_basic_literal(node: &Node) -> bool {
                 Some(r) => is_recursive_basic_literal(&r),
                 None => false,
             };
-            if !recv_ok { return false; }
+            if !recv_ok {
+                return false;
+            }
             match call.arguments() {
-                Some(args) => args.arguments().iter().all(|a| is_recursive_basic_literal(&a)),
+                Some(args) => args
+                    .arguments()
+                    .iter()
+                    .all(|a| is_recursive_basic_literal(&a)),
                 None => true,
             }
         }
@@ -156,7 +199,10 @@ fn is_recursive_basic_literal(node: &Node) -> bool {
 }
 
 fn is_constant_ref(node: &Node) -> bool {
-    matches!(node, Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. })
+    matches!(
+        node,
+        Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
+    )
 }
 
 crate::register_cop!("Lint/DuplicateHashKey", |_cfg| {

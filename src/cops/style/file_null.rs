@@ -45,11 +45,7 @@ impl Cop for FileNull {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Pass 1: does file contain any `/dev/null` literal string?
         let mut pre = PreScan { has_devnull: false };
         pre.visit_program_node(node);

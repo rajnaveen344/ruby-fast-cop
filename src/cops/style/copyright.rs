@@ -14,20 +14,31 @@ pub struct Copyright {
 
 impl Copyright {
     pub fn new(notice: String, autocorrect_notice: String) -> Self {
-        Self { notice, autocorrect_notice }
+        Self {
+            notice,
+            autocorrect_notice,
+        }
     }
 
     /// Build a regex from the notice.
     /// RuboCop: Regexp.new(notice.sub(/\A\^?#\s?/, ''))
     fn notice_regex(&self) -> Option<Regex> {
-        let pattern = self.notice.trim_start_matches('^').trim_start_matches('#').trim_start_matches(' ');
+        let pattern = self
+            .notice
+            .trim_start_matches('^')
+            .trim_start_matches('#')
+            .trim_start_matches(' ');
         Regex::new(pattern).ok()
     }
 }
 
 impl Cop for Copyright {
-    fn name(&self) -> &'static str { "Style/Copyright" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/Copyright"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if self.notice.is_empty() {
@@ -90,7 +101,10 @@ impl Cop for Copyright {
         }
 
         // Offense at start-of-file (line 1, col 0..0 → widened to 1).
-        let message = format!("Include a copyright notice matching /{}/ before any code.", self.notice);
+        let message = format!(
+            "Include a copyright notice matching /{}/ before any code.",
+            self.notice
+        );
         let location = Location::from_offsets(ctx.source, 0, 0);
         let mut offense = Offense::new(
             "Style/Copyright",
@@ -126,7 +140,11 @@ fn first_code_offset(_source: &str, result: &ruby_prism::ParseResult) -> Option<
     let node = result.node();
     let prog = node.as_program_node()?;
     let stmts = prog.statements();
-    stmts.body().iter().next().map(|n| n.location().start_offset())
+    stmts
+        .body()
+        .iter()
+        .next()
+        .map(|n| n.location().start_offset())
 }
 
 /// Compute the offset to insert the notice at, after shebang/encoding.

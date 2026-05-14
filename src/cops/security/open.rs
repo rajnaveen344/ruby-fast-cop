@@ -7,7 +7,9 @@ use crate::offense::{Offense, Severity};
 pub struct Open;
 
 impl Open {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     /// Mirrors RuboCop's `safe?` — returns true if argument is safe (literal non-pipe string)
     fn is_safe(node: &ruby_prism::Node) -> bool {
@@ -52,8 +54,12 @@ impl Open {
 }
 
 impl Cop for Open {
-    fn name(&self) -> &'static str { "Security/Open" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Security/Open"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         if node_name!(node) != "open" {
@@ -68,34 +74,32 @@ impl Cop for Open {
         // - anything else (File.open, IO.popen, etc.) → skip
         let (is_flaggable, receiver_prefix) = match &receiver {
             None => (true, "Kernel#".to_string()),
-            Some(recv) => {
-                match recv {
-                    ruby_prism::Node::ConstantReadNode { .. } => {
-                        let name = node_name!(recv.as_constant_read_node().unwrap());
-                        if name == "URI" {
-                            (true, format!("{}.", name))
-                        } else {
-                            (false, String::new())
-                        }
+            Some(recv) => match recv {
+                ruby_prism::Node::ConstantReadNode { .. } => {
+                    let name = node_name!(recv.as_constant_read_node().unwrap());
+                    if name == "URI" {
+                        (true, format!("{}.", name))
+                    } else {
+                        (false, String::new())
                     }
-                    ruby_prism::Node::ConstantPathNode { .. } => {
-                        let cp = recv.as_constant_path_node().unwrap();
-                        if cp.parent().is_none() {
-                            let child = String::from_utf8_lossy(cp.name_loc().as_slice());
-                            if child == "URI" {
-                                let loc = recv.location();
-                                let text = &ctx.source[loc.start_offset()..loc.end_offset()];
-                                (true, format!("{}.", text))
-                            } else {
-                                (false, String::new())
-                            }
-                        } else {
-                            (false, String::new())
-                        }
-                    }
-                    _ => (false, String::new()),
                 }
-            }
+                ruby_prism::Node::ConstantPathNode { .. } => {
+                    let cp = recv.as_constant_path_node().unwrap();
+                    if cp.parent().is_none() {
+                        let child = String::from_utf8_lossy(cp.name_loc().as_slice());
+                        if child == "URI" {
+                            let loc = recv.location();
+                            let text = &ctx.source[loc.start_offset()..loc.end_offset()];
+                            (true, format!("{}.", text))
+                        } else {
+                            (false, String::new())
+                        }
+                    } else {
+                        (false, String::new())
+                    }
+                }
+                _ => (false, String::new()),
+            },
         };
 
         if !is_flaggable {
@@ -116,8 +120,16 @@ impl Cop for Open {
             return vec![];
         }
 
-        let msg = format!("The use of `{}open` is a serious security risk.", receiver_prefix);
-        vec![ctx.offense(self.name(), &msg, self.severity(), &node.message_loc().unwrap())]
+        let msg = format!(
+            "The use of `{}open` is a serious security risk.",
+            receiver_prefix
+        );
+        vec![ctx.offense(
+            self.name(),
+            &msg,
+            self.severity(),
+            &node.message_loc().unwrap(),
+        )]
     }
 }
 

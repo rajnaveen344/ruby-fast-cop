@@ -22,21 +22,35 @@ pub struct Lambda {
 
 impl Default for Lambda {
     fn default() -> Self {
-        Self { style: EnforcedStyle::LineCountDependent }
+        Self {
+            style: EnforcedStyle::LineCountDependent,
+        }
     }
 }
 
 impl Lambda {
-    pub fn new() -> Self { Self::default() }
-    pub fn with_style(style: EnforcedStyle) -> Self { Self { style } }
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn with_style(style: EnforcedStyle) -> Self {
+        Self { style }
+    }
 }
 
 impl Cop for Lambda {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = LambdaVisitor { style: self.style, ctx, offenses: Vec::new() };
+        let mut v = LambdaVisitor {
+            style: self.style,
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -61,13 +75,22 @@ impl<'a> LambdaVisitor<'a> {
 
     fn message(&self, selector: &str, multiline: bool) -> String {
         let modifier = match self.style {
-            EnforcedStyle::LineCountDependent => if multiline { "multiline" } else { "single line" },
+            EnforcedStyle::LineCountDependent => {
+                if multiline {
+                    "multiline"
+                } else {
+                    "single line"
+                }
+            }
             _ => "all",
         };
         if selector == "->" {
             format!("Use the `lambda` method for {} lambdas.", modifier)
         } else {
-            format!("Use the `-> {{ ... }}` lambda literal syntax for {} lambdas.", modifier)
+            format!(
+                "Use the `-> {{ ... }}` lambda literal syntax for {} lambdas.",
+                modifier
+            )
         }
     }
 
@@ -88,8 +111,11 @@ impl<'a> Visit<'_> for LambdaVisitor<'a> {
             let msg = self.message("->", multiline);
             let correction = build_literal_to_method(self.ctx.source, node);
             let mut offense = self.ctx.offense_with_range(
-                COP_NAME, &msg, Severity::Convention,
-                op.start_offset(), op.end_offset(),
+                COP_NAME,
+                &msg,
+                Severity::Convention,
+                op.start_offset(),
+                op.end_offset(),
             );
             if let Some(c) = correction {
                 offense = offense.with_correction(c);
@@ -118,8 +144,11 @@ impl<'a> Visit<'_> for LambdaVisitor<'a> {
                         let msg = self.message("lambda", multiline);
                         let correction = build_method_to_literal(self.ctx.source, node);
                         let mut offense = self.ctx.offense_with_range(
-                            COP_NAME, &msg, Severity::Convention,
-                            msg_loc.start_offset(), msg_loc.end_offset(),
+                            COP_NAME,
+                            &msg,
+                            Severity::Convention,
+                            msg_loc.start_offset(),
+                            msg_loc.end_offset(),
                         );
                         if let Some(c) = correction {
                             offense = offense.with_correction(c);
@@ -139,7 +168,11 @@ fn build_literal_to_method(source: &str, node: &ruby_prism::LambdaNode) -> Optio
     let opening = node.opening_loc();
     let mut edits = Vec::new();
     // Replace `->` with `lambda`
-    edits.push(Edit { start_offset: op.start_offset(), end_offset: op.end_offset(), replacement: "lambda".to_string() });
+    edits.push(Edit {
+        start_offset: op.start_offset(),
+        end_offset: op.end_offset(),
+        replacement: "lambda".to_string(),
+    });
     // Args: `(x, y)` between `->` and `{`/`do`. Get from parameters() loc if present.
     let params = node.parameters();
     let opening_src = &source[opening.start_offset()..opening.end_offset()];
@@ -150,7 +183,7 @@ fn build_literal_to_method(source: &str, node: &ruby_prism::LambdaNode) -> Optio
             let inner = if (p_src.starts_with('(') && p_src.ends_with(')'))
                 || (p_src.starts_with('|') && p_src.ends_with('|'))
             {
-                p_src[1..p_src.len()-1].to_string()
+                p_src[1..p_src.len() - 1].to_string()
             } else {
                 p_src.to_string()
             };
@@ -165,10 +198,18 @@ fn build_literal_to_method(source: &str, node: &ruby_prism::LambdaNode) -> Optio
             } else {
                 ""
             };
-            edits.push(Edit { start_offset: op.end_offset(), end_offset: opening.start_offset(), replacement: trailing.to_string() });
+            edits.push(Edit {
+                start_offset: op.end_offset(),
+                end_offset: opening.start_offset(),
+                replacement: trailing.to_string(),
+            });
             // Insert ` |inner|` after opening
             if !inner.is_empty() {
-                edits.push(Edit { start_offset: opening.end_offset(), end_offset: opening.end_offset(), replacement: format!(" |{}|", inner) });
+                edits.push(Edit {
+                    start_offset: opening.end_offset(),
+                    end_offset: opening.end_offset(),
+                    replacement: format!(" |{}|", inner),
+                });
             }
         }
         // NumberedParametersNode / ItParametersNode: implicit params, no
@@ -176,7 +217,11 @@ fn build_literal_to_method(source: &str, node: &ruby_prism::LambdaNode) -> Optio
     }
     if params.is_none() && op.end_offset() == opening.start_offset() && opening_src == "do" {
         // No params, no spacing: avoid `lambdado`
-        edits.push(Edit { start_offset: opening.start_offset(), end_offset: opening.start_offset(), replacement: " ".to_string() });
+        edits.push(Edit {
+            start_offset: opening.start_offset(),
+            end_offset: opening.start_offset(),
+            replacement: " ".to_string(),
+        });
     }
 
     // RuboCop's `replace_delimiters`: when the lambda is an arg to an
@@ -184,9 +229,20 @@ fn build_literal_to_method(source: &str, node: &ruby_prism::LambdaNode) -> Optio
     // (keeping `do/end` would re-bind to the outer call).
     let closing = node.closing_loc();
     let closing_src = &source[closing.start_offset()..closing.end_offset()];
-    if opening_src == "do" && closing_src == "end" && is_arg_to_unparen_call(source, op.start_offset()) {
-        edits.push(Edit { start_offset: opening.start_offset(), end_offset: opening.end_offset(), replacement: "{".to_string() });
-        edits.push(Edit { start_offset: closing.start_offset(), end_offset: closing.end_offset(), replacement: "}".to_string() });
+    if opening_src == "do"
+        && closing_src == "end"
+        && is_arg_to_unparen_call(source, op.start_offset())
+    {
+        edits.push(Edit {
+            start_offset: opening.start_offset(),
+            end_offset: opening.end_offset(),
+            replacement: "{".to_string(),
+        });
+        edits.push(Edit {
+            start_offset: closing.start_offset(),
+            end_offset: closing.end_offset(),
+            replacement: "}".to_string(),
+        });
     }
     Some(Correction { edits })
 }
@@ -199,12 +255,16 @@ fn build_literal_to_method(source: &str, node: &ruby_prism::LambdaNode) -> Optio
 /// `(` means the lambda is inside a parenthesized arg list.
 fn is_arg_to_unparen_call(source: &str, op_start: usize) -> bool {
     let bytes = source.as_bytes();
-    if op_start == 0 { return false; }
+    if op_start == 0 {
+        return false;
+    }
     let mut i = op_start;
     while i > 0 && (bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') {
         i -= 1;
     }
-    if i == 0 { return false; }
+    if i == 0 {
+        return false;
+    }
     let prev = bytes[i - 1];
     // `,` = positional arg follow. `:` = `key:` kwarg (but not `::` namespacing).
     let arg_position = match prev {
@@ -212,7 +272,9 @@ fn is_arg_to_unparen_call(source: &str, op_start: usize) -> bool {
         b':' => i >= 2 && bytes[i - 2] != b':',
         _ => false,
     };
-    if !arg_position { return false; }
+    if !arg_position {
+        return false;
+    }
 
     // Verify paren balance from the beginning of the source up to `->`. If
     // any `(` is still open at this point, the lambda is already inside a
@@ -253,9 +315,16 @@ fn build_method_to_literal(source: &str, call: &ruby_prism::CallNode) -> Option<
             let bytes = source.as_bytes();
             let mut s = p_loc.start_offset();
             let mut e = p_loc.end_offset();
-            if e < bytes.len() && (bytes[e] == b' ' || bytes[e] == b'\t') { e += 1 }
-            else if s > 0 && (bytes[s-1] == b' ' || bytes[s-1] == b'\t') { s -= 1 }
-            edits.push(Edit { start_offset: s, end_offset: e, replacement: "".to_string() });
+            if e < bytes.len() && (bytes[e] == b' ' || bytes[e] == b'\t') {
+                e += 1
+            } else if s > 0 && (bytes[s - 1] == b' ' || bytes[s - 1] == b'\t') {
+                s -= 1
+            }
+            edits.push(Edit {
+                start_offset: s,
+                end_offset: e,
+                replacement: "".to_string(),
+            });
         }
         // NumberedParametersNode (`_1`, `_2`, …) and ItParametersNode (`it`)
         // are implicit — no `|args|` to strip and no args to surface on `->`.
@@ -267,7 +336,11 @@ fn build_method_to_literal(source: &str, call: &ruby_prism::CallNode) -> Option<
     } else {
         format!("->({})", arg_str)
     };
-    edits.push(Edit { start_offset: msg_loc.start_offset(), end_offset: msg_loc.end_offset(), replacement: new_selector });
+    edits.push(Edit {
+        start_offset: msg_loc.start_offset(),
+        end_offset: msg_loc.end_offset(),
+        replacement: new_selector,
+    });
 
     // Handle `lambda do...end` → `->(args) do...end`? RuboCop swaps to `{}` when arg_to_unparenthesized_call.
     // Skip that edge case — leave do/end as-is since most fixtures use `{}`.
@@ -279,7 +352,9 @@ fn build_method_to_literal(source: &str, call: &ruby_prism::CallNode) -> Option<
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/Lambda", |cfg| {
     let c: Cfg = cfg.typed("Style/Lambda");

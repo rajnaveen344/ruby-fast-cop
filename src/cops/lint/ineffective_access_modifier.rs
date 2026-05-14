@@ -9,15 +9,21 @@ use ruby_prism::{Node, Visit};
 pub struct IneffectiveAccessModifier;
 
 impl IneffectiveAccessModifier {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const MSG_PRIVATE: &str = "`private` (on line {}) does not make singleton methods private. Use `private_class_method` or `private` inside a `class << self` block instead.";
 const MSG_PROTECTED: &str = "`protected` (on line {}) does not make singleton methods protected. Use `protected` inside a `class << self` block instead.";
 
 impl Cop for IneffectiveAccessModifier {
-    fn name(&self) -> &'static str { "Lint/IneffectiveAccessModifier" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/IneffectiveAccessModifier"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_class(&self, node: &ruby_prism::ClassNode, ctx: &CheckContext) -> Vec<Offense> {
         check_body(node.body(), ctx)
@@ -42,24 +48,37 @@ fn check_body(body: Option<Node>, ctx: &CheckContext) -> Vec<Offense> {
     let mut current_modifier: Option<(String, usize)> = None; // (name, line)
 
     // Collect private_class_method names in this body
-    let private_class_methods: Vec<String> = stmts.body().iter().filter_map(|stmt| {
-        if let Some(call) = stmt.as_call_node() {
-            let method = node_name!(call);
-            if method == "private_class_method" {
-                if let Some(args) = call.arguments() {
-                    return Some(args.arguments().iter().filter_map(|arg| {
-                        if let Some(sym) = arg.as_symbol_node() {
-                            let loc = sym.value_loc().unwrap_or_else(|| sym.location());
-                            Some(ctx.src(loc.start_offset(), loc.end_offset()).to_string())
-                        } else {
-                            None
-                        }
-                    }).collect::<Vec<_>>());
+    let private_class_methods: Vec<String> = stmts
+        .body()
+        .iter()
+        .filter_map(|stmt| {
+            if let Some(call) = stmt.as_call_node() {
+                let method = node_name!(call);
+                if method == "private_class_method" {
+                    if let Some(args) = call.arguments() {
+                        return Some(
+                            args.arguments()
+                                .iter()
+                                .filter_map(|arg| {
+                                    if let Some(sym) = arg.as_symbol_node() {
+                                        let loc = sym.value_loc().unwrap_or_else(|| sym.location());
+                                        Some(
+                                            ctx.src(loc.start_offset(), loc.end_offset())
+                                                .to_string(),
+                                        )
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .collect::<Vec<_>>(),
+                        );
+                    }
                 }
             }
-        }
-        None
-    }).flatten().collect();
+            None
+        })
+        .flatten()
+        .collect();
 
     for stmt in stmts.body().iter() {
         match &stmt {
@@ -67,7 +86,9 @@ fn check_body(body: Option<Node>, ctx: &CheckContext) -> Vec<Offense> {
                 let call = stmt.as_call_node().unwrap();
                 let method = node_name!(call);
                 match method.as_ref() {
-                    "private" | "protected" if call.arguments().is_none() && call.receiver().is_none() => {
+                    "private" | "protected"
+                        if call.arguments().is_none() && call.receiver().is_none() =>
+                    {
                         let line = ctx.line_of(call.location().start_offset());
                         current_modifier = Some((method.to_string(), line));
                     }
@@ -80,9 +101,10 @@ fn check_body(body: Option<Node>, ctx: &CheckContext) -> Vec<Offense> {
             Node::DefNode { .. } => {
                 let def_node = stmt.as_def_node().unwrap();
                 // Check if this is a singleton method (def self.method)
-                let is_singleton = def_node.receiver().map(|r| {
-                    matches!(r, Node::SelfNode { .. })
-                }).unwrap_or(false);
+                let is_singleton = def_node
+                    .receiver()
+                    .map(|r| matches!(r, Node::SelfNode { .. }))
+                    .unwrap_or(false);
 
                 if is_singleton {
                     if let Some((ref modifier, mod_line)) = current_modifier {

@@ -4,6 +4,20 @@ severity = "warning"
 implemented = true
 
 [[tests]]
+name = "does_not_register_an_offense_for_multiline_ternary_with_case_else_in_interpolation"
+source = '''
+(ctxt.size == 0) ? "" : " #{ctxt.map { |k, v|
+  case v
+  when Array
+    "#{k}=#{v.join(",")}"
+  else
+    "#{k}=#{v}"
+  end
+}.join(" ")}"
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintelselayout_registers_an_offense_and_corrects_for_expr_on_same_line_as_else"
 source = '''
 if something

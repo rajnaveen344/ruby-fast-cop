@@ -43,7 +43,12 @@ impl<'a> RespondToMissingVisitor<'a> {
     /// Walk a body node collecting (instance_defs, singleton_defs) as (name, start, end)
     fn collect_defs_in_body(
         body: &Option<Node>,
-    ) -> (Vec<String>, Vec<String>, Vec<(String, usize, usize)>, Vec<(String, usize, usize)>) {
+    ) -> (
+        Vec<String>,
+        Vec<String>,
+        Vec<(String, usize, usize)>,
+        Vec<(String, usize, usize)>,
+    ) {
         let mut inst_names: Vec<String> = Vec::new();
         let mut sing_names: Vec<String> = Vec::new();
         let mut inst_defs: Vec<(String, usize, usize)> = Vec::new();
@@ -54,7 +59,13 @@ impl<'a> RespondToMissingVisitor<'a> {
             None => return (inst_names, sing_names, inst_defs, sing_defs),
         };
 
-        Self::walk_node(body, &mut inst_names, &mut sing_names, &mut inst_defs, &mut sing_defs);
+        Self::walk_node(
+            body,
+            &mut inst_names,
+            &mut sing_names,
+            &mut inst_defs,
+            &mut sing_defs,
+        );
         (inst_names, sing_names, inst_defs, sing_defs)
     }
 

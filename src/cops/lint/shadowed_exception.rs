@@ -28,7 +28,10 @@ impl Cop for ShadowedException {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -52,7 +55,10 @@ enum ExClass {
 
 impl<'a> Visitor<'a> {
     /// Walk the rescue chain and collect (group, location) pairs.
-    fn collect_rescue_data(&self, first: &ruby_prism::RescueNode) -> Vec<(Vec<ExClass>, (usize, usize))> {
+    fn collect_rescue_data(
+        &self,
+        first: &ruby_prism::RescueNode,
+    ) -> Vec<(Vec<ExClass>, (usize, usize))> {
         let mut out = Vec::new();
         let group = self.group_for(first);
         let loc = first.location();
@@ -84,7 +90,8 @@ impl<'a> Visitor<'a> {
                 // Errno::* detection
                 if let Some(p) = parent {
                     if let Node::ConstantReadNode { .. } = &p {
-                        let parent_name = node_name!(p.as_constant_read_node().unwrap()).to_string();
+                        let parent_name =
+                            node_name!(p.as_constant_read_node().unwrap()).to_string();
                         if parent_name == "Errno" {
                             return ExClass::Errno(name);
                         }
@@ -99,7 +106,13 @@ impl<'a> Visitor<'a> {
     /// Look up known exception class.
     fn lookup(name: &str) -> ExClass {
         if exception_depth(name).is_some() {
-            ExClass::Known(KNOWN_NAME_LOOKUP.iter().find(|n| **n == name).copied().unwrap_or(""))
+            ExClass::Known(
+                KNOWN_NAME_LOOKUP
+                    .iter()
+                    .find(|n| **n == name)
+                    .copied()
+                    .unwrap_or(""),
+            )
         } else {
             ExClass::Unknown
         }
@@ -123,12 +136,20 @@ impl<'a> Visitor<'a> {
         use std::cmp::Ordering;
         match (a, b) {
             (ExClass::Known(x), ExClass::Known(y)) => {
-                if x == y { return Some(Ordering::Equal); }
+                if x == y {
+                    return Some(Ordering::Equal);
+                }
                 let dx = exception_depth(x)?;
                 let dy = exception_depth(y)?;
-                if is_ancestor_of(x, y) { Some(Ordering::Less) }
-                else if is_ancestor_of(y, x) { Some(Ordering::Greater) }
-                else if dx == dy { None } else { None }
+                if is_ancestor_of(x, y) {
+                    Some(Ordering::Less)
+                } else if is_ancestor_of(y, x) {
+                    Some(Ordering::Greater)
+                } else if dx == dy {
+                    None
+                } else {
+                    None
+                }
             }
             (ExClass::Errno(_), ExClass::Errno(_)) => {
                 // Special case: assume different Errno codes → not shadowed.
@@ -142,7 +163,9 @@ impl<'a> Visitor<'a> {
     /// Does this group contain multiple levels of exceptions (i.e., one is ancestor of another, or duplicates)?
     fn contains_multiple_levels(group: &[ExClass]) -> bool {
         // "Always treat Exception as the highest" → if group has Exception + something else, true.
-        let has_exception = group.iter().any(|e| matches!(e, ExClass::Known(s) if *s == "Exception"));
+        let has_exception = group
+            .iter()
+            .any(|e| matches!(e, ExClass::Known(s) if *s == "Exception"));
         if group.len() > 1 && has_exception {
             return true;
         }
@@ -163,8 +186,12 @@ impl<'a> Visitor<'a> {
         use std::cmp::Ordering;
         for pair in groups.windows(2) {
             let (x, y) = (&pair[0], &pair[1]);
-            let x_has_exception = x.iter().any(|e| matches!(e, ExClass::Known(s) if *s == "Exception"));
-            let y_has_exception = y.iter().any(|e| matches!(e, ExClass::Known(s) if *s == "Exception"));
+            let x_has_exception = x
+                .iter()
+                .any(|e| matches!(e, ExClass::Known(s) if *s == "Exception"));
+            let y_has_exception = y
+                .iter()
+                .any(|e| matches!(e, ExClass::Known(s) if *s == "Exception"));
 
             if x_has_exception {
                 return false;
@@ -249,43 +276,83 @@ impl<'a> Visit<'_> for Visitor<'a> {
 
 /// Names list (for &'static str references in classify).
 const KNOWN_NAME_LOOKUP: &[&str] = &[
-    "Exception", "StandardError", "ScriptError", "SecurityError",
-    "SignalException", "SystemExit", "SystemStackError", "NoMemoryError",
-    "ArgumentError", "EncodingError", "FiberError", "IOError", "EOFError",
-    "IndexError", "KeyError", "StopIteration", "LocalJumpError", "NameError",
-    "NoMethodError", "RangeError", "FloatDomainError", "RegexpError",
-    "RuntimeError", "FrozenError", "SystemCallError", "ThreadError",
-    "TypeError", "ZeroDivisionError", "LoadError", "NotImplementedError",
-    "SyntaxError", "Interrupt",
+    "Exception",
+    "StandardError",
+    "ScriptError",
+    "SecurityError",
+    "SignalException",
+    "SystemExit",
+    "SystemStackError",
+    "NoMemoryError",
+    "ArgumentError",
+    "EncodingError",
+    "FiberError",
+    "IOError",
+    "EOFError",
+    "IndexError",
+    "KeyError",
+    "StopIteration",
+    "LocalJumpError",
+    "NameError",
+    "NoMethodError",
+    "RangeError",
+    "FloatDomainError",
+    "RegexpError",
+    "RuntimeError",
+    "FrozenError",
+    "SystemCallError",
+    "ThreadError",
+    "TypeError",
+    "ZeroDivisionError",
+    "LoadError",
+    "NotImplementedError",
+    "SyntaxError",
+    "Interrupt",
 ];
 
 /// Depth from Exception (Exception=0, StandardError/ScriptError/etc=1, deeper subclasses=2+).
 fn exception_depth(name: &str) -> Option<usize> {
     Some(match name {
         "Exception" => 0,
-        "StandardError" | "ScriptError" | "SecurityError" | "SignalException"
-        | "SystemExit" | "SystemStackError" | "NoMemoryError" => 1,
-        "ArgumentError" | "EncodingError" | "FiberError" | "IOError"
-        | "IndexError" | "LocalJumpError" | "NameError" | "RangeError"
-        | "RegexpError" | "RuntimeError" | "SystemCallError" | "ThreadError"
-        | "TypeError" | "ZeroDivisionError"
-        | "LoadError" | "NotImplementedError" | "SyntaxError"
+        "StandardError" | "ScriptError" | "SecurityError" | "SignalException" | "SystemExit"
+        | "SystemStackError" | "NoMemoryError" => 1,
+        "ArgumentError"
+        | "EncodingError"
+        | "FiberError"
+        | "IOError"
+        | "IndexError"
+        | "LocalJumpError"
+        | "NameError"
+        | "RangeError"
+        | "RegexpError"
+        | "RuntimeError"
+        | "SystemCallError"
+        | "ThreadError"
+        | "TypeError"
+        | "ZeroDivisionError"
+        | "LoadError"
+        | "NotImplementedError"
+        | "SyntaxError"
         | "Interrupt" => 2,
-        "EOFError" | "KeyError" | "StopIteration" | "NoMethodError"
-        | "FloatDomainError" | "FrozenError" => 3,
+        "EOFError" | "KeyError" | "StopIteration" | "NoMethodError" | "FloatDomainError"
+        | "FrozenError" => 3,
         _ => return None,
     })
 }
 
 /// Is `ancestor` an ancestor of `descendant` in Ruby's exception hierarchy?
 fn is_ancestor_of(ancestor: &str, descendant: &str) -> bool {
-    if ancestor == descendant { return false; }
+    if ancestor == descendant {
+        return false;
+    }
     if ancestor == "Exception" {
         return exception_depth(descendant).is_some();
     }
     let mut cur = parent_of(descendant);
     while let Some(p) = cur {
-        if p == ancestor { return true; }
+        if p == ancestor {
+            return true;
+        }
         cur = parent_of(p);
     }
     false
@@ -293,13 +360,12 @@ fn is_ancestor_of(ancestor: &str, descendant: &str) -> bool {
 
 fn parent_of(name: &str) -> Option<&'static str> {
     Some(match name {
-        "StandardError" | "ScriptError" | "SecurityError" | "SignalException"
-        | "SystemExit" | "SystemStackError" | "NoMemoryError" => "Exception",
+        "StandardError" | "ScriptError" | "SecurityError" | "SignalException" | "SystemExit"
+        | "SystemStackError" | "NoMemoryError" => "Exception",
 
-        "ArgumentError" | "EncodingError" | "FiberError" | "IOError"
-        | "IndexError" | "LocalJumpError" | "NameError" | "RangeError"
-        | "RegexpError" | "RuntimeError" | "SystemCallError" | "ThreadError"
-        | "TypeError" | "ZeroDivisionError" => "StandardError",
+        "ArgumentError" | "EncodingError" | "FiberError" | "IOError" | "IndexError"
+        | "LocalJumpError" | "NameError" | "RangeError" | "RegexpError" | "RuntimeError"
+        | "SystemCallError" | "ThreadError" | "TypeError" | "ZeroDivisionError" => "StandardError",
 
         "EOFError" => "IOError",
         "KeyError" | "StopIteration" => "IndexError",

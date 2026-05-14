@@ -27,11 +27,7 @@ impl Cop for DefEndAlignment {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = DefEndAlignmentVisitor {
             ctx,
             style: self.style,
@@ -108,10 +104,18 @@ impl<'a> DefEndAlignmentVisitor<'a> {
 
         let (expected_col, align_source) = match self.style {
             DefEndAlignmentStyle::Def => (self.ctx.col_of(def_off), "def".to_string()),
-            DefEndAlignmentStyle::StartOfLine => (self.ctx.indentation_of(def_off), "def".to_string()),
+            DefEndAlignmentStyle::StartOfLine => {
+                (self.ctx.indentation_of(def_off), "def".to_string())
+            }
         };
 
-        self.emit_offense(end_off, end_loc.end_offset(), expected_col, &align_source, self.ctx.line_of(def_off));
+        self.emit_offense(
+            end_off,
+            end_loc.end_offset(),
+            expected_col,
+            &align_source,
+            self.ctx.line_of(def_off),
+        );
     }
 
     fn check_send_def_modifier(&mut self, call: &ruby_prism::CallNode) {
@@ -140,16 +144,28 @@ impl<'a> DefEndAlignmentVisitor<'a> {
 
                 let call_off = call.location().start_offset();
                 let (expected_col, align_source, align_line) = match self.style {
-                    DefEndAlignmentStyle::Def => {
-                        (self.ctx.col_of(def_kw_off), "def".to_string(), self.ctx.line_of(def_kw_off))
-                    }
+                    DefEndAlignmentStyle::Def => (
+                        self.ctx.col_of(def_kw_off),
+                        "def".to_string(),
+                        self.ctx.line_of(def_kw_off),
+                    ),
                     DefEndAlignmentStyle::StartOfLine => {
                         let def_kw_end = def_node.def_keyword_loc().end_offset();
-                        (self.ctx.indentation_of(call_off), self.ctx.src(call_off, def_kw_end).to_string(), self.ctx.line_of(call_off))
+                        (
+                            self.ctx.indentation_of(call_off),
+                            self.ctx.src(call_off, def_kw_end).to_string(),
+                            self.ctx.line_of(call_off),
+                        )
                     }
                 };
 
-                self.emit_offense(end_off, end_loc.end_offset(), expected_col, &align_source, align_line);
+                self.emit_offense(
+                    end_off,
+                    end_loc.end_offset(),
+                    expected_col,
+                    &align_source,
+                    align_line,
+                );
             }
         }
     }
@@ -184,7 +200,11 @@ struct Cfg {
     enforced_style_align_with: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style_align_with: "start_of_line".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style_align_with: "start_of_line".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/DefEndAlignment", |cfg| {

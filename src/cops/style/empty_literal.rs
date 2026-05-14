@@ -88,8 +88,7 @@ impl EmptyLiteral {
         }
         // If FrozenStringLiteralComment cop is enabled and no explicit `false` comment,
         // strings are expected to be frozen.
-        self.frozen_string_cop_enabled
-            && !Self::frozen_string_literals_disabled(source)
+        self.frozen_string_cop_enabled && !Self::frozen_string_literals_disabled(source)
     }
 
     /// Get receiver constant name for `.new` or `[]` calls.
@@ -244,7 +243,9 @@ impl<'a> EmptyLiteralVisitor<'a> {
 
         // Check for Array([]) or Hash([])
         if let Some(const_name) = EmptyLiteral::is_kernel_conversion_with_empty_array(node) {
-            let node_src = self.ctx.src(node.location().start_offset(), node.location().end_offset());
+            let node_src = self
+                .ctx
+                .src(node.location().start_offset(), node.location().end_offset());
             let (msg, replacement) = match const_name {
                 "Array" => (
                     format!("Use array literal `[]` instead of `{}`.", node_src),
@@ -256,11 +257,16 @@ impl<'a> EmptyLiteralVisitor<'a> {
                 ),
             };
             let offense = self.ctx.offense_with_range(
-                "Style/EmptyLiteral", &msg, Severity::Convention,
-                node.location().start_offset(), node.location().end_offset(),
+                "Style/EmptyLiteral",
+                &msg,
+                Severity::Convention,
+                node.location().start_offset(),
+                node.location().end_offset(),
             );
             let correction = Correction::replace(
-                node.location().start_offset(), node.location().end_offset(), &replacement,
+                node.location().start_offset(),
+                node.location().end_offset(),
+                &replacement,
             );
             self.offenses.push(offense.with_correction(correction));
             return;
@@ -268,7 +274,9 @@ impl<'a> EmptyLiteralVisitor<'a> {
 
         // Check for Array[] or Hash[]
         if let Some(const_name) = EmptyLiteral::is_bracket_call_no_args(node, source) {
-            let node_src = self.ctx.src(node.location().start_offset(), node.location().end_offset());
+            let node_src = self
+                .ctx
+                .src(node.location().start_offset(), node.location().end_offset());
             let (msg, replacement) = match const_name {
                 "Array" => (
                     format!("Use array literal `[]` instead of `{}`.", node_src),
@@ -280,11 +288,16 @@ impl<'a> EmptyLiteralVisitor<'a> {
                 ),
             };
             let offense = self.ctx.offense_with_range(
-                "Style/EmptyLiteral", &msg, Severity::Convention,
-                node.location().start_offset(), node.location().end_offset(),
+                "Style/EmptyLiteral",
+                &msg,
+                Severity::Convention,
+                node.location().start_offset(),
+                node.location().end_offset(),
             );
             let correction = Correction::replace(
-                node.location().start_offset(), node.location().end_offset(), &replacement,
+                node.location().start_offset(),
+                node.location().end_offset(),
+                &replacement,
             );
             self.offenses.push(offense.with_correction(correction));
             return;
@@ -324,25 +337,35 @@ impl<'a> EmptyLiteralVisitor<'a> {
             return;
         }
 
-        let node_src = self.ctx.src(node.location().start_offset(), node.location().end_offset());
+        let node_src = self
+            .ctx
+            .src(node.location().start_offset(), node.location().end_offset());
 
         match const_name {
             "Array" => {
                 let msg = format!("Use array literal `[]` instead of `{}`.", node_src);
                 let offense = self.ctx.offense_with_range(
-                    "Style/EmptyLiteral", &msg, Severity::Convention,
-                    node.location().start_offset(), node.location().end_offset(),
+                    "Style/EmptyLiteral",
+                    &msg,
+                    Severity::Convention,
+                    node.location().start_offset(),
+                    node.location().end_offset(),
                 );
                 let correction = Correction::replace(
-                    node.location().start_offset(), node.location().end_offset(), "[]",
+                    node.location().start_offset(),
+                    node.location().end_offset(),
+                    "[]",
                 );
                 self.offenses.push(offense.with_correction(correction));
             }
             "Hash" => {
                 let msg = format!("Use hash literal `{{}}` instead of `{}`.", node_src);
                 let offense = self.ctx.offense_with_range(
-                    "Style/EmptyLiteral", &msg, Severity::Convention,
-                    node.location().start_offset(), node.location().end_offset(),
+                    "Style/EmptyLiteral",
+                    &msg,
+                    Severity::Convention,
+                    node.location().start_offset(),
+                    node.location().end_offset(),
                 );
 
                 // Check if this is the first unparenthesized argument
@@ -359,26 +382,29 @@ impl<'a> EmptyLiteralVisitor<'a> {
 
                     if let Some((_parent_start, parent_end)) = self.parent_call {
                         // Replace from space before Hash.new to end of all args with parens
-                        let remaining_args = &self.ctx.source[node.location().end_offset()..parent_end];
+                        let remaining_args =
+                            &self.ctx.source[node.location().end_offset()..parent_end];
                         let replacement = if remaining_args.trim().is_empty() {
                             "({})".to_string()
                         } else {
                             format!("({{}}{})", remaining_args.trim_start_matches(' '))
                         };
-                        let correction = Correction::replace(
-                            space_start, parent_end, &replacement,
-                        );
+                        let correction = Correction::replace(space_start, parent_end, &replacement);
                         self.offenses.push(offense.with_correction(correction));
                     } else {
                         // Fallback: just replace the node
                         let correction = Correction::replace(
-                            node.location().start_offset(), node.location().end_offset(), "{}",
+                            node.location().start_offset(),
+                            node.location().end_offset(),
+                            "{}",
                         );
                         self.offenses.push(offense.with_correction(correction));
                     }
                 } else {
                     let correction = Correction::replace(
-                        node.location().start_offset(), node.location().end_offset(), "{}",
+                        node.location().start_offset(),
+                        node.location().end_offset(),
+                        "{}",
                     );
                     self.offenses.push(offense.with_correction(correction));
                 }
@@ -391,11 +417,16 @@ impl<'a> EmptyLiteralVisitor<'a> {
                 let prefer = self.cop.preferred_string_literal();
                 let msg = format!("Use string literal `{}` instead of `String.new`.", prefer);
                 let offense = self.ctx.offense_with_range(
-                    "Style/EmptyLiteral", &msg, Severity::Convention,
-                    node.location().start_offset(), node.location().end_offset(),
+                    "Style/EmptyLiteral",
+                    &msg,
+                    Severity::Convention,
+                    node.location().start_offset(),
+                    node.location().end_offset(),
                 );
                 let correction = Correction::replace(
-                    node.location().start_offset(), node.location().end_offset(), prefer,
+                    node.location().start_offset(),
+                    node.location().end_offset(),
+                    prefer,
                 );
                 self.offenses.push(offense.with_correction(correction));
             }
@@ -470,11 +501,7 @@ impl Cop for EmptyLiteral {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = EmptyLiteralVisitor {
             cop: self,
             ctx,
@@ -487,14 +514,21 @@ impl Cop for EmptyLiteral {
 }
 
 crate::register_cop!("Style/EmptyLiteral", |cfg| {
-    let prefer_double = cfg.get_cop_config("Style/EmptyLiteral")
+    let prefer_double = cfg
+        .get_cop_config("Style/EmptyLiteral")
         .and_then(|c| c.enforced_style.as_ref())
-        .or_else(|| cfg.get_cop_config("Style/StringLiterals")
-            .and_then(|c| c.enforced_style.as_ref()))
+        .or_else(|| {
+            cfg.get_cop_config("Style/StringLiterals")
+                .and_then(|c| c.enforced_style.as_ref())
+        })
         .map(|s| s == "double_quotes")
         .unwrap_or(false);
-    let frozen_cop_enabled = cfg.get_cop_config("Style/FrozenStringLiteralComment")
+    let frozen_cop_enabled = cfg
+        .get_cop_config("Style/FrozenStringLiteralComment")
         .and_then(|c| c.enabled)
         .unwrap_or(false);
-    Some(Box::new(EmptyLiteral::with_full_config(prefer_double, frozen_cop_enabled)))
+    Some(Box::new(EmptyLiteral::with_full_config(
+        prefer_double,
+        frozen_cop_enabled,
+    )))
 });

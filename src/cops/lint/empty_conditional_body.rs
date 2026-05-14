@@ -63,7 +63,9 @@ struct Visitor<'a> {
 impl<'a> Visitor<'a> {
     /// Byte-range between `start` (inclusive) and `end` (exclusive) contains a comment?
     fn range_contains_comment(&self, start: usize, end: usize) -> bool {
-        self.comment_ranges.iter().any(|(s, _)| *s >= start && *s < end)
+        self.comment_ranges
+            .iter()
+            .any(|(s, _)| *s >= start && *s < end)
     }
 
     /// Compute indentation (leading spaces/tabs) for offset `off` in source.
@@ -72,33 +74,40 @@ impl<'a> Visitor<'a> {
         // find line start
         let line_start = src[..off].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let from = &src[line_start..];
-        let indent_len = from.bytes().take_while(|&b| b == b' ' || b == b'\t').count();
+        let indent_len = from
+            .bytes()
+            .take_while(|&b| b == b' ' || b == b'\t')
+            .count();
         &src[line_start..line_start + indent_len]
     }
 
     /// Build correction for `if PRED ... else BODY end` → `unless PRED\n  BODY\nend`
     /// or `unless PRED ... else BODY end` → `if PRED\n  BODY\nend`.
-    fn make_inversion_correction_if(
-        &self,
-        node: &IfNode,
-        opposite_kw: &str,
-    ) -> Option<Correction> {
+    fn make_inversion_correction_if(&self, node: &IfNode, opposite_kw: &str) -> Option<Correction> {
         // Ensure subsequent is ElseNode with statements
         let else_node = node.subsequent()?;
         let else_n = else_node.as_else_node()?;
         let stmts = else_n.statements()?;
         let src = self.ctx.source;
         let indent = self.indent_at(node.location().start_offset()).to_string();
-        let pred_src = &src[node.predicate().location().start_offset()..node.predicate().location().end_offset()];
+        let pred_src = &src
+            [node.predicate().location().start_offset()..node.predicate().location().end_offset()];
         let body_src = &src[stmts.location().start_offset()..stmts.location().end_offset()];
         // Reindent body: body may already be indented by 2 from its position; we want `indent + "  "`
         let body_indent = format!("{}  ", indent);
         // Re-indent each line of body_src to body_indent
         let reindented = reindent_body(body_src, &body_indent);
-        let replacement = format!("{} {}\n{}\n{}end", opposite_kw, pred_src, reindented, indent);
+        let replacement = format!(
+            "{} {}\n{}\n{}end",
+            opposite_kw, pred_src, reindented, indent
+        );
         let node_loc = node.location();
         // end of whole node
-        Some(Correction::replace(node_loc.start_offset(), node_loc.end_offset(), replacement))
+        Some(Correction::replace(
+            node_loc.start_offset(),
+            node_loc.end_offset(),
+            replacement,
+        ))
     }
 
     fn make_inversion_correction_unless(
@@ -110,13 +119,21 @@ impl<'a> Visitor<'a> {
         let stmts = else_node.statements()?;
         let src = self.ctx.source;
         let indent = self.indent_at(node.location().start_offset()).to_string();
-        let pred_src = &src[node.predicate().location().start_offset()..node.predicate().location().end_offset()];
+        let pred_src = &src
+            [node.predicate().location().start_offset()..node.predicate().location().end_offset()];
         let body_src = &src[stmts.location().start_offset()..stmts.location().end_offset()];
         let body_indent = format!("{}  ", indent);
         let reindented = reindent_body(body_src, &body_indent);
-        let replacement = format!("{} {}\n{}\n{}end", opposite_kw, pred_src, reindented, indent);
+        let replacement = format!(
+            "{} {}\n{}\n{}end",
+            opposite_kw, pred_src, reindented, indent
+        );
         let node_loc = node.location();
-        Some(Correction::replace(node_loc.start_offset(), node_loc.end_offset(), replacement))
+        Some(Correction::replace(
+            node_loc.start_offset(),
+            node_loc.end_offset(),
+            replacement,
+        ))
     }
 
     fn check_if(&mut self, node: &IfNode, keyword: &str) {
@@ -158,7 +175,10 @@ impl<'a> Visitor<'a> {
                 .unwrap_or(pred_end);
             let body_end = match node.subsequent() {
                 Some(sub) => sub.location().start_offset(),
-                None => end_loc.as_ref().map(|l| l.start_offset()).unwrap_or(src_range.end_offset()),
+                None => end_loc
+                    .as_ref()
+                    .map(|l| l.start_offset())
+                    .unwrap_or(src_range.end_offset()),
             };
             // Also inline comment on predicate line counts (e.g. `elsif other # no op`).
             let pred_line_end = self.ctx.source[pred_end..]
@@ -187,7 +207,11 @@ impl<'a> Visitor<'a> {
             offense_start,
             offense_end,
         );
-        self.offenses.push(if let Some(c) = correction { offense.with_correction(c) } else { offense });
+        self.offenses.push(if let Some(c) = correction {
+            offense.with_correction(c)
+        } else {
+            offense
+        });
     }
 }
 
@@ -195,8 +219,13 @@ impl Visit<'_> for Visitor<'_> {
     fn visit_if_node(&mut self, node: &IfNode) {
         // Determine keyword: "if" if node starts with `if`, else "elsif"
         let loc = node.location();
-        let kw_src = &self.ctx.source[loc.start_offset()..loc.end_offset().min(loc.start_offset() + 5)];
-        let keyword = if kw_src.starts_with("elsif") { "elsif" } else { "if" };
+        let kw_src =
+            &self.ctx.source[loc.start_offset()..loc.end_offset().min(loc.start_offset() + 5)];
+        let keyword = if kw_src.starts_with("elsif") {
+            "elsif"
+        } else {
+            "if"
+        };
         self.check_if(node, keyword);
         // Recurse into subsequent (elsif chains are IfNodes in subsequent)
         if let Some(sub) = node.subsequent() {
@@ -261,7 +290,10 @@ impl Visit<'_> for Visitor<'_> {
                 .unwrap_or(pred_end);
             let body_end = match node.else_clause() {
                 Some(e) => e.location().start_offset(),
-                None => end_loc.as_ref().map(|l| l.start_offset()).unwrap_or(src_range.end_offset()),
+                None => end_loc
+                    .as_ref()
+                    .map(|l| l.start_offset())
+                    .unwrap_or(src_range.end_offset()),
             };
             let pred_line_end = self.ctx.source[pred_end..]
                 .find('\n')
@@ -283,7 +315,11 @@ impl Visit<'_> for Visitor<'_> {
                 offense_start,
                 offense_end,
             );
-            self.offenses.push(if let Some(c) = correction { offense.with_correction(c) } else { offense });
+            self.offenses.push(if let Some(c) = correction {
+                offense.with_correction(c)
+            } else {
+                offense
+            });
         }
 
         self.visit(&node.predicate());
@@ -299,18 +335,27 @@ impl Visit<'_> for Visitor<'_> {
 fn reindent_body(body: &str, new_indent: &str) -> String {
     let lines: Vec<&str> = body.lines().collect();
     // Find current indent from first non-empty line
-    let current_indent_len = lines.iter()
+    let current_indent_len = lines
+        .iter()
         .find(|l| !l.trim().is_empty())
         .map(|l| l.bytes().take_while(|&b| b == b' ' || b == b'\t').count())
         .unwrap_or(0);
-    lines.iter().map(|line| {
-        if line.trim().is_empty() {
-            line.to_string()
-        } else {
-            let stripped = if line.len() >= current_indent_len { &line[current_indent_len..] } else { line };
-            format!("{}{}", new_indent, stripped)
-        }
-    }).collect::<Vec<_>>().join("\n")
+    lines
+        .iter()
+        .map(|line| {
+            if line.trim().is_empty() {
+                line.to_string()
+            } else {
+                let stripped = if line.len() >= current_indent_len {
+                    &line[current_indent_len..]
+                } else {
+                    line
+                };
+                format!("{}{}", new_indent, stripped)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[derive(serde::Deserialize)]
@@ -321,7 +366,9 @@ struct Cfg {
 
 impl Default for Cfg {
     fn default() -> Self {
-        Self { allow_comments: true }
+        Self {
+            allow_comments: true,
+        }
     }
 }
 

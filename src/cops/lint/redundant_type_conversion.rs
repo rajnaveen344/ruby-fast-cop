@@ -34,11 +34,7 @@ impl Cop for RedundantTypeConversion {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = RedundantTypeConversionVisitor {
             ctx,
             offenses: Vec::new(),
@@ -57,16 +53,30 @@ impl<'a> RedundantTypeConversionVisitor<'a> {
     fn check_call(&mut self, node: &ruby_prism::CallNode) {
         let method_name = node_name!(node);
         let method_str = method_name.as_ref();
-        if !CONVERSION_METHODS.contains(&method_str) { return; }
-        let receiver = match node.receiver() { Some(r) => r, None => return };
+        if !CONVERSION_METHODS.contains(&method_str) {
+            return;
+        }
+        let receiver = match node.receiver() {
+            Some(r) => r,
+            None => return,
+        };
 
-        if (method_str == "to_h" || method_str == "to_set") && self.has_block_or_block_pass(node) { return; }
+        if (method_str == "to_h" || method_str == "to_set") && self.has_block_or_block_pass(node) {
+            return;
+        }
         if let Some(args) = node.arguments() {
-            if args.arguments().iter().count() > 0 { return; }
+            if args.arguments().iter().count() > 0 {
+                return;
+            }
         }
 
-        if !check_receiver_redundant(method_str, &receiver, self.ctx) { return; }
-        let msg_loc = match node.message_loc() { Some(loc) => loc, None => return };
+        if !check_receiver_redundant(method_str, &receiver, self.ctx) {
+            return;
+        }
+        let msg_loc = match node.message_loc() {
+            Some(loc) => loc,
+            None => return,
+        };
 
         let offense = self.ctx.offense_with_range(
             "Lint/RedundantTypeConversion",
@@ -77,8 +87,11 @@ impl<'a> RedundantTypeConversionVisitor<'a> {
         );
 
         if let Some(dot) = node.call_operator_loc() {
-            let remove_end = node.closing_loc().map_or(msg_loc.end_offset(), |c| c.end_offset());
-            self.offenses.push(offense.with_correction(Correction::delete(dot.start_offset(), remove_end)));
+            let remove_end = node
+                .closing_loc()
+                .map_or(msg_loc.end_offset(), |c| c.end_offset());
+            self.offenses
+                .push(offense.with_correction(Correction::delete(dot.start_offset(), remove_end)));
         } else {
             self.offenses.push(offense);
         }
@@ -86,8 +99,11 @@ impl<'a> RedundantTypeConversionVisitor<'a> {
 
     fn has_block_or_block_pass(&self, node: &ruby_prism::CallNode) -> bool {
         node.block().is_some()
-            || node.arguments().map_or(false, |args|
-                args.arguments().iter().any(|a| matches!(a, ruby_prism::Node::BlockArgumentNode { .. })))
+            || node.arguments().map_or(false, |args| {
+                args.arguments()
+                    .iter()
+                    .any(|a| matches!(a, ruby_prism::Node::BlockArgumentNode { .. }))
+            })
     }
 }
 
@@ -129,13 +145,11 @@ fn is_literal_receiver(method: &str, receiver: &ruby_prism::Node) -> bool {
     match method {
         "to_s" => matches!(
             receiver,
-            ruby_prism::Node::StringNode { .. }
-                | ruby_prism::Node::InterpolatedStringNode { .. }
+            ruby_prism::Node::StringNode { .. } | ruby_prism::Node::InterpolatedStringNode { .. }
         ),
         "to_sym" => matches!(
             receiver,
-            ruby_prism::Node::SymbolNode { .. }
-                | ruby_prism::Node::InterpolatedSymbolNode { .. }
+            ruby_prism::Node::SymbolNode { .. } | ruby_prism::Node::InterpolatedSymbolNode { .. }
         ),
         "to_i" => matches!(receiver, ruby_prism::Node::IntegerNode { .. }),
         "to_f" => matches!(receiver, ruby_prism::Node::FloatNode { .. }),
@@ -204,8 +218,7 @@ fn constructor_suppresses_exceptions(call: &ruby_prism::CallNode) -> bool {
                         let value = assoc.value();
                         if let ruby_prism::Node::SymbolNode { .. } = &key {
                             let sym = key.as_symbol_node().unwrap();
-                            let sym_name =
-                                String::from_utf8_lossy(sym.unescaped().as_ref());
+                            let sym_name = String::from_utf8_lossy(sym.unescaped().as_ref());
                             if sym_name.as_ref() == "exception" {
                                 if let ruby_prism::Node::FalseNode { .. } = &value {
                                     return true;
@@ -274,29 +287,28 @@ fn is_class_constructor_for(
     match conversion_method {
         "to_s" => call_method == "new" && is_constant_named(class_node, "String"),
         "to_a" => {
-            (call_method == "new" || call_method == "[]")
-                && is_constant_named(class_node, "Array")
+            (call_method == "new" || call_method == "[]") && is_constant_named(class_node, "Array")
         }
         "to_h" => {
-            (call_method == "new" || call_method == "[]")
-                && is_constant_named(class_node, "Hash")
+            (call_method == "new" || call_method == "[]") && is_constant_named(class_node, "Hash")
         }
         "to_set" => {
-            (call_method == "new" || call_method == "[]")
-                && is_constant_named(class_node, "Set")
+            (call_method == "new" || call_method == "[]") && is_constant_named(class_node, "Set")
         }
         _ => false,
     }
 }
 
 fn is_chained_conversion(method: &str, receiver: &ruby_prism::Node) -> bool {
-    receiver.as_call_node().map_or(false, |call|
-        node_name!(call) == method)
+    receiver
+        .as_call_node()
+        .map_or(false, |call| node_name!(call) == method)
 }
 
 fn is_chained_to_typed_method(method: &str, receiver: &ruby_prism::Node) -> bool {
-    receiver.as_call_node().map_or(false, |call|
-        is_typed_method_for(method, &node_name!(call)))
+    receiver
+        .as_call_node()
+        .map_or(false, |call| is_typed_method_for(method, &node_name!(call)))
 }
 
 crate::register_cop!("Lint/RedundantTypeConversion", |_cfg| {

@@ -17,13 +17,20 @@ pub struct FirstArrayElementLineBreak {
 
 impl FirstArrayElementLineBreak {
     pub fn new(allow_implicit_array_literals: bool, allow_multiline_final_element: bool) -> Self {
-        Self { allow_implicit_array_literals, allow_multiline_final_element }
+        Self {
+            allow_implicit_array_literals,
+            allow_multiline_final_element,
+        }
     }
 }
 
 impl Cop for FirstArrayElementLineBreak {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_array(&self, node: &ruby_prism::ArrayNode, ctx: &CheckContext) -> Vec<Offense> {
         let bracketed = node.opening_loc().is_some();

@@ -18,7 +18,9 @@ pub struct StringLiteralsInInterpolation {
 
 impl StringLiteralsInInterpolation {
     pub fn new(style: EnforcedStyle) -> Self {
-        Self { enforced_style: style }
+        Self {
+            enforced_style: style,
+        }
     }
 
     fn to_single(s: &str) -> String {
@@ -107,11 +109,18 @@ impl InterpStringVisitor<'_> {
                 if is_double {
                     let corrected = StringLiteralsInInterpolation::to_single(src);
                     let msg = "Prefer single-quoted strings inside interpolations.";
-                    let correction = Correction::replace(loc.start_offset(), loc.end_offset(), corrected);
+                    let correction =
+                        Correction::replace(loc.start_offset(), loc.end_offset(), corrected);
                     self.offenses.push(
-                        self.ctx.offense_with_range(self.cop.name(), msg, self.cop.severity(),
-                            loc.start_offset(), loc.end_offset())
-                            .with_correction(correction)
+                        self.ctx
+                            .offense_with_range(
+                                self.cop.name(),
+                                msg,
+                                self.cop.severity(),
+                                loc.start_offset(),
+                                loc.end_offset(),
+                            )
+                            .with_correction(correction),
                     );
                 }
             }
@@ -119,11 +128,18 @@ impl InterpStringVisitor<'_> {
                 if is_single {
                     let corrected = StringLiteralsInInterpolation::to_double(src);
                     let msg = "Prefer double-quoted strings inside interpolations.";
-                    let correction = Correction::replace(loc.start_offset(), loc.end_offset(), corrected);
+                    let correction =
+                        Correction::replace(loc.start_offset(), loc.end_offset(), corrected);
                     self.offenses.push(
-                        self.ctx.offense_with_range(self.cop.name(), msg, self.cop.severity(),
-                            loc.start_offset(), loc.end_offset())
-                            .with_correction(correction)
+                        self.ctx
+                            .offense_with_range(
+                                self.cop.name(),
+                                msg,
+                                self.cop.severity(),
+                                loc.start_offset(),
+                                loc.end_offset(),
+                            )
+                            .with_correction(correction),
                     );
                 }
             }
@@ -146,7 +162,8 @@ impl Visit<'_> for InterpStringVisitor<'_> {
 }
 
 crate::register_cop!("Style/StringLiteralsInInterpolation", |cfg| {
-    let raw_style = cfg.get_cop_config("Style/StringLiteralsInInterpolation")
+    let raw_style = cfg
+        .get_cop_config("Style/StringLiteralsInInterpolation")
         .and_then(|c| c.enforced_style.as_ref())
         .map(|s| s.as_str().to_string());
     let style = match raw_style.as_deref() {

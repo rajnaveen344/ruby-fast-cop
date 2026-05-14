@@ -9,15 +9,24 @@ use ruby_prism::Visit;
 pub struct DuplicateCaseCondition;
 
 impl DuplicateCaseCondition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicateCaseCondition {
-    fn name(&self) -> &'static str { "Lint/DuplicateCaseCondition" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateCaseCondition"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = CaseVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = CaseVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -35,7 +44,10 @@ impl<'a> Visit<'_> for CaseVisitor<'a> {
             if let Some(when_node) = condition.as_when_node() {
                 for cond in when_node.conditions().iter() {
                     let loc = cond.location();
-                    let src = self.ctx.src(loc.start_offset(), loc.end_offset()).to_string();
+                    let src = self
+                        .ctx
+                        .src(loc.start_offset(), loc.end_offset())
+                        .to_string();
                     if seen.contains(&src) {
                         self.offenses.push(self.ctx.offense_with_range(
                             "Lint/DuplicateCaseCondition",

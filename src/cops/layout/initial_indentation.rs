@@ -10,11 +10,15 @@ use crate::offense::{Correction, Offense, Severity};
 pub struct InitialIndentation;
 
 impl InitialIndentation {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for InitialIndentation {
-    fn name(&self) -> &'static str { "Layout/InitialIndentation" }
+    fn name(&self) -> &'static str {
+        "Layout/InitialIndentation"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
@@ -23,7 +27,11 @@ impl Cop for InitialIndentation {
         }
 
         // Skip BOM if present (UTF-8 BOM is 3 bytes: 0xEF 0xBB 0xBF)
-        let bom_len = if source.starts_with('\u{FEFF}') { 3usize } else { 0 };
+        let bom_len = if source.starts_with('\u{FEFF}') {
+            3usize
+        } else {
+            0
+        };
         let effective = &source[bom_len..];
 
         // Find the first non-blank, non-comment line
@@ -49,7 +57,8 @@ impl Cop for InitialIndentation {
 
         // Count leading whitespace bytes on this line
         // For BOM lines: the BOM chars (3 bytes) don't count as whitespace indent
-        let indent_bytes: usize = line.chars()
+        let indent_bytes: usize = line
+            .chars()
             .take_while(|c| *c == ' ' || *c == '\t')
             .map(|c| c.len_utf8())
             .sum();
@@ -72,14 +81,20 @@ impl Cop for InitialIndentation {
         // Correction: delete all whitespace from start of first code line up to (not including) the token
         let ws_start = first_code_line_abs; // after BOM if any — already accounted for by bom_len above
         let correction = Correction::delete(ws_start, token_abs_start);
-        let offense = ctx.offense_with_range(
-            self.name(), msg, self.severity(),
-            token_abs_start,
-            token_abs_end,
-        ).with_correction(correction);
+        let offense = ctx
+            .offense_with_range(
+                self.name(),
+                msg,
+                self.severity(),
+                token_abs_start,
+                token_abs_end,
+            )
+            .with_correction(correction);
 
         vec![offense]
     }
 }
 
-crate::register_cop!("Layout/InitialIndentation", |_cfg| Some(Box::new(InitialIndentation::new())));
+crate::register_cop!("Layout/InitialIndentation", |_cfg| Some(Box::new(
+    InitialIndentation::new()
+)));

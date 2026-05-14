@@ -64,7 +64,8 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
     pub fn investigate(&mut self, program: &ruby_prism::ProgramNode) {
         let offset = program.location().start_offset();
         let end_offset = program.location().end_offset();
-        self.table.push_scope(offset, end_offset, ScopeType::TopLevel);
+        self.table
+            .push_scope(offset, end_offset, ScopeType::TopLevel);
         let stmts = program.statements();
         for stmt in stmts.body().iter() {
             self.process_node(&stmt);
@@ -114,13 +115,29 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                 let p = node.as_required_parameter_node().unwrap();
                 let name = name_str(&p.name());
                 let loc = p.location();
-                self.table.declare_argument(&name, self.is_in_method_scope(), false, false, false, loc.start_offset(), loc.end_offset());
+                self.table.declare_argument(
+                    &name,
+                    self.is_in_method_scope(),
+                    false,
+                    false,
+                    false,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                );
             }
             Node::OptionalParameterNode { .. } => {
                 let p = node.as_optional_parameter_node().unwrap();
                 let name = name_str(&p.name());
                 let name_loc = p.name_loc();
-                self.table.declare_argument(&name, self.is_in_method_scope(), false, false, false, name_loc.start_offset(), name_loc.end_offset());
+                self.table.declare_argument(
+                    &name,
+                    self.is_in_method_scope(),
+                    false,
+                    false,
+                    false,
+                    name_loc.start_offset(),
+                    name_loc.end_offset(),
+                );
                 // Process default value
                 self.process_node(&p.value());
             }
@@ -128,7 +145,15 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                 let p = node.as_rest_parameter_node().unwrap();
                 if let Some(name_loc) = p.name_loc() {
                     let name = String::from_utf8_lossy(name_loc.as_slice()).to_string();
-                    self.table.declare_argument(&name, self.is_in_method_scope(), false, false, false, name_loc.start_offset(), name_loc.end_offset());
+                    self.table.declare_argument(
+                        &name,
+                        self.is_in_method_scope(),
+                        false,
+                        false,
+                        false,
+                        name_loc.start_offset(),
+                        name_loc.end_offset(),
+                    );
                 }
             }
             Node::RequiredKeywordParameterNode { .. } => {
@@ -136,14 +161,30 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                 let name = name_str(&p.name()).trim_end_matches(':').to_string();
                 let name_loc = p.name_loc();
                 // name_loc includes trailing colon, subtract 1 for just the name
-                self.table.declare_argument(&name, self.is_in_method_scope(), true, false, false, name_loc.start_offset(), name_loc.end_offset() - 1);
+                self.table.declare_argument(
+                    &name,
+                    self.is_in_method_scope(),
+                    true,
+                    false,
+                    false,
+                    name_loc.start_offset(),
+                    name_loc.end_offset() - 1,
+                );
             }
             Node::OptionalKeywordParameterNode { .. } => {
                 let p = node.as_optional_keyword_parameter_node().unwrap();
                 let name = name_str(&p.name()).trim_end_matches(':').to_string();
                 let name_loc = p.name_loc();
                 // name_loc includes trailing colon, subtract 1 for just the name
-                self.table.declare_argument(&name, self.is_in_method_scope(), true, false, false, name_loc.start_offset(), name_loc.end_offset() - 1);
+                self.table.declare_argument(
+                    &name,
+                    self.is_in_method_scope(),
+                    true,
+                    false,
+                    false,
+                    name_loc.start_offset(),
+                    name_loc.end_offset() - 1,
+                );
                 // Process default value
                 self.process_node(&p.value());
             }
@@ -151,21 +192,48 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                 let p = node.as_keyword_rest_parameter_node().unwrap();
                 if let Some(name_loc) = p.name_loc() {
                     let name = String::from_utf8_lossy(name_loc.as_slice()).to_string();
-                    self.table.declare_argument(&name, self.is_in_method_scope(), false, false, false, name_loc.start_offset(), name_loc.end_offset());
+                    self.table.declare_argument(
+                        &name,
+                        self.is_in_method_scope(),
+                        false,
+                        false,
+                        false,
+                        name_loc.start_offset(),
+                        name_loc.end_offset(),
+                    );
                 }
             }
             Node::BlockParameterNode { .. } => {
                 let p = node.as_block_parameter_node().unwrap();
                 if let Some(name_loc) = p.name_loc() {
                     let name = String::from_utf8_lossy(name_loc.as_slice()).to_string();
-                    self.table.declare_argument(&name, self.is_in_method_scope(), false, true, false, name_loc.start_offset(), name_loc.end_offset());
+                    self.table.declare_argument(
+                        &name,
+                        self.is_in_method_scope(),
+                        false,
+                        true,
+                        false,
+                        name_loc.start_offset(),
+                        name_loc.end_offset(),
+                    );
                 }
             }
             Node::BlockLocalVariableNode { .. } => {
                 let p = node.as_block_local_variable_node().unwrap();
                 let name = name_str(&p.name());
                 let loc = p.location();
-                self.table.declare_argument(&name, false, false, false, true, loc.start_offset(), loc.end_offset());
+                self.table.declare_argument(
+                    &name,
+                    false,
+                    false,
+                    false,
+                    true,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                );
+            }
+            Node::MultiTargetNode { .. } => {
+                self.process_destructured_parameter_target(node);
             }
 
             // ── Scope-creating nodes ──
@@ -549,8 +617,12 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                     self.process_node(&stmts.as_node());
                 }
             }
-            Node::SingletonClassNode { .. } | Node::DefNode { .. } | Node::ClassNode { .. }
-            | Node::ModuleNode { .. } | Node::BlockNode { .. } | Node::LambdaNode { .. } => {
+            Node::SingletonClassNode { .. }
+            | Node::DefNode { .. }
+            | Node::ClassNode { .. }
+            | Node::ModuleNode { .. }
+            | Node::BlockNode { .. }
+            | Node::LambdaNode { .. } => {
                 // Already handled above
             }
             Node::ParametersNode { .. } => {
@@ -655,11 +727,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         self.table.reference_variable(&name);
 
         // RHS of op-assign is on a branch (OpAsgn right_body)
-        let branch = Branch::new(
-            node.location().start_offset(),
-            1,
-            BranchKind::OpAssign,
-        );
+        let branch = Branch::new(node.location().start_offset(), 1, BranchKind::OpAssign);
         self.table.push_branch(branch);
         self.process_node(&write.value());
         self.table.pop_branch();
@@ -690,11 +758,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         self.table.reference_variable(&name);
 
         // RHS of &&= is on a branch (AndAsgn right_body)
-        let branch = Branch::new(
-            node.location().start_offset(),
-            1,
-            BranchKind::AndAssign,
-        );
+        let branch = Branch::new(node.location().start_offset(), 1, BranchKind::AndAssign);
         self.table.push_branch(branch);
         self.process_node(&write.value());
         self.table.pop_branch();
@@ -722,11 +786,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         self.table.reference_variable(&name);
 
         // RHS of ||= is on a branch (OrAsgn right_body)
-        let branch = Branch::new(
-            node.location().start_offset(),
-            1,
-            BranchKind::OrAssign,
-        );
+        let branch = Branch::new(node.location().start_offset(), 1, BranchKind::OrAssign);
         self.table.push_branch(branch);
         self.process_node(&write.value());
         self.table.pop_branch();
@@ -801,6 +861,73 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         }
     }
 
+    fn process_destructured_parameter_target(&mut self, target: &Node) {
+        match target {
+            Node::RequiredParameterNode { .. } => {
+                let p = target.as_required_parameter_node().unwrap();
+                let name = name_str(&p.name());
+                let loc = p.location();
+                self.table.declare_argument(
+                    &name,
+                    self.is_in_method_scope(),
+                    false,
+                    false,
+                    false,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                );
+            }
+            Node::RestParameterNode { .. } => {
+                let p = target.as_rest_parameter_node().unwrap();
+                if let Some(name_loc) = p.name_loc() {
+                    let name = String::from_utf8_lossy(name_loc.as_slice()).to_string();
+                    self.table.declare_argument(
+                        &name,
+                        self.is_in_method_scope(),
+                        false,
+                        false,
+                        false,
+                        name_loc.start_offset(),
+                        name_loc.end_offset(),
+                    );
+                }
+            }
+            Node::LocalVariableTargetNode { .. } => {
+                let lv = target.as_local_variable_target_node().unwrap();
+                let name = name_str(&lv.name());
+                let loc = lv.location();
+                self.table.declare_argument(
+                    &name,
+                    self.is_in_method_scope(),
+                    false,
+                    false,
+                    false,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                );
+            }
+            Node::SplatNode { .. } => {
+                let splat = target.as_splat_node().unwrap();
+                if let Some(expr) = splat.expression() {
+                    self.process_destructured_parameter_target(&expr);
+                }
+            }
+            Node::MultiTargetNode { .. } => {
+                let mt = target.as_multi_target_node().unwrap();
+                for t in mt.lefts().iter() {
+                    self.process_destructured_parameter_target(&t);
+                }
+                if let Some(rest) = mt.rest() {
+                    self.process_destructured_parameter_target(&rest);
+                }
+                for t in mt.rights().iter() {
+                    self.process_destructured_parameter_target(&t);
+                }
+            }
+            _ => {}
+        }
+    }
+
     // ── Regexp named captures ──
 
     fn process_regexp_named_captures(&mut self, node: &Node) {
@@ -818,7 +945,9 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
             self.process_node(&recv);
         }
 
-        let regexp_loc = call.receiver().map(|r| (r.location().start_offset(), r.location().end_offset()));
+        let regexp_loc = call
+            .receiver()
+            .map(|r| (r.location().start_offset(), r.location().end_offset()));
 
         // Declare and assign capture variables
         for target in mw.targets().iter() {
@@ -827,7 +956,8 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                 if !self.table.variable_exist(&name) {
                     self.table.declare_variable(&name, false, false);
                 }
-                let (rs, re) = regexp_loc.unwrap_or((lv.location().start_offset(), lv.location().end_offset()));
+                let (rs, re) = regexp_loc
+                    .unwrap_or((lv.location().start_offset(), lv.location().end_offset()));
                 let name_start = lv.location().start_offset();
                 let name_end = lv.location().end_offset();
                 // Need to set regexp offsets on the assignment
@@ -864,10 +994,10 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         let is_twisted = matches!(
             node,
             Node::BlockNode { .. }
-            | Node::LambdaNode { .. }
-            | Node::ClassNode { .. }
-            | Node::SingletonClassNode { .. }
-            | Node::ModuleNode { .. }
+                | Node::LambdaNode { .. }
+                | Node::ClassNode { .. }
+                | Node::SingletonClassNode { .. }
+                | Node::ModuleNode { .. }
         ) || {
             // defs (def on an object) is also twisted
             if let Some(def) = node.as_def_node() {
@@ -1187,7 +1317,10 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                     // Skip this optimization for retry loops (begin/rescue/retry), where
                     // the operator assignment's return value may be used within the
                     // same expression (e.g., `fail if (count += 1) > 3`).
-                    if !is_retry_loop && !pure_read_names.contains(name) && loop_assignments.len() == 1 {
+                    if !is_retry_loop
+                        && !pure_read_names.contains(name)
+                        && loop_assignments.len() == 1
+                    {
                         continue;
                     }
 
@@ -1364,9 +1497,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
             if let Some(msg_loc) = call.message_loc() {
                 let method_name = String::from_utf8_lossy(msg_loc.as_slice()).to_string();
                 if method_name == "binding" {
-                    let has_args = call
-                        .arguments()
-                        .map_or(false, |a| a.arguments().len() > 0);
+                    let has_args = call.arguments().map_or(false, |a| a.arguments().len() > 0);
                     if !has_args {
                         // Mark all accessible variables as referenced
                         let vars = self.table.accessible_variables_mut();
@@ -1466,11 +1597,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
             self.in_modifier_condition = false;
         }
 
-        let branch = Branch::new(
-            node.location().start_offset(),
-            1,
-            BranchKind::If,
-        );
+        let branch = Branch::new(node.location().start_offset(), 1, BranchKind::If);
         self.table.push_branch(branch);
         if let Some(stmts) = unless.statements() {
             self.process_node(&stmts.as_node());
@@ -1478,11 +1605,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         self.table.pop_branch();
 
         if let Some(else_clause) = unless.else_clause() {
-            let branch = Branch::new(
-                node.location().start_offset(),
-                2,
-                BranchKind::If,
-            );
+            let branch = Branch::new(node.location().start_offset(), 2, BranchKind::If);
             self.table.push_branch(branch);
             self.process_node(&else_clause.as_node());
             self.table.pop_branch();
@@ -1501,11 +1624,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                 for cond in when_node.conditions().iter() {
                     self.process_node(&cond);
                 }
-                let branch = Branch::new(
-                    node.location().start_offset(),
-                    i + 1,
-                    BranchKind::Case,
-                );
+                let branch = Branch::new(node.location().start_offset(), i + 1, BranchKind::Case);
                 self.table.push_branch(branch);
                 if let Some(stmts) = when_node.statements() {
                     self.process_node(&stmts.as_node());
@@ -1540,11 +1659,8 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
                 // Process pattern variables
                 self.process_pattern_variables(&in_n.pattern());
 
-                let branch = Branch::new(
-                    node.location().start_offset(),
-                    i + 1,
-                    BranchKind::CaseMatch,
-                );
+                let branch =
+                    Branch::new(node.location().start_offset(), i + 1, BranchKind::CaseMatch);
                 self.table.push_branch(branch);
                 if let Some(stmts) = in_n.statements() {
                     self.process_node(&stmts.as_node());
@@ -1554,11 +1670,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         }
 
         if let Some(else_clause) = case_match.else_clause() {
-            let branch = Branch::new(
-                node.location().start_offset(),
-                100,
-                BranchKind::CaseMatch,
-            );
+            let branch = Branch::new(node.location().start_offset(), 100, BranchKind::CaseMatch);
             self.table.push_branch(branch);
             if let Some(stmts) = else_clause.statements() {
                 self.process_node(&stmts.as_node());
@@ -1572,11 +1684,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
         // Left always executes
         self.process_node(&and.left());
         // Right is conditional
-        let branch = Branch::new(
-            node.location().start_offset(),
-            1,
-            BranchKind::And,
-        );
+        let branch = Branch::new(node.location().start_offset(), 1, BranchKind::And);
         self.table.push_branch(branch);
         self.process_node(&and.right());
         self.table.pop_branch();
@@ -1585,11 +1693,7 @@ impl<'a, H: VariableForceHook> VariableForceDispatcher<'a, H> {
     fn process_or(&mut self, node: &Node) {
         let or = node.as_or_node().unwrap();
         self.process_node(&or.left());
-        let branch = Branch::new(
-            node.location().start_offset(),
-            1,
-            BranchKind::Or,
-        );
+        let branch = Branch::new(node.location().start_offset(), 1, BranchKind::Or);
         self.table.push_branch(branch);
         self.process_node(&or.right());
         self.table.pop_branch();
@@ -1762,10 +1866,7 @@ impl<'a, 'b, H: VariableForceHook> Visit<'_> for FallbackVisitor<'a, 'b, H> {
         );
     }
 
-    fn visit_local_variable_or_write_node(
-        &mut self,
-        node: &ruby_prism::LocalVariableOrWriteNode,
-    ) {
+    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
         let name = name_str(&node.name());
         if !self.dispatcher.table.variable_exist(&name) {
             self.dispatcher.table.declare_variable(&name, false, false);
@@ -1863,8 +1964,15 @@ impl Visit<'_> for PureReadCollector<'_> {
 }
 
 /// Collect variable refs and assignment offsets in a loop body.
-fn collect_loop_refs(node: &Node, ref_names: &mut HashSet<String>, assign_offsets: &mut HashSet<usize>) {
-    let mut collector = LoopRefCollector { ref_names, assign_offsets };
+fn collect_loop_refs(
+    node: &Node,
+    ref_names: &mut HashSet<String>,
+    assign_offsets: &mut HashSet<usize>,
+) {
+    let mut collector = LoopRefCollector {
+        ref_names,
+        assign_offsets,
+    };
     collector.visit(node);
 }
 
@@ -1905,10 +2013,7 @@ impl Visit<'_> for LoopRefCollector<'_> {
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
 
-    fn visit_local_variable_or_write_node(
-        &mut self,
-        node: &ruby_prism::LocalVariableOrWriteNode,
-    ) {
+    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode) {
         let name = name_str(&node.name());
         self.ref_names.insert(name);
         self.assign_offsets.insert(node.location().start_offset());

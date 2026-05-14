@@ -12,15 +12,24 @@ const NO_ARG_ALGORITHM: &[&str] = &["BF", "DES", "IDEA", "RC4"];
 pub struct DeprecatedOpenSSLConstant;
 
 impl DeprecatedOpenSSLConstant {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DeprecatedOpenSSLConstant {
-    fn name(&self) -> &'static str { "Lint/DeprecatedOpenSSLConstant" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DeprecatedOpenSSLConstant"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -77,7 +86,8 @@ impl<'a> Visitor<'a> {
         }
 
         // Build message and correction
-        let original_src = &self.ctx.source[node.location().start_offset()..node.location().end_offset()];
+        let original_src =
+            &self.ctx.source[node.location().start_offset()..node.location().end_offset()];
         let replacement_args = build_replacement_args(node, &algo_info, self.ctx.source);
         let parent_constant = format!("OpenSSL::{}", algo_info.class);
 
@@ -86,7 +96,13 @@ impl<'a> Visitor<'a> {
             parent_constant, method_str, replacement_args, original_src
         );
 
-        let correction = build_correction(node, &algo_info, method_str, &replacement_args, self.ctx.source);
+        let correction = build_correction(
+            node,
+            &algo_info,
+            method_str,
+            &replacement_args,
+            self.ctx.source,
+        );
 
         let start = node.location().start_offset();
         let end = node.location().end_offset();
@@ -139,7 +155,8 @@ fn extract_algo_info(node: &Node, source: &str) -> Option<AlgoInfo> {
         }
         Node::ConstantPathNode { .. } => {
             // Could be ::OpenSSL — get source
-            let src = &source[grandparent.location().start_offset()..grandparent.location().end_offset()];
+            let src =
+                &source[grandparent.location().start_offset()..grandparent.location().end_offset()];
             src.trim_start_matches("::").to_string()
         }
         _ => return None,
@@ -157,7 +174,10 @@ fn build_replacement_args(node: &ruby_prism::CallNode, algo: &AlgoInfo, source: 
     let method_str = method.as_ref();
 
     // Get arguments
-    let args: Vec<Node> = node.arguments().map(|a| a.arguments().iter().collect()).unwrap_or_default();
+    let args: Vec<Node> = node
+        .arguments()
+        .map(|a| a.arguments().iter().collect())
+        .unwrap_or_default();
 
     if algo.class == "Cipher" {
         if algo.algo_name == "Cipher" {
@@ -173,9 +193,10 @@ fn build_replacement_args(node: &ruby_prism::CallNode, algo: &AlgoInfo, source: 
         // Digest
         let algo_quoted = format!("'{}'", algo.algo_name);
         if method_str == "digest" {
-            let rest: Vec<String> = args.iter().map(|a| {
-                source[a.location().start_offset()..a.location().end_offset()].to_string()
-            }).collect();
+            let rest: Vec<String> = args
+                .iter()
+                .map(|a| source[a.location().start_offset()..a.location().end_offset()].to_string())
+                .collect();
             if rest.is_empty() {
                 algo_quoted
             } else {
@@ -199,9 +220,14 @@ fn build_cipher_args(algo_name: &str, args: &[Node], source: &str) -> String {
     }
 
     let size_and_mode: Vec<String> = sanitize_arguments(args, source);
-    let mode = if size_and_mode.is_empty() { vec!["cbc".to_string()] } else { vec![] };
+    let mode = if size_and_mode.is_empty() {
+        vec!["cbc".to_string()]
+    } else {
+        vec![]
+    };
 
-    let combined: Vec<String> = algo_parts.iter()
+    let combined: Vec<String> = algo_parts
+        .iter()
         .map(|s| s.to_lowercase())
         .chain(size_and_mode.iter().map(|s| s.to_lowercase()))
         .chain(mode.into_iter())
@@ -215,7 +241,8 @@ fn parse_algo_name(name: &str) -> Vec<String> {
     // e.g. "AES128" → ["AES", "128"], "AES" → ["AES"], "AES256" → ["AES", "256"]
     // Scan in groups of 3 chars as RuboCop does: name.scan(/.{3}/).join('-')
     // Actually RuboCop uses scan(/.{3}/) which gives chunks of 3
-    let chunks: Vec<String> = name.as_bytes()
+    let chunks: Vec<String> = name
+        .as_bytes()
         .chunks(3)
         .map(|c| String::from_utf8_lossy(c).into_owned())
         .collect();
@@ -235,7 +262,10 @@ fn sanitize_arguments(args: &[Node], source: &str) -> Vec<String> {
             Node::SymbolNode { .. } => {
                 let src = &source[arg.location().start_offset()..arg.location().end_offset()];
                 // Strip leading `:` and quotes
-                src.trim_start_matches(':').trim_matches('\'').trim_matches('"').to_string()
+                src.trim_start_matches(':')
+                    .trim_matches('\'')
+                    .trim_matches('"')
+                    .to_string()
             }
             _ => {
                 let src = &source[arg.location().start_offset()..arg.location().end_offset()];
@@ -293,8 +323,16 @@ fn build_correction(
     use crate::offense::Edit;
 
     let edits = vec![
-        Edit { start_offset: parent_end, end_offset: receiver_end, replacement: String::new() },
-        Edit { start_offset: dot_end, end_offset: node_end, replacement: new_method_call },
+        Edit {
+            start_offset: parent_end,
+            end_offset: receiver_end,
+            replacement: String::new(),
+        },
+        Edit {
+            start_offset: dot_end,
+            end_offset: node_end,
+            replacement: new_method_call,
+        },
     ];
 
     // Also need to include the `.` itself or the space before method name?
@@ -313,4 +351,6 @@ impl Visit<'_> for Visitor<'_> {
     }
 }
 
-crate::register_cop!("Lint/DeprecatedOpenSSLConstant", |_cfg| Some(Box::new(DeprecatedOpenSSLConstant::new())));
+crate::register_cop!("Lint/DeprecatedOpenSSLConstant", |_cfg| Some(Box::new(
+    DeprecatedOpenSSLConstant::new()
+)));

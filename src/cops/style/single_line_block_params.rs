@@ -17,7 +17,9 @@ pub struct SingleLineBlockParams {
 
 impl SingleLineBlockParams {
     pub fn new() -> Self {
-        Self { methods: Vec::new() }
+        Self {
+            methods: Vec::new(),
+        }
     }
 
     pub fn with_methods(methods: Vec<(String, Vec<String>)>) -> Self {
@@ -144,13 +146,12 @@ impl Cop for SingleLineBlockParams {
             _ => return vec![],
         };
 
-        let message = format!(
-            "Name `{}` block params `|{}|`.",
-            method_name, joined
-        );
+        let message = format!("Name `{}` block params `|{}|`.", method_name, joined);
 
         // Build correction: replace |old_params| with |new_params|, rename lvar uses in body
-        let name_map: Vec<(String, String)> = actual.iter().zip(preferred.iter())
+        let name_map: Vec<(String, String)> = actual
+            .iter()
+            .zip(preferred.iter())
             .filter(|(a, p)| a != p)
             .map(|(a, p)| (a.clone(), p.clone()))
             .collect();
@@ -173,7 +174,8 @@ impl Cop for SingleLineBlockParams {
         }
 
         let correction = Correction { edits };
-        vec![ctx.offense_with_range(COP_NAME, &message, Severity::Convention, po_start, pc_end)
+        vec![ctx
+            .offense_with_range(COP_NAME, &message, Severity::Convention, po_start, pc_end)
             .with_correction(correction)]
     }
 }
@@ -208,9 +210,11 @@ crate::register_cop!("Style/SingleLineBlockParams", |cfg| {
                 if let Some(map) = item.as_mapping() {
                     if let Some((k, v)) = map.iter().next() {
                         let key = k.as_str().map(String::from);
-                        let names: Option<Vec<String>> = v
-                            .as_sequence()
-                            .map(|s| s.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+                        let names: Option<Vec<String>> = v.as_sequence().map(|s| {
+                            s.iter()
+                                .filter_map(|x| x.as_str().map(String::from))
+                                .collect()
+                        });
                         if let (Some(k), Some(names)) = (key, names) {
                             out.push((k, names));
                         }

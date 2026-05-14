@@ -22,7 +22,10 @@ impl NestedMethodDefinition {
     }
 
     pub fn with_config(allowed_methods: Vec<String>, allowed_patterns: Vec<String>) -> Self {
-        Self { allowed_methods, allowed_patterns }
+        Self {
+            allowed_methods,
+            allowed_patterns,
+        }
     }
 }
 
@@ -78,16 +81,26 @@ impl<'a> Visitor<'a> {
     fn is_eval_or_exec_call(&self, call: &ruby_prism::CallNode) -> bool {
         matches!(
             node_name!(call).as_ref(),
-            "instance_eval" | "class_eval" | "module_eval"
-                | "instance_exec" | "class_exec" | "module_exec"
+            "instance_eval"
+                | "class_eval"
+                | "module_eval"
+                | "instance_exec"
+                | "class_exec"
+                | "module_exec"
         )
     }
 
     /// Class.new / Module.new / Struct.new / Data.define, optionally ::-prefixed.
     fn is_class_constructor(&self, call: &ruby_prism::CallNode) -> bool {
         let method = node_name!(call).to_string();
-        let recv = match call.receiver() { Some(r) => r, None => return false };
-        let recv_name = match Self::const_name(&recv) { Some(n) => n, None => return false };
+        let recv = match call.receiver() {
+            Some(r) => r,
+            None => return false,
+        };
+        let recv_name = match Self::const_name(&recv) {
+            Some(n) => n,
+            None => return false,
+        };
 
         match (recv_name.as_str(), method.as_str()) {
             ("Class", "new") | ("Module", "new") | ("Struct", "new") => true,
@@ -104,7 +117,8 @@ impl<'a> Visitor<'a> {
             }
             Node::ConstantPathNode { .. } => {
                 let path = node.as_constant_path_node().unwrap();
-                path.name().map(|id| String::from_utf8_lossy(id.as_slice()).to_string())
+                path.name()
+                    .map(|id| String::from_utf8_lossy(id.as_slice()).to_string())
             }
             _ => None,
         }
@@ -131,7 +145,9 @@ impl<'a> Visitor<'a> {
 impl<'a> Visit<'_> for Visitor<'a> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
         // Check receiver type: defs (def self.foo / def obj.foo)
-        let allowed_subject = node.receiver().map_or(false, |r| Self::allowed_subject_type(&r));
+        let allowed_subject = node
+            .receiver()
+            .map_or(false, |r| Self::allowed_subject_type(&r));
 
         // Only report if (a) inside another def, (b) not under any scoping block/sclass,
         // and (c) this def isn't a "dynamic subject" defs (var/const/call).
@@ -190,5 +206,8 @@ struct Cfg {
 
 crate::register_cop!("Lint/NestedMethodDefinition", |cfg| {
     let c: Cfg = cfg.typed("Lint/NestedMethodDefinition");
-    Some(Box::new(NestedMethodDefinition::with_config(c.allowed_methods, c.allowed_patterns)))
+    Some(Box::new(NestedMethodDefinition::with_config(
+        c.allowed_methods,
+        c.allowed_patterns,
+    )))
 });

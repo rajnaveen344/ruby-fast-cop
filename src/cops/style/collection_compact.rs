@@ -12,17 +12,25 @@ pub struct CollectionCompact {
 }
 
 impl Default for CollectionCompact {
-    fn default() -> Self { Self { allowed_receivers: vec![] } }
+    fn default() -> Self {
+        Self {
+            allowed_receivers: vec![],
+        }
+    }
 }
 
 impl CollectionCompact {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     pub fn with_config(allowed_receivers: Vec<String>) -> Self {
         Self { allowed_receivers }
     }
 }
 
-fn bang(name: &str) -> bool { name.ends_with('!') }
+fn bang(name: &str) -> bool {
+    name.ends_with('!')
+}
 
 fn is_select_filter(m: &str) -> bool {
     matches!(m, "select" | "select!" | "filter" | "filter!")
@@ -35,7 +43,9 @@ fn block_single_param_name(block: &ruby_prism::BlockNode) -> Option<String> {
             let bp = params.as_block_parameters_node()?;
             let inner = bp.parameters()?;
             let reqs: Vec<_> = inner.requireds().iter().collect();
-            if reqs.is_empty() { return None; }
+            if reqs.is_empty() {
+                return None;
+            }
             // RuboCop matches `(args ...)` but validates `args.last.source == receiver.source`,
             // so the last required param name must match the local variable used in `.nil?`.
             let rp = reqs.last()?.as_required_parameter_node()?;
@@ -52,10 +62,20 @@ fn block_single_param_name(block: &ruby_prism::BlockNode) -> Option<String> {
 
 /// Check node is `x.nil?` or `x&.nil?` where x matches `name`.
 fn is_nil_check(node: &Node, name: &str) -> bool {
-    let c = match node.as_call_node() { Some(c) => c, None => return false };
-    if node_name!(c) != "nil?" { return false; }
-    if c.arguments().is_some() { return false; }
-    let recv = match c.receiver() { Some(r) => r, None => return false };
+    let c = match node.as_call_node() {
+        Some(c) => c,
+        None => return false,
+    };
+    if node_name!(c) != "nil?" {
+        return false;
+    }
+    if c.arguments().is_some() {
+        return false;
+    }
+    let recv = match c.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
     match &recv {
         Node::LocalVariableReadNode { .. } => {
             node_name!(recv.as_local_variable_read_node().unwrap()) == name
@@ -71,15 +91,25 @@ fn is_nil_check(node: &Node, name: &str) -> bool {
 
 /// Check node is `!x.nil?` or `x.nil?.!` or `x&.nil?&.!` or `!(x.nil?)`.
 fn is_not_nil(node: &Node, name: &str) -> bool {
-    let c = match node.as_call_node() { Some(c) => c, None => return false };
-    if node_name!(c) != "!" { return false; }
-    let recv = match c.receiver() { Some(r) => r, None => return false };
+    let c = match node.as_call_node() {
+        Some(c) => c,
+        None => return false,
+    };
+    if node_name!(c) != "!" {
+        return false;
+    }
+    let recv = match c.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
     // unwrap parens
     if let Some(p) = recv.as_parentheses_node() {
         if let Some(b) = p.body() {
             if let Some(s) = b.as_statements_node() {
                 let stmts: Vec<_> = s.body().iter().collect();
-                if stmts.len() == 1 { return is_nil_check(&stmts[0], name); }
+                if stmts.len() == 1 {
+                    return is_nil_check(&stmts[0], name);
+                }
             }
         }
         return false;
@@ -103,20 +133,34 @@ fn receiver_source<'a>(call: &CallNode, source: &'a str) -> Option<&'a str> {
 }
 
 fn receiver_matches_allowed(call: &CallNode, source: &str, allowed: &[String]) -> bool {
-    if allowed.is_empty() { return false; }
-    let recv = match call.receiver() { Some(r) => r, None => return false };
-    let src = match receiver_source(call, source) { Some(s) => s, None => return false };
-    if allowed.iter().any(|a| a == src) { return true; }
+    if allowed.is_empty() {
+        return false;
+    }
+    let recv = match call.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
+    let src = match receiver_source(call, source) {
+        Some(s) => s,
+        None => return false,
+    };
+    if allowed.iter().any(|a| a == src) {
+        return true;
+    }
     if let Some(c) = recv.as_call_node() {
         let mn = node_name!(c).into_owned();
-        if allowed.iter().any(|a| *a == mn) { return true; }
+        if allowed.iter().any(|a| *a == mn) {
+            return true;
+        }
         let mut cur = c;
         loop {
             match cur.receiver() {
                 Some(inner) => {
                     if let Some(cc) = inner.as_call_node() {
                         let nn = node_name!(cc).into_owned();
-                        if allowed.iter().any(|a| *a == nn) { return true; }
+                        if allowed.iter().any(|a| *a == nn) {
+                            return true;
+                        }
                         cur = cc;
                     } else {
                         break;
@@ -141,15 +185,25 @@ fn is_nil_or_nilclass_const(node: &Node) -> bool {
         }
         Node::ConstantPathNode { .. } => {
             let cp = node.as_constant_path_node().unwrap();
-            if cp.parent().is_some() { return false; }
-            cp.name().map_or(false, |n| String::from_utf8_lossy(n.as_slice()) == "NilClass")
+            if cp.parent().is_some() {
+                return false;
+            }
+            cp.name().map_or(false, |n| {
+                String::from_utf8_lossy(n.as_slice()) == "NilClass"
+            })
         }
         _ => false,
     }
 }
 
-fn emit_offense(cop_name: &'static str, ctx: &CheckContext,
-                start: usize, end: usize, bad_src: String, is_bang: bool) -> Vec<Offense> {
+fn emit_offense(
+    cop_name: &'static str,
+    ctx: &CheckContext,
+    start: usize,
+    end: usize,
+    bad_src: String,
+    is_bang: bool,
+) -> Vec<Offense> {
     let good = if is_bang { "compact!" } else { "compact" };
     let message = format!("Use `{}` instead of `{}`.", good, bad_src);
     let mut off = ctx.offense_with_range(cop_name, &message, Severity::Convention, start, end);
@@ -158,27 +212,51 @@ fn emit_offense(cop_name: &'static str, ctx: &CheckContext,
 }
 
 impl Cop for CollectionCompact {
-    fn name(&self) -> &'static str { "Style/CollectionCompact" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/CollectionCompact"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
         let m: &str = &method;
-        if !matches!(m, "reject" | "reject!" | "select" | "select!" | "filter" | "filter!" | "grep_v") {
+        if !matches!(
+            m,
+            "reject" | "reject!" | "select" | "select!" | "filter" | "filter!" | "grep_v"
+        ) {
             return vec![];
         }
-        if node.receiver().is_none() { return vec![]; }
+        if node.receiver().is_none() {
+            return vec![];
+        }
         // minimum_target_ruby_version 2.4
-        if !ctx.ruby_version_at_least(2, 4) { return vec![]; }
-        if matches!(m, "filter" | "filter!") && !ctx.ruby_version_at_least(2, 6) { return vec![]; }
-        if receiver_matches_allowed(node, ctx.source, &self.allowed_receivers) { return vec![]; }
-        if receiver_is_to_enum_or_lazy(node) && !ctx.ruby_version_at_least(3, 1) { return vec![]; }
+        if !ctx.ruby_version_at_least(2, 4) {
+            return vec![];
+        }
+        if matches!(m, "filter" | "filter!") && !ctx.ruby_version_at_least(2, 6) {
+            return vec![];
+        }
+        if receiver_matches_allowed(node, ctx.source, &self.allowed_receivers) {
+            return vec![];
+        }
+        if receiver_is_to_enum_or_lazy(node) && !ctx.ruby_version_at_least(3, 1) {
+            return vec![];
+        }
 
         if m == "grep_v" {
-            let args = match node.arguments() { Some(a) => a, None => return vec![] };
+            let args = match node.arguments() {
+                Some(a) => a,
+                None => return vec![],
+            };
             let arg_list: Vec<_> = args.arguments().iter().collect();
-            if arg_list.len() != 1 { return vec![]; }
-            if !is_nil_or_nilclass_const(&arg_list[0]) { return vec![]; }
+            if arg_list.len() != 1 {
+                return vec![];
+            }
+            if !is_nil_or_nilclass_const(&arg_list[0]) {
+                return vec![];
+            }
             let sel = node.message_loc().expect("selector");
             let start = sel.start_offset();
             let end = node.location().end_offset();
@@ -192,25 +270,50 @@ impl Cop for CollectionCompact {
                     if let Some(expr) = ba.expression() {
                         if let Some(s) = expr.as_symbol_node() {
                             if let Some(v) = s.value_loc() {
-                                let raw = ctx.source.get(v.start_offset()..v.end_offset()).unwrap_or("");
-                                if raw != "nil?" { return vec![]; }
+                                let raw = ctx
+                                    .source
+                                    .get(v.start_offset()..v.end_offset())
+                                    .unwrap_or("");
+                                if raw != "nil?" {
+                                    return vec![];
+                                }
                                 let sel = node.message_loc().expect("sel");
                                 let start = sel.start_offset();
                                 let end = node.location().end_offset();
                                 let bad_src = ctx.source[start..end].to_string();
-                                return emit_offense(self.name(), ctx, start, end, bad_src, bang(m));
+                                return emit_offense(
+                                    self.name(),
+                                    ctx,
+                                    start,
+                                    end,
+                                    bad_src,
+                                    bang(m),
+                                );
                             }
                         }
                     }
                     return vec![];
                 }
                 if let Some(block) = blk_any.as_block_node() {
-                    let pname = match block_single_param_name(&block) { Some(n) => n, None => return vec![] };
-                    let body = match block.body() { Some(b) => b, None => return vec![] };
-                    let stmts = match body.as_statements_node() { Some(s) => s, None => return vec![] };
+                    let pname = match block_single_param_name(&block) {
+                        Some(n) => n,
+                        None => return vec![],
+                    };
+                    let body = match block.body() {
+                        Some(b) => b,
+                        None => return vec![],
+                    };
+                    let stmts = match body.as_statements_node() {
+                        Some(s) => s,
+                        None => return vec![],
+                    };
                     let lst: Vec<_> = stmts.body().iter().collect();
-                    if lst.len() != 1 { return vec![]; }
-                    if !is_nil_check(&lst[0], &pname) { return vec![]; }
+                    if lst.len() != 1 {
+                        return vec![];
+                    }
+                    if !is_nil_check(&lst[0], &pname) {
+                        return vec![];
+                    }
                     let sel = node.message_loc().expect("sel");
                     let start = sel.start_offset();
                     let end = blk_any.location().end_offset();
@@ -222,14 +325,33 @@ impl Cop for CollectionCompact {
         }
 
         if is_select_filter(m) {
-            let blk_any = match node.block() { Some(b) => b, None => return vec![] };
-            let block = match blk_any.as_block_node() { Some(b) => b, None => return vec![] };
-            let pname = match block_single_param_name(&block) { Some(n) => n, None => return vec![] };
-            let body = match block.body() { Some(b) => b, None => return vec![] };
-            let stmts = match body.as_statements_node() { Some(s) => s, None => return vec![] };
+            let blk_any = match node.block() {
+                Some(b) => b,
+                None => return vec![],
+            };
+            let block = match blk_any.as_block_node() {
+                Some(b) => b,
+                None => return vec![],
+            };
+            let pname = match block_single_param_name(&block) {
+                Some(n) => n,
+                None => return vec![],
+            };
+            let body = match block.body() {
+                Some(b) => b,
+                None => return vec![],
+            };
+            let stmts = match body.as_statements_node() {
+                Some(s) => s,
+                None => return vec![],
+            };
             let lst: Vec<_> = stmts.body().iter().collect();
-            if lst.len() != 1 { return vec![]; }
-            if !is_not_nil(&lst[0], &pname) { return vec![]; }
+            if lst.len() != 1 {
+                return vec![];
+            }
+            if !is_not_nil(&lst[0], &pname) {
+                return vec![];
+            }
             let sel = node.message_loc().expect("sel");
             let start = sel.start_offset();
             let end = blk_any.location().end_offset();
@@ -249,5 +371,7 @@ struct Cfg {
 
 crate::register_cop!("Style/CollectionCompact", |cfg| {
     let c: Cfg = cfg.typed("Style/CollectionCompact");
-    Some(Box::new(CollectionCompact::with_config(c.allowed_receivers)))
+    Some(Box::new(CollectionCompact::with_config(
+        c.allowed_receivers,
+    )))
 });

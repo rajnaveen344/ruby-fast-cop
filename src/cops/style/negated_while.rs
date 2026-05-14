@@ -4,8 +4,8 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/style/negated_while.rb
 //! Mixin: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/mixin/negative_conditional.rb
 
-use crate::cops::{CheckContext, Cop};
 use crate::cops::style::negated_if::build_correction;
+use crate::cops::{CheckContext, Cop};
 use crate::helpers::negative_conditional::{match_negative_condition, MSG};
 use crate::offense::{Offense, Severity};
 
@@ -37,7 +37,13 @@ impl NegatedWhile {
             .replace("%<current>s", keyword);
 
         let offense = ctx
-            .offense_with_range(COP_NAME, &message, Severity::Convention, node_start, node_end)
+            .offense_with_range(
+                COP_NAME,
+                &message,
+                Severity::Convention,
+                node_start,
+                node_end,
+            )
             .with_correction(build_correction(
                 kw_start,
                 kw_end,

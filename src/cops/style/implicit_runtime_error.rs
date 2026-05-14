@@ -71,4 +71,6 @@ impl Cop for ImplicitRuntimeError {
     }
 }
 
-crate::register_cop!("Style/ImplicitRuntimeError", |_cfg| Some(Box::new(ImplicitRuntimeError::new())));
+crate::register_cop!("Style/ImplicitRuntimeError", |_cfg| Some(Box::new(
+    ImplicitRuntimeError::new()
+)));

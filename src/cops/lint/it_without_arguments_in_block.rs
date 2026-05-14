@@ -14,7 +14,9 @@ const MSG: &str = "`it` calls without arguments will refer to the first block pa
 pub struct ItWithoutArgumentsInBlock;
 
 impl ItWithoutArgumentsInBlock {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 /// Block has no explicit parameters or delimiters (e.g. `foo { ... }` but not
@@ -25,7 +27,9 @@ fn block_args_empty_and_without_delimiters(block: &BlockNode) -> bool {
         Some(p) => {
             // Prism synthesizes ItParametersNode when `it` appears in a block
             // that has no explicit params — treat as empty.
-            if p.as_it_parameters_node().is_some() { return true; }
+            if p.as_it_parameters_node().is_some() {
+                return true;
+            }
             if let Some(bp) = p.as_block_parameters_node() {
                 return bp.opening_loc().is_none()
                     && bp.parameters().is_none()
@@ -62,8 +66,11 @@ impl<'a> Visit<'_> for V<'a> {
         {
             let loc = node.location();
             self.offenses.push(self.ctx.offense_with_range(
-                "Lint/ItWithoutArgumentsInBlock", MSG, Severity::Warning,
-                loc.start_offset(), loc.end_offset(),
+                "Lint/ItWithoutArgumentsInBlock",
+                MSG,
+                Severity::Warning,
+                loc.start_offset(),
+                loc.end_offset(),
             ));
         }
         ruby_prism::visit_call_node(self, node);
@@ -76,21 +83,34 @@ impl<'a> Visit<'_> for V<'a> {
         if self.block_stack.last().copied().unwrap_or(false) {
             let loc = node.location();
             self.offenses.push(self.ctx.offense_with_range(
-                "Lint/ItWithoutArgumentsInBlock", MSG, Severity::Warning,
-                loc.start_offset(), loc.end_offset(),
+                "Lint/ItWithoutArgumentsInBlock",
+                MSG,
+                Severity::Warning,
+                loc.start_offset(),
+                loc.end_offset(),
             ));
         }
     }
 }
 
 impl Cop for ItWithoutArgumentsInBlock {
-    fn name(&self) -> &'static str { "Lint/ItWithoutArgumentsInBlock" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/ItWithoutArgumentsInBlock"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // `maximum_target_ruby_version 3.3` in RuboCop: skip when >= 3.4.
-        if ctx.ruby_version_at_least(3, 4) { return vec![] }
-        let mut v = V { ctx, block_stack: Vec::new(), offenses: Vec::new() };
+        if ctx.ruby_version_at_least(3, 4) {
+            return vec![];
+        }
+        let mut v = V {
+            ctx,
+            block_stack: Vec::new(),
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }

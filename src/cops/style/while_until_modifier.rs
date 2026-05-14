@@ -28,16 +28,25 @@ impl Default for WhileUntilModifier {
 }
 
 impl WhileUntilModifier {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn with_config(max_line_length: usize, line_length_enabled: bool) -> Self {
-        Self { max_line_length, line_length_enabled }
+        Self {
+            max_line_length,
+            line_length_enabled,
+        }
     }
 }
 
 impl Cop for WhileUntilModifier {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
@@ -71,20 +80,28 @@ impl<'a> Visitor<'a> {
     ) {
         // modifier_form? — no end keyword = already modifier form
         let is_modifier = end_keyword_loc.is_none();
-        if is_modifier { return; }
+        if is_modifier {
+            return;
+        }
 
         // non_eligible_body
         let body_items: Vec<Node> = statements
             .as_ref()
             .map(|s| s.body().iter().collect())
             .unwrap_or_default();
-        if body_items.is_empty() { return; }
-        if body_items.len() > 1 { return; } // begin_type equivalent — multiple stmts
+        if body_items.is_empty() {
+            return;
+        }
+        if body_items.len() > 1 {
+            return;
+        } // begin_type equivalent — multiple stmts
 
         // nonempty_line_count > 3
         let node_src = &self.ctx.source[node_start..node_end];
         let non_empty_line_count = node_src.lines().filter(|l| !l.trim().is_empty()).count();
-        if non_empty_line_count > 3 { return; }
+        if non_empty_line_count > 3 {
+            return;
+        }
 
         // line_with_comment on last line (end line)
         if let Some(end_loc) = &end_keyword_loc {
@@ -97,7 +114,8 @@ impl<'a> Visitor<'a> {
         }
 
         // first_line_comment + code_after
-        let first_line_has_comment = self.line_has_comment(self.ctx.line_of(keyword_loc.start_offset()));
+        let first_line_has_comment =
+            self.line_has_comment(self.ctx.line_of(keyword_loc.start_offset()));
         if first_line_has_comment && self.has_code_after_end(&end_keyword_loc) {
             return;
         }
@@ -112,25 +130,40 @@ impl<'a> Visitor<'a> {
         }
 
         // condition has lvasgn
-        if has_lvasgn_in_condition(predicate) { return; }
+        if has_lvasgn_in_condition(predicate) {
+            return;
+        }
 
         // modifier fits on single line
-        if !self.modifier_fits(keyword, keyword_loc.start_offset(), predicate, &body_items, &end_keyword_loc) {
+        if !self.modifier_fits(
+            keyword,
+            keyword_loc.start_offset(),
+            predicate,
+            &body_items,
+            &end_keyword_loc,
+        ) {
             return;
         }
 
         let msg = MSG.replace("%KEYWORD%", keyword);
         let offense = self.ctx.offense_with_range(
-            COP_NAME, &msg, Severity::Convention,
-            keyword_loc.start_offset(), keyword_loc.end_offset(),
+            COP_NAME,
+            &msg,
+            Severity::Convention,
+            keyword_loc.start_offset(),
+            keyword_loc.end_offset(),
         );
         let corrected = self.to_modifier_form(
-            keyword, keyword_loc.start_offset(), predicate, &body_items,
-            &end_keyword_loc, node_start, node_end,
+            keyword,
+            keyword_loc.start_offset(),
+            predicate,
+            &body_items,
+            &end_keyword_loc,
+            node_start,
+            node_end,
         );
-        self.offenses.push(offense.with_correction(
-            Correction::replace(node_start, node_end, corrected),
-        ));
+        self.offenses
+            .push(offense.with_correction(Correction::replace(node_start, node_end, corrected)));
     }
 
     fn to_modifier_form(
@@ -144,8 +177,10 @@ impl<'a> Visitor<'a> {
         _node_end: usize,
     ) -> String {
         let body = &body_items[0];
-        let body_src = &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
-        let cond_src = &self.ctx.source[predicate.location().start_offset()..predicate.location().end_offset()];
+        let body_src =
+            &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
+        let cond_src = &self.ctx.source
+            [predicate.location().start_offset()..predicate.location().end_offset()];
 
         let expression = format!("{} {} {}", body_src, keyword, cond_src);
 
@@ -177,11 +212,15 @@ impl<'a> Visitor<'a> {
         body_items: &[Node],
         end_keyword_loc: &Option<ruby_prism::Location>,
     ) -> bool {
-        if !self.line_length_enabled { return true; }
+        if !self.line_length_enabled {
+            return true;
+        }
 
         let body = &body_items[0];
-        let body_src = &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
-        let cond_src = &self.ctx.source[predicate.location().start_offset()..predicate.location().end_offset()];
+        let body_src =
+            &self.ctx.source[body.location().start_offset()..body.location().end_offset()];
+        let cond_src = &self.ctx.source
+            [predicate.location().start_offset()..predicate.location().end_offset()];
 
         let keyword_col = self.ctx.col_of(keyword_start);
         let line_text = self.ctx.line_text(keyword_start);
@@ -189,7 +228,11 @@ impl<'a> Visitor<'a> {
 
         let expression = format!("{} {} {}", body_src, keyword, cond_src);
         let needs_parens = self.needs_parenthesization(keyword_start);
-        let expression = if needs_parens { format!("({})", expression) } else { expression };
+        let expression = if needs_parens {
+            format!("({})", expression)
+        } else {
+            expression
+        };
 
         let first_line_comment = self.first_line_comment_text(keyword_start);
         let expression = match &first_line_comment {
@@ -222,7 +265,9 @@ impl<'a> Visitor<'a> {
                 b'[' | b'(' => return true,
                 b',' => return true,
                 b':' => {
-                    if i > 0 && bytes[i - 1] == b':' { return false; }
+                    if i > 0 && bytes[i - 1] == b':' {
+                        return false;
+                    }
                     return true;
                 }
                 b'+' | b'-' | b'*' | b'/' | b'%' | b'^' => return true,
@@ -311,18 +356,26 @@ impl Visit<'_> for Visitor<'_> {
 }
 
 fn has_lvasgn_in_condition(node: &Node) -> bool {
-    struct F { found: bool }
+    struct F {
+        found: bool,
+    }
     impl Visit<'_> for F {
         fn visit_local_variable_write_node(&mut self, _: &ruby_prism::LocalVariableWriteNode) {
             self.found = true;
         }
-        fn visit_local_variable_operator_write_node(&mut self, _: &ruby_prism::LocalVariableOperatorWriteNode) {
+        fn visit_local_variable_operator_write_node(
+            &mut self,
+            _: &ruby_prism::LocalVariableOperatorWriteNode,
+        ) {
             self.found = true;
         }
         fn visit_local_variable_or_write_node(&mut self, _: &ruby_prism::LocalVariableOrWriteNode) {
             self.found = true;
         }
-        fn visit_local_variable_and_write_node(&mut self, _: &ruby_prism::LocalVariableAndWriteNode) {
+        fn visit_local_variable_and_write_node(
+            &mut self,
+            _: &ruby_prism::LocalVariableAndWriteNode,
+        ) {
             self.found = true;
         }
     }
@@ -340,5 +393,7 @@ crate::register_cop!("Style/WhileUntilModifier", |cfg| {
     let ll_config = cfg.get_cop_config("Layout/LineLength");
     let ll_enabled = cfg.is_cop_enabled("Layout/LineLength");
     let max_ll = ll_config.and_then(|c| c.max).unwrap_or(80) as usize;
-    Some(Box::new(WhileUntilModifier::with_config(max_ll, ll_enabled)))
+    Some(Box::new(WhileUntilModifier::with_config(
+        max_ll, ll_enabled,
+    )))
 });

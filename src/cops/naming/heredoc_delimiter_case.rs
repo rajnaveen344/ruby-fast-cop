@@ -21,7 +21,9 @@ pub struct HeredocDelimiterCase {
 
 impl Default for HeredocDelimiterCase {
     fn default() -> Self {
-        Self { style: Style::Uppercase }
+        Self {
+            style: Style::Uppercase,
+        }
     }
 }
 
@@ -32,7 +34,11 @@ impl HeredocDelimiterCase {
 
     pub fn with_style(style_str: &str) -> Self {
         Self {
-            style: if style_str == "lowercase" { Style::Lowercase } else { Style::Uppercase },
+            style: if style_str == "lowercase" {
+                Style::Lowercase
+            } else {
+                Style::Uppercase
+            },
         }
     }
 
@@ -80,10 +86,7 @@ impl HeredocDelimiterCase {
 
             // Closing delimiter: line that is exactly the delimiter (possibly surrounded by whitespace)
             // Per RuboCop, the closing delimiter is exactly the unquoted identifier text, at start of line
-            let closing_re = Regex::new(
-                &format!(r"(?m)^{}$", regex::escape(delimiter)),
-            )
-            .unwrap();
+            let closing_re = Regex::new(&format!(r"(?m)^{}$", regex::escape(delimiter))).unwrap();
 
             let closing_match = match closing_re.find(&source[body_start..]) {
                 Some(m) => m,
@@ -166,5 +169,7 @@ struct Cfg {
 
 crate::register_cop!("Naming/HeredocDelimiterCase", |cfg| {
     let c: Cfg = cfg.typed("Naming/HeredocDelimiterCase");
-    Some(Box::new(HeredocDelimiterCase::with_style(&c.enforced_style)))
+    Some(Box::new(HeredocDelimiterCase::with_style(
+        &c.enforced_style,
+    )))
 });

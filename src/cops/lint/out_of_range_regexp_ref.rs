@@ -21,8 +21,23 @@ const REGEXP_RECEIVER_METHODS: &[&str] = &["=~", "===", "match"];
 
 // Methods that can appear with regexp as first argument
 const REGEXP_ARGUMENT_METHODS: &[&str] = &[
-    "=~", "match", "grep", "gsub", "gsub!", "sub", "sub!", "[]", "slice", "slice!", "index",
-    "rindex", "scan", "partition", "rpartition", "start_with?", "end_with?",
+    "=~",
+    "match",
+    "grep",
+    "gsub",
+    "gsub!",
+    "sub",
+    "sub!",
+    "[]",
+    "slice",
+    "slice!",
+    "index",
+    "rindex",
+    "scan",
+    "partition",
+    "rpartition",
+    "start_with?",
+    "end_with?",
 ];
 
 impl Cop for OutOfRangeRegexpRef {
@@ -34,11 +49,7 @@ impl Cop for OutOfRangeRegexpRef {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = OutOfRangeVisitor {
             ctx,
             valid_ref: Some(0), // on_new_investigation sets @valid_ref = 0
@@ -291,10 +302,7 @@ impl Visit<'_> for OutOfRangeVisitor<'_> {
         }
     }
 
-    fn visit_numbered_reference_read_node(
-        &mut self,
-        node: &ruby_prism::NumberedReferenceReadNode,
-    ) {
+    fn visit_numbered_reference_read_node(&mut self, node: &ruby_prism::NumberedReferenceReadNode) {
         self.check_nth_ref(node);
     }
 }
@@ -310,8 +318,7 @@ fn count_named_captures(pattern: &str) -> u32 {
             i += 2; // skip escaped char
             continue;
         }
-        if bytes[i] == b'(' && i + 3 < bytes.len() && bytes[i + 1] == b'?' && bytes[i + 2] == b'<'
-        {
+        if bytes[i] == b'(' && i + 3 < bytes.len() && bytes[i + 1] == b'?' && bytes[i + 2] == b'<' {
             // Check it's a named capture (?<name>...) not a lookbehind (?<=...) or (?<!...)
             if i + 3 < bytes.len() && bytes[i + 3] != b'=' && bytes[i + 3] != b'!' {
                 count += 1;

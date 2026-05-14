@@ -70,7 +70,8 @@ impl Cop for OptionalArguments {
         // posts() items are always after optionals — so if posts is non-empty, flag optionals.
         // requireds() items that come after some optional — find them by offset comparison.
 
-        let all_required_starts: Vec<usize> = requireds.iter()
+        let all_required_starts: Vec<usize> = requireds
+            .iter()
             .chain(posts.iter())
             .map(|n| n.location().start_offset())
             .collect();
@@ -87,7 +88,11 @@ impl Cop for OptionalArguments {
             if opt_start < last_required_start {
                 let opt_end = opt.location().end_offset();
                 offenses.push(ctx.offense_with_range(
-                    COP_NAME, MSG, Severity::Convention, opt_start, opt_end,
+                    COP_NAME,
+                    MSG,
+                    Severity::Convention,
+                    opt_start,
+                    opt_end,
                 ));
             }
         }

@@ -8,15 +8,21 @@ use crate::offense::{Offense, Severity};
 pub struct HashCompareByIdentity;
 
 impl HashCompareByIdentity {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const HASH_METHODS: &[&str] = &["key?", "has_key?", "fetch", "[]", "[]="];
 const MSG: &str = "Use `Hash#compare_by_identity` instead of using `object_id` for keys.";
 
 impl Cop for HashCompareByIdentity {
-    fn name(&self) -> &'static str { "Lint/HashCompareByIdentity" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/HashCompareByIdentity"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);

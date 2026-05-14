@@ -12,15 +12,24 @@ const SET_OPERATION_OPERATORS: &[&str] = &["&", "|", "^"];
 pub struct MultipleComparison;
 
 impl MultipleComparison {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for MultipleComparison {
-    fn name(&self) -> &'static str { "Lint/MultipleComparison" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/MultipleComparison"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -76,7 +85,8 @@ impl<'a> Visitor<'a> {
         }
 
         // Get source of center
-        let center_src = &self.ctx.source[center.location().start_offset()..center.location().end_offset()];
+        let center_src =
+            &self.ctx.source[center.location().start_offset()..center.location().end_offset()];
 
         // Offense range is the whole outer call
         let start = node.location().start_offset();
@@ -109,4 +119,6 @@ impl Visit<'_> for Visitor<'_> {
     }
 }
 
-crate::register_cop!("Lint/MultipleComparison", |_cfg| Some(Box::new(MultipleComparison::new())));
+crate::register_cop!("Lint/MultipleComparison", |_cfg| Some(Box::new(
+    MultipleComparison::new()
+)));

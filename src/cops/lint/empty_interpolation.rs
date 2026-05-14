@@ -11,15 +11,25 @@ const MSG: &str = "Empty interpolation detected.";
 pub struct EmptyInterpolation;
 
 impl EmptyInterpolation {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for EmptyInterpolation {
-    fn name(&self) -> &'static str { "Lint/EmptyInterpolation" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EmptyInterpolation"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = EmptyInterpolationVisitor { ctx, offenses: Vec::new(), in_percent_array: 0 };
+        let mut visitor = EmptyInterpolationVisitor {
+            ctx,
+            offenses: Vec::new(),
+            in_percent_array: 0,
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -33,15 +43,25 @@ struct EmptyInterpolationVisitor<'a> {
 
 impl<'a> EmptyInterpolationVisitor<'a> {
     fn handle(&mut self, node: &Node<'_>) {
-        if self.in_percent_array > 0 { return; }
+        if self.in_percent_array > 0 {
+            return;
+        }
         for begin in embedded_statements_parts(node) {
-            if !is_effectively_empty(&begin) { continue; }
+            if !is_effectively_empty(&begin) {
+                continue;
+            }
             let loc = begin.location();
             let start = loc.start_offset();
             let end = loc.end_offset();
             let offense = self
                 .ctx
-                .offense_with_range("Lint/EmptyInterpolation", MSG, Severity::Warning, start, end)
+                .offense_with_range(
+                    "Lint/EmptyInterpolation",
+                    MSG,
+                    Severity::Warning,
+                    start,
+                    end,
+                )
                 .with_correction(Correction::delete(start, end));
             self.offenses.push(offense);
         }
@@ -55,7 +75,9 @@ fn is_effectively_empty(begin: &ruby_prism::EmbeddedStatementsNode<'_>) -> bool 
         None => return true,
     };
     let body: Vec<Node> = stmts.body().iter().collect();
-    if body.is_empty() { return true; }
+    if body.is_empty() {
+        return true;
+    }
     body.iter().all(is_nil_or_empty_literal)
 }
 
@@ -66,7 +88,9 @@ fn is_nil_or_empty_literal(node: &Node<'_>) -> bool {
             let s = node.as_string_node().unwrap();
             // basic_literal? && str_content&.empty?
             // Exclude heredoc / interpolation-escaped strings. Use opening_loc()/unescaped.
-            if s.opening_loc().is_none() { return false; }
+            if s.opening_loc().is_none() {
+                return false;
+            }
             let bytes: &[u8] = s.unescaped().as_ref();
             bytes.is_empty()
         }

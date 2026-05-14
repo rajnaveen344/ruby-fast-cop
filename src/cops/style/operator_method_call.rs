@@ -10,8 +10,8 @@ use ruby_prism::Node;
 const MSG: &str = "Redundant dot detected.";
 
 const OPERATOR_METHODS: &[&str] = &[
-    "|", "^", "&", "<=>", "==", "===", "=~", ">", ">=", "<", "<=", "<<", ">>",
-    "+", "-", "*", "/", "%", "**", "~", "!", "!=", "!~",
+    "|", "^", "&", "<=>", "==", "===", "=~", ">", ">=", "<", "<=", "<<", ">>", "+", "-", "*", "/",
+    "%", "**", "~", "!", "!=", "!~",
 ];
 
 const NONMUTATING_UNARY: &[&str] = &["~", "!", "+", "-"];
@@ -20,12 +20,18 @@ const NONMUTATING_UNARY: &[&str] = &["~", "!", "+", "-"];
 pub struct OperatorMethodCall;
 
 impl OperatorMethodCall {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for OperatorMethodCall {
-    fn name(&self) -> &'static str { "Style/OperatorMethodCall" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/OperatorMethodCall"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -48,7 +54,10 @@ impl Cop for OperatorMethodCall {
             Some(r) => r,
             None => return vec![],
         };
-        if matches!(recv, Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }) {
+        if matches!(
+            recv,
+            Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. }
+        ) {
             return vec![];
         }
 
@@ -181,9 +190,15 @@ fn is_invalid_arg(arg: &Node) -> bool {
 fn is_bare_call_without_receiver(arg: &Node) -> bool {
     if let Node::CallNode { .. } = arg {
         let c = arg.as_call_node().unwrap();
-        if c.receiver().is_some() { return false; }
-        if c.arguments().is_some() { return false; }
-        if c.block().is_some() { return false; }
+        if c.receiver().is_some() {
+            return false;
+        }
+        if c.arguments().is_some() {
+            return false;
+        }
+        if c.block().is_some() {
+            return false;
+        }
         return true;
     }
     false
@@ -195,8 +210,12 @@ fn is_chained_after(node: &ruby_prism::CallNode, ctx: &CheckContext) -> bool {
     let bytes = ctx.source.as_bytes();
     let mut i = end;
     // Skip whitespace
-    while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
-    if i >= bytes.len() { return false; }
+    while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+        i += 1;
+    }
+    if i >= bytes.len() {
+        return false;
+    }
     if bytes[i] == b'.' {
         // Check next char is alpha/underscore (a method name, not another dot)
         if let Some(&c) = bytes.get(i + 1) {
@@ -207,7 +226,13 @@ fn is_chained_after(node: &ruby_prism::CallNode, ctx: &CheckContext) -> bool {
 }
 
 fn mk_edit(start: usize, end: usize, text: &str) -> Edit {
-    Edit { start_offset: start, end_offset: end, replacement: text.to_string() }
+    Edit {
+        start_offset: start,
+        end_offset: end,
+        replacement: text.to_string(),
+    }
 }
 
-crate::register_cop!("Style/OperatorMethodCall", |_cfg| Some(Box::new(OperatorMethodCall::new())));
+crate::register_cop!("Style/OperatorMethodCall", |_cfg| Some(Box::new(
+    OperatorMethodCall::new()
+)));

@@ -170,9 +170,10 @@ impl Cop for DirEmpty {
         if node_name!(size_call) != "size" {
             return vec![];
         }
-        let inner = match size_call.receiver().and_then(|r| {
-            r.as_call_node().map(|c| (c, r.location()))
-        }) {
+        let inner = match size_call
+            .receiver()
+            .and_then(|r| r.as_call_node().map(|c| (c, r.location())))
+        {
             Some((c, _loc)) => c,
             None => return vec![],
         };

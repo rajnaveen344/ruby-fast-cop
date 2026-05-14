@@ -82,7 +82,10 @@ fn is_inclusion_call_at(node: &ruby_prism::Node) -> bool {
 
 impl Collector {
     fn new() -> Self {
-        Self { candidates: Vec::new(), in_if_branch: false }
+        Self {
+            candidates: Vec::new(),
+            in_if_branch: false,
+        }
     }
 }
 
@@ -168,13 +171,8 @@ impl Cop for EmptyLinesAfterModuleInclusion {
             }
 
             let location = Location::from_offsets(ctx.source, cand.start_offset, cand.end_offset);
-            let mut offense = Offense::new(
-                self.name(),
-                MSG,
-                self.severity(),
-                location,
-                ctx.filename,
-            );
+            let mut offense =
+                Offense::new(self.name(), MSG, self.severity(), location, ctx.filename);
 
             let insert_line = next_line_for_insert(&lines, last_line);
             if let Some(end_off) = line_end_byte_offset(ctx.source, insert_line) {
@@ -238,6 +236,6 @@ fn next_line_for_insert(lines: &[&str], last_line: usize) -> usize {
     last_line
 }
 
-crate::register_cop!("Layout/EmptyLinesAfterModuleInclusion", |_cfg| Some(Box::new(
-    EmptyLinesAfterModuleInclusion::new()
-)));
+crate::register_cop!("Layout/EmptyLinesAfterModuleInclusion", |_cfg| Some(
+    Box::new(EmptyLinesAfterModuleInclusion::new())
+));

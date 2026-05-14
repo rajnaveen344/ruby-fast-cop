@@ -2,7 +2,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
-use ruby_prism::{Node};
+use ruby_prism::Node;
 
 const MSG: &str = "Use `next` with an accumulator argument in a `reduce`.";
 
@@ -10,12 +10,18 @@ const MSG: &str = "Use `next` with an accumulator argument in a `reduce`.";
 pub struct NextWithoutAccumulator;
 
 impl NextWithoutAccumulator {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for NextWithoutAccumulator {
-    fn name(&self) -> &'static str { "Lint/NextWithoutAccumulator" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/NextWithoutAccumulator"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut state = TraversalState {
@@ -178,4 +184,6 @@ impl<'a> TraversalState<'a> {
     }
 }
 
-crate::register_cop!("Lint/NextWithoutAccumulator", |_cfg| Some(Box::new(NextWithoutAccumulator::new())));
+crate::register_cop!("Lint/NextWithoutAccumulator", |_cfg| Some(Box::new(
+    NextWithoutAccumulator::new()
+)));

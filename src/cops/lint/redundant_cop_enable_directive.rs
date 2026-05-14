@@ -15,11 +15,15 @@ pub struct RedundantCopEnableDirective {
 
 impl RedundantCopEnableDirective {
     pub fn new() -> Self {
-        Self { disabled_in_config: Vec::new() }
+        Self {
+            disabled_in_config: Vec::new(),
+        }
     }
 
     pub fn with_disabled_in_config(names: Vec<String>) -> Self {
-        Self { disabled_in_config: names }
+        Self {
+            disabled_in_config: names,
+        }
     }
 }
 
@@ -84,7 +88,11 @@ fn scan_directives(src: &str) -> Vec<Directive> {
         }
 
         // Advance to next line
-        i = if line_end < bytes.len() { line_end + 1 } else { bytes.len() };
+        i = if line_end < bytes.len() {
+            line_end + 1
+        } else {
+            bytes.len()
+        };
         if line_end < bytes.len() {
             line += 1;
         }
@@ -157,7 +165,10 @@ fn parse_directive(text: &str, line: u32, comment_start: usize) -> Option<Direct
         if name == "all" {
             is_all = true;
         } else {
-            names.push(DirName { name: name.to_string(), col_in_comment: start });
+            names.push(DirName {
+                name: name.to_string(),
+                col_in_comment: start,
+            });
         }
         // skip spaces/tabs
         while p < bytes.len() && matches!(bytes[p], b' ' | b'\t') {
@@ -194,11 +205,7 @@ impl Cop for RedundantCopEnableDirective {
         Severity::Warning
     }
 
-    fn check_program(
-        &self,
-        _node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         if !ctx.source.contains("enable") {
             return vec![];
         }
@@ -373,7 +380,10 @@ fn correction_remove_name(dir: &Directive, name: &DirName, ctx: &CheckContext) -
             // no space after comma: offset start to keep leading space
             start_local = n_start;
         }
-        Correction::delete(dir.comment_start + start_local, dir.comment_start + end_local)
+        Correction::delete(
+            dir.comment_start + start_local,
+            dir.comment_start + end_local,
+        )
     } else {
         // Only name in list — remove whole comment.
         correction_remove_whole_comment(dir, ctx)
@@ -388,5 +398,7 @@ crate::register_cop!("Lint/RedundantCopEnableDirective", |cfg| {
         .map(|(k, _)| k.clone())
         .collect();
     disabled.sort();
-    Some(Box::new(RedundantCopEnableDirective::with_disabled_in_config(disabled)))
+    Some(Box::new(
+        RedundantCopEnableDirective::with_disabled_in_config(disabled),
+    ))
 });

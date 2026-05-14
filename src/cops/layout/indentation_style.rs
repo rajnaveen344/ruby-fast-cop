@@ -22,7 +22,10 @@ pub struct IndentationStyle {
 
 impl IndentationStyle {
     pub fn new(mode: IndentationStyleMode, indentation_width: usize) -> Self {
-        Self { mode, indentation_width }
+        Self {
+            mode,
+            indentation_width,
+        }
     }
 }
 
@@ -39,12 +42,14 @@ struct StringRangeCollector {
 
 impl<'a> Visit<'a> for StringRangeCollector {
     fn visit_string_node(&mut self, node: &ruby_prism::StringNode<'a>) {
-        self.ranges.push((node.location().start_offset(), node.location().end_offset()));
+        self.ranges
+            .push((node.location().start_offset(), node.location().end_offset()));
         ruby_prism::visit_string_node(self, node);
     }
 
     fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode<'a>) {
-        self.ranges.push((node.location().start_offset(), node.location().end_offset()));
+        self.ranges
+            .push((node.location().start_offset(), node.location().end_offset()));
         ruby_prism::visit_interpolated_string_node(self, node);
     }
 }
@@ -125,8 +130,13 @@ fn find_heredoc_start(line: &str) -> Option<usize> {
     let mut i = 0;
     while i + 1 < bytes.len() {
         match bytes[i] {
-            b'"' | b'\'' if !in_str => { in_str = true; str_char = bytes[i]; }
-            c if in_str && c == str_char => { in_str = false; }
+            b'"' | b'\'' if !in_str => {
+                in_str = true;
+                str_char = bytes[i];
+            }
+            c if in_str && c == str_char => {
+                in_str = false;
+            }
             b'<' if !in_str && bytes[i + 1] == b'<' => {
                 // check it's a heredoc (not <<= or <<<)
                 let next = if i + 2 < bytes.len() { bytes[i + 2] } else { 0 };
@@ -147,7 +157,8 @@ fn extract_heredoc_delim(s: &str) -> Option<String> {
     // skip - or ~
     let rest = rest.trim_start_matches(['-', '~']);
     // optional quotes
-    let (quote, inner) = if rest.starts_with('"') || rest.starts_with('\'') || rest.starts_with('`') {
+    let (quote, inner) = if rest.starts_with('"') || rest.starts_with('\'') || rest.starts_with('`')
+    {
         let q = &rest[..1];
         let inner = rest[1..].split(q).next().unwrap_or("");
         (q, inner)
@@ -159,8 +170,15 @@ fn extract_heredoc_delim(s: &str) -> Option<String> {
         None
     } else {
         // strip non-alpha trailing
-        let delim: String = inner.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-        if delim.is_empty() { None } else { Some(delim) }
+        let delim: String = inner
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if delim.is_empty() {
+            None
+        } else {
+            Some(delim)
+        }
     }
 }
 
@@ -171,7 +189,9 @@ fn is_start_of_multiline_string(line: &str) -> bool {
 }
 
 fn line_is_in_string_range(line_start: usize, line_end: usize, ranges: &[(usize, usize)]) -> bool {
-    ranges.iter().any(|&(rs, re)| rs <= line_start && line_end <= re)
+    ranges
+        .iter()
+        .any(|&(rs, re)| rs <= line_start && line_end <= re)
 }
 
 impl Cop for IndentationStyle {
@@ -228,10 +248,14 @@ impl Cop for IndentationStyle {
                     // Simple approach: find last position where we have tabs then non-tab follows
                     let mut end = 0;
                     while end < bytes.len() && (bytes[end] == b' ' || bytes[end] == b'\t') {
-                        if bytes[end] == b'\t' { has_tab = true; }
+                        if bytes[end] == b'\t' {
+                            has_tab = true;
+                        }
                         end += 1;
                     }
-                    if !has_tab { continue; }
+                    if !has_tab {
+                        continue;
+                    }
                     // Trim trailing spaces after the last tab in the match
                     // /\A\s*\t+/ matches: spaces, then tabs (no trailing spaces)
                     // Find end: go backward until we find the last tab
@@ -250,10 +274,14 @@ impl Cop for IndentationStyle {
                     let mut end = 0;
                     let mut has_space = false;
                     while end < bytes.len() && (bytes[end] == b' ' || bytes[end] == b'\t') {
-                        if bytes[end] == b' ' { has_space = true; }
+                        if bytes[end] == b' ' {
+                            has_space = true;
+                        }
                         end += 1;
                     }
-                    if !has_space { continue; }
+                    if !has_space {
+                        continue;
+                    }
                     // Trim trailing tabs after last space
                     let last_space_pos = line[..end].rfind(' ').unwrap_or(0);
                     let match_end = last_space_pos + 1;
@@ -319,11 +347,13 @@ crate::register_cop!("Layout/IndentationStyle", |cfg| {
         IndentationStyleMode::Spaces
     };
     // IndentationWidth in cop config overrides Layout/IndentationWidth
-    let global_width = cfg.get_cop_config("Layout/IndentationWidth")
+    let global_width = cfg
+        .get_cop_config("Layout/IndentationWidth")
         .and_then(|c| c.raw.get("Width"))
         .and_then(|v| v.as_u64())
         .map(|n| n as usize);
-    let width = c.indentation_width
+    let width = c
+        .indentation_width
         .map(|n| n as usize)
         .or(global_width)
         .unwrap_or(2);

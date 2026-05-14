@@ -14,7 +14,9 @@ pub struct HeredocDelimiterNaming {
 
 impl HeredocDelimiterNaming {
     pub fn new(forbidden_delimiters: Vec<String>) -> Self {
-        Self { forbidden_delimiters }
+        Self {
+            forbidden_delimiters,
+        }
     }
 
     fn default_forbidden_delimiters() -> Vec<String> {
@@ -25,14 +27,17 @@ impl HeredocDelimiterNaming {
         if !delimiter.chars().any(|c| c.is_alphanumeric() || c == '_') {
             return false;
         }
-        !self.forbidden_delimiters.iter().any(|pattern| {
-            Regex::new(pattern).map_or(false, |re| re.is_match(delimiter))
-        })
+        !self
+            .forbidden_delimiters
+            .iter()
+            .any(|pattern| Regex::new(pattern).map_or(false, |re| re.is_match(delimiter)))
     }
 }
 
 impl Cop for HeredocDelimiterNaming {
-    fn name(&self) -> &'static str { "Naming/HeredocDelimiterNaming" }
+    fn name(&self) -> &'static str {
+        "Naming/HeredocDelimiterNaming"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
@@ -67,7 +72,9 @@ impl Cop for HeredocDelimiterNaming {
             if delimiter.is_empty() {
                 // Empty delimiter: offense is on the opening token itself
                 offenses.push(ctx.offense_with_range(
-                    self.name(), msg, Severity::Convention,
+                    self.name(),
+                    msg,
+                    Severity::Convention,
                     opening_start,
                     opening_end,
                 ));
@@ -80,18 +87,22 @@ impl Cop for HeredocDelimiterNaming {
                 None => continue,
             };
 
-            let closing_re = Regex::new(
-                &format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter)),
-            ).unwrap();
+            let closing_re =
+                Regex::new(&format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter))).unwrap();
 
             if let Some(close_match) = closing_re.find(&source[body_start..]) {
                 let close_abs_start = body_start + close_match.start();
                 let close_text = close_match.as_str();
                 // Find the actual delimiter position (skip leading whitespace)
-                let indent = close_text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+                let indent = close_text
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .count();
                 let delim_end = close_abs_start + indent + delimiter.len();
                 offenses.push(ctx.offense_with_range(
-                    self.name(), msg, Severity::Convention,
+                    self.name(),
+                    msg,
+                    Severity::Convention,
                     close_abs_start,
                     delim_end,
                 ));
@@ -117,17 +128,21 @@ impl Cop for HeredocDelimiterNaming {
                 None => continue,
             };
 
-            let closing_re = Regex::new(
-                &format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter)),
-            ).unwrap();
+            let closing_re =
+                Regex::new(&format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter))).unwrap();
 
             if let Some(close_match) = closing_re.find(&source[body_start..]) {
                 let close_abs_start = body_start + close_match.start();
                 let close_text = close_match.as_str();
-                let indent = close_text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+                let indent = close_text
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .count();
                 let delim_end = close_abs_start + indent + delimiter.len();
                 offenses.push(ctx.offense_with_range(
-                    self.name(), msg, Severity::Convention,
+                    self.name(),
+                    msg,
+                    Severity::Convention,
                     close_abs_start,
                     delim_end,
                 ));

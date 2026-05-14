@@ -121,7 +121,10 @@ impl<'a> BlockVisitor<'a> {
     }
 
     fn matches_allowed_pattern(&self, name: &str) -> bool {
-        self.cop.allowed_patterns.iter().any(|pat| name.contains(pat))
+        self.cop
+            .allowed_patterns
+            .iter()
+            .any(|pat| name.contains(pat))
     }
 
     fn is_braces_required_method(&self, name: &str) -> bool {
@@ -321,17 +324,15 @@ impl<'a> BlockVisitor<'a> {
                     // `foo do next unless bar; rescue StandardError; end`
                     // The semicolon before rescue means changing to braces would be invalid
                     let rescue_loc = rescue_node.location();
-                    let block_src = &self.ctx.source
-                        [node.location().start_offset()..rescue_loc.start_offset()];
+                    let block_src =
+                        &self.ctx.source[node.location().start_offset()..rescue_loc.start_offset()];
                     if block_src.contains(';') {
                         return true;
                     }
                 }
                 false
             }
-            Node::RescueNode { .. } => {
-                self.rescue_has_array(&node.as_rescue_node().unwrap())
-            }
+            Node::RescueNode { .. } => self.rescue_has_array(&node.as_rescue_node().unwrap()),
             _ => false,
         }
     }
@@ -356,9 +357,7 @@ impl<'a> BlockVisitor<'a> {
 
         match self.cop.enforced_style {
             EnforcedStyle::LineCountBased => multiline ^ braces,
-            EnforcedStyle::Semantic => {
-                self.semantic_block_style(call, block, braces, multiline)
-            }
+            EnforcedStyle::Semantic => self.semantic_block_style(call, block, braces, multiline),
             EnforcedStyle::BracesForChaining => {
                 self.braces_for_chaining_style(call, block, braces, multiline)
             }
@@ -408,11 +407,7 @@ impl<'a> BlockVisitor<'a> {
         crate::helpers::source::is_chained_after(self.ctx.source, block.closing_loc().end_offset())
     }
 
-    fn functional_block(
-        &self,
-        call: &ruby_prism::CallNode,
-        block: &ruby_prism::BlockNode,
-    ) -> bool {
+    fn functional_block(&self, call: &ruby_prism::CallNode, block: &ruby_prism::BlockNode) -> bool {
         self.return_value_used(call, block) || self.return_value_of_scope(call, block)
     }
 
@@ -451,8 +446,11 @@ impl<'a> BlockVisitor<'a> {
         // Operator: `+ something`, `<< something`, etc.
         if !trimmed_after.is_empty() {
             let first_char = trimmed_after.as_bytes()[0];
-            if first_char == b'+' || first_char == b'-' || first_char == b'*'
-                || first_char == b'/' || first_char == b'%'
+            if first_char == b'+'
+                || first_char == b'-'
+                || first_char == b'*'
+                || first_char == b'/'
+                || first_char == b'%'
             {
                 return true;
             }
@@ -540,11 +538,7 @@ impl<'a> BlockVisitor<'a> {
         call.location().start_offset()
     }
 
-    fn message(
-        &self,
-        call: &ruby_prism::CallNode,
-        block: &ruby_prism::BlockNode,
-    ) -> String {
+    fn message(&self, call: &ruby_prism::CallNode, block: &ruby_prism::BlockNode) -> String {
         let open_offset = block.opening_loc().start_offset();
         let close_offset = block.closing_loc().end_offset();
         let braces = self.is_braces(open_offset);
@@ -569,23 +563,24 @@ impl<'a> BlockVisitor<'a> {
                 if multiline {
                     let chained = self.is_chained(call, block);
                     if chained {
-                        "Prefer `{...}` over `do...end` for multi-line chained blocks."
-                            .to_string()
+                        "Prefer `{...}` over `do...end` for multi-line chained blocks.".to_string()
                     } else {
-                        "Prefer `do...end` for multi-line blocks without chaining."
-                            .to_string()
+                        "Prefer `do...end` for multi-line blocks without chaining.".to_string()
                     }
                 } else {
                     "Prefer `{...}` over `do...end` for single-line blocks.".to_string()
                 }
             }
-            EnforcedStyle::AlwaysBraces => {
-                "Prefer `{...}` over `do...end` for blocks.".to_string()
-            }
+            EnforcedStyle::AlwaysBraces => "Prefer `{...}` over `do...end` for blocks.".to_string(),
         }
     }
 
-    fn add_offense(&mut self, call: &ruby_prism::CallNode, block: &ruby_prism::BlockNode, message: &str) {
+    fn add_offense(
+        &mut self,
+        call: &ruby_prism::CallNode,
+        block: &ruby_prism::BlockNode,
+        message: &str,
+    ) {
         let open_loc = block.opening_loc();
         let block_start = block.location().start_offset();
         let block_end = block.closing_loc().end_offset();
@@ -614,7 +609,11 @@ impl<'a> BlockVisitor<'a> {
             .push((block_start, block_end));
     }
 
-    fn build_correction(&self, call: &ruby_prism::CallNode, block: &ruby_prism::BlockNode) -> Option<Correction> {
+    fn build_correction(
+        &self,
+        call: &ruby_prism::CallNode,
+        block: &ruby_prism::BlockNode,
+    ) -> Option<Correction> {
         let open_start = block.opening_loc().start_offset();
         let open_end = block.opening_loc().end_offset();
         let close_start = block.closing_loc().start_offset();
@@ -623,7 +622,15 @@ impl<'a> BlockVisitor<'a> {
 
         if self.is_braces(open_start) {
             // { ... } → do ... end
-            Some(self.braces_to_do_end(call, block, open_start, open_end, close_start, close_end, src))
+            Some(self.braces_to_do_end(
+                call,
+                block,
+                open_start,
+                open_end,
+                close_start,
+                close_end,
+                src,
+            ))
         } else {
             // do ... end → { ... }
             Some(self.do_end_to_braces(block, open_start, open_end, close_start, close_end, src))
@@ -684,7 +691,10 @@ impl<'a> BlockVisitor<'a> {
             let only_brace_before_comment = content_between
                 .iter()
                 .all(|&b| b == b' ' || b == b'\t' || b == b'}');
-            let removal_end = if only_brace_before_comment && comment_end < src.len() && src[comment_end] == b'\n' {
+            let removal_end = if only_brace_before_comment
+                && comment_end < src.len()
+                && src[comment_end] == b'\n'
+            {
                 comment_end + 1 // eat the `\n` too
             } else {
                 comment_end
@@ -696,7 +706,11 @@ impl<'a> BlockVisitor<'a> {
             });
             // Replace `}` with `end`
             let need_space_before_close = close_start > 0 && !is_whitespace(src[close_start - 1]);
-            let close_replacement = if need_space_before_close { " end" } else { "end" };
+            let close_replacement = if need_space_before_close {
+                " end"
+            } else {
+                "end"
+            };
             edits.push(Edit {
                 start_offset: close_start,
                 end_offset: close_end,
@@ -705,7 +719,11 @@ impl<'a> BlockVisitor<'a> {
         } else {
             // Normal case: ensure space before `}` → `end`
             let need_space_before_close = close_start > 0 && !is_whitespace(src[close_start - 1]);
-            let close_replacement = if need_space_before_close { " end" } else { "end" };
+            let close_replacement = if need_space_before_close {
+                " end"
+            } else {
+                "end"
+            };
             edits.push(Edit {
                 start_offset: close_start,
                 end_offset: close_end,
@@ -856,6 +874,9 @@ impl Visit<'_> for BlockVisitor<'_> {
         self.collect_ignored_from_call(node);
 
         // Phase 2: Check blocks attached to this call
+        if let Some(receiver) = node.receiver() {
+            self.collect_receiver_block_in_chained_block_call(&receiver, node);
+        }
         if let Some(block_node) = node.block() {
             if let Some(block) = block_node.as_block_node() {
                 self.check_block(node, &block);
@@ -864,6 +885,31 @@ impl Visit<'_> for BlockVisitor<'_> {
 
         // Continue traversal (visits children including block body)
         ruby_prism::visit_call_node(self, node);
+    }
+}
+
+impl BlockVisitor<'_> {
+    fn collect_receiver_block_in_chained_block_call(
+        &mut self,
+        receiver: &Node,
+        call: &ruby_prism::CallNode,
+    ) {
+        if self.cop.enforced_style != EnforcedStyle::LineCountBased {
+            return;
+        }
+        let Some(block_node) = call.block() else {
+            return;
+        };
+        let Some(block) = block_node.as_block_node() else {
+            return;
+        };
+        if !self.is_multiline(
+            block.opening_loc().start_offset(),
+            block.closing_loc().end_offset(),
+        ) {
+            return;
+        }
+        self.collect_blocks_from_node(receiver);
     }
 }
 
@@ -922,11 +968,7 @@ impl Cop for BlockDelimiters {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = BlockVisitor::new(self, ctx);
         visitor.visit_program_node(node);
         visitor.offenses
@@ -951,29 +993,55 @@ crate::register_cop!("Style/BlockDelimiters", |cfg| {
     let braces_required = cop_config
         .and_then(|c| c.raw.get("BracesRequiredMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let functional = cop_config
         .and_then(|c| c.raw.get("FunctionalMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let procedural = cop_config
         .and_then(|c| c.raw.get("ProceduralMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let allowed_methods = cop_config
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(|| vec!["lambda".to_string(), "proc".to_string(), "it".to_string()]);
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     Some(Box::new(BlockDelimiters::with_config(
-        style, allow_braces, braces_required, functional, procedural, allowed_methods, allowed_patterns,
+        style,
+        allow_braces,
+        braces_required,
+        functional,
+        procedural,
+        allowed_methods,
+        allowed_patterns,
     )))
 });

@@ -25,7 +25,9 @@ pub struct Alias {
 
 impl Default for Alias {
     fn default() -> Self {
-        Self { style: EnforcedStyle::PreferAlias }
+        Self {
+            style: EnforcedStyle::PreferAlias,
+        }
     }
 }
 
@@ -82,12 +84,17 @@ impl<'a> AliasVisitor<'a> {
     }
 
     fn in_def(&self) -> bool {
-        self.scope_stack.iter().any(|s| matches!(s, ScopeKind::DefBody | ScopeKind::SingletonDefBody))
+        self.scope_stack
+            .iter()
+            .any(|s| matches!(s, ScopeKind::DefBody | ScopeKind::SingletonDefBody))
     }
 
     fn in_block(&self) -> bool {
         self.scope_stack.iter().rev().any(|s| {
-            if matches!(s, ScopeKind::ClassBody | ScopeKind::ModuleBody | ScopeKind::DefBody) {
+            if matches!(
+                s,
+                ScopeKind::ClassBody | ScopeKind::ModuleBody | ScopeKind::DefBody
+            ) {
                 return false; // stop at class/module/def boundary
             }
             matches!(s, ScopeKind::BlockBody)
@@ -128,9 +135,16 @@ impl<'a> AliasVisitor<'a> {
                     let msg = "Use `alias_method` instead of `alias`.";
                     let offense_end = start + 5; // "alias"
                     let correction = format!("alias_method {}, {}", new_name_src, old_name_src);
-                    let offense = self.ctx.offense_with_range(
-                        "Style/Alias", msg, Severity::Convention, start, start + 5,
-                    ).with_correction(Correction::replace(start, end, correction));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/Alias",
+                            msg,
+                            Severity::Convention,
+                            start,
+                            start + 5,
+                        )
+                        .with_correction(Correction::replace(start, end, correction));
                     self.offenses.push(offense);
                     return;
                 }
@@ -144,10 +158,21 @@ impl<'a> AliasVisitor<'a> {
                 let in_regular_def = matches!(scope, ScopeKind::DefBody);
                 // Inside singleton def (def obj.foo) — alias should use alias_method
                 let in_singleton_def = matches!(scope, ScopeKind::SingletonDefBody)
-                    || self.scope_stack.iter().any(|s| matches!(s, ScopeKind::SingletonDefBody));
+                    || self
+                        .scope_stack
+                        .iter()
+                        .any(|s| matches!(s, ScopeKind::SingletonDefBody));
                 // Check if inside a block that's not a class/module body
-                let in_block_scope = self.scope_stack.iter().rev()
-                    .take_while(|s| !matches!(s, ScopeKind::ClassBody | ScopeKind::ModuleBody | ScopeKind::TopLevel))
+                let in_block_scope = self
+                    .scope_stack
+                    .iter()
+                    .rev()
+                    .take_while(|s| {
+                        !matches!(
+                            s,
+                            ScopeKind::ClassBody | ScopeKind::ModuleBody | ScopeKind::TopLevel
+                        )
+                    })
                     .any(|s| matches!(s, ScopeKind::BlockBody));
 
                 if in_regular_def && !in_singleton_def {
@@ -159,9 +184,16 @@ impl<'a> AliasVisitor<'a> {
                     // Inside a singleton def or block (not class/module) — flag alias, use alias_method
                     let msg = "Use `alias_method` instead of `alias`.";
                     let correction = format!("alias_method :{}, :{}", new_bare, old_bare);
-                    let offense = self.ctx.offense_with_range(
-                        "Style/Alias", msg, Severity::Convention, start, start + 5,
-                    ).with_correction(Correction::replace(start, end, correction));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/Alias",
+                            msg,
+                            Severity::Convention,
+                            start,
+                            start + 5,
+                        )
+                        .with_correction(Correction::replace(start, end, correction));
                     self.offenses.push(offense);
                     return;
                 }
@@ -169,13 +201,22 @@ impl<'a> AliasVisitor<'a> {
                 // At class/module/toplevel with symbol args → prefer bareword
                 if new_name_src.starts_with(':') && old_name_src.starts_with(':') {
                     // Both are symbols — convert to bareword alias
-                    let msg = format!("Use `alias {} {}` instead of `alias {} {}`.",
-                        new_bare, old_bare, new_name_src, old_name_src);
+                    let msg = format!(
+                        "Use `alias {} {}` instead of `alias {} {}`.",
+                        new_bare, old_bare, new_name_src, old_name_src
+                    );
                     let args_start = new_name_loc.start_offset();
                     let correction = format!("{} {}", new_bare, old_bare);
-                    let offense = self.ctx.offense_with_range(
-                        "Style/Alias", &msg, Severity::Convention, args_start, end,
-                    ).with_correction(Correction::replace(args_start, end, correction));
+                    let offense = self
+                        .ctx
+                        .offense_with_range(
+                            "Style/Alias",
+                            &msg,
+                            Severity::Convention,
+                            args_start,
+                            end,
+                        )
+                        .with_correction(Correction::replace(args_start, end, correction));
                     self.offenses.push(offense);
                 }
                 // If bareword args already — no offense
@@ -183,9 +224,10 @@ impl<'a> AliasVisitor<'a> {
             EnforcedStyle::PreferAliasMethod => {
                 let msg = "Use `alias_method` instead of `alias`.";
                 let correction = format!("alias_method :{}, :{}", new_bare, old_bare);
-                let offense = self.ctx.offense_with_range(
-                    "Style/Alias", msg, Severity::Convention, start, start + 5,
-                ).with_correction(Correction::replace(start, end, correction));
+                let offense = self
+                    .ctx
+                    .offense_with_range("Style/Alias", msg, Severity::Convention, start, start + 5)
+                    .with_correction(Correction::replace(start, end, correction));
                 self.offenses.push(offense);
             }
         }
@@ -194,10 +236,14 @@ impl<'a> AliasVisitor<'a> {
     /// `alias_method :new, :old`
     fn check_alias_method_call(&mut self, node: &ruby_prism::CallNode) {
         let method = node_name!(node);
-        if method != "alias_method" { return; }
+        if method != "alias_method" {
+            return;
+        }
 
         // Must have no explicit receiver (or explicit non-Kernel receiver disqualifies)
-        if node.receiver().is_some() { return; }
+        if node.receiver().is_some() {
+            return;
+        }
 
         // Must have exactly 2 symbol args
         let args = match node.arguments() {
@@ -205,7 +251,9 @@ impl<'a> AliasVisitor<'a> {
             None => return,
         };
         let arg_list: Vec<_> = args.arguments().iter().collect();
-        if arg_list.len() < 2 { return; }
+        if arg_list.len() < 2 {
+            return;
+        }
 
         // Both args must be symbol literals (not constant, not method call)
         let new_sym = extract_symbol(&arg_list[0], self.ctx.source);
@@ -219,15 +267,29 @@ impl<'a> AliasVisitor<'a> {
             EnforcedStyle::PreferAliasMethod => return, // alias_method is preferred
             EnforcedStyle::PreferAlias => {
                 // alias_method is preferred inside defs/blocks/singleton-defs
-                let in_singleton_def = self.scope_stack.iter()
+                let in_singleton_def = self
+                    .scope_stack
+                    .iter()
                     .any(|s| matches!(s, ScopeKind::SingletonDefBody));
-                if in_singleton_def { return; }
+                if in_singleton_def {
+                    return;
+                }
 
                 // Inside a non-class/module block → alias_method ok
-                let in_block_scope = self.scope_stack.iter().rev()
-                    .take_while(|s| !matches!(s, ScopeKind::ClassBody | ScopeKind::ModuleBody | ScopeKind::TopLevel))
+                let in_block_scope = self
+                    .scope_stack
+                    .iter()
+                    .rev()
+                    .take_while(|s| {
+                        !matches!(
+                            s,
+                            ScopeKind::ClassBody | ScopeKind::ModuleBody | ScopeKind::TopLevel
+                        )
+                    })
                     .any(|s| matches!(s, ScopeKind::BlockBody));
-                if in_block_scope { return; }
+                if in_block_scope {
+                    return;
+                }
 
                 let scope = self.current_scope();
                 let location_desc = match scope {
@@ -241,9 +303,10 @@ impl<'a> AliasVisitor<'a> {
                 let end = node.location().end_offset();
                 let name_end = start + "alias_method".len();
                 let correction = format!("alias {} {}", new_bare, old_bare);
-                let offense = self.ctx.offense_with_range(
-                    "Style/Alias", &msg, Severity::Convention, start, name_end,
-                ).with_correction(Correction::replace(start, end, correction));
+                let offense = self
+                    .ctx
+                    .offense_with_range("Style/Alias", &msg, Severity::Convention, start, name_end)
+                    .with_correction(Correction::replace(start, end, correction));
                 self.offenses.push(offense);
             }
         }
@@ -316,7 +379,9 @@ impl<'a> Visit<'_> for AliasVisitor<'a> {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/Alias", |cfg| {
     let c: Cfg = cfg.typed("Style/Alias");

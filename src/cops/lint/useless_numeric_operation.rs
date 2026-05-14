@@ -11,12 +11,18 @@ const MSG: &str = "Do not apply inconsequential numeric operations to variables.
 pub struct UselessNumericOperation;
 
 impl UselessNumericOperation {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UselessNumericOperation {
-    fn name(&self) -> &'static str { "Lint/UselessNumericOperation" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessNumericOperation"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -57,12 +63,24 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                         if let Some(n) = int_value(&arg_vec[0], self.ctx.source) {
                             if useless(&op, n) {
                                 let recv_loc = node.receiver().unwrap().location();
-                                let recv_text = self.ctx.source[recv_loc.start_offset()..recv_loc.end_offset()].to_string();
+                                let recv_text = self.ctx.source
+                                    [recv_loc.start_offset()..recv_loc.end_offset()]
+                                    .to_string();
                                 let loc = node.location();
-                                let off = self.ctx.offense_with_range(
-                                    "Lint/UselessNumericOperation", MSG, Severity::Warning,
-                                    loc.start_offset(), loc.end_offset(),
-                                ).with_correction(Correction::replace(loc.start_offset(), loc.end_offset(), &recv_text));
+                                let off = self
+                                    .ctx
+                                    .offense_with_range(
+                                        "Lint/UselessNumericOperation",
+                                        MSG,
+                                        Severity::Warning,
+                                        loc.start_offset(),
+                                        loc.end_offset(),
+                                    )
+                                    .with_correction(Correction::replace(
+                                        loc.start_offset(),
+                                        loc.end_offset(),
+                                        &recv_text,
+                                    ));
                                 self.out.push(off);
                             }
                         }
@@ -73,7 +91,10 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
         ruby_prism::visit_call_node(self, node);
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         let op_id = node.binary_operator();
         let op = String::from_utf8_lossy(op_id.as_slice()).into_owned();
         if matches!(op.as_str(), "+" | "-" | "*" | "/" | "**") {
@@ -82,10 +103,20 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                     let name = String::from_utf8_lossy(node.name().as_slice()).into_owned();
                     let loc = node.location();
                     let rep = format!("{} = {}", name, name);
-                    let off = self.ctx.offense_with_range(
-                        "Lint/UselessNumericOperation", MSG, Severity::Warning,
-                        loc.start_offset(), loc.end_offset(),
-                    ).with_correction(Correction::replace(loc.start_offset(), loc.end_offset(), &rep));
+                    let off = self
+                        .ctx
+                        .offense_with_range(
+                            "Lint/UselessNumericOperation",
+                            MSG,
+                            Severity::Warning,
+                            loc.start_offset(),
+                            loc.end_offset(),
+                        )
+                        .with_correction(Correction::replace(
+                            loc.start_offset(),
+                            loc.end_offset(),
+                            &rep,
+                        ));
                     self.out.push(off);
                 }
             }
@@ -94,4 +125,6 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     }
 }
 
-crate::register_cop!("Lint/UselessNumericOperation", |_cfg| Some(Box::new(UselessNumericOperation::new())));
+crate::register_cop!("Lint/UselessNumericOperation", |_cfg| Some(Box::new(
+    UselessNumericOperation::new()
+)));

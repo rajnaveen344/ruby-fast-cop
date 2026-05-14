@@ -134,7 +134,11 @@ fn is_bare_am(node: &Node<'_>) -> bool {
         .unwrap_or(false)
 }
 
-fn base_col_normal(source: &str, children: &[Node<'_>], parent_col: Option<usize>) -> Option<usize> {
+fn base_col_normal(
+    source: &str,
+    children: &[Node<'_>],
+    parent_col: Option<usize>,
+) -> Option<usize> {
     let first = children.first()?;
     if !is_bare_am(first) {
         return None;
@@ -142,7 +146,13 @@ fn base_col_normal(source: &str, children: &[Node<'_>], parent_col: Option<usize
     let am_col = col_at_offset(source, first.location().start_offset()) as usize;
     match parent_col {
         None => Some(am_col),
-        Some(pc) => if am_col > pc { Some(am_col) } else { None },
+        Some(pc) => {
+            if am_col > pc {
+                Some(am_col)
+            } else {
+                None
+            }
+        }
     }
 }
 
@@ -164,13 +174,16 @@ impl<'a> Visitor<'a> {
                         let loc = Location::from_offsets(self.ctx.source, off, end);
                         let delta = base as i64 - col as i64;
                         let correction = reindent_node(self.ctx.source, off, end, delta);
-                        self.offenses.push(Offense::new(
-                            "Layout/IndentationConsistency",
-                            MSG,
-                            Severity::Convention,
-                            loc,
-                            self.ctx.filename,
-                        ).with_correction(correction));
+                        self.offenses.push(
+                            Offense::new(
+                                "Layout/IndentationConsistency",
+                                MSG,
+                                Severity::Convention,
+                                loc,
+                                self.ctx.filename,
+                            )
+                            .with_correction(correction),
+                        );
                     }
                 }
             }
@@ -186,10 +199,8 @@ impl<'a> Visitor<'a> {
         match self.style {
             IndentationConsistencyStyle::Normal => {
                 let base = base_col_normal(self.ctx.source, &children, parent_col);
-                let filtered: Vec<Node<'_>> = children
-                    .into_iter()
-                    .filter(|c| !is_bare_am(c))
-                    .collect();
+                let filtered: Vec<Node<'_>> =
+                    children.into_iter().filter(|c| !is_bare_am(c)).collect();
                 self.check_group(&filtered, base);
             }
             IndentationConsistencyStyle::IndentedInternalMethods => {
@@ -216,7 +227,10 @@ fn stmts_from_body<'b>(body: Option<Node<'b>>) -> Vec<Node<'b>> {
             if let Some(stmts) = n.as_statements_node() {
                 stmts.body().iter().collect()
             } else if let Some(begin) = n.as_begin_node() {
-                begin.statements().map(|s| s.body().iter().collect()).unwrap_or_default()
+                begin
+                    .statements()
+                    .map(|s| s.body().iter().collect())
+                    .unwrap_or_default()
             } else {
                 vec![n]
             }
@@ -240,42 +254,48 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_body(node.body());
         self.check_statements(children, parent_col);
         ruby_prism::visit_class_node(self, node);
     }
 
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_body(node.body());
         self.check_statements(children, parent_col);
         ruby_prism::visit_module_node(self, node);
     }
 
     fn visit_singleton_class_node(&mut self, node: &ruby_prism::SingletonClassNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_body(node.body());
         self.check_statements(children, parent_col);
         ruby_prism::visit_singleton_class_node(self, node);
     }
 
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_body(node.body());
         self.check_statements(children, parent_col);
         ruby_prism::visit_def_node(self, node);
     }
 
     fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_body(node.body());
         self.check_statements(children, parent_col);
         ruby_prism::visit_block_node(self, node);
     }
 
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_sts(node.statements());
         self.check_statements(children, parent_col);
         if let Some(sub) = node.subsequent() {
@@ -288,7 +308,8 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_sts(node.statements());
         self.check_statements(children, parent_col);
         if let Some(else_n) = node.else_clause() {
@@ -299,21 +320,24 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 
     fn visit_while_node(&mut self, node: &ruby_prism::WhileNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_sts(node.statements());
         self.check_statements(children, parent_col);
         ruby_prism::visit_while_node(self, node);
     }
 
     fn visit_until_node(&mut self, node: &ruby_prism::UntilNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_sts(node.statements());
         self.check_statements(children, parent_col);
         ruby_prism::visit_until_node(self, node);
     }
 
     fn visit_for_node(&mut self, node: &ruby_prism::ForNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_sts(node.statements());
         self.check_statements(children, parent_col);
         ruby_prism::visit_for_node(self, node);
@@ -322,13 +346,15 @@ impl<'a> Visit<'_> for Visitor<'a> {
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode) {
         for cond in node.conditions().iter() {
             if let Some(when_n) = cond.as_when_node() {
-                let parent_col = Some(col_at_offset(self.ctx.source, when_n.location().start_offset()) as usize);
+                let parent_col =
+                    Some(col_at_offset(self.ctx.source, when_n.location().start_offset()) as usize);
                 let children = stmts_from_sts(when_n.statements());
                 self.check_statements(children, parent_col);
             }
         }
         if let Some(else_n) = node.else_clause() {
-            let parent_col = Some(col_at_offset(self.ctx.source, else_n.location().start_offset()) as usize);
+            let parent_col =
+                Some(col_at_offset(self.ctx.source, else_n.location().start_offset()) as usize);
             let children = stmts_from_sts(else_n.statements());
             self.check_statements(children, parent_col);
         }
@@ -336,7 +362,8 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 
     fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode) {
-        let parent_col = Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.location().start_offset()) as usize);
         let children = stmts_from_sts(node.statements());
         self.check_statements(children, parent_col);
         ruby_prism::visit_begin_node(self, node);
@@ -349,7 +376,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "normal".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "normal".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/IndentationConsistency", |cfg| {

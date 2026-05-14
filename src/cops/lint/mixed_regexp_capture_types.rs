@@ -10,15 +10,24 @@ const MSG: &str = "Do not mix named captures and numbered captures in a Regexp l
 pub struct MixedRegexpCaptureTypes;
 
 impl MixedRegexpCaptureTypes {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for MixedRegexpCaptureTypes {
-    fn name(&self) -> &'static str { "Lint/MixedRegexpCaptureTypes" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/MixedRegexpCaptureTypes"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -97,4 +106,6 @@ fn has_numbered_capture(source: &str) -> bool {
     false
 }
 
-crate::register_cop!("Lint/MixedRegexpCaptureTypes", |_cfg| Some(Box::new(MixedRegexpCaptureTypes::new())));
+crate::register_cop!("Lint/MixedRegexpCaptureTypes", |_cfg| Some(Box::new(
+    MixedRegexpCaptureTypes::new()
+)));

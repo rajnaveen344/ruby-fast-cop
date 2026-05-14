@@ -15,8 +15,16 @@ pub struct CommentIndentation {
 }
 
 impl CommentIndentation {
-    pub fn new(allow_for_alignment: bool, indentation_width: usize, access_modifier_outdent: bool) -> Self {
-        Self { allow_for_alignment, indentation_width, access_modifier_outdent }
+    pub fn new(
+        allow_for_alignment: bool,
+        indentation_width: usize,
+        access_modifier_outdent: bool,
+    ) -> Self {
+        Self {
+            allow_for_alignment,
+            indentation_width,
+            access_modifier_outdent,
+        }
     }
 }
 
@@ -50,8 +58,15 @@ impl CommentIndentation {
 
     fn correct_indentation(&self, next_line: Option<&str>) -> usize {
         let Some(line) = next_line else { return 0 };
-        let indent = line.len() - line.trim_start_matches(|c: char| c == ' ' || c == '\t').len();
-        let extra = if self.less_indented(line) { self.indentation_width } else { 0 };
+        let indent = line.len()
+            - line
+                .trim_start_matches(|c: char| c == ' ' || c == '\t')
+                .len();
+        let extra = if self.less_indented(line) {
+            self.indentation_width
+        } else {
+            0
+        };
         indent + extra
     }
 
@@ -91,7 +106,10 @@ impl CommentIndentation {
     }
 
     fn col_of_str(line: &str) -> usize {
-        line.len() - line.trim_start_matches(|c: char| c == ' ' || c == '\t').len()
+        line.len()
+            - line
+                .trim_start_matches(|c: char| c == ' ' || c == '\t')
+                .len()
     }
 }
 
@@ -258,14 +276,20 @@ struct Cfg {
 crate::register_cop!("Layout/CommentIndentation", |cfg| {
     let c: Cfg = cfg.typed("Layout/CommentIndentation");
     let allow_for_alignment = c.allow_for_alignment.unwrap_or(true);
-    let width = cfg.get_cop_config("Layout/IndentationWidth")
+    let width = cfg
+        .get_cop_config("Layout/IndentationWidth")
         .and_then(|c| c.raw.get("Width"))
         .and_then(|v| v.as_u64())
         .map(|n| n as usize)
         .unwrap_or(2);
     // Check AccessModifierIndentation style
-    let outdent = cfg.get_cop_config("Layout/AccessModifierIndentation")
+    let outdent = cfg
+        .get_cop_config("Layout/AccessModifierIndentation")
         .and_then(|c| c.enforced_style.as_deref().map(|s| s == "outdent"))
         .unwrap_or(false);
-    Some(Box::new(CommentIndentation::new(allow_for_alignment, width, outdent)))
+    Some(Box::new(CommentIndentation::new(
+        allow_for_alignment,
+        width,
+        outdent,
+    )))
 });

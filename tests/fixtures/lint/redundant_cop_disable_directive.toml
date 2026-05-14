@@ -801,3 +801,14 @@ offenses = []
 [[tests.peer_offenses]]
 cop_name = "Metrics/ClassLength"
 line = 2
+
+[[tests]]
+name = "does_not_register_an_offense_for_inline_disable_covering_same_line_peer_offense"
+source = '''
+puts $TESTING # rubocop:disable Style/GlobalVars
+'''
+offenses = []
+
+[[tests.peer_offenses]]
+cop_name = "Style/GlobalVars"
+line = 1

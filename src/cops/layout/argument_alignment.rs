@@ -3,7 +3,9 @@
 //! Port of `rubocop/cop/layout/argument_alignment.rb`.
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::alignment_check::{alignment_correction, display_col_of, display_indent_of, each_bad_alignment};
+use crate::helpers::alignment_check::{
+    alignment_correction, display_col_of, display_indent_of, each_bad_alignment,
+};
 use crate::node_name;
 use crate::offense::{Correction, Offense, Severity};
 
@@ -20,18 +22,24 @@ pub struct ArgumentAlignment {
 
 impl ArgumentAlignment {
     pub fn new(style: ArgAStyle, indentation_width: usize) -> Self {
-        Self { style, indentation_width }
+        Self {
+            style,
+            indentation_width,
+        }
     }
 }
 
-const ALIGN_MSG: &str =
-    "Align the arguments of a method call if they span more than one line.";
+const ALIGN_MSG: &str = "Align the arguments of a method call if they span more than one line.";
 const FIXED_MSG: &str =
     "Use one level of indentation for arguments following the first line of a multi-line method call.";
 
 impl Cop for ArgumentAlignment {
-    fn name(&self) -> &'static str { "Layout/ArgumentAlignment" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/ArgumentAlignment"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Skip `x[] = y` assignment form.
@@ -40,7 +48,9 @@ impl Cop for ArgumentAlignment {
             return vec![];
         }
 
-        let Some(args) = node.arguments() else { return vec![] };
+        let Some(args) = node.arguments() else {
+            return vec![];
+        };
         let arg_nodes: Vec<_> = args.arguments().iter().collect();
         if arg_nodes.is_empty() {
             return vec![];
@@ -82,7 +92,8 @@ impl Cop for ArgumentAlignment {
                     m.start_offset,
                     m.end_offset,
                 );
-                let correction = alignment_correction(ctx, m.start_offset, m.end_offset, base_column);
+                let correction =
+                    alignment_correction(ctx, m.start_offset, m.end_offset, base_column);
                 off.with_correction(correction)
             })
             .collect()
@@ -120,10 +131,7 @@ fn multiple_arguments(arg_nodes: &[ruby_prism::Node<'_>]) -> bool {
 ///   else use the argument list as-is.
 /// - `with_fixed_indentation`: use all args except last; if last is braceless
 ///   hash, append its pairs, else append last.
-fn flattened_items<'a>(
-    args: &[ruby_prism::Node<'a>],
-    style: ArgAStyle,
-) -> Vec<(usize, usize)> {
+fn flattened_items<'a>(args: &[ruby_prism::Node<'a>], style: ArgAStyle) -> Vec<(usize, usize)> {
     let mut out: Vec<(usize, usize)> = Vec::new();
     match style {
         ArgAStyle::WithFirstArgument => {

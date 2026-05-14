@@ -43,16 +43,22 @@ impl Cop for WhenThen {
 
         // Find semicolon after last condition and before statements
         // Get last condition end offset
-        let last_cond_end = node.conditions().iter().last().map_or(
-            node.keyword_loc().end_offset(),
-            |c| c.location().end_offset(),
-        );
+        let last_cond_end = node
+            .conditions()
+            .iter()
+            .last()
+            .map_or(node.keyword_loc().end_offset(), |c| {
+                c.location().end_offset()
+            });
 
         let stmts = node.statements().unwrap();
-        let first_stmt_start = stmts.body().iter().next().map_or(
-            node.location().end_offset(),
-            |s| s.location().start_offset(),
-        );
+        let first_stmt_start = stmts
+            .body()
+            .iter()
+            .next()
+            .map_or(node.location().end_offset(), |s| {
+                s.location().start_offset()
+            });
 
         // Scan from last_cond_end to first_stmt_start for `;`
         let between = &ctx.source[last_cond_end..first_stmt_start];
@@ -78,8 +84,15 @@ impl Cop for WhenThen {
         );
 
         let loc = Location::from_offsets(ctx.source, semi_offset, semi_offset + 1);
-        let correction = crate::offense::Correction::replace(semi_offset, semi_offset + 1, String::from(" then"));
-        vec![Offense::new(self.name(), &msg, self.severity(), loc, ctx.filename).with_correction(correction)]
+        let correction = crate::offense::Correction::replace(
+            semi_offset,
+            semi_offset + 1,
+            String::from(" then"),
+        );
+        vec![
+            Offense::new(self.name(), &msg, self.severity(), loc, ctx.filename)
+                .with_correction(correction),
+        ]
     }
 }
 

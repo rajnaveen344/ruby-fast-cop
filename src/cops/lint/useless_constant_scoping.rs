@@ -11,12 +11,18 @@ const MSG: &str = "Useless `private` access modifier for constant scope.";
 pub struct UselessConstantScoping;
 
 impl UselessConstantScoping {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UselessConstantScoping {
-    fn name(&self) -> &'static str { "Lint/UselessConstantScoping" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessConstantScoping"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -38,7 +44,8 @@ impl<'a, 'b> V<'a, 'b> {
         let mut last_bare: Option<&'static str> = None;
         for (i, stmt) in stmts.iter().enumerate() {
             if let Some(call) = stmt.as_call_node() {
-                if call.receiver().is_none() && call.arguments().is_none() && call.block().is_none() {
+                if call.receiver().is_none() && call.arguments().is_none() && call.block().is_none()
+                {
                     let n = node_name!(&call);
                     let nstr = n.as_ref();
                     if nstr == "private" || nstr == "public" || nstr == "protected" {
@@ -59,16 +66,24 @@ impl<'a, 'b> V<'a, 'b> {
                 };
                 if let Some(name) = cname {
                     let mut protected = false;
-                    for later in &stmts[i+1..] {
+                    for later in &stmts[i + 1..] {
                         if let Some(call) = later.as_call_node() {
-                            if call.receiver().is_none() && node_name!(&call).as_ref() == "private_constant" {
+                            if call.receiver().is_none()
+                                && node_name!(&call).as_ref() == "private_constant"
+                            {
                                 if let Some(args) = call.arguments() {
                                     for a in args.arguments().iter() {
                                         let av = if let Some(s) = a.as_symbol_node() {
-                                            s.value_loc().map(|v| self.ctx.source[v.start_offset()..v.end_offset()].to_string())
+                                            s.value_loc().map(|v| {
+                                                self.ctx.source[v.start_offset()..v.end_offset()]
+                                                    .to_string()
+                                            })
                                         } else if let Some(s) = a.as_string_node() {
                                             let v = s.content_loc();
-                                            Some(self.ctx.source[v.start_offset()..v.end_offset()].to_string())
+                                            Some(
+                                                self.ctx.source[v.start_offset()..v.end_offset()]
+                                                    .to_string(),
+                                            )
                                         } else {
                                             None
                                         };
@@ -80,13 +95,18 @@ impl<'a, 'b> V<'a, 'b> {
                                 }
                             }
                         }
-                        if protected { break; }
+                        if protected {
+                            break;
+                        }
                     }
                     if !protected {
                         let loc = stmt.location();
                         self.out.push(self.ctx.offense_with_range(
-                            "Lint/UselessConstantScoping", MSG, Severity::Warning,
-                            loc.start_offset(), loc.end_offset(),
+                            "Lint/UselessConstantScoping",
+                            MSG,
+                            Severity::Warning,
+                            loc.start_offset(),
+                            loc.end_offset(),
                         ));
                     }
                 }
@@ -122,4 +142,6 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     }
 }
 
-crate::register_cop!("Lint/UselessConstantScoping", |_cfg| Some(Box::new(UselessConstantScoping::new())));
+crate::register_cop!("Lint/UselessConstantScoping", |_cfg| Some(Box::new(
+    UselessConstantScoping::new()
+)));

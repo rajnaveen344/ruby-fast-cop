@@ -16,19 +16,31 @@ pub struct MultilineHashKeyLineBreaks {
 
 impl MultilineHashKeyLineBreaks {
     pub fn new(allow_multiline_final_element: bool) -> Self {
-        Self { allow_multiline_final_element }
+        Self {
+            allow_multiline_final_element,
+        }
     }
 }
 
 impl Cop for MultilineHashKeyLineBreaks {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_hash(&self, node: &ruby_prism::HashNode, ctx: &CheckContext) -> Vec<Offense> {
         // Only braced hashes; KeywordHashNode (implicit kwargs) is a different node type
         // and does not trigger check_hash. HashNode in Prism always has explicit braces.
         let children: Vec<ruby_prism::Node> = node.elements().iter().collect();
-        h::check_multiline_breaks(ctx, COP_NAME, MSG, &children, self.allow_multiline_final_element)
+        h::check_multiline_breaks(
+            ctx,
+            COP_NAME,
+            MSG,
+            &children,
+            self.allow_multiline_final_element,
+        )
     }
 }
 
@@ -40,5 +52,7 @@ struct Cfg {
 
 crate::register_cop!("Layout/MultilineHashKeyLineBreaks", |cfg| {
     let c: Cfg = cfg.typed("Layout/MultilineHashKeyLineBreaks");
-    Some(Box::new(MultilineHashKeyLineBreaks::new(c.allow_multiline_final_element)))
+    Some(Box::new(MultilineHashKeyLineBreaks::new(
+        c.allow_multiline_final_element,
+    )))
 });

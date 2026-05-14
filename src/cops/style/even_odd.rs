@@ -16,7 +16,10 @@ impl EvenOdd {
 
     /// Try to match `(send $_ :% (int 2)) {== !=} (int {0 1})`
     /// Returns (base_source, replacement_method) or None
-    fn check_even_odd_pattern<'a>(node: &CallNode<'a>, source: &str) -> Option<(String, &'static str)> {
+    fn check_even_odd_pattern<'a>(
+        node: &CallNode<'a>,
+        source: &str,
+    ) -> Option<(String, &'static str)> {
         let method = String::from_utf8_lossy(node.name().as_slice());
         if method != "==" && method != "!=" {
             return None;
@@ -143,6 +146,4 @@ impl Cop for EvenOdd {
     }
 }
 
-crate::register_cop!("Style/EvenOdd", |_cfg| {
-    Some(Box::new(EvenOdd::new()))
-});
+crate::register_cop!("Style/EvenOdd", |_cfg| { Some(Box::new(EvenOdd::new())) });

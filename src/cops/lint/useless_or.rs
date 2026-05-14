@@ -6,23 +6,45 @@ use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, OrNode, Visit};
 
 const TRUTHY_METHODS: &[&str] = &[
-    "to_a", "to_c", "to_d", "to_i", "to_f", "to_h", "to_r",
-    "to_s", "to_sym", "intern", "inspect", "hash", "object_id", "__id__",
+    "to_a",
+    "to_c",
+    "to_d",
+    "to_i",
+    "to_f",
+    "to_h",
+    "to_r",
+    "to_s",
+    "to_sym",
+    "intern",
+    "inspect",
+    "hash",
+    "object_id",
+    "__id__",
 ];
 
 #[derive(Default)]
 pub struct UselessOr;
 
 impl UselessOr {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UselessOr {
-    fn name(&self) -> &'static str { "Lint/UselessOr" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessOr"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = UselessOrVisitor { ctx, offenses: Vec::new(), in_chain: 0 };
+        let mut visitor = UselessOrVisitor {
+            ctx,
+            offenses: Vec::new(),
+            in_chain: 0,
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -40,10 +62,16 @@ fn is_truthy_method_call(node: &Node) -> bool {
         Some(c) => c,
         None => return false,
     };
-    if call.is_safe_navigation() { return false; }
+    if call.is_safe_navigation() {
+        return false;
+    }
     let method = String::from_utf8_lossy(call.name().as_slice()).to_string();
-    if !TRUTHY_METHODS.contains(&method.as_str()) { return false; }
-    if call.arguments().is_some() || call.block().is_some() { return false; }
+    if !TRUTHY_METHODS.contains(&method.as_str()) {
+        return false;
+    }
+    if call.arguments().is_some() || call.block().is_some() {
+        return false;
+    }
     call.receiver().is_some()
 }
 
@@ -54,7 +82,9 @@ fn strip_parens<'a>(node: &Node<'a>) -> Option<Node<'a>> {
     let stmts = body.as_statements_node()?;
     let mut iter = stmts.body().iter();
     let first = iter.next()?;
-    if iter.next().is_some() { return None; }
+    if iter.next().is_some() {
+        return None;
+    }
     Some(first)
 }
 
@@ -63,7 +93,9 @@ fn strip_parens<'a>(node: &Node<'a>) -> Option<Node<'a>> {
 /// unless it itself is a truthy_method_call.
 #[allow(dead_code)]
 fn is_always_truthy(node: &Node) -> bool {
-    if is_truthy_method_call(node) { return true; }
+    if is_truthy_method_call(node) {
+        return true;
+    }
     if let Some(inner) = strip_parens(node) {
         return is_always_truthy(&inner);
     }
@@ -117,7 +149,9 @@ impl<'a> Visit<'_> for UselessOrVisitor<'a> {
             // Find first index whose operand is "always truthy".
             let mut truthy_idx: Option<usize> = None;
             for (i, op) in operands.iter().enumerate() {
-                if i + 1 == operands.len() { break; } // last operand can't make anything useless
+                if i + 1 == operands.len() {
+                    break;
+                } // last operand can't make anything useless
                 if is_always_truthy(op) {
                     truthy_idx = Some(i);
                     break;
@@ -135,7 +169,9 @@ impl<'a> Visit<'_> for UselessOrVisitor<'a> {
                 let src = self.ctx.source;
                 let bytes = src.as_bytes();
                 let mut k = truthy_end;
-                while k < useless_start && (bytes[k] == b' ' || bytes[k] == b'\t' || bytes[k] == b'\n') {
+                while k < useless_start
+                    && (bytes[k] == b' ' || bytes[k] == b'\t' || bytes[k] == b'\n')
+                {
                     k += 1;
                 }
                 let op_start = k;
@@ -147,8 +183,17 @@ impl<'a> Visit<'_> for UselessOrVisitor<'a> {
                     // fallback (shouldn't happen): use the operand itself
                     unsafe { std::ptr::read(truthy_op) }
                 });
-                let truthy_src = self.ctx.src(truthy_call_node.location().start_offset(), truthy_call_node.location().end_offset()).to_string();
-                let useless_src = self.ctx.src(useless_first.location().start_offset(), useless_first_end).to_string();
+                let truthy_src = self
+                    .ctx
+                    .src(
+                        truthy_call_node.location().start_offset(),
+                        truthy_call_node.location().end_offset(),
+                    )
+                    .to_string();
+                let useless_src = self
+                    .ctx
+                    .src(useless_first.location().start_offset(), useless_first_end)
+                    .to_string();
                 let msg = format!(
                     "`{}` will never evaluate because `{}` always returns a truthy value.",
                     useless_src, truthy_src
@@ -159,13 +204,16 @@ impl<'a> Visit<'_> for UselessOrVisitor<'a> {
                 // Replacement = source from or_start .. truthy_op.end
                 let replacement = self.ctx.src(or_start, truthy_end).to_string();
 
-                let off = self.ctx.offense_with_range(
-                    "Lint/UselessOr",
-                    &msg,
-                    Severity::Warning,
-                    op_start,
-                    useless_first_end,
-                ).with_correction(Correction::replace(or_start, or_end, replacement));
+                let off = self
+                    .ctx
+                    .offense_with_range(
+                        "Lint/UselessOr",
+                        &msg,
+                        Severity::Warning,
+                        op_start,
+                        useless_first_end,
+                    )
+                    .with_correction(Correction::replace(or_start, or_end, replacement));
                 self.offenses.push(off);
             }
         }

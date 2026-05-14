@@ -46,7 +46,11 @@ struct Collector {
 
 impl Collector {
     fn push(&mut self, is_left: bool, begin: usize) {
-        self.toks.push(ParenTok { is_left, begin, end: begin + 1 });
+        self.toks.push(ParenTok {
+            is_left,
+            begin,
+            end: begin + 1,
+        });
     }
 }
 
@@ -172,16 +176,12 @@ impl SpaceInsideParens {
     }
 
     fn space_after(src: &str, off: usize) -> bool {
-        src.as_bytes().get(off).is_some_and(|&b| b == b' ' || b == b'\t')
+        src.as_bytes()
+            .get(off)
+            .is_some_and(|&b| b == b' ' || b == b'\t')
     }
 
-    fn emit_extraneous(
-        &self,
-        ctx: &CheckContext,
-        from: usize,
-        to: usize,
-        out: &mut Vec<Offense>,
-    ) {
+    fn emit_extraneous(&self, ctx: &CheckContext, from: usize, to: usize, out: &mut Vec<Offense>) {
         let offense = ctx
             .offense_with_range(self.name(), MSG, Severity::Convention, from, to)
             .with_correction(Correction::delete(from, to));
@@ -197,7 +197,13 @@ impl SpaceInsideParens {
         out: &mut Vec<Offense>,
     ) {
         let offense = ctx
-            .offense_with_range(self.name(), MSG_SPACE, Severity::Convention, flag_from, flag_to)
+            .offense_with_range(
+                self.name(),
+                MSG_SPACE,
+                Severity::Convention,
+                flag_from,
+                flag_to,
+            )
             .with_correction(Correction::insert(insert_before, " "));
         out.push(offense);
     }
@@ -282,7 +288,13 @@ impl SpaceInsideParens {
         self.space_or_compact(toks, src, ctx, out, false);
     }
 
-    fn run_compact(&self, toks: &[ParenTok], src: &str, ctx: &CheckContext, out: &mut Vec<Offense>) {
+    fn run_compact(
+        &self,
+        toks: &[ParenTok],
+        src: &str,
+        ctx: &CheckContext,
+        out: &mut Vec<Offense>,
+    ) {
         self.space_or_compact(toks, src, ctx, out, true);
     }
 
@@ -362,7 +374,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "no_space".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "no_space".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/SpaceInsideParens", |cfg| {

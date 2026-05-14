@@ -74,9 +74,17 @@ impl MultilineIfModifier {
             // Recursively expand sub_body
             let expanded = Self::expand_body_if_modifier(sub_body);
             // Indent expanded by 2 spaces
-            let indented: String = expanded.lines()
-                .map(|l| if l.trim().is_empty() { String::new() } else { format!("  {}", l) })
-                .collect::<Vec<_>>().join("\n");
+            let indented: String = expanded
+                .lines()
+                .map(|l| {
+                    if l.trim().is_empty() {
+                        String::new()
+                    } else {
+                        format!("  {}", l)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
             return format!("{} {}\n{}\nend", sub_kw, sub_cond, indented);
         }
         body_src.to_string()
@@ -86,7 +94,9 @@ impl MultilineIfModifier {
     /// If so, we skip — the inner modifier will be flagged instead (avoids duplicate offenses).
     fn body_is_modifier_conditional(stmts_node: &ruby_prism::StatementsNode) -> bool {
         let items: Vec<Node> = stmts_node.body().iter().collect();
-        if items.len() != 1 { return false; }
+        if items.len() != 1 {
+            return false;
+        }
         match &items[0] {
             Node::IfNode { .. } => {
                 let inner = items[0].as_if_node().unwrap();
@@ -126,7 +136,11 @@ impl Cop for MultilineIfModifier {
 
         // Allow if condition is multiline
         let cond = node.predicate();
-        if Self::cond_is_multiline(cond.location().start_offset(), cond.location().end_offset(), ctx.source) {
+        if Self::cond_is_multiline(
+            cond.location().start_offset(),
+            cond.location().end_offset(),
+            ctx.source,
+        ) {
             return vec![];
         }
 
@@ -154,10 +168,21 @@ impl Cop for MultilineIfModifier {
         let col = col_at_offset(ctx.source, eff_start) as usize;
         let replacement = Self::to_normal_form(&eff_body, &eff_cond, &eff_kw, col);
         let correction = Correction {
-            edits: vec![Edit { start_offset: eff_start, end_offset: eff_end, replacement }],
+            edits: vec![Edit {
+                start_offset: eff_start,
+                end_offset: eff_end,
+                replacement,
+            }],
         };
 
-        vec![ctx.offense_with_range(self.name(), msg, self.severity(), body_start, body_start + 1)
+        vec![ctx
+            .offense_with_range(
+                self.name(),
+                msg,
+                self.severity(),
+                body_start,
+                body_start + 1,
+            )
             .with_correction(correction)]
     }
 
@@ -175,7 +200,11 @@ impl Cop for MultilineIfModifier {
         let body_end = stmts.location().end_offset();
 
         let cond = node.predicate();
-        if Self::cond_is_multiline(cond.location().start_offset(), cond.location().end_offset(), ctx.source) {
+        if Self::cond_is_multiline(
+            cond.location().start_offset(),
+            cond.location().end_offset(),
+            ctx.source,
+        ) {
             return vec![];
         }
 
@@ -187,7 +216,8 @@ impl Cop for MultilineIfModifier {
             return vec![];
         }
 
-        let msg = "Favor a normal unless-statement over a modifier clause in a multiline statement.";
+        let msg =
+            "Favor a normal unless-statement over a modifier clause in a multiline statement.";
         let cond = node.predicate();
 
         let node_start = node.location().start_offset();
@@ -195,16 +225,28 @@ impl Cop for MultilineIfModifier {
         let body_src = &ctx.source[body_start..body_end];
         let cond_src = &ctx.source[cond.location().start_offset()..cond.location().end_offset()];
 
-        let (eff_start, eff_end, eff_body, eff_cond, eff_kw) =
-            expand_to_outer_modifier(node_start, node_end, body_src, cond_src, "unless", ctx.source);
+        let (eff_start, eff_end, eff_body, eff_cond, eff_kw) = expand_to_outer_modifier(
+            node_start, node_end, body_src, cond_src, "unless", ctx.source,
+        );
 
         let col = col_at_offset(ctx.source, eff_start) as usize;
         let replacement = Self::to_normal_form(&eff_body, &eff_cond, &eff_kw, col);
         let correction = Correction {
-            edits: vec![Edit { start_offset: eff_start, end_offset: eff_end, replacement }],
+            edits: vec![Edit {
+                start_offset: eff_start,
+                end_offset: eff_end,
+                replacement,
+            }],
         };
 
-        vec![ctx.offense_with_range(self.name(), msg, self.severity(), body_start, body_start + 1)
+        vec![ctx
+            .offense_with_range(
+                self.name(),
+                msg,
+                self.severity(),
+                body_start,
+                body_start + 1,
+            )
             .with_correction(correction)]
     }
 }
@@ -232,18 +274,36 @@ fn expand_to_outer_modifier<'a>(
     if let Some(rest) = stripped.strip_prefix(" if ") {
         let outer_cond = rest.trim_end();
         let outer_end = pos + 1 + 3 + outer_cond.len(); // " if " + cond
-        // eff_body = current node source (node_start..node_end includes body + if keyword + inner cond)
+                                                        // eff_body = current node source (node_start..node_end includes body + if keyword + inner cond)
         let eff_body = source[node_start..node_end].to_string();
-        return (node_start, outer_end, eff_body, outer_cond.to_string(), "if");
+        return (
+            node_start,
+            outer_end,
+            eff_body,
+            outer_cond.to_string(),
+            "if",
+        );
     } else if let Some(rest) = stripped.strip_prefix(" unless ") {
         let outer_cond = rest.trim_end();
         let outer_end = pos + 1 + 7 + outer_cond.len(); // " unless " + cond
         let eff_body = source[node_start..node_end].to_string();
-        return (node_start, outer_end, eff_body, outer_cond.to_string(), "unless");
+        return (
+            node_start,
+            outer_end,
+            eff_body,
+            outer_cond.to_string(),
+            "unless",
+        );
     }
 
     // No outer modifier — use node as-is
-    (node_start, node_end, body_src.to_string(), cond_src.to_string(), keyword)
+    (
+        node_start,
+        node_end,
+        body_src.to_string(),
+        cond_src.to_string(),
+        keyword,
+    )
 }
 
 /// Find trailing `if COND` or `unless COND` modifier in source text.
@@ -263,20 +323,42 @@ fn find_trailing_modifier(src: &str) -> Option<(&str, &str, &str)> {
     let mut last_modifier_pos: Option<(usize, &str)> = None;
     while i < bytes.len() {
         if in_string {
-            if bytes[i] == string_char && (i == 0 || bytes[i-1] != b'\\') {
+            if bytes[i] == string_char && (i == 0 || bytes[i - 1] != b'\\') {
                 in_string = false;
             }
             i += 1;
             continue;
         }
         match bytes[i] {
-            b'"' | b'\'' => { in_string = true; string_char = bytes[i]; i += 1; }
-            b'(' => { depth_paren += 1; i += 1; }
-            b')' => { depth_paren -= 1; i += 1; }
-            b'[' => { depth_bracket += 1; i += 1; }
-            b']' => { depth_bracket -= 1; i += 1; }
-            b'{' => { depth_brace += 1; i += 1; }
-            b'}' => { depth_brace -= 1; i += 1; }
+            b'"' | b'\'' => {
+                in_string = true;
+                string_char = bytes[i];
+                i += 1;
+            }
+            b'(' => {
+                depth_paren += 1;
+                i += 1;
+            }
+            b')' => {
+                depth_paren -= 1;
+                i += 1;
+            }
+            b'[' => {
+                depth_bracket += 1;
+                i += 1;
+            }
+            b']' => {
+                depth_bracket -= 1;
+                i += 1;
+            }
+            b'{' => {
+                depth_brace += 1;
+                i += 1;
+            }
+            b'}' => {
+                depth_brace -= 1;
+                i += 1;
+            }
             b' ' if depth_paren == 0 && depth_bracket == 0 && depth_brace == 0 => {
                 // Check for ` if ` or ` unless `
                 if src[i..].starts_with(" if ") {
@@ -286,7 +368,9 @@ fn find_trailing_modifier(src: &str) -> Option<(&str, &str, &str)> {
                 }
                 i += 1;
             }
-            _ => { i += 1; }
+            _ => {
+                i += 1;
+            }
         }
     }
 
@@ -302,4 +386,6 @@ fn find_trailing_modifier(src: &str) -> Option<(&str, &str, &str)> {
     None
 }
 
-crate::register_cop!("Style/MultilineIfModifier", |_cfg| Some(Box::new(MultilineIfModifier::new())));
+crate::register_cop!("Style/MultilineIfModifier", |_cfg| Some(Box::new(
+    MultilineIfModifier::new()
+)));

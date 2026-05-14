@@ -9,7 +9,9 @@ use regex::Regex;
 pub struct CopDirectiveSyntax;
 
 impl CopDirectiveSyntax {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const COMMON_MSG: &str = "Malformed directive comment detected.";
@@ -45,8 +47,12 @@ fn missing_cop_name_re() -> Regex {
 }
 
 impl Cop for CopDirectiveSyntax {
-    fn name(&self) -> &'static str { "Lint/CopDirectiveSyntax" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/CopDirectiveSyntax"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -119,10 +125,7 @@ impl Cop for CopDirectiveSyntax {
 
             // Build the additional message.
             let after_marker = marker.replace(text, "").into_owned();
-            let mode_opt: Option<&str> = after_marker
-                .split(' ')
-                .next()
-                .filter(|s| !s.is_empty());
+            let mode_opt: Option<&str> = after_marker.split(' ').next().filter(|s| !s.is_empty());
             let extra: &str = if mode_opt.is_none() {
                 MISSING_MODE_NAME_MSG
             } else {
@@ -149,4 +152,6 @@ impl Cop for CopDirectiveSyntax {
     }
 }
 
-crate::register_cop!("Lint/CopDirectiveSyntax", |_cfg| Some(Box::new(CopDirectiveSyntax::new())));
+crate::register_cop!("Lint/CopDirectiveSyntax", |_cfg| Some(Box::new(
+    CopDirectiveSyntax::new()
+)));

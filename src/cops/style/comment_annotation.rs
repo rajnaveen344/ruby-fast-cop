@@ -8,7 +8,7 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
 use regex::Regex;
 
-const DEFAULT_KEYWORDS: &[&str] = &["TODO", "FIXME", "OPTIMIZE", "HACK", "REVIEW"];
+const DEFAULT_KEYWORDS: &[&str] = &["TODO", "FIXME", "OPTIMIZE", "HACK", "REVIEW", "NOTE"];
 
 pub struct CommentAnnotation {
     keywords: Vec<String>,
@@ -39,7 +39,11 @@ impl CommentAnnotation {
     fn build_regex(&self) -> Regex {
         let mut sorted: Vec<&str> = self.keywords.iter().map(|s| s.as_str()).collect();
         sorted.sort_by_key(|s| std::cmp::Reverse(s.len()));
-        let alt = sorted.iter().map(|k| regex::escape(k)).collect::<Vec<_>>().join("|");
+        let alt = sorted
+            .iter()
+            .map(|k| regex::escape(k))
+            .collect::<Vec<_>>()
+            .join("|");
         // ^(# ?)(\b KEYWORDS \b)(\s*:)?(\s+)?(\S+)?  , case-insensitive
         let pat = format!(r"(?i)^(# ?)(\b(?:{})\b)(\s*:)?(\s+)?(\S+)?", alt);
         Regex::new(&pat).unwrap()
@@ -131,8 +135,9 @@ impl Cop for CommentAnnotation {
             }
 
             // Range: margin.length..margin.length + (keyword + colon + space).length
-            let prefix_len =
-                keyword.len() + colon.map(|s| s.len()).unwrap_or(0) + space.map(|s| s.len()).unwrap_or(0);
+            let prefix_len = keyword.len()
+                + colon.map(|s| s.len()).unwrap_or(0)
+                + space.map(|s| s.len()).unwrap_or(0);
             let range_start = cstart + margin.len();
             let range_end = range_start + prefix_len;
 
@@ -185,12 +190,17 @@ impl Cop for CommentAnnotation {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { keywords: Vec<String>, require_colon: bool }
+struct Cfg {
+    keywords: Vec<String>,
+    require_colon: bool,
+}
 impl Default for Cfg {
     fn default() -> Self {
         Self {
-            keywords: ["TODO", "FIXME", "OPTIMIZE", "HACK", "REVIEW"]
-                .iter().map(|s| s.to_string()).collect(),
+            keywords: ["TODO", "FIXME", "OPTIMIZE", "HACK", "REVIEW", "NOTE"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             require_colon: true,
         }
     }
@@ -198,5 +208,8 @@ impl Default for Cfg {
 
 crate::register_cop!("Style/CommentAnnotation", |cfg| {
     let c: Cfg = cfg.typed("Style/CommentAnnotation");
-    Some(Box::new(CommentAnnotation::with_config(c.keywords, c.require_colon)))
+    Some(Box::new(CommentAnnotation::with_config(
+        c.keywords,
+        c.require_colon,
+    )))
 });

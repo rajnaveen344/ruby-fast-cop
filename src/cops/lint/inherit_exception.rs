@@ -18,15 +18,25 @@ pub struct InheritException {
 }
 
 impl InheritException {
-    pub fn new(preferred: &'static str) -> Self { Self { preferred } }
+    pub fn new(preferred: &'static str) -> Self {
+        Self { preferred }
+    }
 }
 
 impl Cop for InheritException {
-    fn name(&self) -> &'static str { "Lint/InheritException" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/InheritException"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new(), preferred: self.preferred };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+            preferred: self.preferred,
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -163,7 +173,9 @@ fn is_exception_const(node: &Node) -> bool {
         }
         Node::ConstantPathNode { .. } => {
             let cp = node.as_constant_path_node().unwrap();
-            if cp.parent().is_some() { return false; }
+            if cp.parent().is_some() {
+                return false;
+            }
             if let Some(const_id) = cp.name() {
                 let name = String::from_utf8_lossy(const_id.as_slice());
                 return name == "Exception";

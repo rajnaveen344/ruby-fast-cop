@@ -17,10 +17,10 @@
 /// checking (e.g. `"name"`, `"="`, `"+="`, `"#"` for a comment).
 #[derive(Debug, Clone, Copy)]
 pub struct AlignRange<'a> {
-    pub line: u32,       // 1-indexed
-    pub column: u32,     // 0-indexed start
+    pub line: u32,        // 1-indexed
+    pub column: u32,      // 0-indexed start
     pub last_column: u32, // exclusive end column
-    pub source: &'a str, // the literal token text
+    pub source: &'a str,  // the literal token text
 }
 
 impl<'a> AlignRange<'a> {
@@ -82,7 +82,12 @@ impl<'a> AlignmentIndex<'a> {
             }
         }
 
-        Self { lines, comments_by_line, aligned_comment_lines, equals_tokens_by_line }
+        Self {
+            lines,
+            comments_by_line,
+            aligned_comment_lines,
+            equals_tokens_by_line,
+        }
     }
 
     /// Column of the first non-whitespace char on `line_1_indexed`, or `None`
@@ -380,8 +385,8 @@ fn find_equals_tokens(line: &str) -> Vec<(u32, u32, String)> {
 fn match_equals_token(bytes: &[u8], i: usize) -> Option<&'static str> {
     // Order: longest first.
     const CANDIDATES: &[&str] = &[
-        "<<=", ">>=", "**=", "===", "||=", "&&=",
-        "==", "!=", "<=", ">=", "<<", "+=", "-=", "*=", "/=", "%=", "|=", "&=", "^=", "=",
+        "<<=", ">>=", "**=", "===", "||=", "&&=", "==", "!=", "<=", ">=", "<<", "+=", "-=", "*=",
+        "/=", "%=", "|=", "&=", "^=", "=",
     ];
     for tok in CANDIDATES {
         let tb = tok.as_bytes();
@@ -403,7 +408,10 @@ fn match_equals_token(bytes: &[u8], i: usize) -> Option<&'static str> {
             if next_is_eq {
                 continue;
             }
-            if matches!(prev, Some(b'<' | b'>' | b'!' | b'+' | b'-' | b'*' | b'/' | b'%' | b'|' | b'&' | b'^')) {
+            if matches!(
+                prev,
+                Some(b'<' | b'>' | b'!' | b'+' | b'-' | b'*' | b'/' | b'%' | b'|' | b'&' | b'^')
+            ) {
                 continue;
             }
         }

@@ -8,7 +8,9 @@ use crate::offense::{Correction, Offense, Severity};
 pub struct YAMLLoad;
 
 impl YAMLLoad {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     fn is_yaml_const(node: &ruby_prism::Node) -> bool {
         match node {
@@ -32,8 +34,12 @@ impl YAMLLoad {
 }
 
 impl Cop for YAMLLoad {
-    fn name(&self) -> &'static str { "Security/YAMLLoad" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Security/YAMLLoad"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Only active for Ruby <= 3.0 (Psych 3)
@@ -54,12 +60,18 @@ impl Cop for YAMLLoad {
         }
 
         let msg_loc = node.message_loc().unwrap();
-        vec![ctx.offense(
-            self.name(),
-            "Prefer using `YAML.safe_load` over `YAML.load`.",
-            self.severity(),
-            &msg_loc,
-        ).with_correction(Correction::replace(msg_loc.start_offset(), msg_loc.end_offset(), String::from("safe_load")))]
+        vec![ctx
+            .offense(
+                self.name(),
+                "Prefer using `YAML.safe_load` over `YAML.load`.",
+                self.severity(),
+                &msg_loc,
+            )
+            .with_correction(Correction::replace(
+                msg_loc.start_offset(),
+                msg_loc.end_offset(),
+                String::from("safe_load"),
+            ))]
     }
 }
 

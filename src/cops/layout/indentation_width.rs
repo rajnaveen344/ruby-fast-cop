@@ -194,7 +194,6 @@ fn visual_column(source: &str, offset: usize, tab_width: usize) -> u32 {
     (tab_count * tab_width + space_count) as u32
 }
 
-
 use crate::helpers::access_modifier::is_bare_access_modifier as is_standalone_access_modifier;
 
 /// Walk every line in `[start, end]` and shift its leading whitespace by `delta`.
@@ -280,8 +279,13 @@ fn find_heredoc_opener(line: &str) -> Option<usize> {
     let mut i = 0;
     while i + 1 < bytes.len() {
         match bytes[i] {
-            b'"' | b'\'' if !in_str => { in_str = true; str_char = bytes[i]; }
-            c if in_str && c == str_char => { in_str = false; }
+            b'"' | b'\'' if !in_str => {
+                in_str = true;
+                str_char = bytes[i];
+            }
+            c if in_str && c == str_char => {
+                in_str = false;
+            }
             b'<' if !in_str && bytes[i + 1] == b'<' => {
                 let next = if i + 2 < bytes.len() { bytes[i + 2] } else { 0 };
                 if next != b'<' && next != b'=' {
@@ -308,7 +312,11 @@ fn parse_heredoc_delim(s: &str) -> Option<String> {
         .chars()
         .take_while(|c| c.is_alphanumeric() || *c == '_')
         .collect();
-    if delim.is_empty() { None } else { Some(delim) }
+    if delim.is_empty() {
+        None
+    } else {
+        Some(delim)
+    }
 }
 
 /// Check if the first thing on the body line IS the body node
@@ -419,11 +427,21 @@ fn check_assignment_loop(
         }
         ruby_prism::Node::WhileNode { .. } if matches!(target, ChainNodeType::While) => {
             let n = node.as_while_node().unwrap();
-            visitor.check_loop(n.keyword_loc().start_offset(), n.closing_loc(), n.statements(), base_off);
+            visitor.check_loop(
+                n.keyword_loc().start_offset(),
+                n.closing_loc(),
+                n.statements(),
+                base_off,
+            );
         }
         ruby_prism::Node::UntilNode { .. } if matches!(target, ChainNodeType::Until) => {
             let n = node.as_until_node().unwrap();
-            visitor.check_loop(n.keyword_loc().start_offset(), n.closing_loc(), n.statements(), base_off);
+            visitor.check_loop(
+                n.keyword_loc().start_offset(),
+                n.closing_loc(),
+                n.statements(),
+                base_off,
+            );
         }
         _ => {}
     }
@@ -702,23 +720,29 @@ impl<'a> IndentationWidthVisitor<'a> {
             if delta == 0 {
                 None
             } else if let Some(end_off) = body_end_off {
-                Some(reindent_range_skip_heredocs(source, body_off, end_off, delta))
+                Some(reindent_range_skip_heredocs(
+                    source, body_off, end_off, delta,
+                ))
             } else if delta > 0 {
                 // Insert delta spaces at body_off position
-                Some(Correction { edits: vec![Edit {
-                    start_offset: body_content_start,
-                    end_offset: body_content_start,
-                    replacement: " ".repeat(delta as usize),
-                }]})
+                Some(Correction {
+                    edits: vec![Edit {
+                        start_offset: body_content_start,
+                        end_offset: body_content_start,
+                        replacement: " ".repeat(delta as usize),
+                    }],
+                })
             } else {
                 // Remove |delta| bytes (spaces) before body_off
                 let abs_delta = (-delta) as usize;
                 let remove_start = body_content_start.saturating_sub(abs_delta);
-                Some(Correction { edits: vec![Edit {
-                    start_offset: remove_start,
-                    end_offset: body_content_start,
-                    replacement: String::new(),
-                }]})
+                Some(Correction {
+                    edits: vec![Edit {
+                        start_offset: remove_start,
+                        end_offset: body_content_start,
+                        replacement: String::new(),
+                    }],
+                })
             }
         } else {
             None
@@ -935,7 +959,12 @@ impl<'a> IndentationWidthVisitor<'a> {
     }
 
     /// Shared logic for class/singleton_class/module visitors
-    fn check_class_like_body(&mut self, kw_off: usize, end_off: usize, body: Option<ruby_prism::Node>) {
+    fn check_class_like_body(
+        &mut self,
+        kw_off: usize,
+        end_off: usize,
+        body: Option<ruby_prism::Node>,
+    ) {
         let source = self.ctx.source;
         if line_at_offset(source, kw_off) == line_at_offset(source, end_off) {
             return;
@@ -959,11 +988,7 @@ impl<'a> IndentationWidthVisitor<'a> {
         }
     }
 
-    fn check_class_body(
-        &mut self,
-        kw_off: usize,
-        body: Option<&ruby_prism::StatementsNode>,
-    ) {
+    fn check_class_body(&mut self, kw_off: usize, body: Option<&ruby_prism::StatementsNode>) {
         let source = self.ctx.source;
 
         if let Some(stmts) = body {
@@ -1593,18 +1618,66 @@ impl Visit<'_> for IndentationWidthVisitor<'_> {
     }
 
     // Assignment visitors — all identical pattern via macro
-    impl_assignment_visit!(visit_local_variable_write_node, LocalVariableWriteNode, ruby_prism::visit_local_variable_write_node);
-    impl_assignment_visit!(visit_instance_variable_write_node, InstanceVariableWriteNode, ruby_prism::visit_instance_variable_write_node);
-    impl_assignment_visit!(visit_class_variable_write_node, ClassVariableWriteNode, ruby_prism::visit_class_variable_write_node);
-    impl_assignment_visit!(visit_global_variable_write_node, GlobalVariableWriteNode, ruby_prism::visit_global_variable_write_node);
-    impl_assignment_visit!(visit_constant_write_node, ConstantWriteNode, ruby_prism::visit_constant_write_node);
-    impl_assignment_visit!(visit_constant_path_write_node, ConstantPathWriteNode, ruby_prism::visit_constant_path_write_node);
-    impl_assignment_visit!(visit_multi_write_node, MultiWriteNode, ruby_prism::visit_multi_write_node);
-    impl_assignment_visit!(visit_local_variable_operator_write_node, LocalVariableOperatorWriteNode, ruby_prism::visit_local_variable_operator_write_node);
-    impl_assignment_visit!(visit_local_variable_or_write_node, LocalVariableOrWriteNode, ruby_prism::visit_local_variable_or_write_node);
-    impl_assignment_visit!(visit_local_variable_and_write_node, LocalVariableAndWriteNode, ruby_prism::visit_local_variable_and_write_node);
-    impl_assignment_visit!(visit_index_operator_write_node, IndexOperatorWriteNode, ruby_prism::visit_index_operator_write_node);
-    impl_assignment_visit!(visit_call_operator_write_node, CallOperatorWriteNode, ruby_prism::visit_call_operator_write_node);
+    impl_assignment_visit!(
+        visit_local_variable_write_node,
+        LocalVariableWriteNode,
+        ruby_prism::visit_local_variable_write_node
+    );
+    impl_assignment_visit!(
+        visit_instance_variable_write_node,
+        InstanceVariableWriteNode,
+        ruby_prism::visit_instance_variable_write_node
+    );
+    impl_assignment_visit!(
+        visit_class_variable_write_node,
+        ClassVariableWriteNode,
+        ruby_prism::visit_class_variable_write_node
+    );
+    impl_assignment_visit!(
+        visit_global_variable_write_node,
+        GlobalVariableWriteNode,
+        ruby_prism::visit_global_variable_write_node
+    );
+    impl_assignment_visit!(
+        visit_constant_write_node,
+        ConstantWriteNode,
+        ruby_prism::visit_constant_write_node
+    );
+    impl_assignment_visit!(
+        visit_constant_path_write_node,
+        ConstantPathWriteNode,
+        ruby_prism::visit_constant_path_write_node
+    );
+    impl_assignment_visit!(
+        visit_multi_write_node,
+        MultiWriteNode,
+        ruby_prism::visit_multi_write_node
+    );
+    impl_assignment_visit!(
+        visit_local_variable_operator_write_node,
+        LocalVariableOperatorWriteNode,
+        ruby_prism::visit_local_variable_operator_write_node
+    );
+    impl_assignment_visit!(
+        visit_local_variable_or_write_node,
+        LocalVariableOrWriteNode,
+        ruby_prism::visit_local_variable_or_write_node
+    );
+    impl_assignment_visit!(
+        visit_local_variable_and_write_node,
+        LocalVariableAndWriteNode,
+        ruby_prism::visit_local_variable_and_write_node
+    );
+    impl_assignment_visit!(
+        visit_index_operator_write_node,
+        IndexOperatorWriteNode,
+        ruby_prism::visit_index_operator_write_node
+    );
+    impl_assignment_visit!(
+        visit_call_operator_write_node,
+        CallOperatorWriteNode,
+        ruby_prism::visit_call_operator_write_node
+    );
 }
 
 crate::register_cop!("Layout/IndentationWidth", |cfg| {
@@ -1621,40 +1694,65 @@ crate::register_cop!("Layout/IndentationWidth", |cfg| {
         "relative_to_receiver" => AlignWithStyle::RelativeToReceiver,
         _ => AlignWithStyle::StartOfLine,
     };
-    let consistency = cfg.get_cop_config("Layout/IndentationConsistency")
-        .and_then(|c| c.raw.get("EnforcedStyle").and_then(|v| v.as_str().map(|s| s.to_string()))
-            .or_else(|| c.enforced_style.clone()))
+    let consistency = cfg
+        .get_cop_config("Layout/IndentationConsistency")
+        .and_then(|c| {
+            c.raw
+                .get("EnforcedStyle")
+                .and_then(|v| v.as_str().map(|s| s.to_string()))
+                .or_else(|| c.enforced_style.clone())
+        })
         .map(|s| match s.as_str() {
             "indented_internal_methods" => ConsistencyStyle::IndentedInternalMethods,
             _ => ConsistencyStyle::Normal,
         })
         .unwrap_or(ConsistencyStyle::Normal);
-    let end_align = cfg.get_cop_config("Layout/EndAlignment")
-        .and_then(|c| c.raw.get("EnforcedStyleAlignWith").and_then(|v| v.as_str().map(|s| s.to_string())))
+    let end_align = cfg
+        .get_cop_config("Layout/EndAlignment")
+        .and_then(|c| {
+            c.raw
+                .get("EnforcedStyleAlignWith")
+                .and_then(|v| v.as_str().map(|s| s.to_string()))
+        })
         .map(|s| match s.as_str() {
             "variable" => EndAlignStyle::Variable,
             "start_of_line" => EndAlignStyle::StartOfLine,
             _ => EndAlignStyle::Keyword,
         })
         .unwrap_or(EndAlignStyle::Keyword);
-    let def_end_align = cfg.get_cop_config("Layout/DefEndAlignment")
-        .and_then(|c| c.raw.get("EnforcedStyleAlignWith").and_then(|v| v.as_str().map(|s| s.to_string())))
+    let def_end_align = cfg
+        .get_cop_config("Layout/DefEndAlignment")
+        .and_then(|c| {
+            c.raw
+                .get("EnforcedStyleAlignWith")
+                .and_then(|v| v.as_str().map(|s| s.to_string()))
+        })
         .map(|s| match s.as_str() {
             "def" => DefEndAlignStyle::Def,
             _ => DefEndAlignStyle::StartOfLine,
         })
         .unwrap_or(DefEndAlignStyle::StartOfLine);
-    let indent_style = cfg.get_cop_config("Layout/IndentationStyle")
-        .and_then(|c| c.raw.get("EnforcedStyle").and_then(|v| v.as_str().map(|s| s.to_string()))
-            .or_else(|| c.enforced_style.clone()))
+    let indent_style = cfg
+        .get_cop_config("Layout/IndentationStyle")
+        .and_then(|c| {
+            c.raw
+                .get("EnforcedStyle")
+                .and_then(|v| v.as_str().map(|s| s.to_string()))
+                .or_else(|| c.enforced_style.clone())
+        })
         .map(|s| match s.as_str() {
             "tabs" => IndentStyle::Tabs,
             _ => IndentStyle::Spaces,
         })
         .unwrap_or(IndentStyle::Spaces);
-    let access_mod_style = cfg.get_cop_config("Layout/AccessModifierIndentation")
-        .and_then(|c| c.raw.get("EnforcedStyle").and_then(|v| v.as_str().map(|s| s.to_string()))
-            .or_else(|| c.enforced_style.clone()))
+    let access_mod_style = cfg
+        .get_cop_config("Layout/AccessModifierIndentation")
+        .and_then(|c| {
+            c.raw
+                .get("EnforcedStyle")
+                .and_then(|v| v.as_str().map(|s| s.to_string()))
+                .or_else(|| c.enforced_style.clone())
+        })
         .map(|s| match s.as_str() {
             "outdent" => AccessModifierStyle::Outdent,
             _ => AccessModifierStyle::Indent,
@@ -1663,9 +1761,20 @@ crate::register_cop!("Layout/IndentationWidth", |cfg| {
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     Some(Box::new(IndentationWidth::with_full_config(
-        width, align_style, consistency, end_align, def_end_align, indent_style, access_mod_style, allowed_patterns,
+        width,
+        align_style,
+        consistency,
+        end_align,
+        def_end_align,
+        indent_style,
+        access_mod_style,
+        allowed_patterns,
     )))
 });

@@ -27,7 +27,10 @@ impl Cop for CombinableLoops {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = CombinableLoopsVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = CombinableLoopsVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -96,9 +99,7 @@ impl<'a> CombinableLoopsVisitor<'a> {
                 }
                 false
             }
-            Node::ForNode { .. } => {
-                node.as_for_node().unwrap().statements().is_some()
-            }
+            Node::ForNode { .. } => node.as_for_node().unwrap().statements().is_some(),
             _ => false,
         }
     }
@@ -158,7 +159,8 @@ impl<'a> CombinableLoopsVisitor<'a> {
 
         // Op3: correct_end_of_block
         // Determine if prev uses braces
-        let prev_opening = &self.ctx.source[prev_block.opening_loc().start_offset()..prev_block.opening_loc().end_offset()];
+        let prev_opening = &self.ctx.source
+            [prev_block.opening_loc().start_offset()..prev_block.opening_loc().end_offset()];
         let prev_is_braces = prev_opening == "{";
         let end_of_block = if prev_is_braces { "}" } else { " end" };
 
@@ -235,11 +237,7 @@ impl<'a> CombinableLoopsVisitor<'a> {
     }
 
     /// Build correction for merging curr for-loop into prev for-loop.
-    fn build_for_correction<'pr>(
-        &self,
-        prev: &Node<'pr>,
-        curr: &Node<'pr>,
-    ) -> Option<Correction> {
+    fn build_for_correction<'pr>(&self, prev: &Node<'pr>, curr: &Node<'pr>) -> Option<Correction> {
         let prev_for = prev.as_for_node()?;
         let curr_for = curr.as_for_node()?;
 
@@ -284,10 +282,9 @@ impl<'a> CombinableLoopsVisitor<'a> {
             }
 
             // Check block loops (CallNode with block)
-            if let (Some(curr_key), Some(prev_key)) = (
-                self.block_loop_key(curr),
-                self.block_loop_key(prev),
-            ) {
+            if let (Some(curr_key), Some(prev_key)) =
+                (self.block_loop_key(curr), self.block_loop_key(prev))
+            {
                 if curr_key == prev_key {
                     let start = curr.location().start_offset();
                     let end = curr.location().end_offset();
@@ -310,10 +307,9 @@ impl<'a> CombinableLoopsVisitor<'a> {
 
             // Check for loops
             if matches!(curr, Node::ForNode { .. }) && matches!(prev, Node::ForNode { .. }) {
-                if let (Some(curr_coll), Some(prev_coll)) = (
-                    self.for_collection_src(curr),
-                    self.for_collection_src(prev),
-                ) {
+                if let (Some(curr_coll), Some(prev_coll)) =
+                    (self.for_collection_src(curr), self.for_collection_src(prev))
+                {
                     if curr_coll == prev_coll {
                         let start = curr.location().start_offset();
                         let end = curr.location().end_offset();

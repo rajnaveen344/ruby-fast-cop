@@ -9,7 +9,9 @@ use ruby_prism::{Node, Visit};
 pub struct CompoundHash;
 
 impl CompoundHash {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const COMBINATOR_MSG: &str = "Use `[...].hash` instead of combining hash values manually.";
@@ -18,8 +20,12 @@ const MONUPLE_MSG: &str =
 const REDUNDANT_MSG: &str = "Calling .hash on elements of a hashed array is redundant.";
 
 impl Cop for CompoundHash {
-    fn name(&self) -> &'static str { "Security/CompoundHash" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Security/CompoundHash"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -58,7 +64,9 @@ fn is_combinator_op(name: &str) -> bool {
 /// Check if the static def is `def hash` with no args.
 fn is_static_hash_def(node: &ruby_prism::DefNode) -> bool {
     let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
-    if name != "hash" { return false; }
+    if name != "hash" {
+        return false;
+    }
     // No parameters
     match node.parameters() {
         Some(p) => {
@@ -89,7 +97,9 @@ fn is_dynamic_hash_block(block: &ruby_prism::BlockNode) -> bool {
                     || inner.keywords().iter().count() > 0
                     || inner.keyword_rest().is_some()
                     || inner.block().is_some();
-                if any { return false; }
+                if any {
+                    return false;
+                }
             }
             // Locals (`|; x|`) shouldn't appear for define_method(:hash) usage; ignore.
         } else {
@@ -105,7 +115,11 @@ impl<'a, 'b> V<'a, 'b> {
     }
     fn grandparent(&self) -> Option<Marker> {
         let n = self.stack.len();
-        if n < 2 { None } else { Some(self.stack[n - 2]) }
+        if n < 2 {
+            None
+        } else {
+            Some(self.stack[n - 2])
+        }
     }
 
     fn flag(&mut self, msg: &'static str, start: usize, end: usize) {
@@ -122,11 +136,15 @@ impl<'a, 'b> V<'a, 'b> {
 impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
         let is_hash_def = is_static_hash_def(node);
-        if is_hash_def { self.in_hash_def += 1; }
+        if is_hash_def {
+            self.in_hash_def += 1;
+        }
         self.stack.push(Marker::Other);
         ruby_prism::visit_def_node(self, node);
         self.stack.pop();
-        if is_hash_def { self.in_hash_def -= 1; }
+        if is_hash_def {
+            self.in_hash_def -= 1;
+        }
     }
 
     fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
@@ -143,7 +161,8 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
 
         // Is this a `define_method(:hash) do ... end` or `define_singleton_method(:hash) do ... end`?
         let mut entered_dynamic = false;
-        if (name == "define_method" || name == "define_singleton_method") && node.block().is_some() {
+        if (name == "define_method" || name == "define_singleton_method") && node.block().is_some()
+        {
             // Check first arg is symbol :hash, no other args.
             if let Some(args) = node.arguments() {
                 let arglist: Vec<_> = args.arguments().iter().collect();
@@ -164,7 +183,9 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                 }
             }
         }
-        if entered_dynamic { self.in_hash_def += 1; }
+        if entered_dynamic {
+            self.in_hash_def += 1;
+        }
 
         // ----- Combinator (^, +, *, |) -----
         let is_send_combinator = is_combinator_op(&name) && node.receiver().is_some();
@@ -223,8 +244,12 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
         ruby_prism::visit_call_node(self, node);
         self.stack.pop();
 
-        if entered_combinator { self.combinator_depth -= 1; }
-        if entered_dynamic { self.in_hash_def -= 1; }
+        if entered_combinator {
+            self.combinator_depth -= 1;
+        }
+        if entered_dynamic {
+            self.in_hash_def -= 1;
+        }
     }
 
     fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode) {
@@ -303,8 +328,12 @@ impl<'a, 'b> V<'a, 'b> {
         self.stack.push(Marker::Other);
         recurse(self);
         self.stack.pop();
-        if entered { self.combinator_depth -= 1; }
+        if entered {
+            self.combinator_depth -= 1;
+        }
     }
 }
 
-crate::register_cop!("Security/CompoundHash", |_cfg| Some(Box::new(CompoundHash::new())));
+crate::register_cop!("Security/CompoundHash", |_cfg| Some(Box::new(
+    CompoundHash::new()
+)));

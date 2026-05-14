@@ -26,11 +26,7 @@ impl Cop for IfWithSemicolon {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             offenses: Vec::new(),
@@ -65,10 +61,7 @@ fn is_block(n: &Node) -> bool {
     if let Some(c) = n.as_call_node() {
         return c.block().is_some();
     }
-    matches!(
-        n,
-        Node::BlockNode { .. } | Node::LambdaNode { .. }
-    )
+    matches!(n, Node::BlockNode { .. } | Node::LambdaNode { .. })
 }
 
 fn is_return_with_args(n: &Node) -> bool {
@@ -87,7 +80,24 @@ fn require_argument_parentheses(src: &str, node: &Node) -> bool {
     // arithmetic operators → skip
     let name_bytes = call.name().as_slice().to_vec();
     let name = String::from_utf8_lossy(&name_bytes);
-    if matches!(name.as_ref(), "+" | "-" | "*" | "/" | "**" | "%" | ">>" | "<<" | "&" | "|" | "^" | "<=>" | "<" | "<=" | ">" | ">=") {
+    if matches!(
+        name.as_ref(),
+        "+" | "-"
+            | "*"
+            | "/"
+            | "**"
+            | "%"
+            | ">>"
+            | "<<"
+            | "&"
+            | "|"
+            | "^"
+            | "<=>"
+            | "<"
+            | "<="
+            | ">"
+            | ">="
+    ) {
         return false;
     }
     // already parenthesized
@@ -191,11 +201,7 @@ fn correct_elsif(src: &str, node: &ruby_prism::IfNode) -> String {
         None => String::new(),
     };
 
-    let elsif_node = node
-        .subsequent()
-        .unwrap()
-        .as_if_node()
-        .unwrap();
+    let elsif_node = node.subsequent().unwrap().as_if_node().unwrap();
 
     let else_branch = build_else_branch(src, &elsif_node);
     // chop trailing newline from else_branch for the template
@@ -256,10 +262,7 @@ fn replacement(src: &str, node: &ruby_prism::IfNode) -> String {
 impl<'a> Visitor<'a> {
     /// Collect each branch as a Vec of its top-level statements. A branch with
     /// multiple statements corresponds to a BeginNode in RuboCop's AST.
-    fn collect_branch_stmts<'pr>(
-        &self,
-        node: &ruby_prism::IfNode<'pr>,
-    ) -> Vec<Vec<Node<'pr>>> {
+    fn collect_branch_stmts<'pr>(&self, node: &ruby_prism::IfNode<'pr>) -> Vec<Vec<Node<'pr>>> {
         let mut branches: Vec<Vec<Node<'pr>>> = Vec::new();
         branches.push(body_list(&node.statements()));
         match node.subsequent() {
@@ -311,7 +314,10 @@ impl<'a> Visitor<'a> {
         let pred_end = node.predicate().location().end_offset();
         let tail = &self.ctx.source[pred_end..end_kw.start_offset()];
         // Skip spaces/tabs
-        let spaces_len = tail.len() - tail.trim_start_matches(|c: char| c == ' ' || c == '\t').len();
+        let spaces_len = tail.len()
+            - tail
+                .trim_start_matches(|c: char| c == ' ' || c == '\t')
+                .len();
         let trimmed = &tail[spaces_len..];
         if !trimmed.starts_with(';') {
             return false;

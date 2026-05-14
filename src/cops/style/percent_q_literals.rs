@@ -68,11 +68,15 @@ impl Cop for PercentQLiterals {
     }
 
     fn check_string(&self, node: &ruby_prism::StringNode, ctx: &CheckContext) -> Vec<Offense> {
-        let Some(open_loc) = node.opening_loc() else { return vec![] };
+        let Some(open_loc) = node.opening_loc() else {
+            return vec![];
+        };
         let open_start = open_loc.start_offset();
         let open_end = open_loc.end_offset();
         let open_src = &ctx.source[open_start..open_end];
-        let Some(ty) = percent_literal::percent_type(open_src) else { return vec![] };
+        let Some(ty) = percent_literal::percent_type(open_src) else {
+            return vec![];
+        };
         if ty != "%q" && ty != "%Q" {
             return vec![];
         }
@@ -98,11 +102,27 @@ impl Cop for PercentQLiterals {
         // Correction: swap case of the letter after `%`.
         let new_open: String = open_src
             .char_indices()
-            .map(|(i, c)| if i == 1 { match c { 'q' => 'Q', 'Q' => 'q', other => other } } else { c })
+            .map(|(i, c)| {
+                if i == 1 {
+                    match c {
+                        'q' => 'Q',
+                        'Q' => 'q',
+                        other => other,
+                    }
+                } else {
+                    c
+                }
+            })
             .collect();
 
         let offense = ctx
-            .offense_with_range(self.name(), self.message(), self.severity(), off_start, off_end)
+            .offense_with_range(
+                self.name(),
+                self.message(),
+                self.severity(),
+                off_start,
+                off_end,
+            )
             .with_correction(Correction::replace(open_start, open_end, new_open));
         vec![offense]
     }
@@ -110,7 +130,9 @@ impl Cop for PercentQLiterals {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/PercentQLiterals", |cfg| {
     let c: Cfg = cfg.typed("Style/PercentQLiterals");

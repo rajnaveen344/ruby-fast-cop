@@ -60,11 +60,7 @@ impl Cop for SymbolProc {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = SymbolProcVisitor {
             ctx,
             cop: self,
@@ -84,10 +80,7 @@ struct SymbolProcVisitor<'a> {
 impl<'a> SymbolProcVisitor<'a> {
     /// Extract the body method name if the block body is `param.method_name` pattern.
     /// Returns (param_name_or_pattern, body_method_name) if pattern matches.
-    fn extract_body_call_info(
-        &self,
-        body: &Node,
-    ) -> Option<(String, String)> {
+    fn extract_body_call_info(&self, body: &Node) -> Option<(String, String)> {
         // Body must be a single call node with no args
         // Try as StatementsNode first, then as direct CallNode
         let body_call = if let Some(stmts) = body.as_statements_node() {
@@ -129,10 +122,7 @@ impl<'a> SymbolProcVisitor<'a> {
 
     /// Check if a block's parameters match the symbol_proc pattern.
     /// Returns the expected parameter name if valid.
-    fn check_block_params(
-        &self,
-        params: &Option<Node>,
-    ) -> Option<(String, bool)> {
+    fn check_block_params(&self, params: &Option<Node>) -> Option<(String, bool)> {
         let p = params.as_ref()?;
 
         match p {
@@ -177,9 +167,7 @@ impl<'a> SymbolProcVisitor<'a> {
                 }
                 Some(("_1".to_string(), false))
             }
-            Node::ItParametersNode { .. } => {
-                Some(("it".to_string(), false))
-            }
+            Node::ItParametersNode { .. } => Some(("it".to_string(), false)),
             // For lambda literals, parameters might be a plain ParametersNode
             Node::ParametersNode { .. } => {
                 let pn = p.as_parameters_node().unwrap();
@@ -269,7 +257,11 @@ impl<'a> SymbolProcVisitor<'a> {
         false
     }
 
-    fn check_call_with_block(&mut self, call: &ruby_prism::CallNode, block: &ruby_prism::BlockNode) {
+    fn check_call_with_block(
+        &mut self,
+        call: &ruby_prism::CallNode,
+        block: &ruby_prism::BlockNode,
+    ) {
         let body = match block.body() {
             Some(b) => b,
             None => return,
@@ -309,7 +301,12 @@ impl<'a> SymbolProcVisitor<'a> {
         }
 
         // AllowedMethods/AllowedPatterns
-        if is_method_allowed(&self.cop.allowed_methods, &self.cop.allowed_patterns, &call_method, None) {
+        if is_method_allowed(
+            &self.cop.allowed_methods,
+            &self.cop.allowed_patterns,
+            &call_method,
+            None,
+        ) {
             return;
         }
 
@@ -340,9 +337,15 @@ impl<'a> SymbolProcVisitor<'a> {
         );
         let correction = build_call_correction(self.ctx.source, call, block, &body_method);
         let mut offense = self.ctx.offense_with_range(
-            COP_NAME, &message, Severity::Convention, block_start, block_end,
+            COP_NAME,
+            &message,
+            Severity::Convention,
+            block_start,
+            block_end,
         );
-        if let Some(c) = correction { offense = offense.with_correction(c); }
+        if let Some(c) = correction {
+            offense = offense.with_correction(c);
+        }
         self.offenses.push(offense);
     }
 
@@ -389,13 +392,23 @@ impl<'a> SymbolProcVisitor<'a> {
         );
         let correction = build_super_correction(self.ctx.source, super_node, block, &body_method);
         let mut offense = self.ctx.offense_with_range(
-            COP_NAME, &message, Severity::Convention, block_start, block_end,
+            COP_NAME,
+            &message,
+            Severity::Convention,
+            block_start,
+            block_end,
         );
-        if let Some(c) = correction { offense = offense.with_correction(c); }
+        if let Some(c) = correction {
+            offense = offense.with_correction(c);
+        }
         self.offenses.push(offense);
     }
 
-    fn check_lambda_with_block(&mut self, call: &ruby_prism::CallNode, block: &ruby_prism::BlockNode) {
+    fn check_lambda_with_block(
+        &mut self,
+        call: &ruby_prism::CallNode,
+        block: &ruby_prism::BlockNode,
+    ) {
         let body = match block.body() {
             Some(b) => b,
             None => return,
@@ -435,7 +448,11 @@ impl<'a> SymbolProcVisitor<'a> {
             body_method, call_method
         );
         self.offenses.push(self.ctx.offense_with_range(
-            COP_NAME, &message, Severity::Convention, block_start, block_end,
+            COP_NAME,
+            &message,
+            Severity::Convention,
+            block_start,
+            block_end,
         ));
     }
 }
@@ -475,19 +492,28 @@ impl Visit<'_> for SymbolProcVisitor<'_> {
         // Lambda literal: ->(x) { x.method }
         let body = match node.body() {
             Some(b) => b,
-            None => { ruby_prism::visit_lambda_node(self, node); return; },
+            None => {
+                ruby_prism::visit_lambda_node(self, node);
+                return;
+            }
         };
 
         let (recv_name, body_method) = match self.extract_body_call_info(&body) {
             Some(info) => info,
-            None => { ruby_prism::visit_lambda_node(self, node); return; },
+            None => {
+                ruby_prism::visit_lambda_node(self, node);
+                return;
+            }
         };
 
         // Parameters
         let params = node.parameters();
         let (param_name, _) = match self.check_block_params(&params) {
             Some(info) => info,
-            None => { ruby_prism::visit_lambda_node(self, node); return; },
+            None => {
+                ruby_prism::visit_lambda_node(self, node);
+                return;
+            }
         };
 
         if recv_name != param_name {
@@ -522,7 +548,13 @@ impl Visit<'_> for SymbolProcVisitor<'_> {
         );
         self.offenses.push(
             self.ctx
-                .offense_with_range(COP_NAME, &message, Severity::Convention, block_start, block_end)
+                .offense_with_range(
+                    COP_NAME,
+                    &message,
+                    Severity::Convention,
+                    block_start,
+                    block_end,
+                )
                 .with_correction(correction),
         );
         ruby_prism::visit_lambda_node(self, node);
@@ -555,7 +587,9 @@ fn build_call_correction(
     // Strip surrounding spaces/tabs to the LEFT of begin_pos.
     let strip_left = |start: usize| -> usize {
         let mut s = start;
-        while s > 0 && (bytes[s - 1] == b' ' || bytes[s - 1] == b'\t') { s -= 1; }
+        while s > 0 && (bytes[s - 1] == b' ' || bytes[s - 1] == b'\t') {
+            s -= 1;
+        }
         s
     };
 
@@ -571,7 +605,9 @@ fn build_call_correction(
         let last_end = last.location().end_offset();
         // Extend right past optional trailing comma (allow whitespace before comma).
         let mut i = last_end;
-        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
+        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+            i += 1;
+        }
         let has_trailing_comma = i < bytes.len() && bytes[i] == b',';
         let insert_pos = if has_trailing_comma { i + 1 } else { last_end };
         let replacement = if has_trailing_comma {
@@ -580,10 +616,20 @@ fn build_call_correction(
             format!(", &:{}", body_method)
         };
         let left = strip_left(block_start);
-        Some(Correction { edits: vec![
-            Edit { start_offset: insert_pos, end_offset: insert_pos, replacement },
-            Edit { start_offset: left, end_offset: block_end, replacement: String::new() },
-        ]})
+        Some(Correction {
+            edits: vec![
+                Edit {
+                    start_offset: insert_pos,
+                    end_offset: insert_pos,
+                    replacement,
+                },
+                Edit {
+                    start_offset: left,
+                    end_offset: block_end,
+                    replacement: String::new(),
+                },
+            ],
+        })
     } else {
         // No args. If call has empty parens `(  )`, swallow them too.
         let begin_pos = if let Some(open) = call.opening_loc() {
@@ -611,13 +657,17 @@ fn build_super_correction(
 
     let strip_left = |start: usize| -> usize {
         let mut s = start;
-        while s > 0 && (bytes[s - 1] == b' ' || bytes[s - 1] == b'\t') { s -= 1; }
+        while s > 0 && (bytes[s - 1] == b' ' || bytes[s - 1] == b'\t') {
+            s -= 1;
+        }
         s
     };
 
     // Check if super has arguments
     let has_args = if let Some(sn) = super_node.as_super_node() {
-        sn.arguments().map(|a| a.arguments().len() > 0).unwrap_or(false)
+        sn.arguments()
+            .map(|a| a.arguments().len() > 0)
+            .unwrap_or(false)
     } else {
         false
     };
@@ -628,7 +678,9 @@ fn build_super_correction(
         let last = args_node.arguments().iter().last()?;
         let last_end = last.location().end_offset();
         let mut i = last_end;
-        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') { i += 1; }
+        while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+            i += 1;
+        }
         let has_trailing_comma = i < bytes.len() && bytes[i] == b',';
         let insert_pos = if has_trailing_comma { i + 1 } else { last_end };
         let replacement = if has_trailing_comma {
@@ -637,15 +689,27 @@ fn build_super_correction(
             format!(", &:{}", body_method)
         };
         let left = strip_left(block_start);
-        Some(Correction { edits: vec![
-            Edit { start_offset: insert_pos, end_offset: insert_pos, replacement },
-            Edit { start_offset: left, end_offset: block_end, replacement: String::new() },
-        ]})
+        Some(Correction {
+            edits: vec![
+                Edit {
+                    start_offset: insert_pos,
+                    end_offset: insert_pos,
+                    replacement,
+                },
+                Edit {
+                    start_offset: left,
+                    end_offset: block_end,
+                    replacement: String::new(),
+                },
+            ],
+        })
     } else {
         // No args: `super { ... }` or `super() { ... }`
         // Check if super has opening paren (empty parens)
         let begin_pos = if let Some(sn) = super_node.as_super_node() {
-            sn.lparen_loc().map(|l| l.start_offset()).unwrap_or(block_start)
+            sn.lparen_loc()
+                .map(|l| l.start_offset())
+                .unwrap_or(block_start)
         } else {
             block_start
         };
@@ -660,12 +724,20 @@ crate::register_cop!("Style/SymbolProc", |cfg| {
     let allowed_methods = cop_config
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(|| vec!["define_method".to_string()]);
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let allow_methods_with_arguments = cop_config
         .and_then(|c| c.raw.get("AllowMethodsWithArguments"))
@@ -678,12 +750,17 @@ crate::register_cop!("Style/SymbolProc", |cfg| {
     let active_support = cop_config
         .and_then(|c| c.raw.get("ActiveSupportExtensionsEnabled"))
         .and_then(|v| v.as_bool())
-        .or_else(|| cop_config
-            .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
-            .and_then(|v| v.as_bool()))
+        .or_else(|| {
+            cop_config
+                .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
+                .and_then(|v| v.as_bool())
+        })
         .unwrap_or(false);
     Some(Box::new(SymbolProc::with_config(
-        allowed_methods, allowed_patterns, allow_methods_with_arguments,
-        allow_comments, active_support,
+        allowed_methods,
+        allowed_patterns,
+        allow_methods_with_arguments,
+        allow_comments,
+        active_support,
     )))
 });

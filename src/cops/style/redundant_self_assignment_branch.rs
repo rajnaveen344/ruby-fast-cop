@@ -15,7 +15,9 @@ const MSG: &str = "Remove the self-assignment branch.";
 pub struct RedundantSelfAssignmentBranch;
 
 impl RedundantSelfAssignmentBranch {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 fn src_of(node: &Node, source: &str) -> String {
@@ -27,7 +29,11 @@ fn single_stmt<'a>(body: Option<Node<'a>>) -> Option<Node<'a>> {
     let body = body?;
     if let Some(stmts) = body.as_statements_node() {
         let list: Vec<_> = stmts.body().iter().collect();
-        if list.len() == 1 { Some(list.into_iter().next().unwrap()) } else { None }
+        if list.len() == 1 {
+            Some(list.into_iter().next().unwrap())
+        } else {
+            None
+        }
     } else {
         Some(body)
     }
@@ -64,22 +70,34 @@ fn heredoc_trailing(node: &Node, source: &str) -> Option<(usize, usize)> {
     let (open_start, close_end) = match node {
         Node::StringNode { .. } => {
             let s = node.as_string_node().unwrap();
-            (s.opening_loc()?.start_offset(), s.closing_loc()?.end_offset())
+            (
+                s.opening_loc()?.start_offset(),
+                s.closing_loc()?.end_offset(),
+            )
         }
         Node::InterpolatedStringNode { .. } => {
             let s = node.as_interpolated_string_node().unwrap();
-            (s.opening_loc()?.start_offset(), s.closing_loc()?.end_offset())
+            (
+                s.opening_loc()?.start_offset(),
+                s.closing_loc()?.end_offset(),
+            )
         }
         _ => return None,
     };
-    if !source.as_bytes()[open_start..].starts_with(b"<<") { return None; }
+    if !source.as_bytes()[open_start..].starts_with(b"<<") {
+        return None;
+    }
     let node_end = node.location().end_offset();
-    if close_end <= node_end { return None; }
+    if close_end <= node_end {
+        return None;
+    }
     Some((node_end, close_end))
 }
 
 impl Cop for RedundantSelfAssignmentBranch {
-    fn name(&self) -> &'static str { "Style/RedundantSelfAssignmentBranch" }
+    fn name(&self) -> &'static str {
+        "Style/RedundantSelfAssignmentBranch"
+    }
 
     fn check_local_variable_write(
         &self,
@@ -87,14 +105,24 @@ impl Cop for RedundantSelfAssignmentBranch {
         ctx: &CheckContext,
     ) -> Vec<Offense> {
         let value = node.value();
-        let Some(if_node) = value.as_if_node() else { return vec![] };
+        let Some(if_node) = value.as_if_node() else {
+            return vec![];
+        };
 
-        if is_elsif(&if_node, ctx) { return vec![]; }
+        if is_elsif(&if_node, ctx) {
+            return vec![];
+        }
 
         // Must have an else clause (not another elsif).
-        let Some(else_clause) = if_node.subsequent() else { return vec![] };
-        if matches!(else_clause, Node::IfNode { .. }) { return vec![]; }
-        let Some(else_inner) = else_clause.as_else_node() else { return vec![] };
+        let Some(else_clause) = if_node.subsequent() else {
+            return vec![];
+        };
+        if matches!(else_clause, Node::IfNode { .. }) {
+            return vec![];
+        }
+        let Some(else_inner) = else_clause.as_else_node() else {
+            return vec![];
+        };
 
         // Reject multi-statement branches.
         let if_body = if_node.statements().map(|s| s.as_node());
@@ -151,13 +179,21 @@ impl Cop for RedundantSelfAssignmentBranch {
         }
 
         let if_loc = if_node.location();
-        let correction = Correction::replace(if_loc.start_offset(), if_loc.end_offset(), replacement);
+        let correction =
+            Correction::replace(if_loc.start_offset(), if_loc.end_offset(), replacement);
 
-        vec![
-            ctx.offense_with_range(self.name(), MSG, Severity::Convention, offense_start, offense_end)
-                .with_correction(correction),
-        ]
+        vec![ctx
+            .offense_with_range(
+                self.name(),
+                MSG,
+                Severity::Convention,
+                offense_start,
+                offense_end,
+            )
+            .with_correction(correction)]
     }
 }
 
-crate::register_cop!("Style/RedundantSelfAssignmentBranch", |_cfg| Some(Box::new(RedundantSelfAssignmentBranch::new())));
+crate::register_cop!("Style/RedundantSelfAssignmentBranch", |_cfg| Some(
+    Box::new(RedundantSelfAssignmentBranch::new())
+));

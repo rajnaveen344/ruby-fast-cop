@@ -43,7 +43,9 @@ impl Cop for BlockComments {
                 // Skip to =end to find full block range
                 i += 6;
                 // Skip rest of =begin line
-                while i < bytes.len() && bytes[i] != b'\n' { i += 1; }
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
                 let content_start = if i < bytes.len() { i + 1 } else { i }; // after =begin\n
 
                 let mut content_end = content_start;
@@ -58,7 +60,7 @@ impl Cop for BlockComments {
                         && (bytes.len() == j + 4 || bytes[j + 4] == b'\n' || bytes[j + 4] == b'\r')
                     {
                         content_end = j; // content ends before =end line
-                        // block_end includes =end line + trailing newline
+                                         // block_end includes =end line + trailing newline
                         block_end = j + 4;
                         if block_end < bytes.len() && bytes[block_end] == b'\n' {
                             block_end += 1;
@@ -122,4 +124,6 @@ fn build_block_comment_replacement(content: &str) -> String {
     result
 }
 
-crate::register_cop!("Style/BlockComments", |_cfg| Some(Box::new(BlockComments::new())));
+crate::register_cop!("Style/BlockComments", |_cfg| Some(Box::new(
+    BlockComments::new()
+)));

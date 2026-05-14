@@ -2,20 +2,26 @@
 //! https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/duplicate_require.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
 use crate::offense::Correction;
+use crate::offense::{Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 #[derive(Default)]
 pub struct DuplicateRequire;
 
 impl DuplicateRequire {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicateRequire {
-    fn name(&self) -> &'static str { "Lint/DuplicateRequire" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateRequire"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = RequireVisitor {
@@ -71,7 +77,9 @@ impl<'a> RequireVisitor<'a> {
         let feature = match arg_list[0].as_string_node() {
             Some(s) => {
                 let loc = s.content_loc();
-                self.ctx.src(loc.start_offset(), loc.end_offset()).to_string()
+                self.ctx
+                    .src(loc.start_offset(), loc.end_offset())
+                    .to_string()
             }
             None => return,
         };
@@ -94,13 +102,17 @@ impl<'a> RequireVisitor<'a> {
                 end
             };
             let correction = Correction::delete(line_start, remove_end);
-            self.offenses.push(self.ctx.offense_with_range(
-                "Lint/DuplicateRequire",
-                &msg,
-                Severity::Warning,
-                start,
-                end,
-            ).with_correction(correction));
+            self.offenses.push(
+                self.ctx
+                    .offense_with_range(
+                        "Lint/DuplicateRequire",
+                        &msg,
+                        Severity::Warning,
+                        start,
+                        end,
+                    )
+                    .with_correction(correction),
+            );
         } else {
             self.seen.push(key);
         }

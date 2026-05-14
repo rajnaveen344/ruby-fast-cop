@@ -30,7 +30,10 @@ impl Default for FileName {
             expect_matching_definition: false,
             check_definition_path_hierarchy: true,
             check_definition_path_hierarchy_roots: vec![
-                "lib".into(), "spec".into(), "test".into(), "src".into(),
+                "lib".into(),
+                "spec".into(),
+                "test".into(),
+                "src".into(),
             ],
             regex: None,
             allowed_acronyms: vec![],
@@ -269,11 +272,7 @@ impl Cop for FileName {
         "Naming/FileName"
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let file_path = ctx.filename;
         let basename = Path::new(file_path)
             .file_name()
@@ -324,7 +323,11 @@ fn collect_definitions(program: &ruby_prism::ProgramNode) -> Vec<(String, Vec<St
     defs
 }
 
-fn collect_defs_from_node(node: &Node, namespace: &[String], defs: &mut Vec<(String, Vec<String>)>) {
+fn collect_defs_from_node(
+    node: &Node,
+    namespace: &[String],
+    defs: &mut Vec<(String, Vec<String>)>,
+) {
     match node {
         Node::ClassNode { .. } => {
             let class_node = node.as_class_node().unwrap();
@@ -366,7 +369,11 @@ fn collect_defs_from_node(node: &Node, namespace: &[String], defs: &mut Vec<(Str
     }
 }
 
-fn collect_defs_from_statements(node: &Node, namespace: &[String], defs: &mut Vec<(String, Vec<String>)>) {
+fn collect_defs_from_statements(
+    node: &Node,
+    namespace: &[String],
+    defs: &mut Vec<(String, Vec<String>)>,
+) {
     match node {
         Node::StatementsNode { .. } => {
             let stmts = node.as_statements_node().unwrap();
@@ -511,7 +518,11 @@ crate::register_cop!("Naming/FileName", |cfg| {
     let check_definition_path_hierarchy_roots = cop_config
         .and_then(|c| c.raw.get("CheckDefinitionPathHierarchyRoots"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_else(|| vec!["lib".into(), "spec".into(), "test".into(), "src".into()]);
     let regex = cop_config
         .and_then(|c| c.raw.get("Regex"))
@@ -521,12 +532,20 @@ crate::register_cop!("Naming/FileName", |cfg| {
     let allowed_acronyms = cop_config
         .and_then(|c| c.raw.get("AllowedAcronyms"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let include_patterns = cop_config
         .and_then(|c| c.raw.get("Include"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .or_else(|| cfg.all_cops_include())
         .unwrap_or_default();
     Some(Box::new(FileName::with_full_config(

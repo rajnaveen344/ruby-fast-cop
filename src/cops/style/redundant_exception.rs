@@ -42,7 +42,10 @@ fn is_runtime_error_const(n: &Node) -> bool {
 fn is_string_like(n: &Node) -> bool {
     matches!(
         n,
-        Node::StringNode { .. } | Node::InterpolatedStringNode { .. } | Node::XStringNode { .. } | Node::InterpolatedXStringNode { .. }
+        Node::StringNode { .. }
+            | Node::InterpolatedStringNode { .. }
+            | Node::XStringNode { .. }
+            | Node::InterpolatedXStringNode { .. }
     )
 }
 
@@ -75,8 +78,8 @@ impl Cop for RedundantException {
             let second = &arg_list[1];
             if is_runtime_error_const(first) {
                 // Build replacement
-                let second_src = &ctx.source
-                    [second.location().start_offset()..second.location().end_offset()];
+                let second_src =
+                    &ctx.source[second.location().start_offset()..second.location().end_offset()];
                 let arg_str = if is_string_like(second) {
                     second_src.to_string()
                 } else {

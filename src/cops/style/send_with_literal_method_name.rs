@@ -8,11 +8,10 @@ use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::Node;
 
 const RESERVED_WORDS: &[&str] = &[
-    "BEGIN", "END", "alias", "and", "begin", "break", "case", "class", "def",
-    "defined?", "do", "else", "elsif", "end", "ensure", "false", "for", "if",
-    "in", "module", "next", "nil", "not", "or", "redo", "rescue", "retry",
-    "return", "self", "super", "then", "true", "undef", "unless", "until",
-    "when", "while", "yield",
+    "BEGIN", "END", "alias", "and", "begin", "break", "case", "class", "def", "defined?", "do",
+    "else", "elsif", "end", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not",
+    "or", "redo", "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless",
+    "until", "when", "while", "yield",
 ];
 
 #[derive(Default)]
@@ -27,8 +26,12 @@ impl SendWithLiteralMethodName {
 }
 
 impl Cop for SendWithLiteralMethodName {
-    fn name(&self) -> &'static str { "Style/SendWithLiteralMethodName" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/SendWithLiteralMethodName"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -45,7 +48,9 @@ impl Cop for SendWithLiteralMethodName {
             None => return vec![],
         };
         let args: Vec<_> = args_node.arguments().iter().collect();
-        if args.is_empty() { return vec![]; }
+        if args.is_empty() {
+            return vec![];
+        }
 
         let first = &args[0];
         let method_name = match extract_literal_name(first) {
@@ -53,8 +58,12 @@ impl Cop for SendWithLiteralMethodName {
             None => return vec![],
         };
 
-        if !is_valid_method_name(&method_name) { return vec![]; }
-        if RESERVED_WORDS.contains(&method_name.as_str()) { return vec![]; }
+        if !is_valid_method_name(&method_name) {
+            return vec![];
+        }
+        if RESERVED_WORDS.contains(&method_name.as_str()) {
+            return vec![];
+        }
 
         // Selector start to end of full call node (matches RuboCop offense_range)
         let sel_loc = match node.message_loc() {
@@ -121,7 +130,9 @@ fn is_valid_method_name(name: &str) -> bool {
         Some(c) => c,
         None => return false,
     };
-    if !(first.is_ascii_alphabetic() || first == '_') { return false; }
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
     let mut last = first;
     for c in chars {
         last = c;
@@ -131,7 +142,9 @@ fn is_valid_method_name(name: &str) -> bool {
     }
     // `!`/`?` only allowed at the end
     let middle: String = name.chars().take(name.chars().count() - 1).collect();
-    if middle.contains('!') || middle.contains('?') { return false; }
+    if middle.contains('!') || middle.contains('?') {
+        return false;
+    }
     let _ = last;
     true
 }
@@ -141,5 +154,7 @@ crate::register_cop!("Style/SendWithLiteralMethodName", |cfg| {
         .get_cop_config("Style/SendWithLiteralMethodName")
         .and_then(|c| c.raw.get("AllowSend").and_then(|v| v.as_bool()))
         .unwrap_or(true);
-    Some(Box::new(SendWithLiteralMethodName::with_allow_send(allow_send)))
+    Some(Box::new(SendWithLiteralMethodName::with_allow_send(
+        allow_send,
+    )))
 });

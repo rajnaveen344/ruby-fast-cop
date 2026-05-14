@@ -154,4 +154,6 @@ impl Cop for ArrayCoercion {
     }
 }
 
-crate::register_cop!("Style/ArrayCoercion", |_cfg| Some(Box::new(ArrayCoercion::new())));
+crate::register_cop!("Style/ArrayCoercion", |_cfg| Some(Box::new(
+    ArrayCoercion::new()
+)));

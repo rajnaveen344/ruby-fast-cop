@@ -139,7 +139,8 @@ impl<'a> HashLikeCaseVisitor<'a> {
 
         // RuboCop flags `case` keyword + predicate: from start of `case` to end of predicate
         let case_start = node.location().start_offset();
-        let case_end = node.predicate()
+        let case_end = node
+            .predicate()
             .map(|p| p.location().end_offset())
             .unwrap_or(case_start + 4);
         self.offenses.push(self.ctx.offense_with_range(

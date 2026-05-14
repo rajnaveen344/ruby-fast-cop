@@ -8,7 +8,9 @@ const MSG: &str = "Do not use spaces inside percent literal delimiters.";
 pub struct SpaceInsidePercentLiteralDelimiters;
 
 impl SpaceInsidePercentLiteralDelimiters {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     fn find_percent_literals(source: &str) -> Vec<(usize, usize)> {
         let bytes = source.as_bytes();
@@ -21,10 +23,14 @@ impl SpaceInsidePercentLiteralDelimiters {
                 let quote = bytes[i];
                 i += 1;
                 while i < len && bytes[i] != quote {
-                    if bytes[i] == b'\\' { i += 1; }
+                    if bytes[i] == b'\\' {
+                        i += 1;
+                    }
                     i += 1;
                 }
-                if i < len { i += 1; }
+                if i < len {
+                    i += 1;
+                }
                 continue;
             }
             if bytes[i] == b'#' {
@@ -54,7 +60,7 @@ impl SpaceInsidePercentLiteralDelimiters {
                         };
 
                         let content_start = i + 3; // right after opening delimiter
-                        // Find matching close delimiter, handling nesting for paired delimiters
+                                                   // Find matching close delimiter, handling nesting for paired delimiters
                         let mut j = content_start;
                         let mut depth = 1u32;
                         let paired = open != close;
@@ -106,7 +112,9 @@ impl SpaceInsidePercentLiteralDelimiters {
     ) -> Vec<Offense> {
         let mut offenses = Vec::new();
 
-        if content_start >= content_end { return offenses; }
+        if content_start >= content_end {
+            return offenses;
+        }
 
         let content = &source[content_start..content_end];
 
@@ -114,22 +122,37 @@ impl SpaceInsidePercentLiteralDelimiters {
             if !content.is_empty() {
                 let start_loc = Location::from_offsets(source, content_start, content_start);
                 let location = if content.contains('\n') {
-                    Location::new(start_loc.line, start_loc.column, start_loc.line, start_loc.column + 1)
+                    Location::new(
+                        start_loc.line,
+                        start_loc.column,
+                        start_loc.line,
+                        start_loc.column + 1,
+                    )
                 } else {
                     Location::from_offsets(source, content_start, content_end)
                 };
-                offenses.push(Offense::new(
-                    "Layout/SpaceInsidePercentLiteralDelimiters", MSG, Severity::Convention, location, ctx.filename,
-                ).with_correction(Correction::delete(content_start, content_end)));
+                offenses.push(
+                    Offense::new(
+                        "Layout/SpaceInsidePercentLiteralDelimiters",
+                        MSG,
+                        Severity::Convention,
+                        location,
+                        ctx.filename,
+                    )
+                    .with_correction(Correction::delete(content_start, content_end)),
+                );
             }
             return offenses;
         }
 
-        if content.contains('\n') { return offenses; }
+        if content.contains('\n') {
+            return offenses;
+        }
 
         let leading_space_count = content.bytes().take_while(|&b| b == b' ').count();
         if leading_space_count > 0 {
-            let offense = ctx.offense_with_range(
+            let offense = ctx
+                .offense_with_range(
                     "Layout/SpaceInsidePercentLiteralDelimiters",
                     MSG,
                     Severity::Convention,
@@ -202,11 +225,7 @@ impl Cop for SpaceInsidePercentLiteralDelimiters {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        _node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses = Vec::new();
 
         let literals = Self::find_percent_literals(ctx.source);

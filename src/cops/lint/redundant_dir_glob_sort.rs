@@ -24,7 +24,9 @@ fn is_dir_glob_call(recv: &CallNode) -> bool {
     if method != "glob" && method != "[]" {
         return false;
     }
-    let Some(inner_recv) = recv.receiver() else { return false };
+    let Some(inner_recv) = recv.receiver() else {
+        return false;
+    };
     // Inner receiver must be the constant `Dir` (or `::Dir`).
     match &inner_recv {
         Node::ConstantReadNode { .. } => {
@@ -48,7 +50,9 @@ fn is_dir_glob_call(recv: &CallNode) -> bool {
 }
 
 fn multiple_argument(recv: &CallNode) -> bool {
-    let Some(args) = recv.arguments() else { return false };
+    let Some(args) = recv.arguments() else {
+        return false;
+    };
     let list: Vec<_> = args.arguments().iter().collect();
     if list.len() >= 2 {
         return true;
@@ -81,8 +85,12 @@ impl Cop for RedundantDirGlobSort {
         if node.arguments().is_some() || node.block().is_some() {
             return vec![];
         }
-        let Some(recv_node) = node.receiver() else { return vec![] };
-        let Some(recv_call) = recv_node.as_call_node() else { return vec![] };
+        let Some(recv_node) = node.receiver() else {
+            return vec![];
+        };
+        let Some(recv_call) = recv_node.as_call_node() else {
+            return vec![];
+        };
         if !is_dir_glob_call(&recv_call) {
             return vec![];
         }
@@ -107,4 +115,6 @@ impl Cop for RedundantDirGlobSort {
     }
 }
 
-crate::register_cop!("Lint/RedundantDirGlobSort", |_cfg| Some(Box::new(RedundantDirGlobSort::new())));
+crate::register_cop!("Lint/RedundantDirGlobSort", |_cfg| Some(Box::new(
+    RedundantDirGlobSort::new()
+)));

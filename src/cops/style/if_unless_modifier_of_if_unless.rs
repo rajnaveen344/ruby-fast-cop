@@ -214,15 +214,13 @@ impl<'a> ModifierOfIfUnlessVisitor<'a> {
             None
         };
 
-        let offense = self
-            .ctx
-            .offense_with_range(
-                "Style/IfUnlessModifierOfIfUnless",
-                &msg,
-                Severity::Convention,
-                kw_loc.start_offset(),
-                kw_loc.end_offset(),
-            );
+        let offense = self.ctx.offense_with_range(
+            "Style/IfUnlessModifierOfIfUnless",
+            &msg,
+            Severity::Convention,
+            kw_loc.start_offset(),
+            kw_loc.end_offset(),
+        );
         let offense = if let Some(c) = correction {
             offense.with_correction(c)
         } else {
@@ -257,15 +255,13 @@ impl<'a> ModifierOfIfUnlessVisitor<'a> {
             None
         };
 
-        let offense = self
-            .ctx
-            .offense_with_range(
-                "Style/IfUnlessModifierOfIfUnless",
-                msg,
-                Severity::Convention,
-                kw_loc.start_offset(),
-                kw_loc.end_offset(),
-            );
+        let offense = self.ctx.offense_with_range(
+            "Style/IfUnlessModifierOfIfUnless",
+            msg,
+            Severity::Convention,
+            kw_loc.start_offset(),
+            kw_loc.end_offset(),
+        );
         let offense = if let Some(c) = correction {
             offense.with_correction(c)
         } else {

@@ -8,12 +8,18 @@ use ruby_prism::Visit;
 pub struct ConstantOverwrittenInRescue;
 
 impl ConstantOverwrittenInRescue {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for ConstantOverwrittenInRescue {
-    fn name(&self) -> &'static str { "Lint/ConstantOverwrittenInRescue" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/ConstantOverwrittenInRescue"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -42,10 +48,16 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
                 let rloc = r.location();
                 let const_text = &self.ctx.source[rloc.start_offset()..rloc.end_offset()];
                 let msg = format!("`{}` is overwritten by `rescue =>`.", const_text);
-                let off = self.ctx.offense_with_range(
-                    "Lint/ConstantOverwrittenInRescue", &msg, Severity::Warning,
-                    op.start_offset(), op.end_offset(),
-                ).with_correction(Correction::delete(op.start_offset(), rloc.start_offset()));
+                let off = self
+                    .ctx
+                    .offense_with_range(
+                        "Lint/ConstantOverwrittenInRescue",
+                        &msg,
+                        Severity::Warning,
+                        op.start_offset(),
+                        op.end_offset(),
+                    )
+                    .with_correction(Correction::delete(op.start_offset(), rloc.start_offset()));
                 self.out.push(off);
             }
         }
@@ -53,4 +65,6 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
     }
 }
 
-crate::register_cop!("Lint/ConstantOverwrittenInRescue", |_cfg| Some(Box::new(ConstantOverwrittenInRescue::new())));
+crate::register_cop!("Lint/ConstantOverwrittenInRescue", |_cfg| Some(Box::new(
+    ConstantOverwrittenInRescue::new()
+)));

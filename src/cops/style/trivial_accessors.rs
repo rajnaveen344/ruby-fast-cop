@@ -3,8 +3,8 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/style/trivial_accessors.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::node_name;
 use crate::helpers::source::col_at_offset;
+use crate::node_name;
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
@@ -22,8 +22,23 @@ impl Default for TrivialAccessors {
     fn default() -> Self {
         Self {
             allowed_methods: vec![
-                "to_ary", "to_a", "to_c", "to_enum", "to_h", "to_hash", "to_i", "to_int", "to_io",
-                "to_open", "to_path", "to_proc", "to_r", "to_regexp", "to_str", "to_s", "to_sym",
+                "to_ary",
+                "to_a",
+                "to_c",
+                "to_enum",
+                "to_h",
+                "to_hash",
+                "to_i",
+                "to_int",
+                "to_io",
+                "to_open",
+                "to_path",
+                "to_proc",
+                "to_r",
+                "to_regexp",
+                "to_str",
+                "to_s",
+                "to_sym",
             ]
             .into_iter()
             .map(String::from)
@@ -37,7 +52,9 @@ impl Default for TrivialAccessors {
 }
 
 impl TrivialAccessors {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn with_config(
         allowed_methods: Vec<String>,
@@ -46,13 +63,23 @@ impl TrivialAccessors {
         allow_dsl_writers: bool,
         ignore_class_methods: bool,
     ) -> Self {
-        Self { allowed_methods, exact_name_match, allow_predicates, allow_dsl_writers, ignore_class_methods }
+        Self {
+            allowed_methods,
+            exact_name_match,
+            allow_predicates,
+            allow_dsl_writers,
+            ignore_class_methods,
+        }
     }
 }
 
 impl Cop for TrivialAccessors {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = TAVisitor {
@@ -100,11 +127,18 @@ impl<'a> TAVisitor<'a> {
 
     /// Top level means no enclosing class/sclass/module.
     fn is_top_level(&self) -> bool {
-        !self.scope_stack.iter().any(|s| matches!(s, Scope::Class | Scope::Sclass | Scope::Module))
+        !self
+            .scope_stack
+            .iter()
+            .any(|s| matches!(s, Scope::Class | Scope::Sclass | Scope::Module))
     }
 
-    fn is_predicate_name(name: &str) -> bool { name.ends_with('?') }
-    fn is_assignment_name(name: &str) -> bool { name.ends_with('=') }
+    fn is_predicate_name(name: &str) -> bool {
+        name.ends_with('?')
+    }
+    fn is_assignment_name(name: &str) -> bool {
+        name.ends_with('=')
+    }
 
     fn names_match(&self, method_name: &str, ivar_name: &str) -> bool {
         // RuboCop: node.method_name.to_s.sub(/[=?]$/, '') == ivar_name[1..]
@@ -115,7 +149,9 @@ impl<'a> TAVisitor<'a> {
 
     fn allowed_method_name(&self, method_name: &str) -> bool {
         let always_allowed = method_name == "initialize";
-        if always_allowed { return true; }
+        if always_allowed {
+            return true;
+        }
         if self.cop.allowed_methods.iter().any(|m| m == method_name) {
             return true;
         }
@@ -129,7 +165,9 @@ impl<'a> TAVisitor<'a> {
         // Unwrap StatementsNode with single child
         if let Some(stmts) = body.as_statements_node() {
             let items: Vec<_> = stmts.body().iter().collect();
-            if items.len() != 1 { return None; }
+            if items.len() != 1 {
+                return None;
+            }
             if let Some(iv) = items[0].as_instance_variable_read_node() {
                 return Some(node_name!(iv).to_string());
             }
@@ -147,7 +185,9 @@ impl<'a> TAVisitor<'a> {
         let body = body.as_ref()?;
         let (write_node, _) = if let Some(stmts) = body.as_statements_node() {
             let items: Vec<_> = stmts.body().iter().collect();
-            if items.len() != 1 { return None; }
+            if items.len() != 1 {
+                return None;
+            }
             let write = items[0].as_instance_variable_write_node()?;
             (write, ())
         } else {
@@ -294,10 +334,17 @@ impl<'a> TAVisitor<'a> {
             }],
         };
 
-        self.offenses.push(self.ctx.offense_with_range(
-            COP_NAME, &msg, Severity::Convention,
-            kw.start_offset(), kw.end_offset(),
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    COP_NAME,
+                    &msg,
+                    Severity::Convention,
+                    kw.start_offset(),
+                    kw.end_offset(),
+                )
+                .with_correction(correction),
+        );
     }
 }
 
@@ -324,7 +371,11 @@ impl<'a> Visit<'_> for TAVisitor<'a> {
         // If this call has a block and method is instance_eval, push InstanceEval.
         let method = node_name!(node);
         let pushed = if node.block().is_some() {
-            let scope = if method == "instance_eval" { Scope::InstanceEval } else { Scope::OtherBlock };
+            let scope = if method == "instance_eval" {
+                Scope::InstanceEval
+            } else {
+                Scope::OtherBlock
+            };
             self.scope_stack.push(scope);
             true
         } else {
@@ -345,19 +396,57 @@ impl<'a> Visit<'_> for TAVisitor<'a> {
 crate::register_cop!("Style/TrivialAccessors", |cfg| {
     let cop_config = cfg.get_cop_config("Style/TrivialAccessors");
     let default_methods: Vec<String> = vec![
-        "to_ary", "to_a", "to_c", "to_enum", "to_h", "to_hash", "to_i", "to_int", "to_io",
-        "to_open", "to_path", "to_proc", "to_r", "to_regexp", "to_str", "to_s", "to_sym",
-    ].into_iter().map(String::from).collect();
+        "to_ary",
+        "to_a",
+        "to_c",
+        "to_enum",
+        "to_h",
+        "to_hash",
+        "to_i",
+        "to_int",
+        "to_io",
+        "to_open",
+        "to_path",
+        "to_proc",
+        "to_r",
+        "to_regexp",
+        "to_str",
+        "to_s",
+        "to_sym",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
     let allowed_methods = cop_config
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|x| x.as_str().map(String::from)).collect::<Vec<_>>())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect::<Vec<_>>()
+        })
         .unwrap_or(default_methods);
-    let exact = cop_config.and_then(|c| c.raw.get("ExactNameMatch")).and_then(|v| v.as_bool()).unwrap_or(true);
-    let allow_pred = cop_config.and_then(|c| c.raw.get("AllowPredicates")).and_then(|v| v.as_bool()).unwrap_or(true);
-    let allow_dsl = cop_config.and_then(|c| c.raw.get("AllowDSLWriters")).and_then(|v| v.as_bool()).unwrap_or(true);
-    let ignore_class = cop_config.and_then(|c| c.raw.get("IgnoreClassMethods")).and_then(|v| v.as_bool()).unwrap_or(false);
+    let exact = cop_config
+        .and_then(|c| c.raw.get("ExactNameMatch"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let allow_pred = cop_config
+        .and_then(|c| c.raw.get("AllowPredicates"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let allow_dsl = cop_config
+        .and_then(|c| c.raw.get("AllowDSLWriters"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let ignore_class = cop_config
+        .and_then(|c| c.raw.get("IgnoreClassMethods"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
     Some(Box::new(TrivialAccessors::with_config(
-        allowed_methods, exact, allow_pred, allow_dsl, ignore_class,
+        allowed_methods,
+        exact,
+        allow_pred,
+        allow_dsl,
+        ignore_class,
     )))
 });

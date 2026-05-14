@@ -14,25 +14,115 @@ use std::collections::HashSet;
 const MSG: &str = "Redundant `self` detected.";
 
 const KEYWORDS: &[&str] = &[
-    "alias", "and", "begin", "break", "case", "class", "def", "defined?", "do",
-    "else", "elsif", "end", "ensure", "false", "for", "if", "in", "module",
-    "next", "nil", "not", "or", "redo", "rescue", "retry", "return", "self",
-    "super", "then", "true", "undef", "unless", "until", "when", "while",
-    "yield", "__FILE__", "__LINE__", "__ENCODING__",
+    "alias",
+    "and",
+    "begin",
+    "break",
+    "case",
+    "class",
+    "def",
+    "defined?",
+    "do",
+    "else",
+    "elsif",
+    "end",
+    "ensure",
+    "false",
+    "for",
+    "if",
+    "in",
+    "module",
+    "next",
+    "nil",
+    "not",
+    "or",
+    "redo",
+    "rescue",
+    "retry",
+    "return",
+    "self",
+    "super",
+    "then",
+    "true",
+    "undef",
+    "unless",
+    "until",
+    "when",
+    "while",
+    "yield",
+    "__FILE__",
+    "__LINE__",
+    "__ENCODING__",
 ];
 
 /// Kernel methods (a subset that RuboCop considers)
 const KERNEL_METHODS: &[&str] = &[
-    "Array", "Complex", "Float", "Hash", "Integer", "Rational", "String",
-    "__callee__", "__dir__", "__method__", "abort", "at_exit", "autoload",
-    "autoload?", "binding", "block_given?", "callcc", "caller", "caller_locations",
-    "catch", "chomp", "chop", "eval", "exec", "exit", "exit!", "fail", "fork",
-    "format", "gets", "global_variables", "gsub", "iterator?", "lambda", "load",
-    "local_variables", "loop", "open", "p", "pp", "print", "printf", "proc",
-    "putc", "puts", "raise", "rand", "readline", "readlines", "require",
-    "require_relative", "select", "set_trace_func", "sleep", "spawn", "sprintf",
-    "srand", "sub", "syscall", "system", "test", "throw", "trace_var",
-    "trap", "untrace_var", "warn",
+    "Array",
+    "Complex",
+    "Float",
+    "Hash",
+    "Integer",
+    "Rational",
+    "String",
+    "__callee__",
+    "__dir__",
+    "__method__",
+    "abort",
+    "at_exit",
+    "autoload",
+    "autoload?",
+    "binding",
+    "block_given?",
+    "callcc",
+    "caller",
+    "caller_locations",
+    "catch",
+    "chomp",
+    "chop",
+    "eval",
+    "exec",
+    "exit",
+    "exit!",
+    "fail",
+    "fork",
+    "format",
+    "gets",
+    "global_variables",
+    "gsub",
+    "iterator?",
+    "lambda",
+    "load",
+    "local_variables",
+    "loop",
+    "open",
+    "p",
+    "pp",
+    "print",
+    "printf",
+    "proc",
+    "putc",
+    "puts",
+    "raise",
+    "rand",
+    "readline",
+    "readlines",
+    "require",
+    "require_relative",
+    "select",
+    "set_trace_func",
+    "sleep",
+    "spawn",
+    "sprintf",
+    "srand",
+    "sub",
+    "syscall",
+    "system",
+    "test",
+    "throw",
+    "trace_var",
+    "trap",
+    "untrace_var",
+    "warn",
 ];
 
 #[derive(Default)]
@@ -53,11 +143,7 @@ impl Cop for RedundantSelf {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = RedundantSelfVisitor::new(ctx);
         visitor.visit_program_node(node);
         visitor.offenses
@@ -88,7 +174,9 @@ impl<'a> RedundantSelfVisitor<'a> {
         Self {
             ctx,
             offenses: Vec::new(),
-            scope_stack: vec![Scope { param_names: HashSet::new() }],
+            scope_stack: vec![Scope {
+                param_names: HashSet::new(),
+            }],
             temp_names: Vec::new(),
             block_no_params_depth: 0,
         }
@@ -110,11 +198,15 @@ impl<'a> RedundantSelfVisitor<'a> {
     }
 
     fn push_scope(&mut self) {
-        self.scope_stack.push(Scope { param_names: HashSet::new() });
+        self.scope_stack.push(Scope {
+            param_names: HashSet::new(),
+        });
     }
 
     fn push_scope_with_params(&mut self, params: HashSet<String>) {
-        self.scope_stack.push(Scope { param_names: params });
+        self.scope_stack.push(Scope {
+            param_names: params,
+        });
     }
 
     fn pop_scope(&mut self) {
@@ -148,9 +240,33 @@ impl<'a> RedundantSelfVisitor<'a> {
     fn is_operator_method(name: &str) -> bool {
         matches!(
             name,
-            "+" | "-" | "*" | "/" | "%" | "**" | "==" | "!=" | ">" | "<" | ">=" | "<="
-                | "<=>" | "===" | "=~" | "!~" | "&" | "|" | "^" | "~" | "<<" | ">>"
-                | "[]" | "[]=" | "+@" | "-@" | "!" | "!@"
+            "+" | "-"
+                | "*"
+                | "/"
+                | "%"
+                | "**"
+                | "=="
+                | "!="
+                | ">"
+                | "<"
+                | ">="
+                | "<="
+                | "<=>"
+                | "==="
+                | "=~"
+                | "!~"
+                | "&"
+                | "|"
+                | "^"
+                | "~"
+                | "<<"
+                | ">>"
+                | "[]"
+                | "[]="
+                | "+@"
+                | "-@"
+                | "!"
+                | "!@"
         )
     }
 
@@ -232,16 +348,24 @@ impl<'a> RedundantSelfVisitor<'a> {
             loc.end_offset()
         };
         let correction = Correction {
-            edits: vec![Edit { start_offset: loc.start_offset(), end_offset: remove_end, replacement: String::new() }],
+            edits: vec![Edit {
+                start_offset: loc.start_offset(),
+                end_offset: remove_end,
+                replacement: String::new(),
+            }],
         };
 
-        self.offenses.push(self.ctx.offense_with_range(
-            "Style/RedundantSelf",
-            MSG,
-            Severity::Convention,
-            loc.start_offset(),
-            loc.end_offset(),
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    "Style/RedundantSelf",
+                    MSG,
+                    Severity::Convention,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                )
+                .with_correction(correction),
+        );
     }
 
     /// Collect argument names from parameter nodes.
@@ -460,7 +584,10 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         self.pop_temp_names();
     }
 
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let mut names = HashSet::new();
         names.insert(name);
@@ -469,7 +596,10 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         self.pop_temp_names();
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let mut names = HashSet::new();
         names.insert(name);
@@ -525,7 +655,8 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         }
         if let Some(ec) = node.else_clause() {
             if let Some(stmts) = ec.statements() {
-                body_lvasgn_names.extend(Self::collect_all_lvasgn_names_in_subtree(&stmts.as_node()));
+                body_lvasgn_names
+                    .extend(Self::collect_all_lvasgn_names_in_subtree(&stmts.as_node()));
             }
         }
 

@@ -27,7 +27,10 @@ impl Cop for EachForSimpleLoop {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = EachForSimpleLoopVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = EachForSimpleLoopVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -45,9 +48,15 @@ impl<'a> EachForSimpleLoopVisitor<'a> {
             // ruby_prism::Integer can be converted via its bytes
             // Try small values first via i32
             let src = &n.location().as_slice();
-            std::str::from_utf8(src).ok()
-                .and_then(|s| s.trim_start_matches('-').parse::<i64>().ok()
-                    .map(|v| if src.starts_with(&b"-"[..]) { -v } else { v }))
+            std::str::from_utf8(src).ok().and_then(|s| {
+                s.trim_start_matches('-').parse::<i64>().ok().map(|v| {
+                    if src.starts_with(&b"-"[..]) {
+                        -v
+                    } else {
+                        v
+                    }
+                })
+            })
         })
     }
 
@@ -107,8 +116,13 @@ impl<'a> EachForSimpleLoopVisitor<'a> {
                 Some(body) => {
                     if let Some(stmts) = body.as_statements_node() {
                         let mut items = stmts.body().iter();
-                        let first = match items.next() { Some(n) => n, None => return };
-                        if items.next().is_some() { return; }
+                        let first = match items.next() {
+                            Some(n) => n,
+                            None => return,
+                        };
+                        if items.next().is_some() {
+                            return;
+                        }
                         first
                     } else {
                         body
@@ -145,12 +159,18 @@ impl<'a> EachForSimpleLoopVisitor<'a> {
         };
 
         // Check if block has args (for non-zero origin, block args make it ineligible)
-        let block_has_args = call.block().and_then(|b| b.as_block_node()).map(|bn| {
-            bn.parameters().map(|p| match p {
-                Node::BlockParametersNode { .. } => true,
-                _ => false,
-            }).unwrap_or(false)
-        }).unwrap_or(false);
+        let block_has_args = call
+            .block()
+            .and_then(|b| b.as_block_node())
+            .map(|bn| {
+                bn.parameters()
+                    .map(|p| match p {
+                        Node::BlockParametersNode { .. } => true,
+                        _ => false,
+                    })
+                    .unwrap_or(false)
+            })
+            .unwrap_or(false);
 
         // Conditions from Ruby source:
         // each_range_with_zero_origin? — (0...n).each no args: min==0, no block args required

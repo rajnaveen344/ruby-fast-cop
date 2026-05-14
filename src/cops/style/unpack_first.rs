@@ -105,16 +105,19 @@ impl<'a> UnpackFirstVisitor<'a> {
                 if arg_list.len() != 1 {
                     return;
                 }
-                self.ctx.src(
-                    arg_list[0].location().start_offset(),
-                    arg_list[0].location().end_offset(),
-                ).to_string()
+                self.ctx
+                    .src(
+                        arg_list[0].location().start_offset(),
+                        arg_list[0].location().end_offset(),
+                    )
+                    .to_string()
             }
             None => return,
         };
 
         // offense range: from unpack selector start to outer call end
-        let unpack_sel_start = unpack_call.message_loc()
+        let unpack_sel_start = unpack_call
+            .message_loc()
             .map(|l| l.start_offset())
             .unwrap_or(unpack_call.location().start_offset());
         let outer_end = node.location().end_offset();
@@ -132,9 +135,17 @@ impl<'a> UnpackFirstVisitor<'a> {
         let replacement = format!("{}unpack1({})", prefix, fmt_src);
         let correction = Correction::replace(corr_start, outer_end, replacement);
 
-        self.offenses.push(self.ctx.offense_with_range(
-            COP_NAME, &msg, Severity::Convention, unpack_sel_start, outer_end,
-        ).with_correction(correction));
+        self.offenses.push(
+            self.ctx
+                .offense_with_range(
+                    COP_NAME,
+                    &msg,
+                    Severity::Convention,
+                    unpack_sel_start,
+                    outer_end,
+                )
+                .with_correction(correction),
+        );
     }
 }
 

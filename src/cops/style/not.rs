@@ -32,7 +32,11 @@ impl Not {
         // Source at call start must be `not` (keyword), not `!`
         let start = node.location().start_offset();
         let src = &source[start..];
-        src.starts_with("not") && src.as_bytes().get(3).map_or(true, |&b| !b.is_ascii_alphanumeric() && b != b'_')
+        src.starts_with("not")
+            && src
+                .as_bytes()
+                .get(3)
+                .map_or(true, |&b| !b.is_ascii_alphanumeric() && b != b'_')
     }
 
     /// Check if receiver is a comparison operator that has an opposite
@@ -57,12 +61,32 @@ impl Not {
         // binary send operations
         if let Some(call) = recv.as_call_node() {
             let m = node_name!(call);
-            if matches!(m.as_ref(),
-                "+" | "-" | "*" | "/" | "%" | "**" | ">>" | "<<" | "&" | "|" | "^"
-                | "==" | "===" | "!=" | "<=" | ">=" | "<" | ">"
-                | "<=>" | "=~" | "!~"
-                | "&&" | "||"
-            ) && call.receiver().is_some() {
+            if matches!(
+                m.as_ref(),
+                "+" | "-"
+                    | "*"
+                    | "/"
+                    | "%"
+                    | "**"
+                    | ">>"
+                    | "<<"
+                    | "&"
+                    | "|"
+                    | "^"
+                    | "=="
+                    | "==="
+                    | "!="
+                    | "<="
+                    | ">="
+                    | "<"
+                    | ">"
+                    | "<=>"
+                    | "=~"
+                    | "!~"
+                    | "&&"
+                    | "||"
+            ) && call.receiver().is_some()
+            {
                 return true;
             }
         }
@@ -107,7 +131,9 @@ impl Cop for Not {
             let r_recv = c.receiver()?;
             let args = c.arguments()?;
             let args_v: Vec<_> = args.arguments().iter().collect();
-            if args_v.len() != 1 { return None; }
+            if args_v.len() != 1 {
+                return None;
+            }
             let lhs_loc = r_recv.location();
             let rhs_loc = args_v[0].location();
             let lhs_src = &ctx.source[lhs_loc.start_offset()..lhs_loc.end_offset()];

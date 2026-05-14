@@ -164,7 +164,10 @@ impl Cop for LeadingCommentSpace {
                 continue;
             }
 
-            if line_index == 0 && after_hash.starts_with('\\') && ctx.filename.ends_with("config.ru") {
+            if line_index == 0
+                && after_hash.starts_with('\\')
+                && ctx.filename.ends_with("config.ru")
+            {
                 continue;
             }
 
@@ -172,14 +175,21 @@ impl Cop for LeadingCommentSpace {
             let comment_char_len = comment_text.chars().count() as u32;
             let correction = Correction::insert(start + 1, " ");
 
-            offenses.push(Offense::new(
-                self.name(),
-                "Missing space after `#`.",
-                self.severity(),
-                Location::new(line_num, char_start, line_num, char_start + comment_char_len),
-                ctx.filename,
-            )
-            .with_correction(correction));
+            offenses.push(
+                Offense::new(
+                    self.name(),
+                    "Missing space after `#`.",
+                    self.severity(),
+                    Location::new(
+                        line_num,
+                        char_start,
+                        line_num,
+                        char_start + comment_char_len,
+                    ),
+                    ctx.filename,
+                )
+                .with_correction(correction),
+            );
         }
 
         offenses

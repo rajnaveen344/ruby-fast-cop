@@ -115,7 +115,10 @@ fn recurse_into_node(node: &Node, results: &mut Vec<(usize, usize)>) {
         Node::IfNode { .. } => {
             if let Some(if_node) = node.as_if_node() {
                 if is_ternary(&if_node) {
-                    results.push((if_node.location().start_offset(), if_node.location().end_offset()));
+                    results.push((
+                        if_node.location().start_offset(),
+                        if_node.location().end_offset(),
+                    ));
                     return;
                 }
                 // Non-ternary if: recurse into body + subsequent
@@ -165,7 +168,7 @@ fn build_ternary_correction(outer: &IfNode, source: &str) -> Option<Correction> 
             let s = &source[body[0].location().start_offset()..body[0].location().end_offset()];
             // remove_parentheses
             if s.starts_with('(') && s.ends_with(')') {
-                s[1..s.len()-1].to_string()
+                s[1..s.len() - 1].to_string()
             } else {
                 s.to_string()
             }

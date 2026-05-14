@@ -67,7 +67,9 @@ impl SpaceAroundEqualsInParameterDefault {
         let value_begin = node.value().location().start_offset();
 
         let arg_space_after = bytes.get(arg_end).is_some_and(|&b| b == b' ' || b == b'\t');
-        let equals_space_after = bytes.get(equals_end).is_some_and(|&b| b == b' ' || b == b'\t');
+        let equals_space_after = bytes
+            .get(equals_end)
+            .is_some_and(|&b| b == b' ' || b == b'\t');
 
         let space_both = arg_space_after && equals_space_after;
         let no_space = !arg_space_after && !equals_space_after;
@@ -102,7 +104,13 @@ impl SpaceAroundEqualsInParameterDefault {
         let _ = equals_begin; // not needed separately
 
         let offense = ctx
-            .offense_with_range(self.name(), message, Severity::Convention, range_start, range_end)
+            .offense_with_range(
+                self.name(),
+                message,
+                Severity::Convention,
+                range_start,
+                range_end,
+            )
             .with_correction(Correction::replace(range_start, range_end, &replacement));
         out.push(offense);
     }
@@ -135,7 +143,11 @@ struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "space".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "space".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/SpaceAroundEqualsInParameterDefault", |cfg| {

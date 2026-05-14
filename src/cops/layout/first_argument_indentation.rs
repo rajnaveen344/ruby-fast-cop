@@ -33,11 +33,7 @@ impl Cop for FirstArgumentIndentation {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             ctx,
             style: self.style,
@@ -157,7 +153,8 @@ impl<'a> Visitor<'a> {
             self.ctx.filename,
         );
         if !is_within_existing {
-            let correction = self.build_indentation_correction(first_arg_start, correction_end_raw, delta);
+            let correction =
+                self.build_indentation_correction(first_arg_start, correction_end_raw, delta);
             offense = offense.with_correction(correction);
         }
         self.offenses.push(offense);
@@ -371,8 +368,7 @@ impl<'a> Visitor<'a> {
                     if !pi.is_eligible {
                         return false;
                     }
-                    if !pi.is_parenthesized
-                        && self.style == SpecialForInnerMethodCallInParentheses
+                    if !pi.is_parenthesized && self.style == SpecialForInnerMethodCallInParentheses
                     {
                         return false;
                     }
@@ -389,9 +385,7 @@ impl<'a> Visitor<'a> {
         let stripped = range_source.trim();
         if stripped.contains('\n') {
             let extra_lines = stripped.chars().filter(|&c| c == '\n').count();
-            self.previous_code_line_indent(
-                self.ctx.line_of(send_start) + extra_lines + 1,
-            )
+            self.previous_code_line_indent(self.ctx.line_of(send_start) + extra_lines + 1)
         } else {
             // Use display_column for the send_start position
             self.display_col(send_start)
@@ -505,11 +499,7 @@ impl<'a> Visitor<'a> {
     }
 
     /// Visit the arguments of a call, setting arg_parent for the duration
-    fn visit_args_with_parent(
-        &mut self,
-        node: &ruby_prism::CallNode,
-        parent_info: ParentCallInfo,
-    ) {
+    fn visit_args_with_parent(&mut self, node: &ruby_prism::CallNode, parent_info: ParentCallInfo) {
         let old = self.arg_parent.take();
         if let Some(args) = node.arguments() {
             for arg in args.arguments().iter() {
@@ -529,10 +519,7 @@ impl<'a> Visitor<'a> {
         self.arg_parent = old;
     }
 
-    fn visit_super_args_with_parent(
-        &mut self,
-        node: &ruby_prism::SuperNode,
-    ) {
+    fn visit_super_args_with_parent(&mut self, node: &ruby_prism::SuperNode) {
         // super doesn't set parent info (no method name to be eligible)
         if let Some(args) = node.arguments() {
             for arg in args.arguments().iter() {
@@ -558,7 +545,9 @@ impl Visit<'_> for Visitor<'_> {
             let arg_list: Vec<_> = args.arguments().iter().collect();
             if let Some(first_arg) = arg_list.first() {
                 // If inside a splat, use the splat's start offset
-                let effective_start = self.splat_start.unwrap_or_else(|| node.location().start_offset());
+                let effective_start = self
+                    .splat_start
+                    .unwrap_or_else(|| node.location().start_offset());
                 // Determine correction end: normally the first arg end, but for
                 // special_for_inner_method_call_in_parentheses when the closing paren is on its
                 // own line AND we're inside a parenthesized outer call, extend to cover the
@@ -594,7 +583,11 @@ impl Visit<'_> for Visitor<'_> {
             let new_chain_end = if let Some(existing) = old_chain_end {
                 // Continue propagating existing chain end
                 Some(existing)
-            } else if node.call_operator_loc().is_some() && old_parent.as_ref().map_or(false, |pi| pi.is_parenthesized && pi.is_eligible) {
+            } else if node.call_operator_loc().is_some()
+                && old_parent
+                    .as_ref()
+                    .map_or(false, |pi| pi.is_parenthesized && pi.is_eligible)
+            {
                 // Start a new chain: use this call's end (extended by scanning for more chained lines)
                 Some(self.chain_end_after(node.location().end_offset()))
             } else {
@@ -744,19 +737,30 @@ fn is_operator_method(name: &str) -> bool {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
-impl Default for Cfg { fn default() -> Self { Self { enforced_style: "special_for_inner_method_call_in_parentheses".into() } } }
+struct Cfg {
+    enforced_style: String,
+}
+impl Default for Cfg {
+    fn default() -> Self {
+        Self {
+            enforced_style: "special_for_inner_method_call_in_parentheses".into(),
+        }
+    }
+}
 
 crate::register_cop!("Layout/FirstArgumentIndentation", |cfg| {
     let c: Cfg = cfg.typed("Layout/FirstArgumentIndentation");
     let style = match c.enforced_style.as_str() {
         "consistent" => FirstArgumentIndentationStyle::Consistent,
-        "consistent_relative_to_receiver" => FirstArgumentIndentationStyle::ConsistentRelativeToReceiver,
+        "consistent_relative_to_receiver" => {
+            FirstArgumentIndentationStyle::ConsistentRelativeToReceiver
+        }
         "special_for_inner_method_call" => FirstArgumentIndentationStyle::SpecialForInnerMethodCall,
         _ => FirstArgumentIndentationStyle::SpecialForInnerMethodCallInParentheses,
     };
     // IndentationWidth for this cop: prefer cop-specific setting, fall back to global Layout/IndentationWidth.Width
-    let width = cfg.get_cop_config("Layout/FirstArgumentIndentation")
+    let width = cfg
+        .get_cop_config("Layout/FirstArgumentIndentation")
         .and_then(|c| c.raw.get("IndentationWidth"))
         .and_then(|v| v.as_i64())
         .map(|v| v as usize)

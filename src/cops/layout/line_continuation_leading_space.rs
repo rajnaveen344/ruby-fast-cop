@@ -19,7 +19,9 @@ pub struct LineContinuationLeadingSpace {
 
 impl Default for LineContinuationLeadingSpace {
     fn default() -> Self {
-        Self { style: LineContinuationLeadingSpaceStyle::Trailing }
+        Self {
+            style: LineContinuationLeadingSpaceStyle::Trailing,
+        }
     }
 }
 
@@ -41,10 +43,7 @@ struct Visitor<'a> {
 }
 
 impl<'a, 'pr> Visit<'pr> for Visitor<'a> {
-    fn visit_interpolated_string_node(
-        &mut self,
-        node: &ruby_prism::InterpolatedStringNode<'pr>,
-    ) {
+    fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode<'pr>) {
         self.process_dstr(node);
         ruby_prism::visit_interpolated_string_node(self, node);
     }
@@ -90,14 +89,8 @@ impl<'a> Visitor<'a> {
 
         for line_idx in first_line_num..last_line_num {
             // line_idx is 1-indexed first line of the pair; line_idx+1 is second line.
-            let raw_line_one = format!(
-                "{}\n",
-                all_lines.get(line_idx - 1).copied().unwrap_or("")
-            );
-            let raw_line_two = format!(
-                "{}\n",
-                all_lines.get(line_idx).copied().unwrap_or("")
-            );
+            let raw_line_one = format!("{}\n", all_lines.get(line_idx - 1).copied().unwrap_or(""));
+            let raw_line_two = format!("{}\n", all_lines.get(line_idx).copied().unwrap_or(""));
             let line_one_len = raw_line_one.len();
             end_of_first_line += line_one_len;
 
@@ -158,7 +151,7 @@ impl<'a> Visitor<'a> {
         }
         // ending = the matched `'\s*\\\n` portion: length = 1 (quote) + ws + 2 ('\\\n')
         let ending_len = ending_len + 1; // include the quote
-        // Now count trailing whitespace BEFORE the quote (inside the string).
+                                         // Now count trailing whitespace BEFORE the quote (inside the string).
         let quote_pos = p - 1;
         let mut ws_end = quote_pos;
         let mut ws_start = ws_end;
@@ -192,8 +185,16 @@ impl<'a> Visitor<'a> {
 
         let location = Location::from_offsets(self.source, begin_abs, end_abs);
         let edits = vec![
-            Edit { start_offset: begin_abs, end_offset: end_abs, replacement: String::new() },
-            Edit { start_offset: insert_pos, end_offset: insert_pos, replacement: spaces },
+            Edit {
+                start_offset: begin_abs,
+                end_offset: end_abs,
+                replacement: String::new(),
+            },
+            Edit {
+                start_offset: insert_pos,
+                end_offset: insert_pos,
+                replacement: spaces,
+            },
         ];
         let offense = Offense::new(
             self.cop_name,
@@ -221,7 +222,7 @@ impl<'a> Visitor<'a> {
             return;
         }
         let beginning_len = i + 1; // ws + quote
-        // Now count whitespace inside the string after the opening quote.
+                                   // Now count whitespace inside the string after the opening quote.
         let mut ws_start = beginning_len;
         let mut ws_end = ws_start;
         while ws_end < bytes.len() && (bytes[ws_end] == b' ' || bytes[ws_end] == b'\t') {
@@ -245,8 +246,16 @@ impl<'a> Visitor<'a> {
 
         let location = Location::from_offsets(self.source, begin_abs, end_abs);
         let edits = vec![
-            Edit { start_offset: begin_abs, end_offset: end_abs, replacement: String::new() },
-            Edit { start_offset: insert_pos, end_offset: insert_pos, replacement: spaces },
+            Edit {
+                start_offset: begin_abs,
+                end_offset: end_abs,
+                replacement: String::new(),
+            },
+            Edit {
+                start_offset: insert_pos,
+                end_offset: insert_pos,
+                replacement: spaces,
+            },
         ];
         let offense = Offense::new(
             self.cop_name,

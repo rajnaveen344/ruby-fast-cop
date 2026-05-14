@@ -11,21 +11,34 @@ const MSG: &str = "Useless method definition detected.";
 pub struct UselessMethodDefinition;
 
 impl UselessMethodDefinition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UselessMethodDefinition {
-    fn name(&self) -> &'static str { "Lint/UselessMethodDefinition" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessMethodDefinition"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Pre-pass: build map def_start → parent call node range (for access modifier calls)
         let mut parent_call_map: HashMap<usize, (usize, usize)> = HashMap::new();
         {
-            let mut pre = PreVisitor { parent_call_map: &mut parent_call_map };
+            let mut pre = PreVisitor {
+                parent_call_map: &mut parent_call_map,
+            };
             pre.visit_program_node(node);
         }
-        let mut visitor = Visitor { ctx, offenses: Vec::new(), in_generic_method_arg: false, parent_call_map: &parent_call_map };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+            in_generic_method_arg: false,
+            parent_call_map: &parent_call_map,
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -105,7 +118,6 @@ impl Visit<'_> for Visitor<'_, '_> {
     }
 }
 
-
 impl<'a, 'b> Visitor<'a, 'b> {
     fn check_def(&mut self, node: &ruby_prism::DefNode) {
         // Skip initialize (any form)
@@ -180,7 +192,8 @@ impl<'a, 'b> Visitor<'a, 'b> {
         let def_node_end = node.location().end_offset();
 
         // Determine deletion range: if inside access modifier call, use call range; else use def node range
-        let (del_start, del_end) = self.parent_call_map
+        let (del_start, del_end) = self
+            .parent_call_map
             .get(&def_node_start)
             .copied()
             .unwrap_or((def_node_start, def_node_end));
@@ -264,4 +277,6 @@ fn get_super_args(super_node: &ruby_prism::SuperNode) -> Vec<String> {
     result
 }
 
-crate::register_cop!("Lint/UselessMethodDefinition", |_cfg| Some(Box::new(UselessMethodDefinition::new())));
+crate::register_cop!("Lint/UselessMethodDefinition", |_cfg| Some(Box::new(
+    UselessMethodDefinition::new()
+)));

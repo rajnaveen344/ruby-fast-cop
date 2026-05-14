@@ -18,11 +18,7 @@ impl AccessorMethodName {
         Self
     }
 
-    fn check_def(
-        &self,
-        node: &ruby_prism::DefNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         let raw_name = node_name!(node).to_string();
         let name_loc = node.name_loc();
 

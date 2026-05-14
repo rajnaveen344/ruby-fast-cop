@@ -27,7 +27,9 @@ impl EndOfLine {
 
 impl Default for EndOfLine {
     fn default() -> Self {
-        Self { style: EolStyle::Native }
+        Self {
+            style: EolStyle::Native,
+        }
     }
 }
 
@@ -80,7 +82,11 @@ impl Cop for EndOfLine {
                 byte_offset += 1; // the \n separator
             }
 
-            let content_len = if seg.ends_with('\r') { seg.len() - 1 } else { seg.len() };
+            let content_len = if seg.ends_with('\r') {
+                seg.len() - 1
+            } else {
+                seg.len()
+            };
 
             match effective {
                 EolStyle::Lf => {

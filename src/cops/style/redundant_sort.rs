@@ -51,7 +51,11 @@ impl RedundantSort {
                 if !args.is_empty() {
                     return None;
                 }
-                let sym = if method_str == "first" { "first" } else { "last" };
+                let sym = if method_str == "first" {
+                    "first"
+                } else {
+                    "last"
+                };
                 Some((sym, None))
             }
             "[]" | "at" | "slice" => {
@@ -119,7 +123,10 @@ impl RedundantSort {
     /// Detect logical operator after `outer_end` in source.
     /// Returns Some((op_start, op_str, rhs_start, rhs_end)) or None.
     /// Only matches ` || `, ` && `, ` or `, ` and ` (with surrounding spaces).
-    fn detect_logical_op(source: &str, outer_end: usize) -> Option<(usize, &'static str, usize, usize)> {
+    fn detect_logical_op(
+        source: &str,
+        outer_end: usize,
+    ) -> Option<(usize, &'static str, usize, usize)> {
         let src = source.as_bytes();
         let len = source.len();
         if outer_end >= len {
@@ -135,9 +142,13 @@ impl RedundantSort {
             (i, "||", i + 2)
         } else if src[i..].starts_with(b"&&") {
             (i, "&&", i + 2)
-        } else if src[i..].starts_with(b"or") && (i + 2 >= len || !src[i+2].is_ascii_alphanumeric() && src[i+2] != b'_') {
+        } else if src[i..].starts_with(b"or")
+            && (i + 2 >= len || !src[i + 2].is_ascii_alphanumeric() && src[i + 2] != b'_')
+        {
             (i, "or", i + 2)
-        } else if src[i..].starts_with(b"and") && (i + 3 >= len || !src[i+3].is_ascii_alphanumeric() && src[i+3] != b'_') {
+        } else if src[i..].starts_with(b"and")
+            && (i + 3 >= len || !src[i + 3].is_ascii_alphanumeric() && src[i + 3] != b'_')
+        {
             (i, "and", i + 3)
         } else {
             return None;
@@ -148,7 +159,10 @@ impl RedundantSort {
             rhs_start += 1;
         }
         // RHS extends to end of line (or end of input)
-        let rhs_end = source[rhs_start..].find('\n').map(|n| rhs_start + n).unwrap_or(len);
+        let rhs_end = source[rhs_start..]
+            .find('\n')
+            .map(|n| rhs_start + n)
+            .unwrap_or(len);
         if rhs_start >= rhs_end {
             return None;
         }
@@ -282,9 +296,15 @@ impl Cop for RedundantSort {
             }
         };
 
-        let offense =
-            ctx.offense_with_range(self.name(), &message, self.severity(), start_offset, end_offset)
-                .with_correction(correction);
+        let offense = ctx
+            .offense_with_range(
+                self.name(),
+                &message,
+                self.severity(),
+                start_offset,
+                end_offset,
+            )
+            .with_correction(correction);
         vec![offense]
     }
 }

@@ -10,14 +10,20 @@ pub struct UnexpectedBlockArity {
 }
 
 impl UnexpectedBlockArity {
-    pub fn new(methods: HashMap<String, i64>) -> Self { Self { methods } }
+    pub fn new(methods: HashMap<String, i64>) -> Self {
+        Self { methods }
+    }
 }
 
 const MSG_TEMPLATE: &str = "`{m}` expects at least {e} positional arguments, got {a}.";
 
 impl Cop for UnexpectedBlockArity {
-    fn name(&self) -> &'static str { "Lint/UnexpectedBlockArity" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UnexpectedBlockArity"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Block must be present and a real BlockNode (not a BlockArgumentNode `&proc`).
@@ -31,7 +37,9 @@ impl Cop for UnexpectedBlockArity {
             None => return vec![],
         };
         // Only with receiver (acceptable? = !(included && receiver)).
-        if node.receiver().is_none() { return vec![]; }
+        if node.receiver().is_none() {
+            return vec![];
+        }
 
         // Compute arg count.
         let arg_cnt: ArgCount = if let Some(bn) = blk_node.as_block_node() {
@@ -44,7 +52,9 @@ impl Cop for UnexpectedBlockArity {
             ArgCount::Infinite => return vec![],
             ArgCount::N(n) => n,
         };
-        if actual >= expected { return vec![]; }
+        if actual >= expected {
+            return vec![];
+        }
 
         // Offense range: the entire call expression.
         let l = node.location();
@@ -62,7 +72,10 @@ impl Cop for UnexpectedBlockArity {
     }
 }
 
-enum ArgCount { N(i64), Infinite }
+enum ArgCount {
+    N(i64),
+    Infinite,
+}
 
 fn count_block_args(block: &ruby_prism::BlockNode) -> ArgCount {
     let params = match block.parameters() {
@@ -77,7 +90,9 @@ fn count_block_args(block: &ruby_prism::BlockNode) -> ArgCount {
             None => return ArgCount::N(0),
         };
         // rest → infinite
-        if inner.rest().is_some() { return ArgCount::Infinite; }
+        if inner.rest().is_some() {
+            return ArgCount::Infinite;
+        }
         let req: i64 = inner.requireds().iter().count() as i64;
         let opt: i64 = inner.optionals().iter().count() as i64;
         let posts: i64 = inner.posts().iter().count() as i64;

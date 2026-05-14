@@ -107,6 +107,21 @@ impl<'a> AttrVisitor<'a> {
         false
     }
 
+    fn line_comment(line: &str) -> bool {
+        line.trim_start().starts_with('#')
+    }
+
+    fn next_non_comment_line<'b>(&self, lines: &'b [&str], start_idx: usize) -> Option<&'b str> {
+        let mut idx = start_idx;
+        while let Some(line) = lines.get(idx) {
+            if !Self::line_comment(line) {
+                return Some(line);
+            }
+            idx += 1;
+        }
+        None
+    }
+
     fn check_call(&mut self, node: &ruby_prism::CallNode<'a>) {
         // Must be a bare call (no receiver)
         if node.receiver().is_some() {
@@ -169,6 +184,12 @@ impl<'a> AttrVisitor<'a> {
                 lines[next_line_idx + 1]
             } else {
                 return; // no content after enable
+            }
+        } else if Self::line_comment(next_line) {
+            if let Some(line) = self.next_non_comment_line(&lines, next_line_idx + 1) {
+                line
+            } else {
+                return;
             }
         } else {
             next_line

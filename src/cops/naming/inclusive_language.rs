@@ -53,7 +53,9 @@ impl Default for InclusiveLanguage {
 }
 
 impl InclusiveLanguage {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     fn build(
         check_identifiers: bool,
@@ -70,7 +72,9 @@ impl InclusiveLanguage {
         let mut allowed_strings: Vec<String> = Vec::new();
 
         for (k, v) in flagged_terms {
-            let Some(term_name) = k.as_str() else { continue; };
+            let Some(term_name) = k.as_str() else {
+                continue;
+            };
 
             // term_definition.nil? -> skip
             // In TOML/YAML this can be a Mapping (with options) or null/string => skip.
@@ -105,7 +109,10 @@ impl InclusiveLanguage {
 
             flagged_strings.push(regex_string.clone());
 
-            let regex = match RegexBuilder::new(&regex_string).case_insensitive(true).build() {
+            let regex = match RegexBuilder::new(&regex_string)
+                .case_insensitive(true)
+                .build()
+            {
                 Ok(r) => r,
                 Err(_) => continue,
             };
@@ -116,7 +123,11 @@ impl InclusiveLanguage {
                 .map(coerce_suggestions)
                 .unwrap_or_default();
 
-            terms.push(Term { term: term_name.to_string(), regex, suggestions });
+            terms.push(Term {
+                term: term_name.to_string(),
+                regex,
+                suggestions,
+            });
         }
 
         let flagged_regex = if flagged_strings.is_empty() {
@@ -138,16 +149,25 @@ impl InclusiveLanguage {
         };
 
         Self {
-            check_identifiers, check_constants, check_variables,
-            check_symbols, check_strings, check_comments, check_filepaths,
-            terms, flagged_regex, allowed_regex,
+            check_identifiers,
+            check_constants,
+            check_variables,
+            check_symbols,
+            check_strings,
+            check_comments,
+            check_filepaths,
+            terms,
+            flagged_regex,
+            allowed_regex,
         }
     }
 
     /// Mask AllowedRegex matches (replace with `*` to preserve byte offsets) then scan.
     /// Returns Vec<(absolute_byte_offset, matched_text)>.
     fn scan_for_words(&self, text: &str, base_offset: usize) -> Vec<(usize, String)> {
-        let Some(re) = &self.flagged_regex else { return Vec::new(); };
+        let Some(re) = &self.flagged_regex else {
+            return Vec::new();
+        };
 
         // Mask
         let masked: String = if let Some(allow) = &self.allowed_regex {
@@ -201,7 +221,10 @@ impl InclusiveLanguage {
             .map(|w| format!("'{}'", w))
             .collect::<Vec<_>>()
             .join(", ");
-        format!("Consider replacing {} in file path with other terms.", joined)
+        format!(
+            "Consider replacing {} in file path with other terms.",
+            joined
+        )
     }
 }
 
@@ -269,9 +292,18 @@ fn mask_allowed(text: &str, allowed: &Regex) -> String {
 /// Apply case transform from `original` to `suggestion`.
 /// lower→lower, Title→Title, UPPER→UPPER, else return suggestion as-is.
 fn apply_case_transform(original: &str, suggestion: &str) -> String {
-    if original.chars().all(|c| c.is_uppercase() || !c.is_alphabetic()) && original.chars().any(|c| c.is_alphabetic()) {
+    if original
+        .chars()
+        .all(|c| c.is_uppercase() || !c.is_alphabetic())
+        && original.chars().any(|c| c.is_alphabetic())
+    {
         suggestion.to_uppercase()
-    } else if original.chars().next().map(|c| c.is_uppercase()).unwrap_or(false) {
+    } else if original
+        .chars()
+        .next()
+        .map(|c| c.is_uppercase())
+        .unwrap_or(false)
+    {
         let mut s = suggestion.to_string();
         if let Some(first) = s.get_mut(0..1) {
             first.make_ascii_uppercase();
@@ -303,8 +335,12 @@ fn format_suggestions(suggestions: &[String]) -> String {
 }
 
 impl Cop for InclusiveLanguage {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut offenses: Vec<Offense> = Vec::new();
@@ -313,7 +349,11 @@ impl Cop for InclusiveLanguage {
         }
 
         // 1. AST scan
-        let mut v = Visitor { cop: self, ctx, offenses: &mut offenses };
+        let mut v = Visitor {
+            cop: self,
+            ctx,
+            offenses: &mut offenses,
+        };
         v.visit_program_node(node);
 
         // 2. Comments
@@ -398,9 +438,7 @@ impl InclusiveLanguage {
 
         // Global offense - line 1, col 0..1 (zero-width-widened)
         let prefixed = format!("{{}} {}", msg);
-        offenses.push(ctx.offense_with_range(
-            COP_NAME, &prefixed, Severity::Convention, 0, 0,
-        ));
+        offenses.push(ctx.offense_with_range(COP_NAME, &prefixed, Severity::Convention, 0, 0));
     }
 }
 
@@ -419,10 +457,14 @@ impl<'a, 'src> Visitor<'a, 'src> {
             TokenKind::Symbol => self.cop.check_symbols,
             TokenKind::String => self.cop.check_strings,
         };
-        if !enabled { return; }
+        if !enabled {
+            return;
+        }
         let start = loc.start_offset();
         let end = loc.end_offset();
-        if end > self.ctx.source.len() || start > end { return; }
+        if end > self.ctx.source.len() || start > end {
+            return;
+        }
         // Need to obtain &str slice safely (UTF-8 boundaries should be valid for AST locs).
         let text = match self.ctx.source.get(start..end) {
             Some(t) => t,
@@ -433,12 +475,23 @@ impl<'a, 'src> Visitor<'a, 'src> {
 }
 
 #[derive(Clone, Copy)]
-enum TokenKind { Identifier, Constant, Variable, Symbol, String }
+enum TokenKind {
+    Identifier,
+    Constant,
+    Variable,
+    Symbol,
+    String,
+}
 
 fn is_identifier_shaped(s: &str) -> bool {
     let mut chars = s.chars();
-    let first = match chars.next() { Some(c) => c, None => return false };
-    if !(first.is_ascii_alphabetic() || first == '_') { return false; }
+    let first = match chars.next() {
+        Some(c) => c,
+        None => return false,
+    };
+    if !(first.is_ascii_alphabetic() || first == '_') {
+        return false;
+    }
     for c in chars {
         if !(c.is_ascii_alphanumeric() || c == '_' || c == '?' || c == '!' || c == '=') {
             return false;
@@ -467,7 +520,10 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
         self.scan_loc(node.name_loc(), TokenKind::Constant);
         ruby_prism::visit_constant_or_write_node(self, node);
     }
-    fn visit_constant_operator_write_node(&mut self, node: &ruby_prism::ConstantOperatorWriteNode<'src>) {
+    fn visit_constant_operator_write_node(
+        &mut self,
+        node: &ruby_prism::ConstantOperatorWriteNode<'src>,
+    ) {
         self.scan_loc(node.name_loc(), TokenKind::Constant);
         ruby_prism::visit_constant_operator_write_node(self, node);
     }
@@ -485,24 +541,39 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
         self.scan_loc(node.name_loc(), TokenKind::Identifier);
         ruby_prism::visit_local_variable_write_node(self, node);
     }
-    fn visit_local_variable_target_node(&mut self, node: &ruby_prism::LocalVariableTargetNode<'src>) {
+    fn visit_local_variable_target_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableTargetNode<'src>,
+    ) {
         self.scan_loc(node.location(), TokenKind::Identifier);
     }
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode<'src>) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode<'src>,
+    ) {
         self.scan_loc(node.name_loc(), TokenKind::Identifier);
         ruby_prism::visit_local_variable_and_write_node(self, node);
     }
-    fn visit_local_variable_or_write_node(&mut self, node: &ruby_prism::LocalVariableOrWriteNode<'src>) {
+    fn visit_local_variable_or_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOrWriteNode<'src>,
+    ) {
         self.scan_loc(node.name_loc(), TokenKind::Identifier);
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode<'src>) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode<'src>,
+    ) {
         self.scan_loc(node.name_loc(), TokenKind::Identifier);
         ruby_prism::visit_local_variable_operator_write_node(self, node);
     }
 
     // ── Instance / class / global vars ──
-    fn visit_instance_variable_read_node(&mut self, node: &ruby_prism::InstanceVariableReadNode<'src>) {
+    fn visit_instance_variable_read_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableReadNode<'src>,
+    ) {
         // Skip leading `@` so col_start matches.
         let loc = node.location();
         let start = loc.start_offset() + 1;
@@ -518,7 +589,10 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
             let _ = len;
         }
     }
-    fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode<'src>) {
+    fn visit_instance_variable_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableWriteNode<'src>,
+    ) {
         let loc = node.name_loc();
         let start = loc.start_offset() + 1; // skip `@`
         let end = loc.end_offset();
@@ -529,7 +603,10 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
         }
         ruby_prism::visit_instance_variable_write_node(self, node);
     }
-    fn visit_instance_variable_target_node(&mut self, node: &ruby_prism::InstanceVariableTargetNode<'src>) {
+    fn visit_instance_variable_target_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableTargetNode<'src>,
+    ) {
         let loc = node.location();
         let start = loc.start_offset() + 1;
         let end = loc.end_offset();
@@ -560,7 +637,10 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
         }
         ruby_prism::visit_class_variable_write_node(self, node);
     }
-    fn visit_class_variable_target_node(&mut self, node: &ruby_prism::ClassVariableTargetNode<'src>) {
+    fn visit_class_variable_target_node(
+        &mut self,
+        node: &ruby_prism::ClassVariableTargetNode<'src>,
+    ) {
         let loc = node.location();
         let start = loc.start_offset() + 2;
         let end = loc.end_offset();
@@ -580,7 +660,10 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
             }
         }
     }
-    fn visit_global_variable_write_node(&mut self, node: &ruby_prism::GlobalVariableWriteNode<'src>) {
+    fn visit_global_variable_write_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableWriteNode<'src>,
+    ) {
         let loc = node.name_loc();
         let start = loc.start_offset() + 1;
         let end = loc.end_offset();
@@ -591,7 +674,10 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
         }
         ruby_prism::visit_global_variable_write_node(self, node);
     }
-    fn visit_global_variable_target_node(&mut self, node: &ruby_prism::GlobalVariableTargetNode<'src>) {
+    fn visit_global_variable_target_node(
+        &mut self,
+        node: &ruby_prism::GlobalVariableTargetNode<'src>,
+    ) {
         let loc = node.location();
         let start = loc.start_offset() + 1;
         let end = loc.end_offset();
@@ -628,10 +714,16 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
         self.scan_loc(node.name_loc(), TokenKind::Identifier);
         ruby_prism::visit_optional_parameter_node(self, node);
     }
-    fn visit_required_keyword_parameter_node(&mut self, node: &ruby_prism::RequiredKeywordParameterNode<'src>) {
+    fn visit_required_keyword_parameter_node(
+        &mut self,
+        node: &ruby_prism::RequiredKeywordParameterNode<'src>,
+    ) {
         self.scan_loc(node.name_loc(), TokenKind::Identifier);
     }
-    fn visit_optional_keyword_parameter_node(&mut self, node: &ruby_prism::OptionalKeywordParameterNode<'src>) {
+    fn visit_optional_keyword_parameter_node(
+        &mut self,
+        node: &ruby_prism::OptionalKeywordParameterNode<'src>,
+    ) {
         self.scan_loc(node.name_loc(), TokenKind::Identifier);
         ruby_prism::visit_optional_keyword_parameter_node(self, node);
     }
@@ -664,17 +756,17 @@ crate::register_cop!("Naming/InclusiveLanguage", |cfg| {
 
     let bool_or = |key: &str, default: bool| -> bool {
         raw.and_then(|m| m.get(key))
-           .and_then(|v| v.as_bool())
-           .unwrap_or(default)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(default)
     };
 
     let check_identifiers = bool_or("CheckIdentifiers", true);
-    let check_constants   = bool_or("CheckConstants",   true);
-    let check_variables   = bool_or("CheckVariables",   true);
-    let check_symbols     = bool_or("CheckSymbols",     true);
-    let check_strings     = bool_or("CheckStrings",     false);
-    let check_comments    = bool_or("CheckComments",    true);
-    let check_filepaths   = bool_or("CheckFilepaths",   true);
+    let check_constants = bool_or("CheckConstants", true);
+    let check_variables = bool_or("CheckVariables", true);
+    let check_symbols = bool_or("CheckSymbols", true);
+    let check_strings = bool_or("CheckStrings", false);
+    let check_comments = bool_or("CheckComments", true);
+    let check_filepaths = bool_or("CheckFilepaths", true);
 
     let empty = serde_yaml::Mapping::new();
     let flagged: serde_yaml::Mapping = raw
@@ -685,8 +777,13 @@ crate::register_cop!("Naming/InclusiveLanguage", |cfg| {
     let _ = Value::Null; // silence unused
 
     Some(Box::new(InclusiveLanguage::build(
-        check_identifiers, check_constants, check_variables,
-        check_symbols, check_strings, check_comments, check_filepaths,
+        check_identifiers,
+        check_constants,
+        check_variables,
+        check_symbols,
+        check_strings,
+        check_comments,
+        check_filepaths,
         &flagged,
     )))
 });

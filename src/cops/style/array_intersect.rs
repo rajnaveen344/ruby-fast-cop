@@ -17,11 +17,15 @@ const SIZE_METHODS: &[&str] = &["count", "length", "size"];
 
 impl ArrayIntersect {
     pub fn new() -> Self {
-        Self { active_support_extensions: false }
+        Self {
+            active_support_extensions: false,
+        }
     }
 
     pub fn with_config(active_support_extensions: bool) -> Self {
-        Self { active_support_extensions }
+        Self {
+            active_support_extensions,
+        }
     }
 
     fn predicates(&self) -> &[&str] {
@@ -64,7 +68,10 @@ impl ArrayIntersect {
             return None;
         }
         // Must not have arguments (e.g. `.any?(&:block)`)
-        if call.arguments().map_or(false, |a| a.arguments().iter().count() > 0) {
+        if call
+            .arguments()
+            .map_or(false, |a| a.arguments().iter().count() > 0)
+        {
             return None;
         }
 
@@ -90,11 +97,15 @@ impl ArrayIntersect {
             // (a & b).count > 0, (a & b).count == 0, (a & b).count != 0
             ">" | "==" | "!=" => {
                 let args: Vec<_> = call.arguments()?.arguments().iter().collect();
-                if args.len() != 1 { return None; }
+                if args.len() != 1 {
+                    return None;
+                }
                 // Check the argument is `0`
                 if let ruby_prism::Node::IntegerNode { .. } = &args[0] {
                     let int_src = Self::node_source(&args[0], source);
-                    if int_src != "0" { return None; }
+                    if int_src != "0" {
+                        return None;
+                    }
                 } else {
                     return None;
                 }
@@ -102,9 +113,12 @@ impl ArrayIntersect {
                 let size_call_node = call.receiver()?;
                 let size_call = size_call_node.as_call_node()?;
                 let size_method = std::str::from_utf8(size_call.name().as_slice()).ok()?;
-                if !SIZE_METHODS.contains(&size_method) { return None; }
+                if !SIZE_METHODS.contains(&size_method) {
+                    return None;
+                }
                 let intersection_node = size_call.receiver()?;
-                let (recv_src, arg_src, dot) = self.extract_intersection(&intersection_node, source)?;
+                let (recv_src, arg_src, dot) =
+                    self.extract_intersection(&intersection_node, source)?;
                 let whole_start = call.location().start_offset();
                 let whole_end = call.location().end_offset();
                 Some((recv_src, arg_src, dot, method, whole_start, whole_end))
@@ -114,9 +128,12 @@ impl ArrayIntersect {
                 let size_call_node = call.receiver()?;
                 let size_call = size_call_node.as_call_node()?;
                 let size_method = std::str::from_utf8(size_call.name().as_slice()).ok()?;
-                if !SIZE_METHODS.contains(&size_method) { return None; }
+                if !SIZE_METHODS.contains(&size_method) {
+                    return None;
+                }
                 let intersection_node = size_call.receiver()?;
-                let (recv_src, arg_src, dot) = self.extract_intersection(&intersection_node, source)?;
+                let (recv_src, arg_src, dot) =
+                    self.extract_intersection(&intersection_node, source)?;
                 let whole_start = call.location().start_offset();
                 let whole_end = call.location().end_offset();
                 Some((recv_src, arg_src, dot, method, whole_start, whole_end))
@@ -141,13 +158,19 @@ impl ArrayIntersect {
                 let body = paren.body()?;
                 let stmts = body.as_statements_node()?;
                 let stmts_vec: Vec<_> = stmts.body().iter().collect();
-                if stmts_vec.len() != 1 { return None; }
+                if stmts_vec.len() != 1 {
+                    return None;
+                }
                 let amp_call = stmts_vec[0].as_call_node()?;
                 let amp_method = std::str::from_utf8(amp_call.name().as_slice()).ok()?;
-                if amp_method != "&" { return None; }
+                if amp_method != "&" {
+                    return None;
+                }
                 let receiver = amp_call.receiver()?;
                 let args: Vec<_> = amp_call.arguments()?.arguments().iter().collect();
-                if args.len() != 1 { return None; }
+                if args.len() != 1 {
+                    return None;
+                }
                 let recv_src = Self::node_source(&receiver, source);
                 let arg_src = Self::node_source(&args[0], source);
                 Some((recv_src, arg_src, "."))
@@ -156,10 +179,14 @@ impl ArrayIntersect {
             ruby_prism::Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
                 let method = std::str::from_utf8(call.name().as_slice()).ok()?;
-                if method != "intersection" { return None; }
+                if method != "intersection" {
+                    return None;
+                }
                 let receiver = call.receiver()?;
                 let args: Vec<_> = call.arguments()?.arguments().iter().collect();
-                if args.len() != 1 { return None; }
+                if args.len() != 1 {
+                    return None;
+                }
                 let recv_src = Self::node_source(&receiver, source);
                 let arg_src = Self::node_source(&args[0], source);
                 let dot = Self::dot_source(&call, source);
@@ -191,16 +218,24 @@ impl ArrayIntersect {
         let body = block.body()?;
         let stmts = body.as_statements_node()?;
         let stmts_vec: Vec<_> = stmts.body().iter().collect();
-        if stmts_vec.len() != 1 { return None; }
+        if stmts_vec.len() != 1 {
+            return None;
+        }
 
         let member_call = stmts_vec[0].as_call_node()?;
         let member_method = std::str::from_utf8(member_call.name().as_slice()).ok()?;
-        if member_method != "member?" { return None; }
+        if member_method != "member?" {
+            return None;
+        }
 
         // Check argument is the block parameter
         let args: Vec<_> = member_call.arguments()?.arguments().iter().collect();
-        if args.len() != 1 { return None; }
-        if !self.is_param_ref(&args[0], &param_name) { return None; }
+        if args.len() != 1 {
+            return None;
+        }
+        if !self.is_param_ref(&args[0], &param_name) {
+            return None;
+        }
 
         // The receiver of member? is the argument (array2)
         let argument_node = member_call.receiver()?;
@@ -219,18 +254,31 @@ impl ArrayIntersect {
         Some((recv_src, arg_src, dot, method, whole_start, whole_end))
     }
 
-    fn block_param_name(&self, block: &ruby_prism::BlockNode, ctx: &CheckContext) -> Option<String> {
+    fn block_param_name(
+        &self,
+        block: &ruby_prism::BlockNode,
+        ctx: &CheckContext,
+    ) -> Option<String> {
         let params = block.parameters()?;
         match &params {
             ruby_prism::Node::BlockParametersNode { .. } => {
                 let block_params = params.as_block_parameters_node().unwrap();
                 let inner_params = block_params.parameters()?;
                 let requireds: Vec<_> = inner_params.requireds().iter().collect();
-                if requireds.len() != 1 { return None; }
+                if requireds.len() != 1 {
+                    return None;
+                }
                 if let ruby_prism::Node::RequiredParameterNode { .. } = &requireds[0] {
-                    Some(String::from_utf8_lossy(
-                        requireds[0].as_required_parameter_node().unwrap().name().as_slice()
-                    ).into_owned())
+                    Some(
+                        String::from_utf8_lossy(
+                            requireds[0]
+                                .as_required_parameter_node()
+                                .unwrap()
+                                .name()
+                                .as_slice(),
+                        )
+                        .into_owned(),
+                    )
                 } else {
                     None
                 }
@@ -258,7 +306,10 @@ impl ArrayIntersect {
         match node {
             ruby_prism::Node::LocalVariableReadNode { .. } => {
                 let name = String::from_utf8_lossy(
-                    node.as_local_variable_read_node().unwrap().name().as_slice()
+                    node.as_local_variable_read_node()
+                        .unwrap()
+                        .name()
+                        .as_slice(),
                 );
                 name == param_name
             }
@@ -269,8 +320,12 @@ impl ArrayIntersect {
 }
 
 impl Cop for ArrayIntersect {
-    fn name(&self) -> &'static str { "Style/ArrayIntersect" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/ArrayIntersect"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Minimum Ruby 3.1
@@ -279,34 +334,42 @@ impl Cop for ArrayIntersect {
         }
 
         // Try predicate pattern: (a & b).any? / a.intersection(b).empty?
-        if let Some((recv, arg, dot, method, start, end)) = self.match_predicate_call(node, ctx.source) {
+        if let Some((recv, arg, dot, method, start, end)) =
+            self.match_predicate_call(node, ctx.source)
+        {
             let bang = if Self::is_straight(method) { "" } else { "!" };
             let replacement = format!("{}{}{}intersect?({})", bang, recv, dot, arg);
             let existing = &ctx.source[start..end];
             let message = format!("Use `{}` instead of `{}`.", replacement, existing);
-            let mut offense = ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
+            let mut offense =
+                ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
             offense = offense.with_correction(Correction::replace(start, end, replacement));
             return vec![offense];
         }
 
         // Try size check pattern: (a & b).count > 0
-        if let Some((recv, arg, dot, method, start, end)) = self.match_size_check(node, ctx.source) {
+        if let Some((recv, arg, dot, method, start, end)) = self.match_size_check(node, ctx.source)
+        {
             let bang = if Self::is_straight(method) { "" } else { "!" };
             let replacement = format!("{}{}{}intersect?({})", bang, recv, dot, arg);
             let existing = &ctx.source[start..end];
             let message = format!("Use `{}` instead of `{}`.", replacement, existing);
-            let mut offense = ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
+            let mut offense =
+                ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
             offense = offense.with_correction(Correction::replace(start, end, replacement));
             return vec![offense];
         }
 
         // Try block pattern: array1.any? { |e| array2.member?(e) }
-        if let Some((recv, arg, dot, method, start, end)) = self.check_block_member_pattern(node, ctx.source, ctx) {
+        if let Some((recv, arg, dot, method, start, end)) =
+            self.check_block_member_pattern(node, ctx.source, ctx)
+        {
             let bang = if Self::is_straight(method) { "" } else { "!" };
             let replacement = format!("{}{}{}intersect?({})", bang, recv, dot, arg);
             let existing = &ctx.source[start..end];
             let message = format!("Use `{}` instead of `{}`.", replacement, existing);
-            let mut offense = ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
+            let mut offense =
+                ctx.offense_with_range(self.name(), &message, self.severity(), start, end);
             offense = offense.with_correction(Correction::replace(start, end, replacement));
             return vec![offense];
         }
@@ -320,9 +383,11 @@ crate::register_cop!("Style/ArrayIntersect", |cfg| {
     let active_support = cop_config
         .and_then(|c| c.raw.get("ActiveSupportExtensionsEnabled"))
         .and_then(|v| v.as_bool())
-        .or_else(|| cop_config
-            .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
-            .and_then(|v| v.as_bool()))
+        .or_else(|| {
+            cop_config
+                .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
+                .and_then(|v| v.as_bool())
+        })
         .unwrap_or(false);
     Some(Box::new(ArrayIntersect::with_config(active_support)))
 });

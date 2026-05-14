@@ -115,7 +115,11 @@ impl ExpandPathArguments {
         };
 
         let new_default_dir = if d <= 1 {
-            if d == 0 { "__FILE__" } else { "__dir__" }
+            if d == 0 {
+                "__FILE__"
+            } else {
+                "__dir__"
+            }
         } else {
             "__dir__"
         };
@@ -203,8 +207,16 @@ impl ExpandPathArguments {
 
         let correction = Correction {
             edits: vec![
-                Edit { start_offset: file_start, end_offset: file_end, replacement: "__dir__".to_string() },
-                Edit { start_offset: dot_start, end_offset: parent_end, replacement: "".to_string() },
+                Edit {
+                    start_offset: file_start,
+                    end_offset: file_end,
+                    replacement: "__dir__".to_string(),
+                },
+                Edit {
+                    start_offset: dot_start,
+                    end_offset: parent_end,
+                    replacement: "".to_string(),
+                },
             ],
         };
 
@@ -285,8 +297,16 @@ impl ExpandPathArguments {
 
         let correction = Correction {
             edits: vec![
-                Edit { start_offset: file_start, end_offset: file_end, replacement: "__dir__".to_string() },
-                Edit { start_offset: dot_start, end_offset: parent_end, replacement: "".to_string() },
+                Edit {
+                    start_offset: file_start,
+                    end_offset: file_end,
+                    replacement: "__dir__".to_string(),
+                },
+                Edit {
+                    start_offset: dot_start,
+                    end_offset: parent_end,
+                    replacement: "".to_string(),
+                },
             ],
         };
 

@@ -4,7 +4,7 @@ use ruby_prism::Visit;
 
 /// Layout/CaseIndentation — checks how `when`/`in` are indented relative to `case`/`end`.
 pub struct CaseIndentation {
-    style: String,        // "case" (default) or "end"
+    style: String, // "case" (default) or "end"
     indent_one_step: bool,
     indentation_width: Option<usize>, // cop-specific override; falls back to IndentationWidth.Width (default 2)
     layout_indent_width: usize,       // Layout/IndentationWidth.Width
@@ -103,7 +103,11 @@ impl<'a> CaseVisitor<'a> {
             _ => self.ctx.col_of(case_kw.start_offset()),
         };
 
-        let indent_delta = if self.indent_one_step { self.indent_width } else { 0 };
+        let indent_delta = if self.indent_one_step {
+            self.indent_width
+        } else {
+            0
+        };
         let expected_col = base_col + indent_delta;
 
         for (branch_type, kw_start, kw_end) in branches {
@@ -114,24 +118,22 @@ impl<'a> CaseVisitor<'a> {
                 } else {
                     "as deep as"
                 };
-                let message = format!(
-                    "Indent `{}` {} `{}`.",
-                    branch_type, depth, self.style
-                );
-                let location = crate::offense::Location::from_offsets(
-                    self.ctx.source,
-                    kw_start,
-                    kw_end,
-                );
+                let message = format!("Indent `{}` {} `{}`.", branch_type, depth, self.style);
+                let location =
+                    crate::offense::Location::from_offsets(self.ctx.source, kw_start, kw_end);
                 let line_start = self.ctx.line_start(kw_start);
-                let correction = Correction::replace(line_start, kw_start, " ".repeat(expected_col));
-                self.offenses.push(Offense::new(
-                    "Layout/CaseIndentation",
-                    message,
-                    Severity::Convention,
-                    location,
-                    self.ctx.filename,
-                ).with_correction(correction));
+                let correction =
+                    Correction::replace(line_start, kw_start, " ".repeat(expected_col));
+                self.offenses.push(
+                    Offense::new(
+                        "Layout/CaseIndentation",
+                        message,
+                        Severity::Convention,
+                        location,
+                        self.ctx.filename,
+                    )
+                    .with_correction(correction),
+                );
             }
         }
     }
@@ -206,5 +208,10 @@ crate::register_cop!("Layout/CaseIndentation", |cfg| {
         .and_then(|v| v.as_i64())
         .map(|v| v as usize)
         .unwrap_or(2);
-    Some(Box::new(CaseIndentation::with_config(style, indent_one_step, indent_width, layout_iw)))
+    Some(Box::new(CaseIndentation::with_config(
+        style,
+        indent_one_step,
+        indent_width,
+        layout_iw,
+    )))
 });

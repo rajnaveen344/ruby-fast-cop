@@ -50,7 +50,11 @@ impl MagicCommentFormat {
         directive_cap: Option<CapStyle>,
         value_cap: Option<CapStyle>,
     ) -> Self {
-        Self { style, directive_cap, value_cap }
+        Self {
+            style,
+            directive_cap,
+            value_cap,
+        }
     }
 }
 
@@ -108,7 +112,12 @@ fn check_source(
         };
 
         // Find directives in this comment
-        let comment_start_offset = source[..line_offset + line.len().min(source[line_offset..].find('\n').unwrap_or(line.len()))].len().saturating_sub(line.len());
+        let comment_start_offset = source[..line_offset
+            + line
+                .len()
+                .min(source[line_offset..].find('\n').unwrap_or(line.len()))]
+            .len()
+            .saturating_sub(line.len());
         let _ = comment_start_offset;
         let actual_line_start = line_offset;
 
@@ -158,14 +167,19 @@ fn find_directive_offenses(
 
     while pos < bytes.len() {
         // Skip whitespace and delimiters
-        while pos < bytes.len() && (bytes[pos] == b' ' || bytes[pos] == b'\t' || bytes[pos] == b';') {
+        while pos < bytes.len() && (bytes[pos] == b' ' || bytes[pos] == b'\t' || bytes[pos] == b';')
+        {
             pos += 1;
         }
-        if pos >= bytes.len() { break; }
+        if pos >= bytes.len() {
+            break;
+        }
 
         // Try to match a directive name: letters, digits, _, -
         let dir_start = pos;
-        while pos < bytes.len() && (bytes[pos].is_ascii_alphanumeric() || bytes[pos] == b'_' || bytes[pos] == b'-') {
+        while pos < bytes.len()
+            && (bytes[pos].is_ascii_alphanumeric() || bytes[pos] == b'_' || bytes[pos] == b'-')
+        {
             pos += 1;
         }
         let dir_end = pos;
@@ -204,12 +218,17 @@ fn find_directive_offenses(
             let hash_pos_in_line = line.find('#').unwrap_or(0);
             let after_hash = &line[hash_pos_in_line + 1..].trim_start();
             if after_hash.starts_with("-*-") {
-                let content_before = line[hash_pos_in_line + 1..].find("-*-").map(|p| p + 3).unwrap_or(0);
+                let content_before = line[hash_pos_in_line + 1..]
+                    .find("-*-")
+                    .map(|p| p + 3)
+                    .unwrap_or(0);
                 // leading spaces after -*-
                 let after_dash = &line[hash_pos_in_line + 1 + content_before..];
                 let spaces = after_dash.len() - after_dash.trim_start().len();
                 content_before + spaces
-            } else { 0 }
+            } else {
+                0
+            }
         } else {
             // Normal comment: '# ' prefix (1 char '#' already counted in content_start, plus space)
             let line_hash = line.find('#').unwrap_or(0);
@@ -225,16 +244,25 @@ fn find_directive_offenses(
         let dir_abs_end = dir_abs_start + dir_end - dir_start;
 
         // Check directive for issues
-        let wrong_sep = if *style == MagicCommentStyle::SnakeCase { '-' } else { '_' };
-        let correct_sep = if *style == MagicCommentStyle::SnakeCase { '_' } else { '-' };
+        let wrong_sep = if *style == MagicCommentStyle::SnakeCase {
+            '-'
+        } else {
+            '_'
+        };
+        let correct_sep = if *style == MagicCommentStyle::SnakeCase {
+            '_'
+        } else {
+            '-'
+        };
 
         let has_wrong_sep = directive_text.contains(wrong_sep);
-        let wrong_cap = directive_cap.as_ref().map(|cap| {
-            match cap {
+        let wrong_cap = directive_cap
+            .as_ref()
+            .map(|cap| match cap {
                 CapStyle::Lowercase => directive_text != directive_text.to_lowercase(),
                 CapStyle::Uppercase => directive_text != directive_text.to_uppercase(),
-            }
-        }).unwrap_or(false);
+            })
+            .unwrap_or(false);
 
         if has_wrong_sep || wrong_cap {
             let (msg, corrected) = build_directive_correction(
@@ -277,12 +305,13 @@ fn find_directive_offenses(
 
         if val_start < val_end {
             let value_text = &search_in[val_start..val_end];
-            let val_wrong_cap = value_cap.as_ref().map(|cap| {
-                match cap {
+            let val_wrong_cap = value_cap
+                .as_ref()
+                .map(|cap| match cap {
                     CapStyle::Lowercase => value_text != value_text.to_lowercase(),
                     CapStyle::Uppercase => value_text != value_text.to_uppercase(),
-                }
-            }).unwrap_or(false);
+                })
+                .unwrap_or(false);
 
             if val_wrong_cap {
                 let cap = value_cap.as_ref().unwrap();
@@ -374,7 +403,13 @@ crate::register_cop!("Style/MagicCommentFormat", |cfg| {
     let style = cop_cfg
         .and_then(|c| c.raw.get("EnforcedStyle"))
         .and_then(|v| v.as_str())
-        .map(|s| if s == "kebab_case" { MagicCommentStyle::KebabCase } else { MagicCommentStyle::SnakeCase })
+        .map(|s| {
+            if s == "kebab_case" {
+                MagicCommentStyle::KebabCase
+            } else {
+                MagicCommentStyle::SnakeCase
+            }
+        })
         .unwrap_or(MagicCommentStyle::SnakeCase);
 
     let parse_cap = |s: &str| -> Option<CapStyle> {
@@ -395,5 +430,9 @@ crate::register_cop!("Style/MagicCommentFormat", |cfg| {
         .and_then(|v| v.as_str())
         .and_then(|s| parse_cap(s));
 
-    Some(Box::new(MagicCommentFormat::new(style, directive_cap, value_cap)))
+    Some(Box::new(MagicCommentFormat::new(
+        style,
+        directive_cap,
+        value_cap,
+    )))
 });

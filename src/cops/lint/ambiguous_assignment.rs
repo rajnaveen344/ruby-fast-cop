@@ -8,7 +8,9 @@ use ruby_prism::Visit;
 pub struct AmbiguousAssignment;
 
 impl AmbiguousAssignment {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 /// Map from suspicious suffix to the intended operator
@@ -38,11 +40,18 @@ fn check_rhs_start(operator_end: usize, source: &str) -> Option<&'static str> {
 }
 
 impl Cop for AmbiguousAssignment {
-    fn name(&self) -> &'static str { "Lint/AmbiguousAssignment" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/AmbiguousAssignment"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -61,7 +70,10 @@ impl<'a> Visitor<'a> {
             // Actually the offense range is the `=X` part — covers the `=` and the next char
             // RuboCop uses the range from `=` through first char of RHS
             let eq_pos = operator_end.saturating_sub(1);
-            let msg = format!("Suspicious assignment detected. Did you mean `{}`?", intended);
+            let msg = format!(
+                "Suspicious assignment detected. Did you mean `{}`?",
+                intended
+            );
             self.offenses.push(self.ctx.offense_with_range(
                 "Lint/AmbiguousAssignment",
                 &msg,
@@ -105,4 +117,6 @@ impl<'a> Visit<'_> for Visitor<'a> {
     }
 }
 
-crate::register_cop!("Lint/AmbiguousAssignment", |_cfg| Some(Box::new(AmbiguousAssignment::new())));
+crate::register_cop!("Lint/AmbiguousAssignment", |_cfg| Some(Box::new(
+    AmbiguousAssignment::new()
+)));

@@ -94,8 +94,14 @@ impl Cop for CollectionMethods {
         let message = format!("Prefer `{}` over `{}`.", preferred, method_name);
         let correction = Correction::replace(start, end, preferred.clone());
         let location = crate::offense::Location::from_offsets(_ctx.source, start, end);
-        let offense = Offense::new(self.name(), &message, self.severity(), location, _ctx.filename)
-            .with_correction(correction);
+        let offense = Offense::new(
+            self.name(),
+            &message,
+            self.severity(),
+            location,
+            _ctx.filename,
+        )
+        .with_correction(correction);
         vec![offense]
     }
 }

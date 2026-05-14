@@ -10,7 +10,8 @@ use crate::offense::{Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const COP_NAME: &str = "Layout/FirstMethodArgumentLineBreak";
-const MSG: &str = "Add a line break before the first argument of a multi-line method argument list.";
+const MSG: &str =
+    "Add a line break before the first argument of a multi-line method argument list.";
 
 #[derive(Default)]
 pub struct FirstMethodArgumentLineBreak {
@@ -25,7 +26,11 @@ impl FirstMethodArgumentLineBreak {
         allowed_methods: Vec<String>,
         allowed_patterns: Vec<String>,
     ) -> Self {
-        Self { allow_multiline_final_element, allowed_methods, allowed_patterns }
+        Self {
+            allow_multiline_final_element,
+            allowed_methods,
+            allowed_patterns,
+        }
     }
 
     fn check_args<'a>(
@@ -64,8 +69,12 @@ impl FirstMethodArgumentLineBreak {
 }
 
 impl Cop for FirstMethodArgumentLineBreak {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -82,7 +91,11 @@ impl Cop for FirstMethodArgumentLineBreak {
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         // Walk for SuperNode (no Cop trait dispatch for super).
-        let mut visitor = SuperVisitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = SuperVisitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -96,7 +109,12 @@ struct SuperVisitor<'a, 'b> {
 
 impl<'a, 'b> Visit<'a> for SuperVisitor<'a, 'b> {
     fn visit_super_node(&mut self, node: &ruby_prism::SuperNode<'a>) {
-        if !is_method_allowed(&self.cop.allowed_methods, &self.cop.allowed_patterns, "super", None) {
+        if !is_method_allowed(
+            &self.cop.allowed_methods,
+            &self.cop.allowed_patterns,
+            "super",
+            None,
+        ) {
             if let Some(args) = node.arguments() {
                 let arg_list: Vec<Node> = args.arguments().iter().collect();
                 self.offenses.extend(self.cop.check_args(

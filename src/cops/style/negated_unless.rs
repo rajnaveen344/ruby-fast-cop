@@ -3,8 +3,8 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/style/negated_unless.rb
 //! Mixin: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/mixin/negative_conditional.rb
 
-use crate::cops::{CheckContext, Cop};
 use crate::cops::style::negated_if::{build_correction, EnforcedStyle};
+use crate::cops::{CheckContext, Cop};
 use crate::helpers::negative_conditional::{match_negative_condition, MSG};
 use crate::offense::{Offense, Severity};
 
@@ -57,8 +57,13 @@ impl Cop for NegatedUnless {
 
         let node_start = node.location().start_offset();
         let node_end = node.location().end_offset();
-        let mut offense =
-            ctx.offense_with_range(COP_NAME, &message, Severity::Convention, node_start, node_end);
+        let mut offense = ctx.offense_with_range(
+            COP_NAME,
+            &message,
+            Severity::Convention,
+            node_start,
+            node_end,
+        );
 
         offense = offense.with_correction(build_correction(
             kw_loc.start_offset(),
@@ -82,7 +87,9 @@ fn style_applies(style: EnforcedStyle, is_modifier: bool) -> bool {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/NegatedUnless", |cfg| {
     let c: Cfg = cfg.typed("Style/NegatedUnless");

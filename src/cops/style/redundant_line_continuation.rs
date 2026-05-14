@@ -14,11 +14,15 @@ const MSG: &str = "Redundant line continuation.";
 pub struct RedundantLineContinuation;
 
 impl RedundantLineContinuation {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RedundantLineContinuation {
-    fn name(&self) -> &'static str { "Style/RedundantLineContinuation" }
+    fn name(&self) -> &'static str {
+        "Style/RedundantLineContinuation"
+    }
 
     fn check_program(&self, node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let bytes_full = ctx.source.as_bytes();
@@ -28,7 +32,9 @@ impl Cop for RedundantLineContinuation {
 
         let mut string_ranges: Vec<(usize, usize)> = Vec::new();
         {
-            let mut v = StringCollector { ranges: &mut string_ranges };
+            let mut v = StringCollector {
+                ranges: &mut string_ranges,
+            };
             v.visit_program_node(node);
         }
 
@@ -93,7 +99,9 @@ fn find_end_data_marker(bytes: &[u8]) -> usize {
 
 fn find_line_start(bytes: &[u8], pos: usize) -> usize {
     let mut i = pos;
-    while i > 0 && bytes[i - 1] != b'\n' { i -= 1; }
+    while i > 0 && bytes[i - 1] != b'\n' {
+        i -= 1;
+    }
     i
 }
 
@@ -112,22 +120,34 @@ fn has_uncommented_hash(line_src: &[u8], line_start: usize, ranges: &[(usize, us
 
 fn is_string_concat(line_src: &[u8]) -> bool {
     let mut j = line_src.len();
-    while j > 0 && matches!(line_src[j - 1], b' ' | b'\t') { j -= 1; }
-    if j == 0 { return false; }
+    while j > 0 && matches!(line_src[j - 1], b' ' | b'\t') {
+        j -= 1;
+    }
+    if j == 0 {
+        return false;
+    }
     matches!(line_src[j - 1], b'"' | b'\'')
 }
 
 fn next_line_starts_with_arith(bytes: &[u8], after_nl: usize) -> bool {
     let mut j = after_nl;
-    while j < bytes.len() && matches!(bytes[j], b' ' | b'\t') { j += 1; }
-    if j >= bytes.len() { return false; }
+    while j < bytes.len() && matches!(bytes[j], b' ' | b'\t') {
+        j += 1;
+    }
+    if j >= bytes.len() {
+        return false;
+    }
     let c = bytes[j];
-    if !matches!(c, b'+' | b'-' | b'*' | b'/' | b'%') { return false; }
+    if !matches!(c, b'+' | b'-' | b'*' | b'/' | b'%') {
+        return false;
+    }
     // `%i[...]`, `%w[...]`, `%q{...}` etc. are percent literals, not modulo.
     // A letter or `!`/`?` following `%` signals a percent literal.
     if c == b'%' {
         let c2 = bytes.get(j + 1).copied().unwrap_or(0);
-        if c2.is_ascii_alphabetic() { return false; }
+        if c2.is_ascii_alphabetic() {
+            return false;
+        }
     }
     // `/regex/` starting a line is likely a regex literal, but we can't tell
     // easily; keep the heuristic conservative.
@@ -139,10 +159,16 @@ fn next_line_starts_with_arith(bytes: &[u8], after_nl: usize) -> bool {
 /// join, so we do it structurally.
 fn next_line_starts_with_binop(bytes: &[u8], after_nl: usize) -> bool {
     let mut j = after_nl;
-    while j < bytes.len() && matches!(bytes[j], b' ' | b'\t') { j += 1; }
-    if j >= bytes.len() { return false; }
+    while j < bytes.len() && matches!(bytes[j], b' ' | b'\t') {
+        j += 1;
+    }
+    if j >= bytes.len() {
+        return false;
+    }
     let c = bytes[j];
-    if matches!(c, b'?' | b':' | b'=') { return true; }
+    if matches!(c, b'?' | b':' | b'=') {
+        return true;
+    }
     // `&&`, `||`, `&.`
     let c2 = bytes.get(j + 1).copied().unwrap_or(0);
     (c == b'&' && (c2 == b'&' || c2 == b'.')) || (c == b'|' && c2 == b'|')
@@ -150,16 +176,26 @@ fn next_line_starts_with_binop(bytes: &[u8], after_nl: usize) -> bool {
 
 fn method_with_arg_shape(line_src: &[u8], bytes: &[u8], after_nl: usize) -> bool {
     let mut j = line_src.len();
-    while j > 0 && matches!(line_src[j - 1], b' ' | b'\t') { j -= 1; }
-    if j == 0 { return false; }
+    while j > 0 && matches!(line_src[j - 1], b' ' | b'\t') {
+        j -= 1;
+    }
+    if j == 0 {
+        return false;
+    }
     let last = line_src[j - 1];
     let id_tail = last.is_ascii_alphanumeric() || last == b'_' || last == b'?' || last == b'!';
-    if !id_tail { return false; }
+    if !id_tail {
+        return false;
+    }
 
     let mut s = j;
     while s > 0 {
         let c = line_src[s - 1];
-        if c.is_ascii_alphanumeric() || c == b'_' || c == b'?' || c == b'!' { s -= 1; } else { break; }
+        if c.is_ascii_alphanumeric() || c == b'_' || c == b'?' || c == b'!' {
+            s -= 1;
+        } else {
+            break;
+        }
     }
     let ident = &line_src[s..j];
     // Accept identifiers regardless of leading `.` (method chain) — RuboCop's
@@ -167,7 +203,9 @@ fn method_with_arg_shape(line_src: &[u8], bytes: &[u8], after_nl: usize) -> bool
     let _ = if s > 0 { Some(line_src[s - 1]) } else { None };
     // RuboCop only flags tIDENTIFIER / break / next / return / super / yield.
     // Constant-like names (start uppercase) and most keywords don't qualify.
-    if ident[0].is_ascii_uppercase() { return false; }
+    if ident[0].is_ascii_uppercase() {
+        return false;
+    }
     match ident {
         b"end" | b"do" | b"then" | b"else" | b"elsif" | b"begin" | b"rescue" | b"ensure"
         | b"when" | b"case" | b"if" | b"unless" | b"while" | b"until" | b"class" | b"module"
@@ -180,43 +218,80 @@ fn method_with_arg_shape(line_src: &[u8], bytes: &[u8], after_nl: usize) -> bool
     // Additionally exclude trailing `?`/`!` which typically end a predicate call.
 
     let mut k = after_nl;
-    while k < bytes.len() && matches!(bytes[k], b' ' | b'\t') { k += 1; }
-    if k >= bytes.len() { return false; }
+    while k < bytes.len() && matches!(bytes[k], b' ' | b'\t') {
+        k += 1;
+    }
+    if k >= bytes.len() {
+        return false;
+    }
     let c = bytes[k];
     let c2 = bytes.get(k + 1).copied().unwrap_or(0);
     // `..N` / `...N` range literal is argument-like.
-    if c == b'.' && c2 == b'.' { return true; }
+    if c == b'.' && c2 == b'.' {
+        return true;
+    }
     // `:foo` (symbol), xstring backtick, are argument-like.
-    if c == b':' && c2 != b':' { return true; }
-    if c == b'`' { return true; }
+    if c == b':' && c2 != b':' {
+        return true;
+    }
+    if c == b'`' {
+        return true;
+    }
     // `%w[...]`, `%i[...]`, `%r{...}`, `%q{...}`, etc. are literals — argument-like.
-    if c == b'%' && c2.is_ascii_alphabetic() { return true; }
+    if c == b'%' && c2.is_ascii_alphabetic() {
+        return true;
+    }
     if matches!(
         c,
-        b'.' | b',' | b')' | b']' | b'}' | b'+' | b'-' | b'/' | b'%' | b'&' | b'|' | b'^'
-        | b'<' | b'>' | b'=' | b'?' | b':'
+        b'.' | b','
+            | b')'
+            | b']'
+            | b'}'
+            | b'+'
+            | b'-'
+            | b'/'
+            | b'%'
+            | b'&'
+            | b'|'
+            | b'^'
+            | b'<'
+            | b'>'
+            | b'='
+            | b'?'
+            | b':'
     ) {
         return false;
     }
     // `*` is splat operator (argument). `**` is double-splat.
-    if c == b'*' { return true; }
+    if c == b'*' {
+        return true;
+    }
     // If next line starts with a keyword that can't be an argument, reject.
     if c.is_ascii_alphabetic() || c == b'_' {
         // Extract identifier-like prefix.
         let mut e = k;
-        while e < bytes.len()
-            && (bytes[e].is_ascii_alphanumeric() || bytes[e] == b'_')
-        { e += 1; }
+        while e < bytes.len() && (bytes[e].is_ascii_alphanumeric() || bytes[e] == b'_') {
+            e += 1;
+        }
         let ident = &bytes[k..e];
         match ident {
             b"end" | b"do" | b"then" | b"else" | b"elsif" | b"begin" | b"rescue" | b"ensure"
-            | b"when" | b"case" | b"if" | b"unless" | b"while" | b"until" | b"class" | b"module"
-            | b"in" | b"and" | b"or" | b"not" => return false,
+            | b"when" | b"case" | b"if" | b"unless" | b"while" | b"until" | b"class"
+            | b"module" | b"in" | b"and" | b"or" | b"not" => return false,
             _ => {}
         }
     }
-    c.is_ascii_alphanumeric() || c == b'_' || c == b'"' || c == b'\'' || c == b'(' || c == b'['
-        || c == b'{' || c == b'@' || c == b'$' || c == b'!' || c == b'~'
+    c.is_ascii_alphanumeric()
+        || c == b'_'
+        || c == b'"'
+        || c == b'\''
+        || c == b'('
+        || c == b'['
+        || c == b'{'
+        || c == b'@'
+        || c == b'$'
+        || c == b'!'
+        || c == b'~'
 }
 
 struct StringCollector<'a> {
@@ -251,4 +326,6 @@ impl<'pr> Visit<'pr> for StringCollector<'_> {
     }
 }
 
-crate::register_cop!("Style/RedundantLineContinuation", |_cfg| Some(Box::new(RedundantLineContinuation::new())));
+crate::register_cop!("Style/RedundantLineContinuation", |_cfg| Some(Box::new(
+    RedundantLineContinuation::new()
+)));

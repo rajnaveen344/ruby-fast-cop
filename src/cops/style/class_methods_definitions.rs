@@ -22,7 +22,9 @@ pub struct ClassMethodsDefinitions {
 
 impl ClassMethodsDefinitions {
     pub fn new() -> Self {
-        Self { style: EnforcedStyle::DefSelf }
+        Self {
+            style: EnforcedStyle::DefSelf,
+        }
     }
 
     pub fn with_style(style: EnforcedStyle) -> Self {
@@ -47,7 +49,8 @@ impl ClassMethodsDefinitions {
         let mut current = "public";
         for el in elements {
             if let Some(call) = el.as_call_node() {
-                if call.receiver().is_none() && call.arguments().is_none() && call.block().is_none() {
+                if call.receiver().is_none() && call.arguments().is_none() && call.block().is_none()
+                {
                     let m = node_name!(call);
                     match m.as_ref() {
                         "private" => current = "private",
@@ -75,7 +78,9 @@ impl ClassMethodsDefinitions {
             None => return vec![],
         };
         let is_instance_def = |n: &Node| -> bool {
-            n.as_def_node().map(|d| d.receiver().is_none()).unwrap_or(false)
+            n.as_def_node()
+                .map(|d| d.receiver().is_none())
+                .unwrap_or(false)
         };
         // Single DefNode body
         if is_instance_def(&body) {
@@ -83,11 +88,7 @@ impl ClassMethodsDefinitions {
         }
         // StatementsNode children, only instance defs
         if let Some(stmts) = body.as_statements_node() {
-            return stmts
-                .body()
-                .iter()
-                .filter(|n| is_instance_def(n))
-                .collect();
+            return stmts.body().iter().filter(|n| is_instance_def(n)).collect();
         }
         vec![]
     }
@@ -125,19 +126,29 @@ impl Cop for ClassMethodsDefinitions {
             return vec![];
         }
         use ruby_prism::Visit;
-        let mut visitor = SClassVisitor { ctx, cop: self, offenses: vec![] };
+        let mut visitor = SClassVisitor {
+            ctx,
+            cop: self,
+            offenses: vec![],
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
 }
 
 /// Get the source range including preceding comment lines.
-fn source_with_preceding_comments(source: &str, node_start: usize, node_end: usize) -> (usize, usize) {
+fn source_with_preceding_comments(
+    source: &str,
+    node_start: usize,
+    node_end: usize,
+) -> (usize, usize) {
     let node_line_start = line_start_offset(source, node_start);
     let source_bytes = source.as_bytes();
     let mut cursor = node_line_start;
     loop {
-        if cursor == 0 { break; }
+        if cursor == 0 {
+            break;
+        }
         let prev_line_end = cursor - 1;
         let prev_line_start = line_start_offset(source, prev_line_end);
         let prev_line = &source[prev_line_start..prev_line_end];
@@ -182,12 +193,17 @@ fn build_sclass_correction(
 
         // Replace `def foo` with `def self.foo`
         let def_name = String::from_utf8_lossy(def.name().as_slice()).into_owned();
-        let rewritten = def_src.replacen(&format!("def {}", def_name), &format!("def self.{}", def_name), 1);
+        let rewritten = def_src.replacen(
+            &format!("def {}", def_name),
+            &format!("def self.{}", def_name),
+            1,
+        );
 
         // Un-indent by sclass_col + 2 spaces (the additional indent inside class << self)
         let indent_to_remove = sclass_col + 2;
         let prefix: String = " ".repeat(indent_to_remove);
-        let unindented: String = rewritten.lines()
+        let unindented: String = rewritten
+            .lines()
             .map(|line| {
                 if line.starts_with(&prefix) {
                     &line[indent_to_remove..]
@@ -231,10 +247,17 @@ fn build_sclass_correction(
             *first = first.trim_start().to_string();
         }
         // Add indent to each def
-        let indented_defs: Vec<String> = rewritten_defs.iter()
+        let indented_defs: Vec<String> = rewritten_defs
+            .iter()
             .map(|d| {
                 d.lines()
-                    .map(|l| if l.is_empty() { String::new() } else { format!("{}{}", indent, l) })
+                    .map(|l| {
+                        if l.is_empty() {
+                            String::new()
+                        } else {
+                            format!("{}{}", indent, l)
+                        }
+                    })
                     .collect::<Vec<_>>()
                     .join("\n")
             })
@@ -251,10 +274,17 @@ fn build_sclass_correction(
         edits.extend(def_edits);
 
         // Build inserted text
-        let indented_defs: Vec<String> = rewritten_defs.iter()
+        let indented_defs: Vec<String> = rewritten_defs
+            .iter()
             .map(|d| {
                 d.lines()
-                    .map(|l| if l.is_empty() { String::new() } else { format!("{}{}", indent, l) })
+                    .map(|l| {
+                        if l.is_empty() {
+                            String::new()
+                        } else {
+                            format!("{}{}", indent, l)
+                        }
+                    })
                     .collect::<Vec<_>>()
                     .join("\n")
             })
@@ -283,7 +313,9 @@ fn sclass_only_methods(sclass: &ruby_prism::SingletonClassNode) -> bool {
     // Statements — all must be defs (no receiver)
     if let Some(stmts) = body.as_statements_node() {
         return stmts.body().iter().all(|n| {
-            n.as_def_node().map(|d| d.receiver().is_none()).unwrap_or(false)
+            n.as_def_node()
+                .map(|d| d.receiver().is_none())
+                .unwrap_or(false)
         });
     }
     false
@@ -302,9 +334,9 @@ impl<'a> ruby_prism::Visit<'_> for SClassVisitor<'a> {
             let defs = ClassMethodsDefinitions::def_nodes(node);
             if !defs.is_empty() {
                 let elements = ClassMethodsDefinitions::class_elements(node.body());
-                let all_public = defs.iter().all(|d| {
-                    ClassMethodsDefinitions::node_visibility(&elements, d) == "public"
-                });
+                let all_public = defs
+                    .iter()
+                    .all(|d| ClassMethodsDefinitions::node_visibility(&elements, d) == "public");
                 if all_public {
                     let kw = node.class_keyword_loc();
                     let expr = node.expression();

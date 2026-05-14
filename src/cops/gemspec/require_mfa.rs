@@ -11,12 +11,18 @@ const MSG: &str = "`metadata['rubygems_mfa_required']` must be set to `'true'`."
 pub struct RequireMFA;
 
 impl RequireMFA {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RequireMFA {
-    fn name(&self) -> &'static str { "Gemspec/RequireMFA" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Gemspec/RequireMFA"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -34,7 +40,9 @@ struct TopFinder<'a, 'b> {
 
 impl<'a, 'b> Visit<'_> for TopFinder<'a, 'b> {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
-        if !self.out.is_empty() { return; }
+        if !self.out.is_empty() {
+            return;
+        }
         if is_gem_spec_new(node) {
             if let Some(block) = node.block() {
                 if let Some(bn) = block.as_block_node() {
@@ -64,16 +72,21 @@ impl<'a, 'b> TopFinder<'a, 'b> {
         match compute_mfa(&ana.meta_value) {
             MfaInfo::Ok => {}
             MfaInfo::Wrong { start, end } => {
-                let off = self.ctx.offense_with_range(
-                    "Gemspec/RequireMFA", MSG, Severity::Convention, start, end,
-                ).with_correction(Correction::replace(start, end, "'true'".to_string()));
+                let off = self
+                    .ctx
+                    .offense_with_range("Gemspec/RequireMFA", MSG, Severity::Convention, start, end)
+                    .with_correction(Correction::replace(start, end, "'true'".to_string()));
                 self.out.push(off);
             }
             MfaInfo::Missing => {
                 let loc = call.location();
                 let (s, e) = first_line_range(self.ctx.source, loc.start_offset());
                 let mut off = self.ctx.offense_with_range(
-                    "Gemspec/RequireMFA", MSG, Severity::Convention, s, e,
+                    "Gemspec/RequireMFA",
+                    MSG,
+                    Severity::Convention,
+                    s,
+                    e,
                 );
                 if let Some(corr) = build_missing_correction(&ana, &block_var, bn) {
                     off = off.with_correction(corr);
@@ -95,12 +108,21 @@ fn compute_mfa(mv: &Option<MetaValue>) -> MfaInfo {
         None => MfaInfo::Missing,
         Some(mv) => match &mv.kind {
             ValueKind::Str { is_true } => {
-                if *is_true { MfaInfo::Ok }
-                else { MfaInfo::Wrong { start: mv.val_start, end: mv.val_end } }
+                if *is_true {
+                    MfaInfo::Ok
+                } else {
+                    MfaInfo::Wrong {
+                        start: mv.val_start,
+                        end: mv.val_end,
+                    }
+                }
             }
             ValueKind::Hash { mfa, .. } => match mfa {
                 None => MfaInfo::Missing,
-                Some((s, e, true)) => { let _ = (s, e); MfaInfo::Ok }
+                Some((s, e, true)) => {
+                    let _ = (s, e);
+                    MfaInfo::Ok
+                }
                 Some((s, e, false)) => MfaInfo::Wrong { start: *s, end: *e },
             },
             ValueKind::Other => MfaInfo::Missing,
@@ -115,7 +137,11 @@ fn build_missing_correction(
 ) -> Option<Correction> {
     if let Some(mv) = &ana.meta_value {
         match &mv.kind {
-            ValueKind::Hash { close_brace_start, last_pair_end, .. } => {
+            ValueKind::Hash {
+                close_brace_start,
+                last_pair_end,
+                ..
+            } => {
                 if let Some(lpe) = last_pair_end {
                     return Some(Correction::insert(
                         *lpe,
@@ -136,7 +162,10 @@ fn build_missing_correction(
         return Some(Correction::insert(e, format!("\n{}", directive)));
     }
     let closing = bn.closing_loc();
-    Some(Correction::insert(closing.start_offset(), format!("{}\n", directive)))
+    Some(Correction::insert(
+        closing.start_offset(),
+        format!("{}\n", directive),
+    ))
 }
 
 struct MetaValue {
@@ -146,7 +175,9 @@ struct MetaValue {
 }
 
 enum ValueKind {
-    Str { is_true: bool },
+    Str {
+        is_true: bool,
+    },
     Hash {
         close_brace_start: usize,
         last_pair_end: Option<usize>,
@@ -172,7 +203,8 @@ impl<'a> Visit<'_> for BodyAnalyzer<'a> {
                     if let Some(args) = node.arguments() {
                         if let Some(val) = args.arguments().iter().next() {
                             let loc = node.location();
-                            self.all_assign_ends.push((loc.start_offset(), loc.end_offset()));
+                            self.all_assign_ends
+                                .push((loc.start_offset(), loc.end_offset()));
                             if self.meta_value.is_none() {
                                 let vloc = val.location();
                                 let kind = analyze_value_kind(&val);
@@ -195,19 +227,25 @@ impl<'a> Visit<'_> for BodyAnalyzer<'a> {
                         let argv: Vec<_> = args.arguments().iter().collect();
                         if argv.len() == 2 {
                             if let Some(key_str) = argv[0].as_string_node() {
-                                let key_text = String::from_utf8_lossy(key_str.unescaped()).to_string();
+                                let key_text =
+                                    String::from_utf8_lossy(key_str.unescaped()).to_string();
                                 let loc = node.location();
-                                self.all_assign_ends.push((loc.start_offset(), loc.end_offset()));
-                                if self.meta_value.is_none() && key_text == "rubygems_mfa_required" {
+                                self.all_assign_ends
+                                    .push((loc.start_offset(), loc.end_offset()));
+                                if self.meta_value.is_none() && key_text == "rubygems_mfa_required"
+                                {
                                     let val = &argv[1];
                                     let vloc = val.location();
-                                    let is_true_str = val.as_string_node()
+                                    let is_true_str = val
+                                        .as_string_node()
                                         .map(|s| String::from_utf8_lossy(s.unescaped()) == "true")
                                         .unwrap_or(false);
                                     self.meta_value = Some(MetaValue {
                                         val_start: vloc.start_offset(),
                                         val_end: vloc.end_offset(),
-                                        kind: ValueKind::Str { is_true: is_true_str },
+                                        kind: ValueKind::Str {
+                                            is_true: is_true_str,
+                                        },
                                     });
                                 }
                             }
@@ -223,7 +261,9 @@ impl<'a> Visit<'_> for BodyAnalyzer<'a> {
 fn analyze_value_kind(val: &Node) -> ValueKind {
     if let Some(s) = val.as_string_node() {
         let text = String::from_utf8_lossy(s.unescaped()).to_string();
-        return ValueKind::Str { is_true: text == "true" };
+        return ValueKind::Str {
+            is_true: text == "true",
+        };
     }
     if let Some(h) = val.as_hash_node() {
         let close_brace_start = h.closing_loc().start_offset();
@@ -239,7 +279,8 @@ fn analyze_value_kind(val: &Node) -> ValueKind {
                     if key_text == "rubygems_mfa_required" && mfa.is_none() {
                         let vnode = pair.value();
                         let vloc = vnode.location();
-                        let is_true = vnode.as_string_node()
+                        let is_true = vnode
+                            .as_string_node()
                             .map(|s| String::from_utf8_lossy(s.unescaped()) == "true")
                             .unwrap_or(false);
                         mfa = Some((vloc.start_offset(), vloc.end_offset(), is_true));
@@ -247,7 +288,11 @@ fn analyze_value_kind(val: &Node) -> ValueKind {
                 }
             }
         }
-        return ValueKind::Hash { close_brace_start, last_pair_end, mfa };
+        return ValueKind::Hash {
+            close_brace_start,
+            last_pair_end,
+            mfa,
+        };
     }
     ValueKind::Other
 }
@@ -260,27 +305,56 @@ fn is_block_var(node: &Node, var: &str) -> bool {
 }
 
 fn is_spec_metadata_call(node: &Node, var: &str) -> bool {
-    let call = match node.as_call_node() { Some(c) => c, None => return false };
-    let name = String::from_utf8_lossy(match call.name() { n => n.as_slice() }).to_string();
-    if name != "metadata" { return false; }
-    let recv = match call.receiver() { Some(r) => r, None => return false };
+    let call = match node.as_call_node() {
+        Some(c) => c,
+        None => return false,
+    };
+    let name = String::from_utf8_lossy(match call.name() {
+        n => n.as_slice(),
+    })
+    .to_string();
+    if name != "metadata" {
+        return false;
+    }
+    let recv = match call.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
     is_block_var(&recv, var)
 }
 
 fn first_line_range(source: &str, start: usize) -> (usize, usize) {
     let bytes = source.as_bytes();
     let mut e = start;
-    while e < bytes.len() && bytes[e] != b'\n' { e += 1; }
+    while e < bytes.len() && bytes[e] != b'\n' {
+        e += 1;
+    }
     (start, e)
 }
 
 fn is_gem_spec_new(node: &ruby_prism::CallNode) -> bool {
-    if node_name!(node).as_ref() != "new" { return false; }
-    let recv = match node.receiver() { Some(r) => r, None => return false };
-    let cp = match recv.as_constant_path_node() { Some(c) => c, None => return false };
-    let name = match cp.name() { Some(n) => n, None => return false };
-    if String::from_utf8_lossy(name.as_slice()) != "Specification" { return false; }
-    let parent = match cp.parent() { Some(p) => p, None => return false };
+    if node_name!(node).as_ref() != "new" {
+        return false;
+    }
+    let recv = match node.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
+    let cp = match recv.as_constant_path_node() {
+        Some(c) => c,
+        None => return false,
+    };
+    let name = match cp.name() {
+        Some(n) => n,
+        None => return false,
+    };
+    if String::from_utf8_lossy(name.as_slice()) != "Specification" {
+        return false;
+    }
+    let parent = match cp.parent() {
+        Some(p) => p,
+        None => return false,
+    };
     if let Some(pr) = parent.as_constant_read_node() {
         return String::from_utf8_lossy(pr.name().as_slice()) == "Gem";
     }
@@ -296,4 +370,6 @@ fn extract_block_var(bn: &ruby_prism::BlockNode) -> Option<String> {
     Some(String::from_utf8_lossy(rp.name().as_slice()).to_string())
 }
 
-crate::register_cop!("Gemspec/RequireMFA", |_cfg| Some(Box::new(RequireMFA::new())));
+crate::register_cop!("Gemspec/RequireMFA", |_cfg| Some(Box::new(
+    RequireMFA::new()
+)));

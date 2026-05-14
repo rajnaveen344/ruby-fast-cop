@@ -9,15 +9,24 @@ use ruby_prism::{Node, Visit};
 pub struct UnreachablePatternBranch;
 
 impl UnreachablePatternBranch {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UnreachablePatternBranch {
-    fn name(&self) -> &'static str { "Lint/UnreachablePatternBranch" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UnreachablePatternBranch"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -93,7 +102,9 @@ impl<'a> Visit<'_> for Visitor<'a> {
         let conds: Vec<_> = node.conditions().iter().collect();
 
         for cond in conds.iter() {
-            let Some(in_node) = cond.as_in_node() else { continue };
+            let Some(in_node) = cond.as_in_node() else {
+                continue;
+            };
 
             if catch_all_found {
                 // Offense span: `in` kw .. pattern end

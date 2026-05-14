@@ -59,7 +59,10 @@ impl Cop for RedundantEach {
         let r_method = node_name!(recv_call);
 
         let ancestor_set = |m: &str| {
-            matches!(m, "each" | "each_with_index" | "each_with_object" | "reverse_each")
+            matches!(
+                m,
+                "each" | "each_with_index" | "each_with_object" | "reverse_each"
+            )
         };
         let restrict = |m: &str| matches!(m, "each" | "each_with_index" | "each_with_object");
 
@@ -90,8 +93,8 @@ impl Cop for RedundantEach {
             return vec![];
         }
 
-        let detected_each_prefix = n_method.as_ref() != "each"
-            && r_method.as_ref().starts_with("each_");
+        let detected_each_prefix =
+            n_method.as_ref() != "each" && r_method.as_ref().starts_with("each_");
         let detected_reverse = r_method.as_ref() == "reverse_each";
 
         if !(detected_each_prefix || detected_reverse) {
@@ -153,7 +156,13 @@ fn emit_branch_a(
     }
 
     let offense = ctx
-        .offense_with_range("Style/RedundantEach", msg, Severity::Convention, range_start, range_end)
+        .offense_with_range(
+            "Style/RedundantEach",
+            msg,
+            Severity::Convention,
+            range_start,
+            range_end,
+        )
         .with_correction(Correction { edits });
     vec![offense]
 }
@@ -200,9 +209,17 @@ fn emit_branch_b(outer: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offens
     };
 
     let offense = ctx
-        .offense_with_range("Style/RedundantEach", msg, Severity::Convention, range_start, range_end)
+        .offense_with_range(
+            "Style/RedundantEach",
+            msg,
+            Severity::Convention,
+            range_start,
+            range_end,
+        )
         .with_correction(Correction { edits });
     vec![offense]
 }
 
-crate::register_cop!("Style/RedundantEach", |_cfg| Some(Box::new(RedundantEach::new())));
+crate::register_cop!("Style/RedundantEach", |_cfg| Some(Box::new(
+    RedundantEach::new()
+)));

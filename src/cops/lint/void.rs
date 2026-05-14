@@ -9,11 +9,40 @@ const BINARY_OPERATORS: &[&str] = &[
 const UNARY_OPERATORS: &[&str] = &["+@", "-@", "~", "!"];
 
 const NONMUTATING_METHODS_WITH_BANG: &[&str] = &[
-    "capitalize", "chomp", "chop", "compact", "delete_prefix", "delete_suffix",
-    "downcase", "encode", "flatten", "gsub", "lstrip", "merge", "next",
-    "reject", "reverse", "rotate", "rstrip", "scrub", "select", "shuffle",
-    "slice", "sort", "sort_by", "squeeze", "strip", "sub", "succ", "swapcase",
-    "tr", "tr_s", "transform_values", "unicode_normalize", "uniq", "upcase",
+    "capitalize",
+    "chomp",
+    "chop",
+    "compact",
+    "delete_prefix",
+    "delete_suffix",
+    "downcase",
+    "encode",
+    "flatten",
+    "gsub",
+    "lstrip",
+    "merge",
+    "next",
+    "reject",
+    "reverse",
+    "rotate",
+    "rstrip",
+    "scrub",
+    "select",
+    "shuffle",
+    "slice",
+    "sort",
+    "sort_by",
+    "squeeze",
+    "strip",
+    "sub",
+    "succ",
+    "swapcase",
+    "tr",
+    "tr_s",
+    "transform_values",
+    "unicode_normalize",
+    "uniq",
+    "upcase",
 ];
 
 const METHODS_REPLACEABLE_BY_EACH: &[&str] = &["collect", "map"];
@@ -24,13 +53,19 @@ pub struct Void {
 
 impl Void {
     pub fn new(check_methods_with_no_side_effects: bool) -> Self {
-        Self { check_methods_with_no_side_effects }
+        Self {
+            check_methods_with_no_side_effects,
+        }
     }
 }
 
 impl Cop for Void {
-    fn name(&self) -> &'static str { "Lint/Void" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/Void"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = VoidVisitor {
@@ -51,7 +86,12 @@ struct VoidVisitor<'a> {
 
 impl<'a> VoidVisitor<'a> {
     /// Push an offense, optionally attaching a correction when `allow_correct` is true.
-    fn push_offense(&mut self, offense: Offense, correction: Option<Correction>, allow_correct: bool) {
+    fn push_offense(
+        &mut self,
+        offense: Offense,
+        correction: Option<Correction>,
+        allow_correct: bool,
+    ) {
         self.offenses.push(if allow_correct {
             match correction {
                 Some(c) => offense.with_correction(c),
@@ -94,9 +134,9 @@ impl<'a> VoidVisitor<'a> {
         }
 
         if is_binary && call.call_operator_loc().is_some() {
-            let has_args = call.arguments().map_or(false, |args| {
-                args.arguments().iter().next().is_some()
-            });
+            let has_args = call
+                .arguments()
+                .map_or(false, |args| args.arguments().iter().next().is_some());
             if !has_args {
                 return;
             }
@@ -109,8 +149,11 @@ impl<'a> VoidVisitor<'a> {
         if let Some(msg_loc) = call.message_loc() {
             let message = format!("Operator `{}` used in void context.", method_str);
             let offense = self.ctx.offense_with_range(
-                "Lint/Void", &message, Severity::Warning,
-                msg_loc.start_offset(), msg_loc.end_offset(),
+                "Lint/Void",
+                &message,
+                Severity::Warning,
+                msg_loc.start_offset(),
+                msg_loc.end_offset(),
             );
             let correction = self.autocorrect_void_op(&call);
             self.push_offense(offense, correction, true);
@@ -118,11 +161,14 @@ impl<'a> VoidVisitor<'a> {
     }
 
     fn autocorrect_void_op(&self, call: &ruby_prism::CallNode) -> Option<Correction> {
-        let has_args = call.arguments().map_or(false, |args| args.arguments().iter().next().is_some());
+        let has_args = call
+            .arguments()
+            .map_or(false, |args| args.arguments().iter().next().is_some());
 
         if !has_args {
             let receiver = call.receiver()?;
-            let recv_src = &self.ctx.source[receiver.location().start_offset()..receiver.location().end_offset()];
+            let recv_src = &self.ctx.source
+                [receiver.location().start_offset()..receiver.location().end_offset()];
             Some(Correction::replace(
                 call.location().start_offset(),
                 call.location().end_offset(),
@@ -130,7 +176,11 @@ impl<'a> VoidVisitor<'a> {
             ))
         } else if let Some(dot_loc) = call.call_operator_loc() {
             let msg_loc = call.message_loc()?;
-            Some(Correction::replace(dot_loc.start_offset(), msg_loc.end_offset(), "\n".to_string()))
+            Some(Correction::replace(
+                dot_loc.start_offset(),
+                msg_loc.end_offset(),
+                "\n".to_string(),
+            ))
         } else {
             let msg_loc = call.message_loc()?;
             let source = self.ctx.source.as_bytes();
@@ -149,9 +199,13 @@ impl<'a> VoidVisitor<'a> {
     fn check_expression(&mut self, expr: &Node, allow_correct: bool) {
         match expr {
             Node::IfNode { .. } => self.check_if_expression(&expr.as_if_node().unwrap()),
-            Node::UnlessNode { .. } => self.check_unless_expression(&expr.as_unless_node().unwrap()),
+            Node::UnlessNode { .. } => {
+                self.check_unless_expression(&expr.as_unless_node().unwrap())
+            }
             Node::CaseNode { .. } => self.check_case_expression(&expr.as_case_node().unwrap()),
-            Node::CaseMatchNode { .. } => self.check_case_match_expression(&expr.as_case_match_node().unwrap()),
+            Node::CaseMatchNode { .. } => {
+                self.check_case_match_expression(&expr.as_case_match_node().unwrap())
+            }
             _ => self.check_void_expression_nodes(expr, allow_correct),
         }
     }
@@ -166,7 +220,11 @@ impl<'a> VoidVisitor<'a> {
         }
     }
 
-    fn check_single_stmt_body(&mut self, stmts: Option<ruby_prism::StatementsNode>, no_correct: bool) {
+    fn check_single_stmt_body(
+        &mut self,
+        stmts: Option<ruby_prism::StatementsNode>,
+        no_correct: bool,
+    ) {
         if let Some(body) = stmts {
             let stmts: Vec<_> = body.body().iter().collect();
             if stmts.len() == 1 {
@@ -214,8 +272,10 @@ impl<'a> VoidVisitor<'a> {
             return;
         }
         match node {
-            Node::XStringNode { .. } | Node::InterpolatedXStringNode { .. }
-            | Node::RangeNode { .. } | Node::NilNode { .. } => return,
+            Node::XStringNode { .. }
+            | Node::InterpolatedXStringNode { .. }
+            | Node::RangeNode { .. }
+            | Node::NilNode { .. } => return,
             _ => {}
         }
         let loc = node.location();
@@ -223,7 +283,9 @@ impl<'a> VoidVisitor<'a> {
         let offense = self.ctx.offense_with_range(
             "Lint/Void",
             &format!("Literal `{}` used in void context.", source_text),
-            Severity::Warning, loc.start_offset(), loc.end_offset(),
+            Severity::Warning,
+            loc.start_offset(),
+            loc.end_offset(),
         );
         let correction = self.autocorrect_void_expression(node);
         self.push_offense(offense, correction, allow_correct);
@@ -231,9 +293,12 @@ impl<'a> VoidVisitor<'a> {
 
     fn check_var(&mut self, node: &Node, allow_correct: bool) {
         let (is_variable, is_const) = match node {
-            Node::LocalVariableReadNode { .. } | Node::InstanceVariableReadNode { .. }
-            | Node::ClassVariableReadNode { .. } | Node::GlobalVariableReadNode { .. }
-            | Node::NumberedReferenceReadNode { .. } | Node::BackReferenceReadNode { .. }
+            Node::LocalVariableReadNode { .. }
+            | Node::InstanceVariableReadNode { .. }
+            | Node::ClassVariableReadNode { .. }
+            | Node::GlobalVariableReadNode { .. }
+            | Node::NumberedReferenceReadNode { .. }
+            | Node::BackReferenceReadNode { .. }
             | Node::SourceEncodingNode { .. } => (true, false),
             Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. } => (false, true),
             _ => return,
@@ -247,7 +312,9 @@ impl<'a> VoidVisitor<'a> {
         let offense = self.ctx.offense_with_range(
             "Lint/Void",
             &format!("{} `{}` used in void context.", kind, source_text),
-            Severity::Warning, loc.start_offset(), loc.end_offset(),
+            Severity::Warning,
+            loc.start_offset(),
+            loc.end_offset(),
         );
         let correction = self.autocorrect_void_expression(node);
         self.push_offense(offense, correction, allow_correct);
@@ -259,8 +326,11 @@ impl<'a> VoidVisitor<'a> {
         }
         let loc = node.location();
         let offense = self.ctx.offense_with_range(
-            "Lint/Void", "`self` used in void context.",
-            Severity::Warning, loc.start_offset(), loc.end_offset(),
+            "Lint/Void",
+            "`self` used in void context.",
+            Severity::Warning,
+            loc.start_offset(),
+            loc.end_offset(),
         );
         let correction = self.autocorrect_void_expression(node);
         self.push_offense(offense, correction, allow_correct);
@@ -277,7 +347,9 @@ impl<'a> VoidVisitor<'a> {
         let offense = self.ctx.offense_with_range(
             "Lint/Void",
             &format!("`{}` used in void context.", source_text),
-            Severity::Warning, loc.start_offset(), loc.end_offset(),
+            Severity::Warning,
+            loc.start_offset(),
+            loc.end_offset(),
         );
         let correction = self.autocorrect_void_expression(node);
         self.push_offense(offense, correction, allow_correct);
@@ -294,8 +366,15 @@ impl<'a> VoidVisitor<'a> {
         if !is_nonmutating_bang && !is_replaceable_by_each {
             return;
         }
-        let suggestion = if is_replaceable_by_each { "each".to_string() } else { format!("{}!", method_name) };
-        let message = format!("Method `#{}` used in void context. Did you mean `#{}`?", method_name, suggestion);
+        let suggestion = if is_replaceable_by_each {
+            "each".to_string()
+        } else {
+            format!("{}!", method_name)
+        };
+        let message = format!(
+            "Method `#{}` used in void context. Did you mean `#{}`?",
+            method_name, suggestion
+        );
 
         let loc = node.location();
         let offense_end = if call.block().is_some() {
@@ -309,10 +388,17 @@ impl<'a> VoidVisitor<'a> {
             loc.end_offset()
         };
 
-        let offense = self.ctx.offense_with_range("Lint/Void", &message, Severity::Warning, loc.start_offset(), offense_end);
+        let offense = self.ctx.offense_with_range(
+            "Lint/Void",
+            &message,
+            Severity::Warning,
+            loc.start_offset(),
+            offense_end,
+        );
 
         if let Some(msg_loc) = call.message_loc() {
-            let correction = Correction::replace(msg_loc.start_offset(), msg_loc.end_offset(), suggestion);
+            let correction =
+                Correction::replace(msg_loc.start_offset(), msg_loc.end_offset(), suggestion);
             self.offenses.push(offense.with_correction(correction));
         } else {
             self.offenses.push(offense);
@@ -451,7 +537,12 @@ fn extract_call_through_parens<'a>(node: &'a Node<'a>) -> Option<ruby_prism::Cal
                             let inner_paren = stmts[0].as_parentheses_node().unwrap();
                             if let Some(inner_body) = inner_paren.body() {
                                 if let Node::StatementsNode { .. } = &inner_body {
-                                    let inner_nodes: Vec<_> = inner_body.as_statements_node().unwrap().body().iter().collect();
+                                    let inner_nodes: Vec<_> = inner_body
+                                        .as_statements_node()
+                                        .unwrap()
+                                        .body()
+                                        .iter()
+                                        .collect();
                                     if inner_nodes.len() == 1 {
                                         if let Node::CallNode { .. } = &inner_nodes[0] {
                                             return inner_nodes[0].as_call_node();
@@ -504,34 +595,48 @@ fn is_lambda_or_proc(node: &Node) -> bool {
 
 fn entirely_literal(node: &Node) -> bool {
     match node {
-        Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::RationalNode { .. }
-        | Node::ImaginaryNode { .. } | Node::StringNode { .. } | Node::InterpolatedStringNode { .. }
-        | Node::SymbolNode { .. } | Node::InterpolatedSymbolNode { .. }
-        | Node::RegularExpressionNode { .. } | Node::InterpolatedRegularExpressionNode { .. }
-        | Node::TrueNode { .. } | Node::FalseNode { .. } | Node::NilNode { .. }
-        | Node::SourceLineNode { .. } | Node::SourceFileNode { .. } | Node::RangeNode { .. }
-        | Node::XStringNode { .. } | Node::InterpolatedXStringNode { .. } => true,
+        Node::IntegerNode { .. }
+        | Node::FloatNode { .. }
+        | Node::RationalNode { .. }
+        | Node::ImaginaryNode { .. }
+        | Node::StringNode { .. }
+        | Node::InterpolatedStringNode { .. }
+        | Node::SymbolNode { .. }
+        | Node::InterpolatedSymbolNode { .. }
+        | Node::RegularExpressionNode { .. }
+        | Node::InterpolatedRegularExpressionNode { .. }
+        | Node::TrueNode { .. }
+        | Node::FalseNode { .. }
+        | Node::NilNode { .. }
+        | Node::SourceLineNode { .. }
+        | Node::SourceFileNode { .. }
+        | Node::RangeNode { .. }
+        | Node::XStringNode { .. }
+        | Node::InterpolatedXStringNode { .. } => true,
 
-        Node::ArrayNode { .. } => {
-            node.as_array_node().unwrap().elements().iter().all(|e| entirely_literal(&e))
-        }
+        Node::ArrayNode { .. } => node
+            .as_array_node()
+            .unwrap()
+            .elements()
+            .iter()
+            .all(|e| entirely_literal(&e)),
 
-        Node::HashNode { .. } => {
-            node.as_hash_node().unwrap().elements().iter().all(|e| {
-                if let Node::AssocNode { .. } = &e {
-                    let assoc = e.as_assoc_node().unwrap();
-                    entirely_literal(&assoc.key()) && entirely_literal(&assoc.value())
-                } else {
-                    false
-                }
-            })
-        }
+        Node::HashNode { .. } => node.as_hash_node().unwrap().elements().iter().all(|e| {
+            if let Node::AssocNode { .. } = &e {
+                let assoc = e.as_assoc_node().unwrap();
+                entirely_literal(&assoc.key()) && entirely_literal(&assoc.value())
+            } else {
+                false
+            }
+        }),
 
         Node::CallNode { .. } => {
             let call = node.as_call_node().unwrap();
             let method_name = node_name!(call);
             method_name.as_ref() == "freeze"
-                && call.receiver().map_or(false, |recv| entirely_literal(&recv))
+                && call
+                    .receiver()
+                    .map_or(false, |recv| entirely_literal(&recv))
         }
 
         _ => false,
@@ -546,5 +651,7 @@ struct Cfg {
 
 crate::register_cop!("Lint/Void", |cfg| {
     let c: Cfg = cfg.typed("Lint/Void");
-    Some(Box::new(Void::new(c.check_for_methods_with_no_side_effects)))
+    Some(Box::new(Void::new(
+        c.check_for_methods_with_no_side_effects,
+    )))
 });

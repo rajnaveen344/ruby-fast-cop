@@ -8,12 +8,18 @@ use std::collections::HashSet;
 pub struct LiteralAsCondition;
 
 impl LiteralAsCondition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for LiteralAsCondition {
-    fn name(&self) -> &'static str { "Lint/LiteralAsCondition" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/LiteralAsCondition"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = LiteralConditionVisitor {
@@ -45,7 +51,9 @@ impl<'a> LiteralConditionVisitor<'a> {
             Node::CallNode { .. } => {
                 let call = condition.as_call_node().unwrap();
                 if node_name!(call) == "!" {
-                    if let Some(recv) = call.receiver() { self.check_condition(&recv); }
+                    if let Some(recv) = call.receiver() {
+                        self.check_condition(&recv);
+                    }
                 } else if is_literal(condition) {
                     self.add_offense(condition);
                 }
@@ -53,12 +61,19 @@ impl<'a> LiteralConditionVisitor<'a> {
             Node::ParenthesesNode { .. } => {
                 if let Some(body) = condition.as_parentheses_node().unwrap().body() {
                     if let Node::StatementsNode { .. } = &body {
-                        let stmts: Vec<_> = body.as_statements_node().unwrap().body().iter().collect();
-                        if stmts.len() == 1 { self.check_condition(&stmts[0]); }
+                        let stmts: Vec<_> =
+                            body.as_statements_node().unwrap().body().iter().collect();
+                        if stmts.len() == 1 {
+                            self.check_condition(&stmts[0]);
+                        }
                     }
                 }
             }
-            _ => { if is_literal(condition) { self.add_offense(condition); } }
+            _ => {
+                if is_literal(condition) {
+                    self.add_offense(condition);
+                }
+            }
         }
     }
 
@@ -68,13 +83,22 @@ impl<'a> LiteralConditionVisitor<'a> {
 
     fn add_offense_with_correction(&mut self, node: &Node, correction: Option<Correction>) {
         let loc = node.location();
-        if !self.reported.insert(loc.start_offset()) { return; }
+        if !self.reported.insert(loc.start_offset()) {
+            return;
+        }
         let mut offense = self.ctx.offense_with_range(
             "Lint/LiteralAsCondition",
-            &format!("Literal `{}` appeared as a condition.", &self.ctx.source[loc.start_offset()..loc.end_offset()]),
-            Severity::Warning, loc.start_offset(), loc.end_offset(),
+            &format!(
+                "Literal `{}` appeared as a condition.",
+                &self.ctx.source[loc.start_offset()..loc.end_offset()]
+            ),
+            Severity::Warning,
+            loc.start_offset(),
+            loc.end_offset(),
         );
-        if let Some(c) = correction { offense = offense.with_correction(c); }
+        if let Some(c) = correction {
+            offense = offense.with_correction(c);
+        }
         self.offenses.push(offense);
     }
 }
@@ -98,13 +122,15 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
                 if is_truthy_literal(&left) && is_truthy_literal(&right) {
                     // Both sides truthy literal → `if LITERAL && LITERAL; body; end` → `body`
                     // Single-pass: replace whole if with then_src.
-                    let then_src = statements_source(&node.statements(), self.ctx.source).to_string();
+                    let then_src =
+                        statements_source(&node.statements(), self.ctx.source).to_string();
                     let c = Correction::replace(
                         node.location().start_offset(),
                         node.location().end_offset(),
                         &then_src,
                     );
-                    self.if_level_corrections.insert(left.location().start_offset(), c);
+                    self.if_level_corrections
+                        .insert(left.location().start_offset(), c);
                 }
                 // For `1 && non_literal`: and_or_replacement handles it (replace and-node with rhs).
             }
@@ -130,9 +156,14 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
         let pred = node.predicate();
         if !matches!(&pred, Node::TrueNode { .. }) {
             let body_src = postloop_body_source(&node.statements(), self.ctx.source);
-            let correction = compute_loop_correction(node.location().start_offset(),
-                node.location().end_offset(), &pred, /*invert=*/false,
-                node.is_begin_modifier(), &body_src);
+            let correction = compute_loop_correction(
+                node.location().start_offset(),
+                node.location().end_offset(),
+                &pred,
+                /*invert=*/ false,
+                node.is_begin_modifier(),
+                &body_src,
+            );
             if correction.is_some() {
                 self.add_offense_with_correction(&pred, correction);
             } else {
@@ -146,9 +177,14 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
         let pred = node.predicate();
         if !matches!(&pred, Node::FalseNode { .. }) {
             let body_src = postloop_body_source(&node.statements(), self.ctx.source);
-            let correction = compute_loop_correction(node.location().start_offset(),
-                node.location().end_offset(), &pred, /*invert=*/true,
-                node.is_begin_modifier(), &body_src);
+            let correction = compute_loop_correction(
+                node.location().start_offset(),
+                node.location().end_offset(),
+                &pred,
+                /*invert=*/ true,
+                node.is_begin_modifier(),
+                &body_src,
+            );
             if correction.is_some() {
                 self.add_offense_with_correction(&pred, correction);
             } else {
@@ -160,12 +196,16 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
 
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode) {
         if let Some(predicate) = node.predicate() {
-            if is_literal(&predicate) { self.add_offense(&predicate); }
+            if is_literal(&predicate) {
+                self.add_offense(&predicate);
+            }
         } else {
             for cond in node.conditions().iter() {
                 if let Node::WhenNode { .. } = &cond {
                     for wc in cond.as_when_node().unwrap().conditions().iter() {
-                        if is_literal(&wc) { self.add_offense(&wc); }
+                        if is_literal(&wc) {
+                            self.add_offense(&wc);
+                        }
                     }
                 }
             }
@@ -185,7 +225,9 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         if node_name!(node) == "!" {
             if let Some(recv) = node.receiver() {
-                if is_literal(&recv) { self.add_offense(&recv); }
+                if is_literal(&recv) {
+                    self.add_offense(&recv);
+                }
             }
         }
         ruby_prism::visit_call_node(self, node);
@@ -195,10 +237,18 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
         let left = node.left();
         if is_truthy_literal(&left) {
             // Check if we have a precomputed if-level correction for this literal.
-            let correction = if let Some(if_corr) = self.if_level_corrections.remove(&left.location().start_offset()) {
+            let correction = if let Some(if_corr) = self
+                .if_level_corrections
+                .remove(&left.location().start_offset())
+            {
                 Some(if_corr)
             } else {
-                and_or_replacement(&node.right(), node.location().start_offset(), node.location().end_offset(), self.ctx.source)
+                and_or_replacement(
+                    &node.right(),
+                    node.location().start_offset(),
+                    node.location().end_offset(),
+                    self.ctx.source,
+                )
             };
             self.add_offense_with_correction(&left, correction);
         } else if is_literal(&left) {
@@ -211,10 +261,18 @@ impl Visit<'_> for LiteralConditionVisitor<'_> {
         let left = node.left();
         if is_falsey_literal(&left) {
             // Check if we have a precomputed if-level correction for this literal.
-            let correction = if let Some(if_corr) = self.if_level_corrections.remove(&left.location().start_offset()) {
+            let correction = if let Some(if_corr) = self
+                .if_level_corrections
+                .remove(&left.location().start_offset())
+            {
                 Some(if_corr)
             } else {
-                and_or_replacement(&node.right(), node.location().start_offset(), node.location().end_offset(), self.ctx.source)
+                and_or_replacement(
+                    &node.right(),
+                    node.location().start_offset(),
+                    node.location().end_offset(),
+                    self.ctx.source,
+                )
             };
             self.add_offense_with_correction(&left, correction);
         } else if is_literal(&left) {
@@ -235,12 +293,16 @@ fn is_falsey_literal(node: &Node) -> bool {
     matches!(node, Node::FalseNode { .. } | Node::NilNode { .. })
 }
 
-fn and_or_replacement(rhs: &Node, node_start: usize, node_end: usize, source: &str) -> Option<Correction> {
+fn and_or_replacement(
+    rhs: &Node,
+    node_start: usize,
+    node_end: usize,
+    source: &str,
+) -> Option<Correction> {
     // Skip if rhs is return/break/next (can produce void value error)
-    if matches!(rhs,
-        Node::ReturnNode { .. }
-        | Node::BreakNode { .. }
-        | Node::NextNode { .. }
+    if matches!(
+        rhs,
+        Node::ReturnNode { .. } | Node::BreakNode { .. } | Node::NextNode { .. }
     ) {
         return None;
     }
@@ -253,25 +315,35 @@ fn and_or_replacement(rhs: &Node, node_start: usize, node_end: usize, source: &s
 /// we want just the inner statements joined with \n (matches RuboCop's
 /// `body.child_nodes.map(&:source).join("\n")`).
 fn postloop_body_source(stmts: &Option<ruby_prism::StatementsNode>, source: &str) -> String {
-    let s = match stmts { Some(s) => s, None => return String::new() };
+    let s = match stmts {
+        Some(s) => s,
+        None => return String::new(),
+    };
     // Walk children: if a single BeginNode, drill into its statements.
     let body: Vec<_> = s.body().iter().collect();
     if body.len() == 1 {
         if let Some(begin) = body[0].as_begin_node() {
             if let Some(inner) = begin.statements() {
-                let parts: Vec<String> = inner.body().iter().map(|c| {
-                    let l = c.location();
-                    source[l.start_offset()..l.end_offset()].to_string()
-                }).collect();
+                let parts: Vec<String> = inner
+                    .body()
+                    .iter()
+                    .map(|c| {
+                        let l = c.location();
+                        source[l.start_offset()..l.end_offset()].to_string()
+                    })
+                    .collect();
                 return parts.join("\n");
             }
             return String::new();
         }
     }
-    let parts: Vec<String> = body.iter().map(|c| {
-        let l = c.location();
-        source[l.start_offset()..l.end_offset()].to_string()
-    }).collect();
+    let parts: Vec<String> = body
+        .iter()
+        .map(|c| {
+            let l = c.location();
+            source[l.start_offset()..l.end_offset()].to_string()
+        })
+        .collect();
     parts.join("\n")
 }
 
@@ -282,19 +354,29 @@ fn postloop_body_source(stmts: &Option<ruby_prism::StatementsNode>, source: &str
 ///   - until truthy → remove whole node (replace with "")
 /// `invert=true` for until.
 fn compute_loop_correction(
-    node_start: usize, node_end: usize, pred: &Node, invert: bool,
-    is_postloop: bool, body_src: &str,
+    node_start: usize,
+    node_end: usize,
+    pred: &Node,
+    invert: bool,
+    is_postloop: bool,
+    body_src: &str,
 ) -> Option<Correction> {
     let truthy = is_truthy_literal(pred);
     let falsey = is_falsey_literal(pred);
-    if !truthy && !falsey { return None; }
+    if !truthy && !falsey {
+        return None;
+    }
     let pred_loc = pred.location();
     // For while: keep when truthy (replace cond with "true"), drop when falsey.
     // For until: keep when falsey (replace cond with "false"), drop when truthy.
     let keep = if invert { falsey } else { truthy };
     if keep {
         let lit = if invert { "false" } else { "true" };
-        Some(Correction::replace(pred_loc.start_offset(), pred_loc.end_offset(), lit))
+        Some(Correction::replace(
+            pred_loc.start_offset(),
+            pred_loc.end_offset(),
+            lit,
+        ))
     } else if is_postloop {
         // Postloop drop: replacement = body source (inner stmts of begin..end).
         // Defer if body_src wasn't successfully extracted (statements() returned None).
@@ -370,7 +452,8 @@ fn compute_if_correction(
             match node.subsequent() {
                 Some(sub) => {
                     if let Some(en) = sub.as_else_node() {
-                        let else_src = statements_source_with_trailing_comment(&en.statements(), source);
+                        let else_src =
+                            statements_source_with_trailing_comment(&en.statements(), source);
                         format!("else\n  {}\nend", else_src)
                     } else {
                         // subsequent is another elsif — complex chain, skip
@@ -440,16 +523,33 @@ fn compute_unless_correction(
 
 fn is_literal(node: &Node) -> bool {
     match node {
-        Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::RationalNode { .. }
-        | Node::ImaginaryNode { .. } | Node::StringNode { .. } | Node::SymbolNode { .. }
-        | Node::RegularExpressionNode { .. } | Node::TrueNode { .. } | Node::FalseNode { .. }
-        | Node::NilNode { .. } | Node::SourceLineNode { .. } | Node::SourceFileNode { .. }
-        | Node::SourceEncodingNode { .. } | Node::RangeNode { .. }
+        Node::IntegerNode { .. }
+        | Node::FloatNode { .. }
+        | Node::RationalNode { .. }
+        | Node::ImaginaryNode { .. }
+        | Node::StringNode { .. }
+        | Node::SymbolNode { .. }
+        | Node::RegularExpressionNode { .. }
+        | Node::TrueNode { .. }
+        | Node::FalseNode { .. }
+        | Node::NilNode { .. }
+        | Node::SourceLineNode { .. }
+        | Node::SourceFileNode { .. }
+        | Node::SourceEncodingNode { .. }
+        | Node::RangeNode { .. }
         | Node::InterpolatedSymbolNode { .. } => true,
-        Node::InterpolatedStringNode { .. } | Node::InterpolatedRegularExpressionNode { .. } => false,
-        Node::ArrayNode { .. } => node.as_array_node().unwrap().elements().iter().all(|e| is_literal(&e)),
+        Node::InterpolatedStringNode { .. } | Node::InterpolatedRegularExpressionNode { .. } => {
+            false
+        }
+        Node::ArrayNode { .. } => node
+            .as_array_node()
+            .unwrap()
+            .elements()
+            .iter()
+            .all(|e| is_literal(&e)),
         Node::HashNode { .. } => node.as_hash_node().unwrap().elements().iter().all(|e| {
-            e.as_assoc_node().map_or(false, |a| is_literal(&a.key()) && is_literal(&a.value()))
+            e.as_assoc_node()
+                .map_or(false, |a| is_literal(&a.key()) && is_literal(&a.value()))
         }),
         _ => false,
     }
@@ -457,14 +557,17 @@ fn is_literal(node: &Node) -> bool {
 
 fn has_match_var_pattern(case_match: &ruby_prism::CaseMatchNode) -> bool {
     case_match.conditions().iter().any(|cond| {
-        matches!(&cond, Node::InNode { .. }) && pattern_has_match_var(&cond.as_in_node().unwrap().pattern())
+        matches!(&cond, Node::InNode { .. })
+            && pattern_has_match_var(&cond.as_in_node().unwrap().pattern())
     })
 }
 
 fn pattern_has_match_var(pattern: &Node) -> bool {
     match pattern {
         Node::LocalVariableTargetNode { .. } | Node::CapturePatternNode { .. } => true,
-        Node::PinnedVariableNode { .. } | Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. } => false,
+        Node::PinnedVariableNode { .. }
+        | Node::ConstantReadNode { .. }
+        | Node::ConstantPathNode { .. } => false,
         Node::ArrayPatternNode { .. } => {
             let arr = pattern.as_array_pattern_node().unwrap();
             arr.requireds().iter().any(|r| pattern_has_match_var(&r))
@@ -477,23 +580,39 @@ fn pattern_has_match_var(pattern: &Node) -> bool {
         }
         Node::HashPatternNode { .. } => {
             let hash = pattern.as_hash_pattern_node().unwrap();
-            hash.elements().iter().any(|e|
-                e.as_assoc_node().map_or(false, |a| pattern_has_match_var(&a.value())))
-                || hash.rest().is_some()
+            hash.elements().iter().any(|e| {
+                e.as_assoc_node()
+                    .map_or(false, |a| pattern_has_match_var(&a.value()))
+            }) || hash.rest().is_some()
         }
         Node::AlternationPatternNode { .. } => {
             let alt = pattern.as_alternation_pattern_node().unwrap();
             pattern_has_match_var(&alt.left()) || pattern_has_match_var(&alt.right())
         }
-        Node::SplatNode { .. } => pattern.as_splat_node().unwrap().expression()
+        Node::SplatNode { .. } => pattern
+            .as_splat_node()
+            .unwrap()
+            .expression()
             .map_or(true, |e| pattern_has_match_var(&e)),
-        Node::IntegerNode { .. } | Node::FloatNode { .. } | Node::StringNode { .. }
-        | Node::SymbolNode { .. } | Node::NilNode { .. } | Node::TrueNode { .. }
-        | Node::FalseNode { .. } | Node::RangeNode { .. } | Node::RegularExpressionNode { .. }
-        | Node::InterpolatedStringNode { .. } | Node::InterpolatedSymbolNode { .. }
-        | Node::LambdaNode { .. } | Node::ImaginaryNode { .. } | Node::RationalNode { .. }
-        | Node::ArrayNode { .. } | Node::HashNode { .. } | Node::SourceFileNode { .. }
-        | Node::SourceLineNode { .. } | Node::SourceEncodingNode { .. } => false,
+        Node::IntegerNode { .. }
+        | Node::FloatNode { .. }
+        | Node::StringNode { .. }
+        | Node::SymbolNode { .. }
+        | Node::NilNode { .. }
+        | Node::TrueNode { .. }
+        | Node::FalseNode { .. }
+        | Node::RangeNode { .. }
+        | Node::RegularExpressionNode { .. }
+        | Node::InterpolatedStringNode { .. }
+        | Node::InterpolatedSymbolNode { .. }
+        | Node::LambdaNode { .. }
+        | Node::ImaginaryNode { .. }
+        | Node::RationalNode { .. }
+        | Node::ArrayNode { .. }
+        | Node::HashNode { .. }
+        | Node::SourceFileNode { .. }
+        | Node::SourceLineNode { .. }
+        | Node::SourceEncodingNode { .. } => false,
         _ => true,
     }
 }

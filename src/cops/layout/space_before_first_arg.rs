@@ -20,20 +20,30 @@ pub struct SpaceBeforeFirstArg {
 
 impl Default for SpaceBeforeFirstArg {
     fn default() -> Self {
-        Self { allow_for_alignment: true }
+        Self {
+            allow_for_alignment: true,
+        }
     }
 }
 
 impl SpaceBeforeFirstArg {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     pub fn with_config(allow_for_alignment: bool) -> Self {
-        Self { allow_for_alignment }
+        Self {
+            allow_for_alignment,
+        }
     }
 }
 
 impl Cop for SpaceBeforeFirstArg {
-    fn name(&self) -> &'static str { "Layout/SpaceBeforeFirstArg" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Layout/SpaceBeforeFirstArg"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let idx = AlignmentIndex::build(ctx.source);
@@ -67,19 +77,21 @@ impl<'a, 'b> Visitor<'a, 'b> {
         // `regular_method_call_with_arguments?`: has arguments, not operator, not setter.
         let Some(args) = node.arguments() else { return };
         let arg_vec = args.arguments();
-        let Some(first_arg) = arg_vec.iter().next() else { return };
+        let Some(first_arg) = arg_vec.iter().next() else {
+            return;
+        };
         // `node.parenthesized?`: has `(` opener.
         if node.opening_loc().is_some() {
             return;
         }
-        let Some(sel) = node.message_loc() else { return };
+        let Some(sel) = node.message_loc() else {
+            return;
+        };
         let sel_text = &self.ctx.source[sel.start_offset()..sel.end_offset()];
         let method_name = node_name!(node);
         let method_name = method_name.as_ref();
         // Operator method (`+`, `-`, etc.): any non-alnum-underscore selector. Skip.
-        if !sel_text.is_empty()
-            && sel_text.chars().all(|c| !c.is_alphanumeric() && c != '_')
-        {
+        if !sel_text.is_empty() && sel_text.chars().all(|c| !c.is_alphanumeric() && c != '_') {
             return;
         }
         // Setter: name ends with `=` (and selector isn't `==`/`!=`/etc).
@@ -135,7 +147,8 @@ impl<'a, 'b> Visitor<'a, 'b> {
                     line: arg_line,
                     column: arg_col,
                     last_column: arg_end_col,
-                    source: &self.ctx.source[arg_start..arg_start + self.arg_token_length(&first_arg) as usize],
+                    source: &self.ctx.source
+                        [arg_start..arg_start + self.arg_token_length(&first_arg) as usize],
                 };
                 if aligned_with_something(self.idx, range) {
                     return;
@@ -187,10 +200,16 @@ struct Cfg {
     allow_for_alignment: bool,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { allow_for_alignment: true } }
+    fn default() -> Self {
+        Self {
+            allow_for_alignment: true,
+        }
+    }
 }
 
 crate::register_cop!("Layout/SpaceBeforeFirstArg", |cfg| {
     let c: Cfg = cfg.typed("Layout/SpaceBeforeFirstArg");
-    Some(Box::new(SpaceBeforeFirstArg::with_config(c.allow_for_alignment)))
+    Some(Box::new(SpaceBeforeFirstArg::with_config(
+        c.allow_for_alignment,
+    )))
 });

@@ -10,7 +10,9 @@ const MSG: &str = "Use parentheses in the method call to avoid confusion about p
 pub struct RequireParentheses;
 
 impl RequireParentheses {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 fn is_operator_keyword(node: &ruby_prism::Node) -> bool {
@@ -29,14 +31,20 @@ fn is_operator_keyword(node: &ruby_prism::Node) -> bool {
 
 fn is_ternary_if(node: &ruby_prism::Node) -> bool {
     if let Some(if_node) = node.as_if_node() {
-        return if_node.then_keyword_loc().map_or(false, |loc| loc.as_slice() == b"?");
+        return if_node
+            .then_keyword_loc()
+            .map_or(false, |loc| loc.as_slice() == b"?");
     }
     false
 }
 
 impl Cop for RequireParentheses {
-    fn name(&self) -> &'static str { "Lint/RequireParentheses" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RequireParentheses"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // Must not be parenthesized
@@ -57,9 +65,31 @@ impl Cop for RequireParentheses {
         let is_assignment = method.ends_with('=');
         let is_operator = {
             let m = method.as_ref();
-            matches!(m, "[]" | "[]=" | "+" | "-" | "*" | "/" | "%" | "**"
-                | "==" | "!=" | "===" | "<" | ">" | "<=" | ">=" | "<=>"
-                | "&" | "|" | "^" | "<<" | ">>" | "=~" | "!~")
+            matches!(
+                m,
+                "[]" | "[]="
+                    | "+"
+                    | "-"
+                    | "*"
+                    | "/"
+                    | "%"
+                    | "**"
+                    | "=="
+                    | "!="
+                    | "==="
+                    | "<"
+                    | ">"
+                    | "<="
+                    | ">="
+                    | "<=>"
+                    | "&"
+                    | "|"
+                    | "^"
+                    | "<<"
+                    | ">>"
+                    | "=~"
+                    | "!~"
+            )
         };
 
         let first_arg = &arg_list[0];
@@ -79,7 +109,11 @@ impl Cop for RequireParentheses {
             let cond_end = if_node.predicate().location().end_offset();
             let start = node.location().start_offset();
             return vec![ctx.offense_with_range(
-                "Lint/RequireParentheses", MSG, Severity::Warning, start, cond_end,
+                "Lint/RequireParentheses",
+                MSG,
+                Severity::Warning,
+                start,
+                cond_end,
             )];
         }
 
@@ -101,4 +135,6 @@ impl Cop for RequireParentheses {
     }
 }
 
-crate::register_cop!("Lint/RequireParentheses", |_cfg| Some(Box::new(RequireParentheses::new())));
+crate::register_cop!("Lint/RequireParentheses", |_cfg| Some(Box::new(
+    RequireParentheses::new()
+)));

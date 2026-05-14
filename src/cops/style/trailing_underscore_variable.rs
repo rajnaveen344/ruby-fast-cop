@@ -33,11 +33,7 @@ impl Cop for TrailingUnderscoreVariable {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             ctx,
             allow_named: self.allow_named,
@@ -64,15 +60,26 @@ impl Visit<'_> for Visitor<'_> {
 impl<'a> Visitor<'a> {
     fn process_multi_write(&mut self, node: &ruby_prism::MultiWriteNode) {
         let targets = collect_targets_mw(node);
-        let node_source = self.node_src(node.location().start_offset(), node.location().end_offset());
+        let node_source =
+            self.node_src(node.location().start_offset(), node.location().end_offset());
 
         // Main node offense
         if let Some((range_start, range_end)) = self.find_main_offense_range_mw(node, &targets) {
-            let good_code = remove_range(&node_source, range_start - node.location().start_offset(),
-                                          range_end - node.location().start_offset());
-            let msg = format!("Do not use trailing `_`s in parallel assignment. Prefer `{}`.", good_code);
+            let good_code = remove_range(
+                &node_source,
+                range_start - node.location().start_offset(),
+                range_end - node.location().start_offset(),
+            );
+            let msg = format!(
+                "Do not use trailing `_`s in parallel assignment. Prefer `{}`.",
+                good_code
+            );
             let offense = self.ctx.offense_with_range(
-                COP_NAME, &msg, Severity::Convention, range_start, range_end,
+                COP_NAME,
+                &msg,
+                Severity::Convention,
+                range_start,
+                range_end,
             );
             let correction = Correction::delete(range_start, range_end);
             self.offenses.push(offense.with_correction(correction));
@@ -82,21 +89,39 @@ impl<'a> Visitor<'a> {
         self.process_children_offenses(node, &targets);
     }
 
-    fn process_children_offenses(&mut self, parent_mw: &ruby_prism::MultiWriteNode, targets: &[Node]) {
+    fn process_children_offenses(
+        &mut self,
+        parent_mw: &ruby_prism::MultiWriteNode,
+        targets: &[Node],
+    ) {
         for target in targets {
             if let Some(mt) = target.as_multi_target_node() {
                 let sub_targets = collect_targets_mt(&mt);
 
-                if let Some((range_start, range_end)) = self.find_nested_offense_range(&mt, &sub_targets) {
+                if let Some((range_start, range_end)) =
+                    self.find_nested_offense_range(&mt, &sub_targets)
+                {
                     // For nested offenses, the message references the PARENT multi-write node
                     // with this specific nested range removed
-                    let parent_src = self.node_src(parent_mw.location().start_offset(), parent_mw.location().end_offset());
-                    let good_code = remove_range(&parent_src,
-                                                  range_start - parent_mw.location().start_offset(),
-                                                  range_end - parent_mw.location().start_offset());
-                    let msg = format!("Do not use trailing `_`s in parallel assignment. Prefer `{}`.", good_code);
+                    let parent_src = self.node_src(
+                        parent_mw.location().start_offset(),
+                        parent_mw.location().end_offset(),
+                    );
+                    let good_code = remove_range(
+                        &parent_src,
+                        range_start - parent_mw.location().start_offset(),
+                        range_end - parent_mw.location().start_offset(),
+                    );
+                    let msg = format!(
+                        "Do not use trailing `_`s in parallel assignment. Prefer `{}`.",
+                        good_code
+                    );
                     let offense = self.ctx.offense_with_range(
-                        COP_NAME, &msg, Severity::Convention, range_start, range_end,
+                        COP_NAME,
+                        &msg,
+                        Severity::Convention,
+                        range_start,
+                        range_end,
                     );
                     let correction = Correction::delete(range_start, range_end);
                     self.offenses.push(offense.with_correction(correction));
@@ -109,19 +134,37 @@ impl<'a> Visitor<'a> {
         }
     }
 
-    fn process_nested_children(&mut self, parent_mw: &ruby_prism::MultiWriteNode, targets: &[Node]) {
+    fn process_nested_children(
+        &mut self,
+        parent_mw: &ruby_prism::MultiWriteNode,
+        targets: &[Node],
+    ) {
         for target in targets {
             if let Some(mt) = target.as_multi_target_node() {
                 let sub_targets = collect_targets_mt(&mt);
 
-                if let Some((range_start, range_end)) = self.find_nested_offense_range(&mt, &sub_targets) {
-                    let parent_src = self.node_src(parent_mw.location().start_offset(), parent_mw.location().end_offset());
-                    let good_code = remove_range(&parent_src,
-                                                  range_start - parent_mw.location().start_offset(),
-                                                  range_end - parent_mw.location().start_offset());
-                    let msg = format!("Do not use trailing `_`s in parallel assignment. Prefer `{}`.", good_code);
+                if let Some((range_start, range_end)) =
+                    self.find_nested_offense_range(&mt, &sub_targets)
+                {
+                    let parent_src = self.node_src(
+                        parent_mw.location().start_offset(),
+                        parent_mw.location().end_offset(),
+                    );
+                    let good_code = remove_range(
+                        &parent_src,
+                        range_start - parent_mw.location().start_offset(),
+                        range_end - parent_mw.location().start_offset(),
+                    );
+                    let msg = format!(
+                        "Do not use trailing `_`s in parallel assignment. Prefer `{}`.",
+                        good_code
+                    );
                     let offense = self.ctx.offense_with_range(
-                        COP_NAME, &msg, Severity::Convention, range_start, range_end,
+                        COP_NAME,
+                        &msg,
+                        Severity::Convention,
+                        range_start,
+                        range_end,
                     );
                     let correction = Correction::delete(range_start, range_end);
                     self.offenses.push(offense.with_correction(correction));
@@ -132,7 +175,11 @@ impl<'a> Visitor<'a> {
         }
     }
 
-    fn find_main_offense_range_mw(&self, node: &ruby_prism::MultiWriteNode, targets: &[Node]) -> Option<(usize, usize)> {
+    fn find_main_offense_range_mw(
+        &self,
+        node: &ruby_prism::MultiWriteNode,
+        targets: &[Node],
+    ) -> Option<(usize, usize)> {
         let first_offense_idx = self.find_first_offense_idx(targets)?;
 
         if first_offense_idx == 0 {
@@ -163,7 +210,11 @@ impl<'a> Visitor<'a> {
         }
     }
 
-    fn find_nested_offense_range(&self, mt: &ruby_prism::MultiTargetNode, targets: &[Node]) -> Option<(usize, usize)> {
+    fn find_nested_offense_range(
+        &self,
+        mt: &ruby_prism::MultiTargetNode,
+        targets: &[Node],
+    ) -> Option<(usize, usize)> {
         let first_offense_idx = self.find_first_offense_idx(targets)?;
 
         let offense_start = targets[first_offense_idx].location().start_offset();
@@ -214,7 +265,10 @@ impl<'a> Visitor<'a> {
         match node {
             Node::LocalVariableTargetNode { .. } => {
                 let name = String::from_utf8_lossy(
-                    node.as_local_variable_target_node().unwrap().name().as_slice(),
+                    node.as_local_variable_target_node()
+                        .unwrap()
+                        .name()
+                        .as_slice(),
                 );
                 if self.allow_named && name != "_" && name.starts_with('_') {
                     return false;
@@ -273,7 +327,8 @@ impl<'a> Visitor<'a> {
 }
 
 fn collect_targets_mw<'pr>(node: &ruby_prism::MultiWriteNode<'pr>) -> Vec<Node<'pr>> {
-    node.lefts().iter()
+    node.lefts()
+        .iter()
         .chain(node.rest().into_iter())
         .chain(node.rights().iter())
         .filter(|n| !matches!(n, Node::ImplicitRestNode { .. }))
@@ -281,7 +336,8 @@ fn collect_targets_mw<'pr>(node: &ruby_prism::MultiWriteNode<'pr>) -> Vec<Node<'
 }
 
 fn collect_targets_mt<'pr>(node: &ruby_prism::MultiTargetNode<'pr>) -> Vec<Node<'pr>> {
-    node.lefts().iter()
+    node.lefts()
+        .iter()
         .chain(node.rest().into_iter())
         .chain(node.rights().iter())
         .filter(|n| !matches!(n, Node::ImplicitRestNode { .. }))
@@ -317,12 +373,20 @@ fn scan_back_past_comma_space(source: &str, offset: usize) -> usize {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { allow_named_underscore_variables: bool }
+struct Cfg {
+    allow_named_underscore_variables: bool,
+}
 impl Default for Cfg {
-    fn default() -> Self { Self { allow_named_underscore_variables: true } }
+    fn default() -> Self {
+        Self {
+            allow_named_underscore_variables: true,
+        }
+    }
 }
 
 crate::register_cop!("Style/TrailingUnderscoreVariable", |cfg| {
     let c: Cfg = cfg.typed("Style/TrailingUnderscoreVariable");
-    Some(Box::new(TrailingUnderscoreVariable::new(c.allow_named_underscore_variables)))
+    Some(Box::new(TrailingUnderscoreVariable::new(
+        c.allow_named_underscore_variables,
+    )))
 });

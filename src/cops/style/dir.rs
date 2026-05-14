@@ -114,7 +114,8 @@ impl Cop for Dir {
                 let start = node.location().start_offset();
                 let end = node.location().end_offset();
                 let correction = Correction::replace(start, end, "__dir__".to_string());
-                return vec![ctx.offense_with_range(self.name(), MSG, self.severity(), start, end)
+                return vec![ctx
+                    .offense_with_range(self.name(), MSG, self.severity(), start, end)
                     .with_correction(correction)];
             }
         }
@@ -137,7 +138,8 @@ impl Cop for Dir {
                 let start = node.location().start_offset();
                 let end = node.location().end_offset();
                 let correction = Correction::replace(start, end, "__dir__".to_string());
-                return vec![ctx.offense_with_range(self.name(), MSG, self.severity(), start, end)
+                return vec![ctx
+                    .offense_with_range(self.name(), MSG, self.severity(), start, end)
                     .with_correction(correction)];
             }
         }

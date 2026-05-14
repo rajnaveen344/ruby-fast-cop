@@ -30,7 +30,10 @@ pub struct EmptyLinesAroundAccessModifier {
 
 impl EmptyLinesAroundAccessModifier {
     pub fn new(style: EnforcedStyle, block_body_empty_lines: Option<bool>) -> Self {
-        Self { style, block_body_empty_lines }
+        Self {
+            style,
+            block_body_empty_lines,
+        }
     }
 }
 
@@ -194,14 +197,24 @@ impl Cop for EmptyLinesAroundAccessModifier {
             match self.style {
                 EnforcedStyle::Around => {
                     self.check_around(
-                        modifier, &lines, &collector.class_ranges, &collector.block_ranges,
-                        source, ctx, &mut offenses,
+                        modifier,
+                        &lines,
+                        &collector.class_ranges,
+                        &collector.block_ranges,
+                        source,
+                        ctx,
+                        &mut offenses,
                     );
                 }
                 EnforcedStyle::OnlyBefore => {
                     self.check_only_before(
-                        modifier, &lines, &collector.class_ranges, &collector.block_ranges,
-                        source, ctx, &mut offenses,
+                        modifier,
+                        &lines,
+                        &collector.class_ranges,
+                        &collector.block_ranges,
+                        source,
+                        ctx,
+                        &mut offenses,
                     );
                 }
             }
@@ -222,8 +235,12 @@ impl EmptyLinesAroundAccessModifier {
         ctx: &CheckContext,
         offenses: &mut Vec<Offense>,
     ) {
-        let is_at_class_start = class_ranges.iter().any(|(f, _)| modifier.first_line == f + 1);
-        let is_at_block_start = block_ranges.iter().any(|(f, _)| modifier.first_line == f + 1);
+        let is_at_class_start = class_ranges
+            .iter()
+            .any(|(f, _)| modifier.first_line == f + 1);
+        let is_at_block_start = block_ranges
+            .iter()
+            .any(|(f, _)| modifier.first_line == f + 1);
         let is_at_scope_start = is_at_class_start || is_at_block_start;
 
         let prev_empty = if is_at_scope_start {
@@ -233,8 +250,12 @@ impl EmptyLinesAroundAccessModifier {
         };
 
         // body_end only checks class/module/sclass, NOT blocks (per RuboCop)
-        let is_at_class_end = class_ranges.iter().any(|(_, l)| modifier.last_line == l - 1);
-        let is_at_block_end = block_ranges.iter().any(|(_, l)| modifier.last_line == l - 1);
+        let is_at_class_end = class_ranges
+            .iter()
+            .any(|(_, l)| modifier.last_line == l - 1);
+        let is_at_block_end = block_ranges
+            .iter()
+            .any(|(_, l)| modifier.last_line == l - 1);
 
         let next_empty = if is_at_class_end {
             true
@@ -320,8 +341,12 @@ impl EmptyLinesAroundAccessModifier {
         ctx: &CheckContext,
         offenses: &mut Vec<Offense>,
     ) {
-        let is_at_scope_start = class_ranges.iter().any(|(f, _)| modifier.first_line == f + 1)
-            || block_ranges.iter().any(|(f, _)| modifier.first_line == f + 1);
+        let is_at_scope_start = class_ranges
+            .iter()
+            .any(|(f, _)| modifier.first_line == f + 1)
+            || block_ranges
+                .iter()
+                .any(|(f, _)| modifier.first_line == f + 1);
         let prev_empty = if is_at_scope_start {
             true
         } else {
@@ -332,7 +357,8 @@ impl EmptyLinesAroundAccessModifier {
         if modifier.is_special {
             if !prev_empty {
                 let msg = MSG_BEFORE_FOR_ONLY_BEFORE.replace("%MOD%", &modifier.name);
-                let loc = Location::from_offsets(source, modifier.start_offset, modifier.end_offset);
+                let loc =
+                    Location::from_offsets(source, modifier.start_offset, modifier.end_offset);
                 let offense = Offense::new(self.name(), &msg, self.severity(), loc, ctx.filename)
                     .with_correction(Correction::insert(
                         line_byte_offset(source, modifier.first_line),
@@ -345,8 +371,8 @@ impl EmptyLinesAroundAccessModifier {
 
         // For private/protected:
         // Check if next line is "end" — accept
-        let next_is_end = modifier.last_line < lines.len()
-            && lines[modifier.last_line].trim() == "end";
+        let next_is_end =
+            modifier.last_line < lines.len() && lines[modifier.last_line].trim() == "end";
         if next_is_end {
             return;
         }
@@ -393,14 +419,17 @@ fn previous_line_empty(lines: &[&str], send_line: usize) -> bool {
     true // start of file
 }
 
-
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct Cfg {
     enforced_style: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style: "around".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style: "around".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/EmptyLinesAroundAccessModifier", |cfg| {
@@ -410,9 +439,13 @@ crate::register_cop!("Layout/EmptyLinesAroundAccessModifier", |cfg| {
         _ => EnforcedStyle::Around,
     };
     // Read Layout/EmptyLinesAroundBlockBody.EnforcedStyle
-    let block_body_empty_lines = cfg.get_cop_config("Layout/EmptyLinesAroundBlockBody")
+    let block_body_empty_lines = cfg
+        .get_cop_config("Layout/EmptyLinesAroundBlockBody")
         .and_then(|c| c.raw.get("EnforcedStyle"))
         .and_then(|v| v.as_str())
         .map(|s| s == "empty_lines");
-    Some(Box::new(EmptyLinesAroundAccessModifier::new(style, block_body_empty_lines)))
+    Some(Box::new(EmptyLinesAroundAccessModifier::new(
+        style,
+        block_body_empty_lines,
+    )))
 });

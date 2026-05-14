@@ -27,6 +27,25 @@ AllowUnusedKeywordArguments = false
 IgnoreEmptyBlocks = true
 
 [[tests]]
+name = "registers_an_offense_for_unused_destructured_block_argument"
+source = '''
+items.sort_by { |(kls, jr)| jr.total }
+'''
+corrected = '''
+items.sort_by { |(_kls, jr)| jr.total }
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 18
+column_end = 21
+message = "Unused block argument - `kls`. If it's necessary, use `_` or `_kls` as an argument name to indicate that it won't be used."
+
+[tests.config]
+AllowUnusedKeywordArguments = false
+IgnoreEmptyBlocks = true
+
+[[tests]]
 name = "rubocopcoplintunusedblockargument_inspection_when_a_block_takes_multiple_arguments_and_all_arguments_are_used_accepts"
 source = '''
 obj.method { |foo, bar| stuff(foo, bar) }

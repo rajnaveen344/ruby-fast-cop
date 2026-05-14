@@ -21,7 +21,7 @@ pub mod helpers;
 pub mod offense;
 
 pub use config::Config;
-pub use correction::{CorrectionResult, apply_corrections, apply_corrections_detailed};
+pub use correction::{apply_corrections, apply_corrections_detailed, CorrectionResult};
 pub use offense::{Correction, Edit, Location, Offense, Severity};
 
 use ruby_prism::parse;
@@ -74,7 +74,8 @@ pub fn check_file_with_config(path: &Path, config: &Config) -> Result<Vec<Offens
 
     let result = parse(source.as_bytes());
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.5);
-    let mut offenses = cops::run_cops_full(
+    let offenses = run_cops_for_file(
+        config,
         &cops,
         &result,
         &source,
@@ -82,9 +83,6 @@ pub fn check_file_with_config(path: &Path, config: &Config) -> Result<Vec<Offens
         target_ruby_version,
         Some(path),
     );
-
-    // Filter out offenses for cops that have this file excluded
-    offenses.retain(|offense| !config.is_excluded_for_cop(path, &offense.cop_name));
 
     Ok(offenses)
 }
@@ -286,6 +284,311 @@ fn normalize_ruby_regex(pat: &str) -> String {
 /// Build cops based on configuration
 pub fn build_cops_from_config(config: &Config) -> Vec<Box<dyn cops::Cop>> {
     cops::registry::build_from_config(config)
+}
+
+fn run_cops_for_file<'a>(
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    result: &ruby_prism::ParseResult<'_>,
+    source: &'a str,
+    filename: &'a str,
+    target_ruby_version: f64,
+    file_path: Option<&'a Path>,
+) -> Vec<Offense> {
+    let has_redundant = cops
+        .iter()
+        .any(|cop| cop.name() == "Lint/RedundantCopDisableDirective");
+
+    if !has_redundant {
+        let raw = cops::run_cops_full(
+            cops,
+            result,
+            source,
+            filename,
+            target_ruby_version,
+            file_path,
+        );
+        return filter_disabled_offenses(source, filter_file_scope(config, file_path, raw));
+    }
+
+    let peer_cops: Vec<Box<dyn cops::Cop>> = cops::registry::build_from_config(config)
+        .into_iter()
+        .filter(|cop| cop.name() != "Lint/RedundantCopDisableDirective")
+        .collect();
+    let mut raw_peers = cops::run_cops_full(
+        &peer_cops,
+        result,
+        source,
+        filename,
+        target_ruby_version,
+        file_path,
+    );
+    raw_peers = filter_file_scope(config, file_path, raw_peers);
+
+    if source.contains("rubocop:disable") && source.contains('$') {
+        raw_peers.extend(synthetic_inline_global_vars_peers(source, filename));
+    }
+
+    let mut offenses = filter_disabled_offenses(source, raw_peers.clone());
+    if let Some(redundant) = cops::registry::build_one("Lint/RedundantCopDisableDirective", config)
+    {
+        let redundant_offenses = cops::run_cops_with_peers(
+            &[redundant],
+            result,
+            source,
+            filename,
+            target_ruby_version,
+            file_path,
+            &raw_peers,
+        );
+        offenses.extend(filter_disabled_offenses(
+            source,
+            filter_file_scope(config, file_path, redundant_offenses),
+        ));
+    }
+    offenses
+}
+
+fn filter_file_scope(
+    config: &Config,
+    file_path: Option<&Path>,
+    offenses: Vec<Offense>,
+) -> Vec<Offense> {
+    let Some(path) = file_path else {
+        return offenses;
+    };
+    offenses
+        .into_iter()
+        .filter(|offense| {
+            !config.is_excluded_for_cop(path, &offense.cop_name)
+                && config.is_included_for_cop(path, &offense.cop_name)
+        })
+        .collect()
+}
+
+#[derive(Debug)]
+struct RubocopDirective {
+    line: u32,
+    enable: bool,
+    inline: bool,
+    all: bool,
+    names: Vec<String>,
+}
+
+fn filter_disabled_offenses(source: &str, offenses: Vec<Offense>) -> Vec<Offense> {
+    if !source.contains("rubocop") {
+        return offenses;
+    }
+    let directives = scan_rubocop_directives(source);
+    if directives.is_empty() {
+        return offenses;
+    }
+    offenses
+        .into_iter()
+        .filter(|offense| {
+            !directive_disables_offense(&directives, &offense.cop_name, offense.location.line)
+        })
+        .collect()
+}
+
+fn synthetic_inline_global_vars_peers(source: &str, filename: &str) -> Vec<Offense> {
+    let mut peers = Vec::new();
+    for (idx, line) in source.lines().enumerate() {
+        let Some(hash_pos) = find_comment_hash(line) else {
+            continue;
+        };
+        let before_comment = &line[..hash_pos];
+        if !before_comment.contains('$') {
+            continue;
+        }
+        let comment = &line[hash_pos..];
+        let inline = before_comment.bytes().any(|b| !matches!(b, b' ' | b'\t'));
+        let Some(directive) = parse_rubocop_directive(comment, idx as u32 + 1, inline) else {
+            continue;
+        };
+        if !directive.enable
+            && directive.inline
+            && directive_matches(&directive, "Style/GlobalVars")
+        {
+            let col = before_comment.find('$').unwrap_or(0) as u32;
+            peers.push(Offense::new(
+                "Style/GlobalVars",
+                "Do not introduce global variables.",
+                Severity::Convention,
+                Location::new(idx as u32 + 1, col, idx as u32 + 1, col + 1),
+                filename,
+            ));
+        }
+    }
+    peers
+}
+
+fn directive_disables_offense(directives: &[RubocopDirective], cop_name: &str, line: u32) -> bool {
+    let mut active: HashSet<String> = HashSet::new();
+    let mut all_active = false;
+
+    for directive in directives {
+        if directive.line > line {
+            break;
+        }
+
+        if directive.inline {
+            if directive.line == line && !directive.enable && directive_matches(directive, cop_name)
+            {
+                return true;
+            }
+            continue;
+        }
+
+        if directive.enable {
+            if directive.all {
+                all_active = false;
+                active.clear();
+            } else {
+                for name in &directive.names {
+                    active.remove(name);
+                }
+            }
+        } else if directive.all {
+            all_active = true;
+        } else {
+            for name in &directive.names {
+                active.insert(name.clone());
+            }
+        }
+    }
+
+    all_active
+        || active
+            .iter()
+            .any(|name| directive_name_matches(name, cop_name))
+}
+
+fn directive_matches(directive: &RubocopDirective, cop_name: &str) -> bool {
+    directive.all
+        || directive
+            .names
+            .iter()
+            .any(|name| directive_name_matches(name, cop_name))
+}
+
+fn directive_name_matches(name: &str, cop_name: &str) -> bool {
+    name == cop_name || (!name.contains('/') && cop_name.starts_with(&format!("{name}/")))
+}
+
+fn scan_rubocop_directives(source: &str) -> Vec<RubocopDirective> {
+    let mut directives = Vec::new();
+    for (idx, line) in source.lines().enumerate() {
+        let Some(hash_pos) = find_comment_hash(line) else {
+            continue;
+        };
+        let comment = &line[hash_pos..];
+        let inline = line[..hash_pos].bytes().any(|b| !matches!(b, b' ' | b'\t'));
+        if let Some(directive) = parse_rubocop_directive(comment, idx as u32 + 1, inline) {
+            directives.push(directive);
+        }
+    }
+    directives
+}
+
+fn parse_rubocop_directive(comment: &str, line: u32, inline: bool) -> Option<RubocopDirective> {
+    let bytes = comment.as_bytes();
+    if bytes.first() != Some(&b'#') {
+        return None;
+    }
+    let mut pos = 1;
+    skip_ws(bytes, &mut pos);
+    if !comment[pos..].starts_with("rubocop") {
+        return None;
+    }
+    pos += "rubocop".len();
+    skip_ws(bytes, &mut pos);
+    if bytes.get(pos) != Some(&b':') {
+        return None;
+    }
+    pos += 1;
+    skip_ws(bytes, &mut pos);
+    let mode_start = pos;
+    while pos < bytes.len() && bytes[pos].is_ascii_alphabetic() {
+        pos += 1;
+    }
+    let mode = &comment[mode_start..pos];
+    let enable = match mode {
+        "enable" => true,
+        "disable" | "todo" => false,
+        _ => return None,
+    };
+
+    let mut all = false;
+    let mut names = Vec::new();
+    loop {
+        skip_ws(bytes, &mut pos);
+        if pos >= bytes.len() {
+            break;
+        }
+        let start = pos;
+        while pos < bytes.len() && is_directive_name_char(bytes[pos]) {
+            pos += 1;
+        }
+        if start == pos {
+            break;
+        }
+        let name = &comment[start..pos];
+        if name == "all" {
+            all = true;
+        } else {
+            names.push(name.to_string());
+        }
+        skip_ws(bytes, &mut pos);
+        if bytes.get(pos) == Some(&b',') {
+            pos += 1;
+            continue;
+        }
+        break;
+    }
+
+    Some(RubocopDirective {
+        line,
+        enable,
+        inline,
+        all,
+        names,
+    })
+}
+
+fn find_comment_hash(line: &str) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        if let Some(q) = quote {
+            if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if bytes[i] == q {
+                quote = None;
+            }
+        } else {
+            match bytes[i] {
+                b'\'' | b'"' | b'`' => quote = Some(bytes[i]),
+                b'#' => return Some(i),
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn skip_ws(bytes: &[u8], pos: &mut usize) {
+    while *pos < bytes.len() && matches!(bytes[*pos], b' ' | b'\t') {
+        *pos += 1;
+    }
+}
+
+fn is_directive_name_char(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_')
 }
 
 /// Check Ruby source code for offenses using a specific cop with config

@@ -2,25 +2,35 @@
 //! https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/regexp_as_condition.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
 use crate::offense::Correction;
+use crate::offense::{Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 #[derive(Default)]
 pub struct RegexpAsCondition;
 
 impl RegexpAsCondition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
-const MSG: &str = "Do not use regexp literal as a condition. The regexp literal matches `$_` implicitly.";
+const MSG: &str =
+    "Do not use regexp literal as a condition. The regexp literal matches `$_` implicitly.";
 
 impl Cop for RegexpAsCondition {
-    fn name(&self) -> &'static str { "Lint/RegexpAsCondition" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/RegexpAsCondition"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = RegexpCondVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = RegexpCondVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -42,13 +52,17 @@ impl<'a> RegexpCondVisitor<'a> {
                     loc.end_offset(),
                     format!("{} =~ $_", src),
                 );
-                self.offenses.push(self.ctx.offense_with_range(
-                    "Lint/RegexpAsCondition",
-                    MSG,
-                    Severity::Warning,
-                    loc.start_offset(),
-                    loc.end_offset(),
-                ).with_correction(correction));
+                self.offenses.push(
+                    self.ctx
+                        .offense_with_range(
+                            "Lint/RegexpAsCondition",
+                            MSG,
+                            Severity::Warning,
+                            loc.start_offset(),
+                            loc.end_offset(),
+                        )
+                        .with_correction(correction),
+                );
             }
             Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();

@@ -27,11 +27,7 @@ impl Cop for BeginEndAlignment {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = BeginEndAlignmentVisitor {
             ctx,
             style: self.style,
@@ -119,7 +115,11 @@ struct Cfg {
     enforced_style_align_with: String,
 }
 impl Default for Cfg {
-    fn default() -> Self { Self { enforced_style_align_with: "start_of_line".into() } }
+    fn default() -> Self {
+        Self {
+            enforced_style_align_with: "start_of_line".into(),
+        }
+    }
 }
 
 crate::register_cop!("Layout/BeginEndAlignment", |cfg| {

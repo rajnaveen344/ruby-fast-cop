@@ -1,8 +1,8 @@
 //! Lint/ReturnInVoidContext - Checks for return with a value in void-context methods.
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
 use crate::node_name;
+use crate::offense::{Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const SCOPE_CHANGING_METHODS: &[&str] = &["lambda", "define_method", "define_singleton_method"];
@@ -11,15 +11,25 @@ const SCOPE_CHANGING_METHODS: &[&str] = &["lambda", "define_method", "define_sin
 pub struct ReturnInVoidContext;
 
 impl ReturnInVoidContext {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for ReturnInVoidContext {
-    fn name(&self) -> &'static str { "Lint/ReturnInVoidContext" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/ReturnInVoidContext"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new(), scope_stack: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+            scope_stack: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -115,8 +125,8 @@ impl<'a> Visitor<'a> {
 impl Visit<'_> for Visitor<'_> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
         let method_name = node_name!(node).into_owned();
-        let is_void = Self::is_void_context_method_name(&method_name)
-            && !Self::is_singleton_initialize(node);
+        let is_void =
+            Self::is_void_context_method_name(&method_name) && !Self::is_singleton_initialize(node);
 
         let kind = if is_void {
             ScopeKind::VoidMethod { name: method_name }
@@ -222,4 +232,6 @@ fn extract_last_method_name(s: &str) -> String {
     s[start..end].to_string()
 }
 
-crate::register_cop!("Lint/ReturnInVoidContext", |_cfg| Some(Box::new(ReturnInVoidContext::new())));
+crate::register_cop!("Lint/ReturnInVoidContext", |_cfg| Some(Box::new(
+    ReturnInVoidContext::new()
+)));

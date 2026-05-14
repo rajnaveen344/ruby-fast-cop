@@ -3,8 +3,8 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/style/document_dynamic_eval_definition.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Location, Offense, Severity};
 use crate::node_name;
+use crate::offense::{Location, Offense, Severity};
 use regex::Regex;
 use ruby_prism::Node;
 
@@ -15,23 +15,35 @@ const EVAL_METHODS: &[&str] = &["eval", "class_eval", "module_eval", "instance_e
 pub struct DocumentDynamicEvalDefinition;
 
 impl DocumentDynamicEvalDefinition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DocumentDynamicEvalDefinition {
-    fn name(&self) -> &'static str { "Style/DocumentDynamicEvalDefinition" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/DocumentDynamicEvalDefinition"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
         if !EVAL_METHODS.contains(&method.as_ref()) {
             return vec![];
         }
-        let Some(args) = node.arguments() else { return vec![]; };
+        let Some(args) = node.arguments() else {
+            return vec![];
+        };
         let mut iter = args.arguments().iter();
-        let Some(first_arg) = iter.next() else { return vec![]; };
+        let Some(first_arg) = iter.next() else {
+            return vec![];
+        };
 
-        let Some(istr) = first_arg.as_interpolated_string_node() else { return vec![]; };
+        let Some(istr) = first_arg.as_interpolated_string_node() else {
+            return vec![];
+        };
 
         // Collect embedded statements (interpolations).
         let mut embeds: Vec<Node> = Vec::new();
@@ -54,7 +66,8 @@ impl Cop for DocumentDynamicEvalDefinition {
         }
 
         // Heredoc check
-        let is_heredoc = istr.opening_loc()
+        let is_heredoc = istr
+            .opening_loc()
             .map(|l| {
                 let s = &ctx.source[l.start_offset()..l.end_offset()];
                 s.starts_with("<<")
@@ -101,7 +114,9 @@ fn comment_block_docs(
     // line and closing tag.
     let opening = istr.opening_loc();
     let closing = istr.closing_loc();
-    let (Some(opening), Some(closing)) = (opening, closing) else { return false; };
+    let (Some(opening), Some(closing)) = (opening, closing) else {
+        return false;
+    };
     let _ = opening;
 
     // Heredoc body spans from line after opener-line to line before closing tag.
@@ -117,8 +132,16 @@ fn comment_block_docs(
     // parts' first/last offsets too. Use a simpler approach:
     // - body_start_line = line of first part
     // - body_end_line = line of last part (or one before closing)
-    let parts_first = istr.parts().iter().next().map(|p| line_at_offset(source, p.location().start_offset()));
-    let parts_last_end = istr.parts().iter().last().map(|p| line_at_offset(source, p.location().end_offset()));
+    let parts_first = istr
+        .parts()
+        .iter()
+        .next()
+        .map(|p| line_at_offset(source, p.location().start_offset()));
+    let parts_last_end = istr
+        .parts()
+        .iter()
+        .last()
+        .map(|p| line_at_offset(source, p.location().end_offset()));
     let body_start_line = parts_first.unwrap_or(body_start_line);
     let body_end_line = parts_last_end.unwrap_or(body_end_line);
 
@@ -159,7 +182,11 @@ fn comment_block_docs(
 
 /// Collect comment blocks in a line range (1-indexed inclusive).
 /// Adjacent `#`-prefixed lines are joined with `\n`.
-fn collect_comment_blocks_in_lines(source: &str, start_line: usize, end_line: usize) -> Vec<String> {
+fn collect_comment_blocks_in_lines(
+    source: &str,
+    start_line: usize,
+    end_line: usize,
+) -> Vec<String> {
     if start_line > end_line {
         return vec![];
     }
@@ -172,14 +199,20 @@ fn collect_comment_blocks_in_lines(source: &str, start_line: usize, end_line: us
 
     for (i, line) in lines.iter().enumerate() {
         let line_num = i + 1; // 1-indexed
-        if line_num < start_line { continue; }
-        if line_num > end_line { break; }
+        if line_num < start_line {
+            continue;
+        }
+        if line_num > end_line {
+            break;
+        }
         let line_str = line.trim_end_matches('\n');
         if let Some(m) = block_re.find(line_str) {
             // Reject if `#` is followed by `{` (interpolation).
             let after = &line_str[m.end()..];
             if after.starts_with('{') {
-                if let Some(prev) = current.take() { blocks.push(prev); }
+                if let Some(prev) = current.take() {
+                    blocks.push(prev);
+                }
                 last_idx = None;
                 continue;
             }
@@ -215,10 +248,18 @@ fn collect_comment_blocks_outside_range(
 ) -> Vec<String> {
     let mut out = Vec::new();
     if outer_start < inner_start {
-        out.extend(collect_comment_blocks_in_lines(source, outer_start, inner_start - 1));
+        out.extend(collect_comment_blocks_in_lines(
+            source,
+            outer_start,
+            inner_start - 1,
+        ));
     }
     if inner_end < outer_end {
-        out.extend(collect_comment_blocks_in_lines(source, inner_end + 1, outer_end));
+        out.extend(collect_comment_blocks_in_lines(
+            source,
+            inner_end + 1,
+            outer_end,
+        ));
     }
     out
 }
@@ -281,7 +322,12 @@ fn strip_comment_not_interp(src: &str) -> String {
         if bytes[i] == b'#' && (i + 1 >= bytes.len() || bytes[i + 1] != b'{') {
             // Skip rest of line up to newline (consume comment).
             // Also strip preceding whitespace.
-            while !out.is_empty() && out.as_bytes().last().map_or(false, |b| *b == b' ' || *b == b'\t') {
+            while !out.is_empty()
+                && out
+                    .as_bytes()
+                    .last()
+                    .map_or(false, |b| *b == b' ' || *b == b'\t')
+            {
                 out.pop();
             }
             while i < bytes.len() && bytes[i] != b'\n' {
@@ -298,12 +344,16 @@ fn strip_comment_not_interp(src: &str) -> String {
 fn line_at_offset(source: &str, offset: usize) -> usize {
     let mut line = 1usize;
     for (i, b) in source.as_bytes().iter().enumerate() {
-        if i >= offset { break; }
-        if *b == b'\n' { line += 1; }
+        if i >= offset {
+            break;
+        }
+        if *b == b'\n' {
+            line += 1;
+        }
     }
     line
 }
 
-crate::register_cop!("Style/DocumentDynamicEvalDefinition", |_cfg| Some(Box::new(
-    DocumentDynamicEvalDefinition::new()
-)));
+crate::register_cop!("Style/DocumentDynamicEvalDefinition", |_cfg| Some(
+    Box::new(DocumentDynamicEvalDefinition::new())
+));

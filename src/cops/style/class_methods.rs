@@ -81,7 +81,11 @@ impl ClassMethods {
             method_name, class_name_src, method_name
         );
         let correction = Correction {
-            edits: vec![Edit { start_offset: recv_start, end_offset: recv_end, replacement: "self".to_string() }],
+            edits: vec![Edit {
+                start_offset: recv_start,
+                end_offset: recv_end,
+                replacement: "self".to_string(),
+            }],
         };
         ctx.offense_with_range(self.name(), &msg, self.severity(), recv_start, recv_end)
             .with_correction(correction)
@@ -100,16 +104,20 @@ impl Cop for ClassMethods {
     fn check_class(&self, node: &ruby_prism::ClassNode, ctx: &CheckContext) -> Vec<Offense> {
         let name_bytes = node.name().as_slice().to_vec();
         let const_path = node.constant_path();
-        let name_src = &ctx.source[const_path.location().start_offset()..const_path.location().end_offset()];
+        let name_src =
+            &ctx.source[const_path.location().start_offset()..const_path.location().end_offset()];
         self.check_body(name_src, &name_bytes, node.body(), ctx)
     }
 
     fn check_module(&self, node: &ruby_prism::ModuleNode, ctx: &CheckContext) -> Vec<Offense> {
         let name_bytes = node.name().as_slice().to_vec();
         let const_path = node.constant_path();
-        let name_src = &ctx.source[const_path.location().start_offset()..const_path.location().end_offset()];
+        let name_src =
+            &ctx.source[const_path.location().start_offset()..const_path.location().end_offset()];
         self.check_body(name_src, &name_bytes, node.body(), ctx)
     }
 }
 
-crate::register_cop!("Style/ClassMethods", |_cfg| Some(Box::new(ClassMethods::new())));
+crate::register_cop!("Style/ClassMethods", |_cfg| Some(Box::new(
+    ClassMethods::new()
+)));

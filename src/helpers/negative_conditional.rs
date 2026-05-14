@@ -29,12 +29,16 @@ pub fn is_empty_condition(node: &Node) -> bool {
 pub fn unwrap_begin<'a>(node: Node<'a>) -> Node<'a> {
     let mut current = node;
     loop {
-        let Some(paren) = current.as_parentheses_node() else { break };
+        let Some(paren) = current.as_parentheses_node() else {
+            break;
+        };
         let Some(body) = paren.body() else { break };
         // body is typically a StatementsNode; take its last child.
         if let Some(stmts) = body.as_statements_node() {
             let items: Vec<Node<'a>> = stmts.body().iter().collect();
-            let Some(last) = items.into_iter().last() else { break };
+            let Some(last) = items.into_iter().last() else {
+                break;
+            };
             current = last;
             continue;
         }
@@ -47,11 +51,15 @@ pub fn unwrap_begin<'a>(node: Node<'a>) -> Node<'a> {
 /// `single_negative?(node)` — the node is `!x` (or `not x`) where `x` is itself
 /// not a `!` / `not` send. This rejects `!!x` (double negation).
 pub fn is_single_negative(node: &Node, source: &str) -> bool {
-    let Some(call) = node.as_call_node() else { return false };
+    let Some(call) = node.as_call_node() else {
+        return false;
+    };
     if !call_is_bang(&call, source) {
         return false;
     }
-    let Some(receiver) = call.receiver() else { return false };
+    let Some(receiver) = call.receiver() else {
+        return false;
+    };
     let inner_is_bang = receiver
         .as_call_node()
         .map(|c| call_is_bang(&c, source))
@@ -66,7 +74,9 @@ fn call_is_bang(call: &ruby_prism::CallNode, source: &str) -> bool {
     if String::from_utf8_lossy(call.name().as_slice()) != "!" {
         return false;
     }
-    let Some(msg) = call.message_loc() else { return false };
+    let Some(msg) = call.message_loc() else {
+        return false;
+    };
     let text = &source[msg.start_offset()..msg.end_offset()];
     text == "!" || text == "not"
 }
@@ -83,7 +93,10 @@ pub struct NegativeMatch<'a> {
 /// the guarded condition is a single negation (and the condition is not
 /// empty). Callers are responsible for the per-cop early returns
 /// (style/if-vs-unless/etc.) and for emitting the offense themselves.
-pub fn match_negative_condition<'a>(condition: Node<'a>, source: &str) -> Option<NegativeMatch<'a>> {
+pub fn match_negative_condition<'a>(
+    condition: Node<'a>,
+    source: &str,
+) -> Option<NegativeMatch<'a>> {
     if is_empty_condition(&condition) {
         return None;
     }

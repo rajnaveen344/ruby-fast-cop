@@ -36,6 +36,4 @@ impl Cop for Syntax {
     }
 }
 
-crate::register_cop!("Lint/Syntax", |_cfg| {
-    Some(Box::new(Syntax::new()))
-});
+crate::register_cop!("Lint/Syntax", |_cfg| { Some(Box::new(Syntax::new())) });

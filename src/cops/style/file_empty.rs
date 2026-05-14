@@ -20,10 +20,7 @@ impl FileEmpty {
 
 // Returns Some((class_name_src, arg_src, bang_prefix)) if `node` matches an
 // offensive pattern, else None.
-fn match_pattern<'a>(
-    node: &ruby_prism::CallNode,
-    src: &'a str,
-) -> Option<(String, String, bool)> {
+fn match_pattern<'a>(node: &ruby_prism::CallNode, src: &'a str) -> Option<(String, String, bool)> {
     let method = node_name!(node).into_owned();
 
     // Pattern: `C.zero?(arg)` with C = File|FileTest.
@@ -45,8 +42,7 @@ fn match_pattern<'a>(
                 if let Some(inner_recv) = inner.receiver() {
                     if let Some((class_name, _)) = match_file_class(&inner_recv, src) {
                         let inner_args_node = inner.arguments()?;
-                        let inner_args: Vec<_> =
-                            inner_args_node.arguments().iter().collect();
+                        let inner_args: Vec<_> = inner_args_node.arguments().iter().collect();
                         if inner_args.len() == 1 {
                             let arg_src = src_of(&inner_args[0], src);
                             return Some((class_name, arg_src, false));
@@ -67,8 +63,7 @@ fn match_pattern<'a>(
                 if let Some(inner_recv) = inner.receiver() {
                     if let Some((class_name, _)) = match_file_class(&inner_recv, src) {
                         let inner_args_node = inner.arguments()?;
-                        let inner_args: Vec<_> =
-                            inner_args_node.arguments().iter().collect();
+                        let inner_args: Vec<_> = inner_args_node.arguments().iter().collect();
                         if inner_args.len() == 1 {
                             let arg_src = src_of(&inner_args[0], src);
                             return Some((class_name, arg_src, false));
@@ -181,7 +176,10 @@ fn match_file_class(node: &Node, src: &str) -> Option<(String, (usize, usize))> 
         return None;
     }
     let loc = node.location();
-    Some((src[loc.start_offset()..loc.end_offset()].to_string(), (loc.start_offset(), loc.end_offset())))
+    Some((
+        src[loc.start_offset()..loc.end_offset()].to_string(),
+        (loc.start_offset(), loc.end_offset()),
+    ))
 }
 
 fn src_of(node: &Node, src: &str) -> String {
@@ -246,10 +244,7 @@ impl Cop for FileEmpty {
 }
 
 /// Matcher that unwraps `!expr` on the binop lhs when needed.
-fn match_with_unwrap(
-    node: &ruby_prism::CallNode,
-    src: &str,
-) -> Option<(String, String, bool)> {
+fn match_with_unwrap(node: &ruby_prism::CallNode, src: &str) -> Option<(String, String, bool)> {
     let method = node_name!(node).into_owned();
 
     // zero? / empty?: no bang unwrapping needed (receiver check is direct).
@@ -303,9 +298,7 @@ fn match_with_unwrap(
         return Some((class_name, arg_src, bang));
     }
 
-    if (lhs_method == "read" || lhs_method == "binread")
-        && (method == "==" || method == "!=")
-    {
+    if (lhs_method == "read" || lhs_method == "binread") && (method == "==" || method == "!=") {
         if !is_empty_string_lit(rhs, src) {
             return None;
         }

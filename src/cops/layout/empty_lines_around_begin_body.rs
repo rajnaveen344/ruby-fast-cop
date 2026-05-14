@@ -17,12 +17,18 @@ impl EmptyLinesAroundBeginBody {
 }
 
 fn line_of(source: &str, offset: usize) -> usize {
-    1 + source.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count()
+    1 + source.as_bytes()[..offset]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 fn last_line_of(source: &str, end: usize) -> usize {
     let last_byte = if end > 0 { end - 1 } else { 0 };
-    1 + source.as_bytes()[..=last_byte].iter().filter(|&&b| b == b'\n').count()
+    1 + source.as_bytes()[..=last_byte]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
 }
 
 struct Visitor<'a> {

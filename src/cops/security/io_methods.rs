@@ -8,7 +8,14 @@ use crate::helpers::node_match as m;
 use crate::node_name;
 use crate::offense::{Correction, Offense, Severity};
 
-const METHODS: &[&str] = &["read", "binread", "write", "binwrite", "foreach", "readlines"];
+const METHODS: &[&str] = &[
+    "read",
+    "binread",
+    "write",
+    "binwrite",
+    "foreach",
+    "readlines",
+];
 
 #[derive(Default)]
 pub struct IoMethods;
@@ -72,12 +79,25 @@ impl Cop for IoMethods {
         let loc = node.location();
         // Offense range = call excluding block. Use closing paren end if present,
         // else the last arg's end.
-        let end = node.closing_loc().map(|l| l.end_offset()).unwrap_or_else(|| {
-            args.arguments().iter().last().map(|a| a.location().end_offset()).unwrap_or(loc.end_offset())
-        });
+        let end = node
+            .closing_loc()
+            .map(|l| l.end_offset())
+            .unwrap_or_else(|| {
+                args.arguments()
+                    .iter()
+                    .last()
+                    .map(|a| a.location().end_offset())
+                    .unwrap_or(loc.end_offset())
+            });
         let msg = format!("`File.{}` is safer than `IO.{}`.", method, method);
         vec![ctx
-            .offense_with_range(self.name(), &msg, Severity::Warning, loc.start_offset(), end)
+            .offense_with_range(
+                self.name(),
+                &msg,
+                Severity::Warning,
+                loc.start_offset(),
+                end,
+            )
             .with_correction(Correction::replace(
                 recv_loc.start_offset(),
                 recv_loc.end_offset(),
@@ -86,4 +106,6 @@ impl Cop for IoMethods {
     }
 }
 
-crate::register_cop!("Security/IoMethods", |_cfg| Some(Box::new(IoMethods::new())));
+crate::register_cop!("Security/IoMethods", |_cfg| Some(
+    Box::new(IoMethods::new())
+));

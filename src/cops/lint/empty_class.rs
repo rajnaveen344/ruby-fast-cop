@@ -7,20 +7,32 @@ use ruby_prism::Visit;
 const MSG_CLASS: &str = "Empty class detected.";
 const MSG_META: &str = "Empty metaclass detected.";
 
-pub struct EmptyClass { allow_comments: bool }
+pub struct EmptyClass {
+    allow_comments: bool,
+}
 
 impl EmptyClass {
-    pub fn new(allow_comments: bool) -> Self { Self { allow_comments } }
+    pub fn new(allow_comments: bool) -> Self {
+        Self { allow_comments }
+    }
 }
 
 impl Cop for EmptyClass {
-    fn name(&self) -> &'static str { "Lint/EmptyClass" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/EmptyClass"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
         let tree = result.node();
-        let mut v = V { ctx, allow_comments: self.allow_comments, out: vec![] };
+        let mut v = V {
+            ctx,
+            allow_comments: self.allow_comments,
+            out: vec![],
+        };
         v.visit(&tree);
         v.out
     }
@@ -41,7 +53,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
             let end_kw_start = node.end_keyword_loc().start_offset();
             if !self.body_has_comments(cp.location().end_offset(), end_kw_start) {
                 self.out.push(self.ctx.offense_with_range(
-                    "Lint/EmptyClass", MSG_CLASS, Severity::Warning, start, end,
+                    "Lint/EmptyClass",
+                    MSG_CLASS,
+                    Severity::Warning,
+                    start,
+                    end,
                 ));
             }
         }
@@ -56,7 +72,11 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
             let end_kw_start = node.end_keyword_loc().start_offset();
             if !self.body_has_comments(end, end_kw_start) {
                 self.out.push(self.ctx.offense_with_range(
-                    "Lint/EmptyClass", MSG_META, Severity::Warning, start, end,
+                    "Lint/EmptyClass",
+                    MSG_META,
+                    Severity::Warning,
+                    start,
+                    end,
                 ));
             }
         }
@@ -66,11 +86,15 @@ impl<'a, 'b> Visit<'_> for V<'a, 'b> {
 
 impl<'a, 'b> V<'a, 'b> {
     fn body_has_comments(&self, start: usize, end: usize) -> bool {
-        if !self.allow_comments { return false; }
+        if !self.allow_comments {
+            return false;
+        }
         let bytes = self.ctx.source.as_bytes();
         let mut i = start;
         while i < end {
-            if bytes[i] == b'#' { return true; }
+            if bytes[i] == b'#' {
+                return true;
+            }
             i += 1;
         }
         false

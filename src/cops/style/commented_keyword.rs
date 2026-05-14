@@ -43,12 +43,12 @@ impl Cop for CommentedKeyword {
 
             // Find which keyword matches (first word on line).
             let trimmed = line.trim_start();
-            let matched_kw = KEYWORDS
-                .iter()
-                .find(|kw| trimmed.starts_with(*kw) && {
+            let matched_kw = KEYWORDS.iter().find(|kw| {
+                trimmed.starts_with(*kw) && {
                     let after = &trimmed[kw.len()..];
                     after.chars().next().map_or(false, |ch| ch.is_whitespace())
-                });
+                }
+            });
             let Some(kw) = matched_kw else { continue };
             let kw = *kw;
 
@@ -117,9 +117,7 @@ fn is_rubocop_directive(text: &str) -> bool {
         return false;
     };
     let rest = rest.trim_start();
-    rest.starts_with("disable")
-        || rest.starts_with("enable")
-        || rest.starts_with("todo")
+    rest.starts_with("disable") || rest.starts_with("enable") || rest.starts_with("todo")
 }
 
 fn rbs_inline_annotation(line: &str, comment: &str) -> bool {
@@ -153,7 +151,9 @@ fn rbs_inline_annotation(line: &str, comment: &str) -> bool {
 fn is_subclass_definition(line: &str) -> bool {
     // /\A\s*class\s+(\w|::)+\s*<\s*(\w|::)+/
     let t = line.trim_start();
-    let Some(rest) = t.strip_prefix("class") else { return false };
+    let Some(rest) = t.strip_prefix("class") else {
+        return false;
+    };
     let rest = match rest.chars().next() {
         Some(c) if c.is_whitespace() => rest.trim_start(),
         _ => return false,
@@ -164,7 +164,9 @@ fn is_subclass_definition(line: &str) -> bool {
         return false;
     }
     let rest = rest.trim_start();
-    let Some(rest) = rest.strip_prefix('<') else { return false };
+    let Some(rest) = rest.strip_prefix('<') else {
+        return false;
+    };
     let rest = rest.trim_start();
     let (c2, _) = consume_const_path(rest);
     c2 > 0
@@ -196,7 +198,13 @@ fn steep_annotation(comment: &str) -> bool {
 
 /// Build correction: remove comment (+ leading space) from line;
 /// if keyword != "end", insert comment_text + newline before the line.
-fn build_correction(source: &str, cstart: usize, cend: usize, kw: &str, line_start: usize) -> Correction {
+fn build_correction(
+    source: &str,
+    cstart: usize,
+    cend: usize,
+    kw: &str,
+    line_start: usize,
+) -> Correction {
     let comment_text = &source[cstart..cend];
 
     // Range to remove: include any spaces immediately before the `#` on the same line.
@@ -212,13 +220,21 @@ fn build_correction(source: &str, cstart: usize, cend: usize, kw: &str, line_sta
         }
     }
     // Remove from remove_start..cend
-    let mut edits = vec![Edit { start_offset: remove_start, end_offset: cend, replacement: String::new() }];
+    let mut edits = vec![Edit {
+        start_offset: remove_start,
+        end_offset: cend,
+        replacement: String::new(),
+    }];
 
     if kw != "end" {
         // Insert the comment text + newline before the line (at line_start).
         // RuboCop inserts the raw comment text without additional indentation.
         let insert_text = format!("{}\n", comment_text);
-        edits.push(Edit { start_offset: line_start, end_offset: line_start, replacement: insert_text });
+        edits.push(Edit {
+            start_offset: line_start,
+            end_offset: line_start,
+            replacement: insert_text,
+        });
     }
 
     Correction { edits }

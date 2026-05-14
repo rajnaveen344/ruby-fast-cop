@@ -48,15 +48,27 @@ pub fn embedded_variable_parts<'pr>(
 /// interpolation. `None` for non-interpolation nodes.
 fn parts_of<'pr>(node: &Node<'pr>) -> Option<Vec<Node<'pr>>> {
     match node {
-        Node::InterpolatedStringNode { .. } => {
-            Some(node.as_interpolated_string_node().unwrap().parts().iter().collect())
-        }
-        Node::InterpolatedSymbolNode { .. } => {
-            Some(node.as_interpolated_symbol_node().unwrap().parts().iter().collect())
-        }
-        Node::InterpolatedXStringNode { .. } => {
-            Some(node.as_interpolated_x_string_node().unwrap().parts().iter().collect())
-        }
+        Node::InterpolatedStringNode { .. } => Some(
+            node.as_interpolated_string_node()
+                .unwrap()
+                .parts()
+                .iter()
+                .collect(),
+        ),
+        Node::InterpolatedSymbolNode { .. } => Some(
+            node.as_interpolated_symbol_node()
+                .unwrap()
+                .parts()
+                .iter()
+                .collect(),
+        ),
+        Node::InterpolatedXStringNode { .. } => Some(
+            node.as_interpolated_x_string_node()
+                .unwrap()
+                .parts()
+                .iter()
+                .collect(),
+        ),
         Node::InterpolatedRegularExpressionNode { .. } => Some(
             node.as_interpolated_regular_expression_node()
                 .unwrap()

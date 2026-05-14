@@ -4,9 +4,7 @@ use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Node;
 
 /// Methods that create new methods (always recognized)
-const BUILTIN_ATTR_METHODS: &[&str] = &[
-    "attr", "attr_reader", "attr_writer", "attr_accessor",
-];
+const BUILTIN_ATTR_METHODS: &[&str] = &["attr", "attr_reader", "attr_writer", "attr_accessor"];
 
 /// Scope-creating block methods
 const SCOPE_CREATING_EVAL: &[&str] = &["class_eval", "module_eval", "instance_eval"];
@@ -82,7 +80,13 @@ impl<'a> Checker<'a> {
                 // RuboCop calls check_send_node(child, child.method_name, true)
                 // which results in new_vis == cur_vis -> immediate offense.
                 let loc = stmt.location();
-                self.add_offense_raw(&name, msg_start, msg_end, loc.start_offset(), loc.end_offset());
+                self.add_offense_raw(
+                    &name,
+                    msg_start,
+                    msg_end,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                );
             }
         }
     }
@@ -203,7 +207,13 @@ impl<'a> Checker<'a> {
                 // Single statement body - if it's a bare access modifier, flag it
                 if let Some((name, msg_start, msg_end)) = extract_bare_access_modifier(body) {
                     let loc = body.location();
-                    self.add_offense_raw(&name, msg_start, msg_end, loc.start_offset(), loc.end_offset());
+                    self.add_offense_raw(
+                        &name,
+                        msg_start,
+                        msg_end,
+                        loc.start_offset(),
+                        loc.end_offset(),
+                    );
                 }
             }
         }
@@ -246,7 +256,8 @@ impl<'a> Checker<'a> {
         for child in &children {
             if let Some((name, msg_start, msg_end)) = extract_bare_access_modifier(child) {
                 // Access modifier: check if redundant or flag previous as unused
-                let result = self.check_send_node(child, &name, msg_start, msg_end, &cur_vis, unused);
+                let result =
+                    self.check_send_node(child, &name, msg_start, msg_end, &cur_vis, unused);
                 cur_vis = result.0;
                 unused = result.1;
             } else if is_private_class_method_no_args(child) {
@@ -347,7 +358,10 @@ impl<'a> Checker<'a> {
 
                 // MethodCreatingMethods config (excluding 'included')
                 if method_name != "included"
-                    && self.method_creating_methods.iter().any(|m| m == &method_name)
+                    && self
+                        .method_creating_methods
+                        .iter()
+                        .any(|m| m == &method_name)
                 {
                     // RuboCop pattern: {def (send nil? :method_name ...)}
                     // This means either a def node OR a call to method_name
@@ -376,7 +390,9 @@ impl<'a> Checker<'a> {
     /// Check if a node starts a new scope.
     fn is_start_of_new_scope(&self, node: &Node) -> bool {
         match node {
-            Node::ClassNode { .. } | Node::ModuleNode { .. } | Node::SingletonClassNode { .. } => true,
+            Node::ClassNode { .. } | Node::ModuleNode { .. } | Node::SingletonClassNode { .. } => {
+                true
+            }
             Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
                 if call.block().is_none() {
@@ -404,7 +420,10 @@ impl<'a> Checker<'a> {
             // 'included' is special: only treated as scope-creating when explicitly
             // in ContextCreatingMethods (simulating active_support_extensions_enabled?)
             if method_name == "included" {
-                return self.context_creating_methods.iter().any(|m| m == "included");
+                return self
+                    .context_creating_methods
+                    .iter()
+                    .any(|m| m == "included");
             }
         }
         false
@@ -438,7 +457,10 @@ impl<'a> Checker<'a> {
             // ContextCreatingMethods (excluding 'included')
             if call.receiver().is_none()
                 && method_name != "included"
-                && self.context_creating_methods.iter().any(|m| m == &method_name)
+                && self
+                    .context_creating_methods
+                    .iter()
+                    .any(|m| m == &method_name)
             {
                 return true;
             }
@@ -505,9 +527,9 @@ fn extract_bare_access_modifier(node: &Node) -> Option<(String, usize, usize)> {
         if !ACCESS_MODIFIERS.contains(&method_name.as_str()) {
             return None;
         }
-        let has_args = call.arguments().map_or(false, |args| {
-            args.arguments().iter().next().is_some()
-        });
+        let has_args = call
+            .arguments()
+            .map_or(false, |args| args.arguments().iter().next().is_some());
         if has_args || call.block().is_some() {
             return None;
         }
@@ -532,10 +554,16 @@ fn is_defs_type(node: &Node) -> bool {
 fn is_private_class_method_no_args(node: &Node) -> bool {
     if let Node::CallNode { .. } = node {
         let call = node.as_call_node().unwrap();
-        if call.receiver().is_some() { return false; }
+        if call.receiver().is_some() {
+            return false;
+        }
         let method_name = call_method_name(&call);
-        if method_name != "private_class_method" { return false; }
-        let has_args = call.arguments().map_or(false, |a| a.arguments().iter().next().is_some());
+        if method_name != "private_class_method" {
+            return false;
+        }
+        let has_args = call
+            .arguments()
+            .map_or(false, |a| a.arguments().iter().next().is_some());
         !has_args && call.block().is_none()
     } else {
         false
@@ -545,9 +573,7 @@ fn is_private_class_method_no_args(node: &Node) -> bool {
 /// Get child statements from a node for check_child_nodes traversal.
 fn get_child_statements<'b>(node: &'b Node<'b>) -> Vec<Node<'b>> {
     match node {
-        Node::StatementsNode { .. } => {
-            node.as_statements_node().unwrap().body().iter().collect()
-        }
+        Node::StatementsNode { .. } => node.as_statements_node().unwrap().body().iter().collect(),
         Node::BeginNode { .. } => {
             if let Some(stmts) = node.as_begin_node().unwrap().statements() {
                 stmts.body().iter().collect()
@@ -619,9 +645,8 @@ fn call_method_name(call: &ruby_prism::CallNode) -> String {
 fn is_scope_creating_new_receiver(recv: &Node) -> bool {
     match recv {
         Node::ConstantReadNode { .. } => {
-            let name = String::from_utf8_lossy(
-                recv.as_constant_read_node().unwrap().name().as_slice(),
-            );
+            let name =
+                String::from_utf8_lossy(recv.as_constant_read_node().unwrap().name().as_slice());
             SCOPE_CREATING_NEW.contains(&name.as_ref())
         }
         Node::ConstantPathNode { .. } => {
@@ -641,9 +666,8 @@ fn is_scope_creating_new_receiver(recv: &Node) -> bool {
 fn is_data_receiver(recv: &Node) -> bool {
     match recv {
         Node::ConstantReadNode { .. } => {
-            let name = String::from_utf8_lossy(
-                recv.as_constant_read_node().unwrap().name().as_slice(),
-            );
+            let name =
+                String::from_utf8_lossy(recv.as_constant_read_node().unwrap().name().as_slice());
             name.as_ref() == "Data"
         }
         Node::ConstantPathNode { .. } => {
@@ -698,5 +722,8 @@ crate::register_cop!("Lint/UselessAccessModifier", |cfg| {
     if c.active_support_extensions_enabled && !context_creating.contains(&"included".to_string()) {
         context_creating.push("included".to_string());
     }
-    Some(Box::new(UselessAccessModifier::with_config(context_creating, c.method_creating_methods)))
+    Some(Box::new(UselessAccessModifier::with_config(
+        context_creating,
+        c.method_creating_methods,
+    )))
 });

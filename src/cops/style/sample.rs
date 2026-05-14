@@ -210,21 +210,18 @@ impl Cop for Sample {
         }
 
         // Get shuffle's argument source (e.g., "random: Random.new")
-        let shuffle_arg_src: Option<String> =
-            if let Some(shuffle_args) = shuffle_node.arguments() {
-                let args: Vec<_> = shuffle_args.arguments().iter().collect();
-                if args.is_empty() {
-                    None
-                } else {
-                    let first_loc = args[0].location();
-                    let last_loc = args[args.len() - 1].location();
-                    Some(
-                        ctx.source[first_loc.start_offset()..last_loc.end_offset()].to_string(),
-                    )
-                }
-            } else {
+        let shuffle_arg_src: Option<String> = if let Some(shuffle_args) = shuffle_node.arguments() {
+            let args: Vec<_> = shuffle_args.arguments().iter().collect();
+            if args.is_empty() {
                 None
-            };
+            } else {
+                let first_loc = args[0].location();
+                let last_loc = args[args.len() - 1].location();
+                Some(ctx.source[first_loc.start_offset()..last_loc.end_offset()].to_string())
+            }
+        } else {
+            None
+        };
 
         // Offense range: from shuffle's method name start to end of outer node
         let shuffle_msg_loc = match shuffle_node.message_loc() {
@@ -258,6 +255,4 @@ impl Cop for Sample {
     }
 }
 
-crate::register_cop!("Style/Sample", |_cfg| {
-    Some(Box::new(Sample::new()))
-});
+crate::register_cop!("Style/Sample", |_cfg| { Some(Box::new(Sample::new())) });

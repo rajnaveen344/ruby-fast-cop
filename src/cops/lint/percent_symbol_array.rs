@@ -7,7 +7,8 @@ use crate::cops::{CheckContext, Cop};
 use crate::helpers::percent_literal;
 use crate::offense::{Correction, Edit, Offense, Severity};
 
-const MSG: &str = "Within `%i`/`%I`, ':' and ',' are unnecessary and may be unwanted in the resulting symbols.";
+const MSG: &str =
+    "Within `%i`/`%I`, ':' and ',' are unnecessary and may be unwanted in the resulting symbols.";
 
 #[derive(Default)]
 pub struct PercentSymbolArray;
@@ -34,11 +35,15 @@ impl Cop for PercentSymbolArray {
     }
 
     fn check_array(&self, node: &ruby_prism::ArrayNode, ctx: &CheckContext) -> Vec<Offense> {
-        let Some(open_loc) = node.opening_loc() else { return vec![] };
+        let Some(open_loc) = node.opening_loc() else {
+            return vec![];
+        };
         let open_start = open_loc.start_offset();
         let open_end = open_loc.end_offset();
         let open_src = &ctx.source[open_start..open_end];
-        let Some(ty) = percent_literal::percent_type(open_src) else { return vec![] };
+        let Some(ty) = percent_literal::percent_type(open_src) else {
+            return vec![];
+        };
         if ty != "%i" && ty != "%I" {
             return vec![];
         }

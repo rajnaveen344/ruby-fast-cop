@@ -16,13 +16,19 @@ pub struct MultilineMethodParameterLineBreaks {
 
 impl MultilineMethodParameterLineBreaks {
     pub fn new(allow_multiline_final_element: bool) -> Self {
-        Self { allow_multiline_final_element }
+        Self {
+            allow_multiline_final_element,
+        }
     }
 }
 
 impl Cop for MultilineMethodParameterLineBreaks {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         let params = match node.parameters() {
@@ -33,7 +39,13 @@ impl Cop for MultilineMethodParameterLineBreaks {
         if children.is_empty() {
             return vec![];
         }
-        h::check_multiline_breaks(ctx, COP_NAME, MSG, &children, self.allow_multiline_final_element)
+        h::check_multiline_breaks(
+            ctx,
+            COP_NAME,
+            MSG,
+            &children,
+            self.allow_multiline_final_element,
+        )
     }
 }
 
@@ -41,11 +53,17 @@ fn collect_params<'a>(params: &ruby_prism::ParametersNode<'a>) -> Vec<ruby_prism
     let mut all: Vec<ruby_prism::Node<'a>> = Vec::new();
     all.extend(params.requireds().iter());
     all.extend(params.optionals().iter());
-    if let Some(rest) = params.rest() { all.push(rest); }
+    if let Some(rest) = params.rest() {
+        all.push(rest);
+    }
     all.extend(params.posts().iter());
     all.extend(params.keywords().iter());
-    if let Some(kw_rest) = params.keyword_rest() { all.push(kw_rest); }
-    if let Some(block) = params.block() { all.push(block.as_node()); }
+    if let Some(kw_rest) = params.keyword_rest() {
+        all.push(kw_rest);
+    }
+    if let Some(block) = params.block() {
+        all.push(block.as_node());
+    }
     all.sort_by_key(|n| n.location().start_offset());
     all
 }
@@ -58,5 +76,7 @@ struct Cfg {
 
 crate::register_cop!("Layout/MultilineMethodParameterLineBreaks", |cfg| {
     let c: Cfg = cfg.typed("Layout/MultilineMethodParameterLineBreaks");
-    Some(Box::new(MultilineMethodParameterLineBreaks::new(c.allow_multiline_final_element)))
+    Some(Box::new(MultilineMethodParameterLineBreaks::new(
+        c.allow_multiline_final_element,
+    )))
 });

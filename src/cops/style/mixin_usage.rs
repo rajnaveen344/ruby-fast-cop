@@ -21,8 +21,8 @@ impl MixinUsage {
 struct MixinUsageVisitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
-    depth: usize,     // depth in class/module/block scope
-    in_args: bool,    // inside method arguments
+    depth: usize,  // depth in class/module/block scope
+    in_args: bool, // inside method arguments
 }
 
 impl MixinUsageVisitor<'_> {

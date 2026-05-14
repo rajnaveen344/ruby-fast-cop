@@ -80,9 +80,7 @@ pub fn check(
         find_trailing_comma(source, search_start, close_offset)
     };
 
-    let should_have = should_have_comma(
-        style, ctx, items, last, open_offset, close_offset, source,
-    );
+    let should_have = should_have_comma(style, ctx, items, last, open_offset, close_offset, source);
 
     if let Some(c) = trailing_comma_pos {
         // Comma present.
@@ -112,9 +110,7 @@ fn extra_avoid_info(style: EnforcedStyleForMultiline) -> &'static str {
         EnforcedStyleForMultiline::ConsistentComma => {
             ", unless items are split onto multiple lines"
         }
-        EnforcedStyleForMultiline::DiffComma => {
-            ", unless that item immediately precedes a newline"
-        }
+        EnforcedStyleForMultiline::DiffComma => ", unless that item immediately precedes a newline",
     }
 }
 
@@ -133,7 +129,9 @@ fn should_have_comma(
     }
     match style {
         EnforcedStyleForMultiline::NoComma => false,
-        EnforcedStyleForMultiline::Comma => no_elements_on_same_line(ctx, items, close_offset, source),
+        EnforcedStyleForMultiline::Comma => {
+            no_elements_on_same_line(ctx, items, close_offset, source)
+        }
         EnforcedStyleForMultiline::ConsistentComma => {
             // For array/hash literals there is no "method name and arguments
             // on same line" concept — so always require a comma once multiline.
@@ -141,7 +139,9 @@ fn should_have_comma(
             // `}` is on the same line as the call's close as "same line".
             !braced_hash_last_arg_on_close_line(last, close_offset, ctx, source)
         }
-        EnforcedStyleForMultiline::DiffComma => last_item_precedes_newline(last, close_offset, source),
+        EnforcedStyleForMultiline::DiffComma => {
+            last_item_precedes_newline(last, close_offset, source)
+        }
     }
 }
 
@@ -440,7 +440,11 @@ fn find_trailing_comma_no_newlines(
     None
 }
 
-pub fn find_trailing_comma(source: &str, search_start: usize, close_offset: usize) -> Option<usize> {
+pub fn find_trailing_comma(
+    source: &str,
+    search_start: usize,
+    close_offset: usize,
+) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut i = search_start;
     while i < close_offset {

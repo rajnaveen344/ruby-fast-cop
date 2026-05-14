@@ -12,14 +12,21 @@ const MSG: &str = "Use parentheses for `super` with arguments.";
 pub struct SuperWithArgsParentheses;
 
 impl SuperWithArgsParentheses {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for SuperWithArgsParentheses {
-    fn name(&self) -> &'static str { "Style/SuperWithArgsParentheses" }
+    fn name(&self) -> &'static str {
+        "Style/SuperWithArgsParentheses"
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = V { ctx, offenses: Vec::new() };
+        let mut v = V {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -59,11 +66,19 @@ impl<'a> Visit<'a> for V<'a> {
         let replacement = format!("super({})", args_src);
         let off = self
             .ctx
-            .offense_with_range("Style/SuperWithArgsParentheses", MSG, Severity::Convention, start, end)
+            .offense_with_range(
+                "Style/SuperWithArgsParentheses",
+                MSG,
+                Severity::Convention,
+                start,
+                end,
+            )
             .with_correction(Correction::replace(start, end, replacement));
         self.offenses.push(off);
         ruby_prism::visit_super_node(self, node);
     }
 }
 
-crate::register_cop!("Style/SuperWithArgsParentheses", |_cfg| Some(Box::new(SuperWithArgsParentheses::new())));
+crate::register_cop!("Style/SuperWithArgsParentheses", |_cfg| Some(Box::new(
+    SuperWithArgsParentheses::new()
+)));

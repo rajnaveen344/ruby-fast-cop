@@ -19,7 +19,9 @@ pub struct RescuedExceptionsVariableName {
 
 impl Default for RescuedExceptionsVariableName {
     fn default() -> Self {
-        Self { preferred_name: "e".to_string() }
+        Self {
+            preferred_name: "e".to_string(),
+        }
     }
 }
 
@@ -29,7 +31,9 @@ impl RescuedExceptionsVariableName {
     }
 
     pub fn with_preferred_name(name: String) -> Self {
-        Self { preferred_name: name }
+        Self {
+            preferred_name: name,
+        }
     }
 
     /// Given actual var name and preferred name, compute the expected form.
@@ -65,7 +69,10 @@ fn has_lvar_named(node: &Node, name: &str) -> bool {
             ruby_prism::visit_local_variable_write_node(self, node);
         }
     }
-    let mut checker = LvarChecker { name: name.to_string(), found: false };
+    let mut checker = LvarChecker {
+        name: name.to_string(),
+        found: false,
+    };
     checker.visit(node);
     checker.found
 }
@@ -75,12 +82,7 @@ fn has_lvar_named(node: &Node, name: &str) -> bool {
 /// - Rename lvar (reads)
 /// - For lvasgn/masgn (writes): rename only the RHS, then stop (break)
 /// - Handle value omission: `foo:` → insert ` new_name` after `:`
-fn build_body_edits(
-    source: &str,
-    body: &Node,
-    old_name: &str,
-    new_name: &str,
-) -> Vec<Edit> {
+fn build_body_edits(source: &str, body: &Node, old_name: &str, new_name: &str) -> Vec<Edit> {
     struct BodyRenamer {
         old_name: String,
         new_name: String,
@@ -321,7 +323,10 @@ fn collect_post_rescue_renames(
             if before_ok && after_ok {
                 // Skip if it looks like a write LHS (`name =` not `==`)
                 let rest = &src_bytes[after_pos..];
-                let j = rest.iter().position(|&b| b != b' ' && b != b'\t').unwrap_or(rest.len());
+                let j = rest
+                    .iter()
+                    .position(|&b| b != b' ' && b != b'\t')
+                    .unwrap_or(rest.len());
                 let is_write = j < rest.len()
                     && rest[j] == b'='
                     && (j + 1 >= rest.len() || rest[j + 1] != b'=');
@@ -396,6 +401,12 @@ struct Cfg {
 
 crate::register_cop!("Naming/RescuedExceptionsVariableName", |cfg| {
     let c: Cfg = cfg.typed("Naming/RescuedExceptionsVariableName");
-    let name = if c.preferred_name.is_empty() { "e".to_string() } else { c.preferred_name };
-    Some(Box::new(RescuedExceptionsVariableName::with_preferred_name(name)))
+    let name = if c.preferred_name.is_empty() {
+        "e".to_string()
+    } else {
+        c.preferred_name
+    };
+    Some(Box::new(
+        RescuedExceptionsVariableName::with_preferred_name(name),
+    ))
 });

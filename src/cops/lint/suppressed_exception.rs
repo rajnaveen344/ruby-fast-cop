@@ -11,7 +11,10 @@ pub struct SuppressedException {
 
 impl SuppressedException {
     pub fn new(allow_comments: bool, allow_nil: bool) -> Self {
-        Self { allow_comments, allow_nil }
+        Self {
+            allow_comments,
+            allow_nil,
+        }
     }
 }
 
@@ -76,7 +79,9 @@ impl<'a> SuppressedExceptionVisitor<'a> {
     }
 
     fn check_rescue_node(&mut self, node: &ruby_prism::RescueNode, container_end: usize) {
-        let stmts: Vec<_> = node.statements().map_or_else(Vec::new, |s| s.body().iter().collect());
+        let stmts: Vec<_> = node
+            .statements()
+            .map_or_else(Vec::new, |s| s.body().iter().collect());
         let stmts_count = stmts.len();
         let is_nil_body = stmts_count == 1 && stmts[0].as_nil_node().is_some();
         let is_empty = stmts_count == 0;
@@ -177,5 +182,8 @@ crate::register_cop!("Lint/SuppressedException", |cfg| {
         .and_then(|c| c.raw.get("AllowNil"))
         .and_then(|v| v.as_bool())
         .unwrap_or(true);
-    Some(Box::new(SuppressedException::new(allow_comments, allow_nil)))
+    Some(Box::new(SuppressedException::new(
+        allow_comments,
+        allow_nil,
+    )))
 });

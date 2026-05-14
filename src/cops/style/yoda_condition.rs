@@ -92,16 +92,12 @@ impl YodaCondition {
     fn interpolation(node: &Node) -> bool {
         matches!(
             node,
-            Node::InterpolatedStringNode { .. }
-                | Node::InterpolatedRegularExpressionNode { .. }
+            Node::InterpolatedStringNode { .. } | Node::InterpolatedRegularExpressionNode { .. }
         )
     }
 
     /// `__FILE__ == $0` or `__FILE__ == $PROGRAM_NAME`
-    fn file_constant_equal_program_name(
-        call: &ruby_prism::CallNode,
-        source: &str,
-    ) -> bool {
+    fn file_constant_equal_program_name(call: &ruby_prism::CallNode, source: &str) -> bool {
         let method = node_name!(call);
         if method != "==" && method != "!=" {
             return false;
@@ -219,14 +215,26 @@ impl Cop for YodaCondition {
         let lhs_src = ctx.source[lhs_start..lhs_end].to_string();
         let rhs_src = ctx.source[rhs_start..rhs_end].to_string();
         let mut edits = vec![
-            Edit { start_offset: lhs_start, end_offset: lhs_end, replacement: rhs_src },
-            Edit { start_offset: rhs_start, end_offset: rhs_end, replacement: lhs_src },
+            Edit {
+                start_offset: lhs_start,
+                end_offset: lhs_end,
+                replacement: rhs_src,
+            },
+            Edit {
+                start_offset: rhs_start,
+                end_offset: rhs_end,
+                replacement: lhs_src,
+            },
         ];
         if let Some(new_op) = flipped_op {
             if let Some(op_loc) = node.message_loc() {
                 let op_start = op_loc.start_offset();
                 let op_end = op_loc.end_offset();
-                edits.push(Edit { start_offset: op_start, end_offset: op_end, replacement: new_op.to_string() });
+                edits.push(Edit {
+                    start_offset: op_start,
+                    end_offset: op_end,
+                    replacement: new_op.to_string(),
+                });
             }
         }
         let correction = Correction { edits };
@@ -239,7 +247,9 @@ impl Cop for YodaCondition {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/YodaCondition", |cfg| {
     let c: Cfg = cfg.typed("Style/YodaCondition");

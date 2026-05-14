@@ -9,11 +9,15 @@ use std::collections::HashMap;
 pub struct DuplicatedAssignment;
 
 impl DuplicatedAssignment {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for DuplicatedAssignment {
-    fn name(&self) -> &'static str { "Gemspec/DuplicatedAssignment" }
+    fn name(&self) -> &'static str {
+        "Gemspec/DuplicatedAssignment"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -44,7 +48,9 @@ impl Cop for DuplicatedAssignment {
             by_method.entry(a.method_name.clone()).or_default().push(a);
         }
         for (_method, mut calls) in by_method {
-            if calls.len() < 2 { continue; }
+            if calls.len() < 2 {
+                continue;
+            }
             calls.sort_by_key(|c| c.line);
             let first_line = calls[0].line;
             for dup in &calls[1..] {
@@ -53,8 +59,11 @@ impl Cop for DuplicatedAssignment {
                     dup.method_name, first_line
                 );
                 offenses.push(ctx.offense_with_range(
-                    self.name(), &msg, self.severity(),
-                    dup.node_start, dup.node_end,
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    dup.node_start,
+                    dup.node_end,
                 ));
             }
         }
@@ -66,7 +75,9 @@ impl Cop for DuplicatedAssignment {
             by_indexed.entry(key).or_default().push(a);
         }
         for (_key, mut calls) in by_indexed {
-            if calls.len() < 2 { continue; }
+            if calls.len() < 2 {
+                continue;
+            }
             calls.sort_by_key(|c| c.line);
             let first_line = calls[0].line;
             for dup in &calls[1..] {
@@ -75,8 +86,11 @@ impl Cop for DuplicatedAssignment {
                     dup.receiver_method, dup.key_repr, first_line
                 );
                 offenses.push(ctx.offense_with_range(
-                    self.name(), &msg, self.severity(),
-                    dup.node_start, dup.node_end,
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    dup.node_start,
+                    dup.node_end,
                 ));
             }
         }
@@ -111,7 +125,9 @@ struct GemSpecBlockVarFinder {
 
 impl Visit<'_> for GemSpecBlockVarFinder {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
-        if self.var_name.is_some() { return; }
+        if self.var_name.is_some() {
+            return;
+        }
 
         if node_name!(node) == "new" {
             if let Some(receiver) = node.receiver() {
@@ -125,11 +141,19 @@ impl Visit<'_> for GemSpecBlockVarFinder {
                                     ruby_prism::Node::BlockParametersNode { .. } => {
                                         let bparams = params.as_block_parameters_node().unwrap();
                                         if let Some(params_node) = bparams.parameters() {
-                                            let param_list: Vec<_> = params_node.requireds().iter().collect();
+                                            let param_list: Vec<_> =
+                                                params_node.requireds().iter().collect();
                                             if let Some(first) = param_list.first() {
-                                                if let ruby_prism::Node::RequiredParameterNode { .. } = first {
-                                                    let param = first.as_required_parameter_node().unwrap();
-                                                    let name = String::from_utf8_lossy(param.name().as_slice()).to_string();
+                                                if let ruby_prism::Node::RequiredParameterNode {
+                                                    ..
+                                                } = first
+                                                {
+                                                    let param =
+                                                        first.as_required_parameter_node().unwrap();
+                                                    let name = String::from_utf8_lossy(
+                                                        param.name().as_slice(),
+                                                    )
+                                                    .to_string();
                                                     self.var_name = Some(name);
                                                     return;
                                                 }
@@ -164,7 +188,9 @@ fn is_gem_specification_const(node: &ruby_prism::Node) -> bool {
                 Some(id) => String::from_utf8_lossy(id.as_slice()).to_string(),
                 None => return false,
             };
-            if child != "Specification" { return false; }
+            if child != "Specification" {
+                return false;
+            }
             match cp.parent() {
                 Some(parent) => match parent {
                     ruby_prism::Node::ConstantReadNode { .. } => {
@@ -210,7 +236,10 @@ impl Visit<'_> for AssignmentCollector<'_> {
         // Direct assignment method: ends with '=' and not []=
         if method.ends_with('=') && method != "[]=" && self.is_block_var_receiver(&recv) {
             let loc = node.location();
-            let line = 1 + self.source[..loc.start_offset()].bytes().filter(|&b| b == b'\n').count();
+            let line = 1 + self.source[..loc.start_offset()]
+                .bytes()
+                .filter(|&b| b == b'\n')
+                .count();
             self.assignments.push(AssignmentInfo {
                 method_name: method.to_string(),
                 line,
@@ -229,7 +258,10 @@ impl Visit<'_> for AssignmentCollector<'_> {
                             if arg_list.len() == 2 {
                                 if let Some(key_repr) = extract_literal_key(&arg_list[0]) {
                                     let loc = node.location();
-                                    let line = 1 + self.source[..loc.start_offset()].bytes().filter(|&b| b == b'\n').count();
+                                    let line = 1 + self.source[..loc.start_offset()]
+                                        .bytes()
+                                        .filter(|&b| b == b'\n')
+                                        .count();
                                     self.indexed_assignments.push(IndexedAssignmentInfo {
                                         receiver_method: inner_method.to_string(),
                                         key_repr,
@@ -254,7 +286,10 @@ impl AssignmentCollector<'_> {
         match node {
             ruby_prism::Node::LocalVariableReadNode { .. } => {
                 let name = String::from_utf8_lossy(
-                    node.as_local_variable_read_node().unwrap().name().as_slice()
+                    node.as_local_variable_read_node()
+                        .unwrap()
+                        .name()
+                        .as_slice(),
                 );
                 if self.block_var == "*" {
                     name == "_1"
@@ -287,4 +322,6 @@ fn extract_literal_key(node: &ruby_prism::Node) -> Option<String> {
     }
 }
 
-crate::register_cop!("Gemspec/DuplicatedAssignment", |_cfg| Some(Box::new(DuplicatedAssignment::new())));
+crate::register_cop!("Gemspec/DuplicatedAssignment", |_cfg| Some(Box::new(
+    DuplicatedAssignment::new()
+)));

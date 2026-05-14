@@ -19,11 +19,17 @@ struct Cfg {
     count_modifier_forms: bool,
 }
 
-fn default_max() -> usize { 3 }
+fn default_max() -> usize {
+    3
+}
 
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { max: 3, count_blocks: false, count_modifier_forms: false }
+        Cfg {
+            max: 3,
+            count_blocks: false,
+            count_modifier_forms: false,
+        }
     }
 }
 
@@ -35,12 +41,18 @@ pub struct BlockNesting {
 
 impl BlockNesting {
     pub fn new(max: usize, count_blocks: bool, count_modifier_forms: bool) -> Self {
-        Self { max, count_blocks, count_modifier_forms }
+        Self {
+            max,
+            count_blocks,
+            count_modifier_forms,
+        }
     }
 }
 
 impl Cop for BlockNesting {
-    fn name(&self) -> &'static str { "Metrics/BlockNesting" }
+    fn name(&self) -> &'static str {
+        "Metrics/BlockNesting"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut checker = BlockNestingChecker {
@@ -75,8 +87,11 @@ impl<'a> BlockNestingChecker<'a> {
     fn emit_offense(&mut self, start: usize, end: usize) {
         let msg = format!("Avoid more than {} levels of block nesting.", self.max);
         self.offenses.push(self.ctx.offense_with_range(
-            "Metrics/BlockNesting", &msg, Severity::Convention,
-            start, end,
+            "Metrics/BlockNesting",
+            &msg,
+            Severity::Convention,
+            start,
+            end,
         ));
         self.offending_starts.push(start);
     }
@@ -104,7 +119,11 @@ impl Visit<'_> for BlockNestingChecker<'_> {
 
         // Check if modifier form: no `then` keyword and no `end` keyword
         let is_modifier = node.then_keyword_loc().is_none() && node.end_keyword_loc().is_none();
-        let counts = if is_modifier { self.count_modifier_forms } else { true };
+        let counts = if is_modifier {
+            self.count_modifier_forms
+        } else {
+            true
+        };
 
         if counts {
             self.depth += 1;
@@ -129,7 +148,11 @@ impl Visit<'_> for BlockNestingChecker<'_> {
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
         // unless is like if but not an elsif
         let is_modifier = node.then_keyword_loc().is_none() && node.end_keyword_loc().is_none();
-        let counts = if is_modifier { self.count_modifier_forms } else { true };
+        let counts = if is_modifier {
+            self.count_modifier_forms
+        } else {
+            true
+        };
 
         if counts {
             self.depth += 1;
@@ -155,12 +178,17 @@ impl Visit<'_> for BlockNestingChecker<'_> {
         // x while cond: body offset < condition offset → modifier form
         // while cond; body; end: regular → always count
         let is_begin_mod = node.is_begin_modifier();
-        let is_postfix_modifier = !is_begin_mod && if let Some(body) = node.statements() {
-            body.location().start_offset() < node.predicate().location().start_offset()
+        let is_postfix_modifier = !is_begin_mod
+            && if let Some(body) = node.statements() {
+                body.location().start_offset() < node.predicate().location().start_offset()
+            } else {
+                false
+            };
+        let counts = if is_postfix_modifier {
+            self.count_modifier_forms
         } else {
-            false
+            true
         };
-        let counts = if is_postfix_modifier { self.count_modifier_forms } else { true };
 
         if counts {
             self.depth += 1;
@@ -169,7 +197,11 @@ impl Visit<'_> for BlockNestingChecker<'_> {
                 let start = loc.start_offset();
                 if !self.already_offending(start) {
                     // For begin...end while: offense on "begin" keyword (5 chars)
-                    let end = if is_begin_mod { start + 5 } else { loc.end_offset() };
+                    let end = if is_begin_mod {
+                        start + 5
+                    } else {
+                        loc.end_offset()
+                    };
                     self.emit_offense(start, end);
                 }
                 self.depth -= 1;
@@ -186,12 +218,17 @@ impl Visit<'_> for BlockNestingChecker<'_> {
 
     fn visit_until_node(&mut self, node: &ruby_prism::UntilNode) {
         let is_begin_mod = node.is_begin_modifier();
-        let is_postfix_modifier = !is_begin_mod && if let Some(body) = node.statements() {
-            body.location().start_offset() < node.predicate().location().start_offset()
+        let is_postfix_modifier = !is_begin_mod
+            && if let Some(body) = node.statements() {
+                body.location().start_offset() < node.predicate().location().start_offset()
+            } else {
+                false
+            };
+        let counts = if is_postfix_modifier {
+            self.count_modifier_forms
         } else {
-            false
+            true
         };
-        let counts = if is_postfix_modifier { self.count_modifier_forms } else { true };
 
         if counts {
             self.depth += 1;
@@ -199,7 +236,11 @@ impl Visit<'_> for BlockNestingChecker<'_> {
                 let loc = node.location();
                 let start = loc.start_offset();
                 if !self.already_offending(start) {
-                    let end = if is_begin_mod { start + 5 } else { loc.end_offset() };
+                    let end = if is_begin_mod {
+                        start + 5
+                    } else {
+                        loc.end_offset()
+                    };
                     self.emit_offense(start, end);
                 }
                 self.depth -= 1;
@@ -264,10 +305,18 @@ impl Visit<'_> for BlockNestingChecker<'_> {
                 self.emit_offense(loc.start_offset(), loc.end_offset());
             }
             self.depth -= 1;
+            if let Some(subsequent) = node.subsequent() {
+                self.visit_rescue_node(&subsequent);
+            }
             return;
         }
-        ruby_prism::visit_rescue_node(self, node);
+        if let Some(stmts) = node.statements() {
+            self.visit_statements_node(&stmts);
+        }
         self.depth -= 1;
+        if let Some(subsequent) = node.subsequent() {
+            self.visit_rescue_node(&subsequent);
+        }
     }
 
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
@@ -320,5 +369,9 @@ impl Visit<'_> for BlockNestingChecker<'_> {
 
 crate::register_cop!("Metrics/BlockNesting", |cfg| {
     let c: Cfg = cfg.typed("Metrics/BlockNesting");
-    Some(Box::new(BlockNesting::new(c.max, c.count_blocks, c.count_modifier_forms)))
+    Some(Box::new(BlockNesting::new(
+        c.max,
+        c.count_blocks,
+        c.count_modifier_forms,
+    )))
 });

@@ -44,7 +44,8 @@ impl Visitor<'_> {
 
         // Only array percent literals: %w, %W, %i, %I
         let open_src = String::from_utf8_lossy(open.as_slice());
-        if !matches!(open_src.as_ref(), s if s.starts_with("%w") || s.starts_with("%W") || s.starts_with("%i") || s.starts_with("%I")) {
+        if !matches!(open_src.as_ref(), s if s.starts_with("%w") || s.starts_with("%W") || s.starts_with("%i") || s.starts_with("%I"))
+        {
             return;
         }
 
@@ -99,11 +100,7 @@ impl Cop for SpaceInsideArrayPercentLiteral {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             ctx,
             offenses: Vec::new(),

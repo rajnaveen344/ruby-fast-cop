@@ -60,12 +60,7 @@ impl VariableTable {
     }
 
     /// Declare a variable in the current scope.
-    pub fn declare_variable(
-        &mut self,
-        name: &str,
-        is_argument: bool,
-        is_method_argument: bool,
-    ) {
+    pub fn declare_variable(&mut self, name: &str, is_argument: bool, is_method_argument: bool) {
         if let Some(scope) = self.scope_stack.last_mut() {
             let variable = Variable::new(name.to_string(), is_argument, is_method_argument);
             scope.variables.insert(name.to_string(), variable);
@@ -117,7 +112,16 @@ impl VariableTable {
         op: Option<String>,
         node_offset: usize,
     ) {
-        self.assign_to_variable_with_op_loc(name, name_start, name_end, kind, op, node_offset, 0, 0);
+        self.assign_to_variable_with_op_loc(
+            name,
+            name_start,
+            name_end,
+            kind,
+            op,
+            node_offset,
+            0,
+            0,
+        );
     }
 
     pub fn assign_to_variable_with_op_loc(
@@ -137,7 +141,11 @@ impl VariableTable {
 
         // Find the variable (need to check capture)
         let current_scope_offset = self.scope_stack.last().map(|s| s.node_offset);
-        let is_block_scope = self.scope_stack.last().map(|s| s.is_block()).unwrap_or(false);
+        let is_block_scope = self
+            .scope_stack
+            .last()
+            .map(|s| s.is_block())
+            .unwrap_or(false);
 
         // Find which scope has the variable and check if capture is needed
         let mut var_scope_idx = None;
@@ -196,7 +204,11 @@ impl VariableTable {
     fn reference_variable_impl(&mut self, name: &str, explicit: bool) {
         let branch = self.branch_stack.last().cloned();
         let current_scope_offset = self.scope_stack.last().map(|s| s.node_offset);
-        let is_block_scope = self.scope_stack.last().map(|s| s.is_block()).unwrap_or(false);
+        let is_block_scope = self
+            .scope_stack
+            .last()
+            .map(|s| s.is_block())
+            .unwrap_or(false);
 
         // Find which scope has the variable
         let mut var_scope_idx = None;

@@ -47,7 +47,9 @@ impl Cop for TrailingCommaInHashLiteral {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style_for_multiline: String }
+struct Cfg {
+    enforced_style_for_multiline: String,
+}
 
 crate::register_cop!("Style/TrailingCommaInHashLiteral", |cfg| {
     let c: Cfg = cfg.typed("Style/TrailingCommaInHashLiteral");

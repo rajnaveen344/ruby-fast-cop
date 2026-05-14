@@ -31,7 +31,11 @@ impl IpAddresses {
         if contents.is_empty() {
             return false;
         }
-        if self.allowed_addresses.iter().any(|a| a == &contents.to_lowercase()) {
+        if self
+            .allowed_addresses
+            .iter()
+            .any(|a| a == &contents.to_lowercase())
+        {
             return false;
         }
         if !potential_ip(contents) {
@@ -112,6 +116,8 @@ struct Cfg {
 
 crate::register_cop!("Style/IpAddresses", |cfg| {
     let c: Cfg = cfg.typed("Style/IpAddresses");
-    let allowed = c.allowed_addresses.unwrap_or_else(|| vec!["::".to_string()]);
+    let allowed = c
+        .allowed_addresses
+        .unwrap_or_else(|| vec!["::".to_string()]);
     Some(Box::new(IpAddresses::with_config(allowed)))
 });

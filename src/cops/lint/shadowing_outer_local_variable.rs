@@ -14,12 +14,18 @@ type BranchPath = Vec<(usize, usize)>;
 pub struct ShadowingOuterLocalVariable;
 
 impl ShadowingOuterLocalVariable {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for ShadowingOuterLocalVariable {
-    fn name(&self) -> &'static str { COP }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        COP
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let result = ruby_prism::parse(ctx.source.as_bytes());
@@ -92,10 +98,14 @@ impl<'a, 'b> V<'a, 'b> {
             let sc = &self.scopes[i];
             if let Some(d) = sc.locals.iter().find(|d| d.name == name) {
                 // Outer must be declared lexically before this param.
-                if d.decl_start >= param_start { return None; }
+                if d.decl_start >= param_start {
+                    return None;
+                }
                 // Outer's branch path must be compatible: must be a prefix of current path
                 // up to the point of divergence — i.e., must NOT diverge into a different branch.
-                if !branch_compatible(&d.branch, &self.current_branch) { return None; }
+                if !branch_compatible(&d.branch, &self.current_branch) {
+                    return None;
+                }
                 return Some(d);
             }
             if !sc.is_block {
@@ -106,23 +116,38 @@ impl<'a, 'b> V<'a, 'b> {
     }
 
     fn report_param(&mut self, name: &str, full_start: usize, full_end: usize) {
-        if name.is_empty() || name.starts_with('_') { return; }
+        if name.is_empty() || name.starts_with('_') {
+            return;
+        }
         let in_block = self.scopes.last().map(|s| s.is_block).unwrap_or(false);
-        if !in_block { return; }
-        if self.in_ractor() { return; }
+        if !in_block {
+            return;
+        }
+        if self.in_ractor() {
+            return;
+        }
 
         // Skip if param sits inside an active local-variable assignment with the same name
         // (e.g. `foo = bar { |foo| ... }`).
-        if self.assignment_range_stack.iter().any(|(s, e, n)| n == name && *s <= full_start && full_end <= *e) {
+        if self
+            .assignment_range_stack
+            .iter()
+            .any(|(s, e, n)| n == name && *s <= full_start && full_end <= *e)
+        {
             return;
         }
 
         // Dedup within current block scope: only report a given name once.
         if let Some(sc) = self.scopes.last() {
-            if sc.reported.iter().any(|n| n == name) { return; }
+            if sc.reported.iter().any(|n| n == name) {
+                return;
+            }
         }
 
-        let outer = match self.find_shadowing_outer(name, full_start) { Some(o) => o, None => return };
+        let outer = match self.find_shadowing_outer(name, full_start) {
+            Some(o) => o,
+            None => return,
+        };
         let _ = outer;
 
         if let Some(sc) = self.scopes.last_mut() {
@@ -131,7 +156,11 @@ impl<'a, 'b> V<'a, 'b> {
 
         let msg = format!("Shadowing outer local variable - `{}`.", name);
         self.out.push(self.ctx.offense_with_range(
-            COP, &msg, Severity::Warning, full_start, full_end,
+            COP,
+            &msg,
+            Severity::Warning,
+            full_start,
+            full_end,
         ));
     }
 }
@@ -153,11 +182,16 @@ fn branch_compatible(outer: &BranchPath, current: &BranchPath) -> bool {
         // Look up cid in current[ci..]. If found, compare branch indices.
         let mut found = None;
         for k in ci..current.len() {
-            if current[k].0 == cid { found = Some(k); break; }
+            if current[k].0 == cid {
+                found = Some(k);
+                break;
+            }
         }
         match found {
             Some(k) => {
-                if current[k].1 != oidx { return false; }
+                if current[k].1 != oidx {
+                    return false;
+                }
                 ci = k + 1;
                 oi += 1;
             }
@@ -173,8 +207,13 @@ fn branch_compatible(outer: &BranchPath, current: &BranchPath) -> bool {
 
 fn is_ractor_new_call(call: &ruby_prism::CallNode) -> bool {
     let m = String::from_utf8_lossy(call.name().as_slice()).to_string();
-    if m != "new" { return false; }
-    let recv = match call.receiver() { Some(r) => r, None => return false };
+    if m != "new" {
+        return false;
+    }
+    let recv = match call.receiver() {
+        Some(r) => r,
+        None => return false,
+    };
     if let Some(c) = recv.as_constant_read_node() {
         return String::from_utf8_lossy(c.name().as_slice()) == "Ractor";
     }
@@ -193,7 +232,10 @@ impl<'a, 'b> ruby_prism::Visit<'_> for V<'a, 'b> {
         self.assignment_range_stack.pop();
     }
 
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let loc = node.location();
         self.add_local(name, loc.start_offset(), loc.end_offset());
@@ -207,7 +249,10 @@ impl<'a, 'b> ruby_prism::Visit<'_> for V<'a, 'b> {
         ruby_prism::visit_local_variable_or_write_node(self, node);
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let loc = node.location();
         self.add_local(name, loc.start_offset(), loc.end_offset());
@@ -250,7 +295,10 @@ impl<'a, 'b> ruby_prism::Visit<'_> for V<'a, 'b> {
         ruby_prism::visit_keyword_rest_parameter_node(self, node);
     }
 
-    fn visit_required_keyword_parameter_node(&mut self, node: &ruby_prism::RequiredKeywordParameterNode) {
+    fn visit_required_keyword_parameter_node(
+        &mut self,
+        node: &ruby_prism::RequiredKeywordParameterNode,
+    ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let nl = node.name_loc();
         self.report_param(&name, nl.start_offset(), nl.end_offset());
@@ -258,7 +306,10 @@ impl<'a, 'b> ruby_prism::Visit<'_> for V<'a, 'b> {
         ruby_prism::visit_required_keyword_parameter_node(self, node);
     }
 
-    fn visit_optional_keyword_parameter_node(&mut self, node: &ruby_prism::OptionalKeywordParameterNode) {
+    fn visit_optional_keyword_parameter_node(
+        &mut self,
+        node: &ruby_prism::OptionalKeywordParameterNode,
+    ) {
         let name = String::from_utf8_lossy(node.name().as_slice()).to_string();
         let nl = node.name_loc();
         self.report_param(&name, nl.start_offset(), nl.end_offset());
@@ -285,40 +336,64 @@ impl<'a, 'b> ruby_prism::Visit<'_> for V<'a, 'b> {
     }
 
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
-        self.scopes.push(Scope { locals: Vec::new(), is_block: false, reported: Vec::new() });
+        self.scopes.push(Scope {
+            locals: Vec::new(),
+            is_block: false,
+            reported: Vec::new(),
+        });
         ruby_prism::visit_def_node(self, node);
         self.scopes.pop();
     }
 
     fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
-        self.scopes.push(Scope { locals: Vec::new(), is_block: false, reported: Vec::new() });
+        self.scopes.push(Scope {
+            locals: Vec::new(),
+            is_block: false,
+            reported: Vec::new(),
+        });
         ruby_prism::visit_class_node(self, node);
         self.scopes.pop();
     }
 
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
-        self.scopes.push(Scope { locals: Vec::new(), is_block: false, reported: Vec::new() });
+        self.scopes.push(Scope {
+            locals: Vec::new(),
+            is_block: false,
+            reported: Vec::new(),
+        });
         ruby_prism::visit_module_node(self, node);
         self.scopes.pop();
     }
 
     fn visit_singleton_class_node(&mut self, node: &ruby_prism::SingletonClassNode) {
-        self.scopes.push(Scope { locals: Vec::new(), is_block: false, reported: Vec::new() });
+        self.scopes.push(Scope {
+            locals: Vec::new(),
+            is_block: false,
+            reported: Vec::new(),
+        });
         ruby_prism::visit_singleton_class_node(self, node);
         self.scopes.pop();
     }
 
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         let is_ractor = is_ractor_new_call(node);
-        if is_ractor { self.in_ractor_stack.push(true); }
+        if is_ractor {
+            self.in_ractor_stack.push(true);
+        }
         ruby_prism::visit_call_node(self, node);
-        if is_ractor { self.in_ractor_stack.pop(); }
+        if is_ractor {
+            self.in_ractor_stack.pop();
+        }
     }
 
     fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
         let inherit = self.in_ractor();
         self.in_ractor_stack.push(inherit);
-        self.scopes.push(Scope { locals: Vec::new(), is_block: true, reported: Vec::new() });
+        self.scopes.push(Scope {
+            locals: Vec::new(),
+            is_block: true,
+            reported: Vec::new(),
+        });
         ruby_prism::visit_block_node(self, node);
         self.scopes.pop();
         self.in_ractor_stack.pop();
@@ -327,7 +402,11 @@ impl<'a, 'b> ruby_prism::Visit<'_> for V<'a, 'b> {
     fn visit_lambda_node(&mut self, node: &ruby_prism::LambdaNode) {
         let inherit = self.in_ractor();
         self.in_ractor_stack.push(inherit);
-        self.scopes.push(Scope { locals: Vec::new(), is_block: true, reported: Vec::new() });
+        self.scopes.push(Scope {
+            locals: Vec::new(),
+            is_block: true,
+            reported: Vec::new(),
+        });
         ruby_prism::visit_lambda_node(self, node);
         self.scopes.pop();
         self.in_ractor_stack.pop();

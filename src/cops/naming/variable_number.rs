@@ -61,9 +61,7 @@ impl VariableNumber {
 
         match self.enforced_style {
             // snake_case: /(?:\D|_\d+|\A\d+)\z/
-            VariableNumberStyle::SnakeCase => {
-                !ends_with_bare_digits(name) || is_all_digits(name)
-            }
+            VariableNumberStyle::SnakeCase => !ends_with_bare_digits(name) || is_all_digits(name),
             // normalcase: /(?:\D|[^_\d]\d+|\A\d+)\z|#{implicit_param}/
             VariableNumberStyle::NormalCase => {
                 !ends_with_underscore_digits(name) || is_all_digits(name) || implicit_param
@@ -247,11 +245,7 @@ impl Cop for VariableNumber {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             cop: self,
             ctx,
@@ -283,14 +277,26 @@ crate::register_cop!("Naming/VariableNumber", |cfg| {
     let allowed_identifiers = cop_config
         .and_then(|c| c.raw.get("AllowedIdentifiers"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let allowed_patterns = cop_config
         .and_then(|c| c.raw.get("AllowedPatterns"))
         .and_then(|v| v.as_sequence())
-        .map(|seq| seq.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     Some(Box::new(VariableNumber::with_config(
-        style, check_method_names, check_symbols, allowed_identifiers, allowed_patterns,
+        style,
+        check_method_names,
+        check_symbols,
+        allowed_identifiers,
+        allowed_patterns,
     )))
 });

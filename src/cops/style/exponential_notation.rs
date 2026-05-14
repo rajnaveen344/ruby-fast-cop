@@ -24,7 +24,9 @@ pub struct ExponentialNotation {
 
 impl Default for ExponentialNotation {
     fn default() -> Self {
-        Self { style: EnforcedStyle::Scientific }
+        Self {
+            style: EnforcedStyle::Scientific,
+        }
     }
 }
 
@@ -38,7 +40,9 @@ impl ExponentialNotation {
     fn parse_exponential(text: &str) -> Option<(&str, i64)> {
         // Find 'e' or 'E' (but not at start)
         let e_pos = text.find(['e', 'E'])?;
-        if e_pos == 0 { return None; }
+        if e_pos == 0 {
+            return None;
+        }
         let mantissa = &text[..e_pos];
         let exp_str = &text[e_pos + 1..];
         let exp: i64 = exp_str.parse().ok()?;
@@ -73,7 +77,9 @@ impl ExponentialNotation {
             EnforcedStyle::Integral => {
                 // mantissa must be integer without trailing zero
                 // has decimal point → offense
-                if mantissa.contains('.') { return true; }
+                if mantissa.contains('.') {
+                    return true;
+                }
                 // ends with 0 → offense (trailing zero)
                 let clean = mantissa.trim_start_matches('-');
                 clean.ends_with('0') && clean.len() > 1
@@ -84,7 +90,9 @@ impl ExponentialNotation {
     fn message(&self) -> &'static str {
         match self.style {
             EnforcedStyle::Scientific => "Use a mantissa >= 1 and < 10.",
-            EnforcedStyle::Engineering => "Use an exponent divisible by 3 and a mantissa >= 0.1 and < 1000.",
+            EnforcedStyle::Engineering => {
+                "Use an exponent divisible by 3 and a mantissa >= 0.1 and < 1000."
+            }
             EnforcedStyle::Integral => "Use an integer as mantissa, without trailing zero.",
         }
     }
@@ -143,22 +151,22 @@ impl<'a> ExpNotationVisitor<'a> {
         };
         let cop = ExponentialNotation::new(self.style);
         if cop.is_offense(mantissa, exp) {
-            self.offenses.push(
-                self.ctx.offense_with_range(
-                    "Style/ExponentialNotation",
-                    cop.message(),
-                    Severity::Convention,
-                    start,
-                    end,
-                )
-            );
+            self.offenses.push(self.ctx.offense_with_range(
+                "Style/ExponentialNotation",
+                cop.message(),
+                Severity::Convention,
+                start,
+                end,
+            ));
         }
     }
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/ExponentialNotation", |cfg| {
     let c: Cfg = cfg.typed("Style/ExponentialNotation");

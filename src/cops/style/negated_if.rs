@@ -83,8 +83,13 @@ impl Cop for NegatedIf {
 
         let node_start = node.location().start_offset();
         let node_end = node.location().end_offset();
-        let mut offense =
-            ctx.offense_with_range(COP_NAME, &message, Severity::Convention, node_start, node_end);
+        let mut offense = ctx.offense_with_range(
+            COP_NAME,
+            &message,
+            Severity::Convention,
+            node_start,
+            node_end,
+        );
 
         // Autocorrect: swap keyword, drop the `!` / `not` wrapper.
         offense = offense.with_correction(build_correction(
@@ -146,7 +151,9 @@ pub(crate) fn build_correction(
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/NegatedIf", |cfg| {
     let c: Cfg = cfg.typed("Style/NegatedIf");

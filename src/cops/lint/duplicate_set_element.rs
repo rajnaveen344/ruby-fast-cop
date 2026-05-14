@@ -12,7 +12,9 @@ const MSG: &str = "Remove the duplicate element in {}.";
 pub struct DuplicateSetElement;
 
 impl DuplicateSetElement {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 /// Key for a "pure" element that can be compared for equality.
@@ -31,11 +33,15 @@ fn elem_key(node: &Node, source: &str) -> Option<ElemKey> {
     match node {
         Node::SymbolNode { .. } => {
             let sym = node.as_symbol_node().unwrap();
-            Some(ElemKey::Symbol(String::from_utf8_lossy(sym.unescaped()).to_string()))
+            Some(ElemKey::Symbol(
+                String::from_utf8_lossy(sym.unescaped()).to_string(),
+            ))
         }
         Node::LocalVariableReadNode { .. } => {
             let lv = node.as_local_variable_read_node().unwrap();
-            Some(ElemKey::Lvar(String::from_utf8_lossy(lv.name().as_slice()).to_string()))
+            Some(ElemKey::Lvar(
+                String::from_utf8_lossy(lv.name().as_slice()).to_string(),
+            ))
         }
         Node::InstanceVariableReadNode { .. } => {
             let iv = node.as_instance_variable_read_node().unwrap();
@@ -81,7 +87,13 @@ fn deletion_range(elements: &[Node], dup_idx: usize, source: &str) -> (usize, us
     }
 }
 
-fn check_elements(elements: &[Node], set_name: &str, source: &str, ctx: &CheckContext, offenses: &mut Vec<Offense>) {
+fn check_elements(
+    elements: &[Node],
+    set_name: &str,
+    source: &str,
+    ctx: &CheckContext,
+    offenses: &mut Vec<Offense>,
+) {
     let mut seen: Vec<(ElemKey, usize)> = Vec::new(); // (key, index)
     for (i, el) in elements.iter().enumerate() {
         let key = match elem_key(el, source) {
@@ -94,9 +106,14 @@ fn check_elements(elements: &[Node], set_name: &str, source: &str, ctx: &CheckCo
             let (del_start, del_end) = deletion_range(elements, i, source);
             let correction = Correction::delete(del_start, del_end);
             offenses.push(
-                ctx.offense_with_range("Lint/DuplicateSetElement", &msg, Severity::Warning,
-                    loc.start_offset(), loc.end_offset())
-                    .with_correction(correction)
+                ctx.offense_with_range(
+                    "Lint/DuplicateSetElement",
+                    &msg,
+                    Severity::Warning,
+                    loc.start_offset(),
+                    loc.end_offset(),
+                )
+                .with_correction(correction),
             );
         } else {
             seen.push((key, i));
@@ -114,29 +131,49 @@ impl<'a, 'b> Visitor<'a, 'b> {
     fn check_subscript_call(&mut self, node: &ruby_prism::CallNode) {
         // `Set[:foo, :bar, :foo]` is a call with message `[]` on receiver `Set`
         let msg = String::from_utf8_lossy(node.name().as_slice()).to_string();
-        if msg != "[]" { return; }
+        if msg != "[]" {
+            return;
+        }
         let Some(recv) = node.receiver() else { return };
         let set_name = match const_name(&recv) {
             Some(n) if n == "Set" || n == "SortedSet" => n,
             _ => return,
         };
-        let args: Vec<Node> = node.arguments().map(|a| a.arguments().iter().collect()).unwrap_or_default();
-        if args.is_empty() { return; }
-        check_elements(&args, &set_name, self.ctx.source, self.ctx, &mut self.offenses);
+        let args: Vec<Node> = node
+            .arguments()
+            .map(|a| a.arguments().iter().collect())
+            .unwrap_or_default();
+        if args.is_empty() {
+            return;
+        }
+        check_elements(
+            &args,
+            &set_name,
+            self.ctx.source,
+            self.ctx,
+            &mut self.offenses,
+        );
     }
 
     /// Try to handle `Set.new([...])` or `Set.new(%i[...])`.
     fn check_new_call(&mut self, node: &ruby_prism::CallNode) {
         let msg = String::from_utf8_lossy(node.name().as_slice()).to_string();
-        if msg != "new" { return; }
+        if msg != "new" {
+            return;
+        }
         let Some(recv) = node.receiver() else { return };
         let set_name = match const_name(&recv) {
             Some(n) if n == "Set" || n == "SortedSet" => n,
             _ => return,
         };
         // First argument should be an array literal
-        let args: Vec<Node> = node.arguments().map(|a| a.arguments().iter().collect()).unwrap_or_default();
-        if args.is_empty() { return; }
+        let args: Vec<Node> = node
+            .arguments()
+            .map(|a| a.arguments().iter().collect())
+            .unwrap_or_default();
+        if args.is_empty() {
+            return;
+        }
         let arr = &args[0];
         let elements = match arr {
             Node::ArrayNode { .. } => {
@@ -145,22 +182,40 @@ impl<'a, 'b> Visitor<'a, 'b> {
             }
             _ => return,
         };
-        if elements.is_empty() { return; }
-        check_elements(&elements, &set_name, self.ctx.source, self.ctx, &mut self.offenses);
+        if elements.is_empty() {
+            return;
+        }
+        check_elements(
+            &elements,
+            &set_name,
+            self.ctx.source,
+            self.ctx,
+            &mut self.offenses,
+        );
     }
 
     /// Try to handle `[...].to_set` or `[...]&.to_set`.
     fn check_to_set_call(&mut self, node: &ruby_prism::CallNode) {
         let msg = String::from_utf8_lossy(node.name().as_slice()).to_string();
-        if msg != "to_set" { return; }
+        if msg != "to_set" {
+            return;
+        }
         let Some(recv) = node.receiver() else { return };
         let arr = match &recv {
             Node::ArrayNode { .. } => recv.as_array_node().unwrap(),
             _ => return,
         };
         let elements: Vec<Node> = arr.elements().iter().collect();
-        if elements.is_empty() { return; }
-        check_elements(&elements, "Set", self.ctx.source, self.ctx, &mut self.offenses);
+        if elements.is_empty() {
+            return;
+        }
+        check_elements(
+            &elements,
+            "Set",
+            self.ctx.source,
+            self.ctx,
+            &mut self.offenses,
+        );
     }
 }
 
@@ -192,14 +247,23 @@ fn const_name(node: &Node) -> Option<String> {
 }
 
 impl Cop for DuplicateSetElement {
-    fn name(&self) -> &'static str { "Lint/DuplicateSetElement" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/DuplicateSetElement"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
 }
 
-crate::register_cop!("Lint/DuplicateSetElement", |_cfg| Some(Box::new(DuplicateSetElement::new())));
+crate::register_cop!("Lint/DuplicateSetElement", |_cfg| Some(Box::new(
+    DuplicateSetElement::new()
+)));

@@ -13,7 +13,9 @@ const MSG: &str = "Prefer ranges when generating random numbers instead of integ
 pub struct RandomWithOffset;
 
 impl RandomWithOffset {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 fn integer_value(node: &Node, source: &str) -> Option<i64> {
@@ -25,9 +27,14 @@ fn integer_value(node: &Node, source: &str) -> Option<i64> {
 
 /// Returns (prefix, lo, hi) — inclusive boundaries of the generated range.
 /// rand(n) → [0, n-1]; rand(0..n) → [0, n]; rand(0...n) → [0, n-1].
-fn extract_rand_boundaries(node: &ruby_prism::CallNode, source: &str) -> Option<(String, i64, i64)> {
+fn extract_rand_boundaries(
+    node: &ruby_prism::CallNode,
+    source: &str,
+) -> Option<(String, i64, i64)> {
     let method = node_name!(node);
-    if method != "rand" { return None; }
+    if method != "rand" {
+        return None;
+    }
 
     let prefix = if let Some(recv) = node.receiver() {
         let s = &source[recv.location().start_offset()..recv.location().end_offset()];
@@ -41,7 +48,9 @@ fn extract_rand_boundaries(node: &ruby_prism::CallNode, source: &str) -> Option<
 
     let args = node.arguments()?;
     let arg_list: Vec<_> = args.arguments().iter().collect();
-    if arg_list.len() != 1 { return None; }
+    if arg_list.len() != 1 {
+        return None;
+    }
     let arg = &arg_list[0];
 
     // Integer arg: rand(n) → [0, n-1]
@@ -55,7 +64,8 @@ fn extract_rand_boundaries(node: &ruby_prism::CallNode, source: &str) -> Option<
         let to = range.right()?;
         let lo = integer_value(&from, source)?;
         let hi_val = integer_value(&to, source)?;
-        let op_src = &source[range.operator_loc().start_offset()..range.operator_loc().end_offset()];
+        let op_src =
+            &source[range.operator_loc().start_offset()..range.operator_loc().end_offset()];
         let exclusive = op_src == "...";
         let hi = if exclusive { hi_val - 1 } else { hi_val };
         return Some((prefix, lo, hi));
@@ -94,9 +104,16 @@ impl<'a> RandomWithOffsetVisitor<'a> {
             let correction = rand_src(&prefix, new_lo, new_hi);
             let start = node.location().start_offset();
             let end = node.location().end_offset();
-            let offense = self.ctx.offense_with_range(
-                "Style/RandomWithOffset", MSG, Severity::Convention, start, end,
-            ).with_correction(Correction::replace(start, end, correction));
+            let offense = self
+                .ctx
+                .offense_with_range(
+                    "Style/RandomWithOffset",
+                    MSG,
+                    Severity::Convention,
+                    start,
+                    end,
+                )
+                .with_correction(Correction::replace(start, end, correction));
             self.offenses.push(offense);
             return Some(());
         }
@@ -106,11 +123,14 @@ impl<'a> RandomWithOffsetVisitor<'a> {
             let recv = node.receiver()?;
             let args = node.arguments()?;
             let arg_list: Vec<_> = args.arguments().iter().collect();
-            if arg_list.len() != 1 { return None; }
+            if arg_list.len() != 1 {
+                return None;
+            }
 
             // rand(n) +/- k
             if let Some(rand_call) = recv.as_call_node() {
-                if let Some((prefix, lo, hi)) = extract_rand_boundaries(&rand_call, self.ctx.source) {
+                if let Some((prefix, lo, hi)) = extract_rand_boundaries(&rand_call, self.ctx.source)
+                {
                     if let Some(k) = integer_value(&arg_list[0], self.ctx.source) {
                         let (new_lo, new_hi) = if op == "+" {
                             (lo + k, hi + k)
@@ -120,9 +140,16 @@ impl<'a> RandomWithOffsetVisitor<'a> {
                         let correction = rand_src(&prefix, new_lo, new_hi);
                         let start = node.location().start_offset();
                         let end = node.location().end_offset();
-                        let offense = self.ctx.offense_with_range(
-                            "Style/RandomWithOffset", MSG, Severity::Convention, start, end,
-                        ).with_correction(Correction::replace(start, end, correction));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/RandomWithOffset",
+                                MSG,
+                                Severity::Convention,
+                                start,
+                                end,
+                            )
+                            .with_correction(Correction::replace(start, end, correction));
                         self.offenses.push(offense);
                         return Some(());
                     }
@@ -132,7 +159,9 @@ impl<'a> RandomWithOffsetVisitor<'a> {
             // k + rand(n) or k - rand(n)
             if let Some(k) = integer_value(&recv, self.ctx.source) {
                 if let Some(rand_call) = arg_list[0].as_call_node() {
-                    if let Some((prefix, lo, hi)) = extract_rand_boundaries(&rand_call, self.ctx.source) {
+                    if let Some((prefix, lo, hi)) =
+                        extract_rand_boundaries(&rand_call, self.ctx.source)
+                    {
                         let (new_lo, new_hi) = if op == "+" {
                             (k + lo, k + hi)
                         } else {
@@ -142,9 +171,16 @@ impl<'a> RandomWithOffsetVisitor<'a> {
                         let correction = rand_src(&prefix, new_lo, new_hi);
                         let start = node.location().start_offset();
                         let end = node.location().end_offset();
-                        let offense = self.ctx.offense_with_range(
-                            "Style/RandomWithOffset", MSG, Severity::Convention, start, end,
-                        ).with_correction(Correction::replace(start, end, correction));
+                        let offense = self
+                            .ctx
+                            .offense_with_range(
+                                "Style/RandomWithOffset",
+                                MSG,
+                                Severity::Convention,
+                                start,
+                                end,
+                            )
+                            .with_correction(Correction::replace(start, end, correction));
                         self.offenses.push(offense);
                         return Some(());
                     }
@@ -164,11 +200,18 @@ impl<'a> Visit<'_> for RandomWithOffsetVisitor<'a> {
 }
 
 impl Cop for RandomWithOffset {
-    fn name(&self) -> &'static str { "Style/RandomWithOffset" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/RandomWithOffset"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = RandomWithOffsetVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = RandomWithOffsetVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&node.as_node());
         visitor.offenses
     }

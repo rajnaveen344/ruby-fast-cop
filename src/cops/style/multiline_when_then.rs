@@ -103,7 +103,8 @@ impl WhenThenVisitor<'_> {
                     // `when bar then stmt` — inline, no offense
                     // UNLESS the body spans multiple lines
                     let last_stmt = parts.last().unwrap();
-                    let last_line = self.line_number(last_stmt.location().end_offset().saturating_sub(1));
+                    let last_line =
+                        self.line_number(last_stmt.location().end_offset().saturating_sub(1));
                     if last_line > then_line {
                         // body spans multiple lines starting same line as `then`
                         // Only offense if `then` is on a separate line from conditions
@@ -127,9 +128,13 @@ impl WhenThenVisitor<'_> {
 
         // Determine if `then` is at the beginning of its line (indented-then case)
         let then_col = self.col_of(then_start);
-        let is_line_start = then_col > 0 && source[..then_start].bytes().rev()
-            .take_while(|&b| b == b' ' || b == b'\t')
-            .count() == then_col;
+        let is_line_start = then_col > 0
+            && source[..then_start]
+                .bytes()
+                .rev()
+                .take_while(|&b| b == b' ' || b == b'\t')
+                .count()
+                == then_col;
 
         let correction = if is_line_start {
             // Delete from start of this line's indentation through `then ` (keep the stmt)
@@ -157,13 +162,24 @@ impl WhenThenVisitor<'_> {
         };
 
         self.offenses.push(
-            self.ctx.offense_with_range(self.cop.name(), MSG, self.cop.severity(), then_start, then_end)
-                .with_correction(correction)
+            self.ctx
+                .offense_with_range(
+                    self.cop.name(),
+                    MSG,
+                    self.cop.severity(),
+                    then_start,
+                    then_end,
+                )
+                .with_correction(correction),
         );
     }
 
     fn line_number(&self, offset: usize) -> usize {
-        self.ctx.source[..offset].bytes().filter(|&b| b == b'\n').count() + 1
+        self.ctx.source[..offset]
+            .bytes()
+            .filter(|&b| b == b'\n')
+            .count()
+            + 1
     }
 
     fn col_of(&self, offset: usize) -> usize {

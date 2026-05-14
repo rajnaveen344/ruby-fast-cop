@@ -8,15 +8,27 @@ use ruby_prism::Visit;
 pub struct RubyVersionGlobalsUsage;
 
 impl RubyVersionGlobalsUsage {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for RubyVersionGlobalsUsage {
-    fn name(&self) -> &'static str { "Gemspec/RubyVersionGlobalsUsage" }
+    fn name(&self) -> &'static str {
+        "Gemspec/RubyVersionGlobalsUsage"
+    }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+        if ctx.filename != "(string)" && !ctx.filename.ends_with(".gemspec") {
+            return Vec::new();
+        }
+
         let result = ruby_prism::parse(ctx.source.as_bytes());
-        let mut visitor = RubyVersionVisitor { cop: self, ctx, offenses: Vec::new() };
+        let mut visitor = RubyVersionVisitor {
+            cop: self,
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit(&result.node());
         visitor.offenses
     }
@@ -35,8 +47,11 @@ impl Visit<'_> for RubyVersionVisitor<'_> {
             let loc = node.location();
             let msg = "Do not use `RUBY_VERSION` in gemspec file.";
             self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(), msg, self.cop.severity(),
-                loc.start_offset(), loc.end_offset(),
+                self.cop.name(),
+                msg,
+                self.cop.severity(),
+                loc.start_offset(),
+                loc.end_offset(),
             ));
         }
         ruby_prism::visit_constant_read_node(self, node);
@@ -49,8 +64,11 @@ impl Visit<'_> for RubyVersionVisitor<'_> {
         if text == "::RUBY_VERSION" || text == "Ruby::VERSION" || text == "::Ruby::VERSION" {
             let msg = format!("Do not use `{text}` in gemspec file.");
             self.offenses.push(self.ctx.offense_with_range(
-                self.cop.name(), &msg, self.cop.severity(),
-                loc.start_offset(), loc.end_offset(),
+                self.cop.name(),
+                &msg,
+                self.cop.severity(),
+                loc.start_offset(),
+                loc.end_offset(),
             ));
             // Don't recurse — avoids double-flagging inner RUBY_VERSION constant
             return;
@@ -59,4 +77,6 @@ impl Visit<'_> for RubyVersionVisitor<'_> {
     }
 }
 
-crate::register_cop!("Gemspec/RubyVersionGlobalsUsage", |_cfg| Some(Box::new(RubyVersionGlobalsUsage::new())));
+crate::register_cop!("Gemspec/RubyVersionGlobalsUsage", |_cfg| Some(Box::new(
+    RubyVersionGlobalsUsage::new()
+)));

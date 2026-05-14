@@ -349,7 +349,11 @@ fn redundant_passive_group(expr: &Expr) -> bool {
     if expr.kind != ExprKind::PassiveGroup {
         return false;
     }
-    if expr.children.iter().any(|c| c.kind == ExprKind::Alternation) {
+    if expr
+        .children
+        .iter()
+        .any(|c| c.kind == ExprKind::Alternation)
+    {
         return false;
     }
     if expr.children.len() != 1 {
@@ -369,7 +373,11 @@ fn redundantly_quantifiable(expr: &Expr) -> bool {
 /// for each redundant passive group with a mergeable outer quantifier, walk
 /// its descendant chain-of-single-children and emit when a descendant also
 /// has a mergeable quantifier. Seen set prevents double-yield.
-fn each_redundantly_quantified_pair<'a>(root: &'a Expr, out: &mut Vec<(&'a Expr, &'a Expr)>, seen: &mut std::collections::HashSet<*const Expr>) {
+fn each_redundantly_quantified_pair<'a>(
+    root: &'a Expr,
+    out: &mut Vec<(&'a Expr, &'a Expr)>,
+    seen: &mut std::collections::HashSet<*const Expr>,
+) {
     // Recurse first (bottom-up not strictly required, but mirrors iteration order).
     for c in &root.children {
         each_redundantly_quantified_pair(c, out, seen);
@@ -530,8 +538,7 @@ impl<'a> Visit<'_> for Visitor<'a> {
     fn visit_regular_expression_node(&mut self, node: &ruby_prism::RegularExpressionNode) {
         let content_loc = node.content_loc();
         let closing_loc = node.closing_loc();
-        let closing_src =
-            &self.ctx.source[closing_loc.start_offset()..closing_loc.end_offset()];
+        let closing_src = &self.ctx.source[closing_loc.start_offset()..closing_loc.end_offset()];
         let extended = closing_src.contains('x');
 
         let start = content_loc.start_offset();
@@ -641,4 +648,6 @@ fn _unused2() -> Option<Correction> {
     None
 }
 
-crate::register_cop!("Lint/RedundantRegexpQuantifiers", |_cfg| Some(Box::new(RedundantRegexpQuantifiers::new())));
+crate::register_cop!("Lint/RedundantRegexpQuantifiers", |_cfg| Some(Box::new(
+    RedundantRegexpQuantifiers::new()
+)));

@@ -1,7 +1,7 @@
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::alignment_check::alignment_correction;
 use crate::helpers::multiline_element_indentation::{
-    EnforcedStyle, IndentBaseType, ParentPairInfo, indent_base,
+    indent_base, EnforcedStyle, IndentBaseType, ParentPairInfo,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::{Node, Visit};
@@ -58,11 +58,7 @@ impl Cop for FirstHashElementIndentation {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             style: self.style,
@@ -116,11 +112,13 @@ impl<'a> Visitor<'a> {
         let left_brace_line = self.ctx.line_of(left_brace_off);
 
         // Only fire left_paren if the call's `(` is on the same line as `{`.
-        let left_paren = self
-            .parent_call_parens
-            .last()
-            .copied()
-            .and_then(|p| if p.line == left_brace_line { Some(p.col) } else { None });
+        let left_paren = self.parent_call_parens.last().copied().and_then(|p| {
+            if p.line == left_brace_line {
+                Some(p.col)
+            } else {
+                None
+            }
+        });
 
         let parent_pair = self.parent_pair;
 
@@ -239,13 +237,16 @@ impl<'a> Visitor<'a> {
             let line_start = self.ctx.line_start(first_start);
             Correction::replace(line_start, first_start, " ".repeat(expected))
         };
-        self.offenses.push(Offense::new(
-            "Layout/FirstHashElementIndentation",
-            msg,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/FirstHashElementIndentation",
+                msg,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 
     fn check_right_brace(
@@ -274,17 +275,21 @@ impl<'a> Visitor<'a> {
             return;
         }
         let msg = right_brace_message(base_type).to_string();
-        let location = Location::from_offsets(self.ctx.source, right_brace_off, right_brace_off + 1);
+        let location =
+            Location::from_offsets(self.ctx.source, right_brace_off, right_brace_off + 1);
         // Correction: replace leading whitespace with expected indent
         let line_start = self.ctx.line_start(right_brace_off);
         let correction = Correction::replace(line_start, right_brace_off, " ".repeat(expected));
-        self.offenses.push(Offense::new(
-            "Layout/FirstHashElementIndentation",
-            msg,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ).with_correction(correction));
+        self.offenses.push(
+            Offense::new(
+                "Layout/FirstHashElementIndentation",
+                msg,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 }
 
@@ -450,5 +455,7 @@ crate::register_cop!("Layout/FirstHashElementIndentation", |cfg| {
         .and_then(|v| v.as_str())
         .map(|s| s == "separator")
         .unwrap_or(false);
-    Some(Box::new(FirstHashElementIndentation::new(style, width, colon_sep, rocket_sep)))
+    Some(Box::new(FirstHashElementIndentation::new(
+        style, width, colon_sep, rocket_sep,
+    )))
 });

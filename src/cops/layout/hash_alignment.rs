@@ -26,8 +26,7 @@ pub enum LastArgumentHashStyle {
 
 // ── Messages ──
 
-const MSG_KEY: &str =
-    "Align the keys of a hash literal if they span more than one line.";
+const MSG_KEY: &str = "Align the keys of a hash literal if they span more than one line.";
 const MSG_SEPARATOR: &str =
     "Align the separators of a hash literal if they span more than one line.";
 const MSG_TABLE: &str =
@@ -83,11 +82,7 @@ impl Cop for HashAlignment {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = HashAlignmentVisitor {
             ctx,
             rocket_styles: &self.rocket_styles,
@@ -187,7 +182,8 @@ impl<'a> HashAlignmentVisitor<'a> {
 
     fn has_pairs_on_same_line(&self, pairs: &[PairInfo]) -> bool {
         // RuboCop's same_line? checks if last_line of pair A == first_line of pair B
-        let non_kwsplat: Vec<usize> = pairs.iter()
+        let non_kwsplat: Vec<usize> = pairs
+            .iter()
             .enumerate()
             .filter(|(_, p)| !p.is_kwsplat)
             .map(|(i, _)| i)
@@ -225,7 +221,11 @@ impl<'a> HashAlignmentVisitor<'a> {
 
                 // Prism includes trailing colon in symbol keys; RuboCop does not
                 let prism_key_len = key_end - key_start;
-                let key_len = if is_rocket { prism_key_len } else { prism_key_len.saturating_sub(1) };
+                let key_len = if is_rocket {
+                    prism_key_len
+                } else {
+                    prism_key_len.saturating_sub(1)
+                };
 
                 let (operator_col, operator_end_col, operator_start_offset, operator_end_offset) =
                     if let Some(op_loc) = assoc.operator_loc() {
@@ -241,23 +241,41 @@ impl<'a> HashAlignmentVisitor<'a> {
                         (Some(colon_col), Some(colon_col + 1), None, None)
                     };
 
-                let value_col = if value_omission { None } else { Some(self.ctx.col_of(value_start)) };
-                let value_start_offset = if value_omission { None } else { Some(value_start) };
-                let value_on_new_line = !value_omission
-                    && self.ctx.line_of(key_start) != self.ctx.line_of(value_start);
+                let value_col = if value_omission {
+                    None
+                } else {
+                    Some(self.ctx.col_of(value_start))
+                };
+                let value_start_offset = if value_omission {
+                    None
+                } else {
+                    Some(value_start)
+                };
+                let value_on_new_line =
+                    !value_omission && self.ctx.line_of(key_start) != self.ctx.line_of(value_start);
 
                 // Limit offense range to first line of pair (for multi-line nodes)
-                let first_line_end = self.ctx.source[key_start..].find('\n')
+                let first_line_end = self.ctx.source[key_start..]
+                    .find('\n')
                     .map_or(node_end, |p| key_start + p)
                     .min(node_end);
 
                 infos.push(PairInfo {
-                    node_start: key_start, node_end, key_end_offset: key_end,
-                    key_col, key_len, is_rocket,
-                    is_kwsplat: false, operator_col, operator_end_col,
-                    operator_start_offset, operator_end_offset,
-                    value_col, value_start_offset,
-                    value_on_new_line, value_omission,
+                    node_start: key_start,
+                    node_end,
+                    key_end_offset: key_end,
+                    key_col,
+                    key_len,
+                    is_rocket,
+                    is_kwsplat: false,
+                    operator_col,
+                    operator_end_col,
+                    operator_start_offset,
+                    operator_end_offset,
+                    value_col,
+                    value_start_offset,
+                    value_on_new_line,
+                    value_omission,
                     begins_line: self.ctx.begins_its_line(key_start),
                     first_line_end,
                 });
@@ -265,13 +283,21 @@ impl<'a> HashAlignmentVisitor<'a> {
                 let start = splat.location().start_offset();
                 let end = splat.location().end_offset();
                 infos.push(PairInfo {
-                    node_start: start, node_end: end, key_end_offset: end,
-                    key_col: self.ctx.col_of(start), key_len: 0,
-                    is_rocket: false, is_kwsplat: true,
-                    operator_col: None, operator_end_col: None,
-                    operator_start_offset: None, operator_end_offset: None,
-                    value_col: None, value_start_offset: None,
-                    value_on_new_line: false, value_omission: false,
+                    node_start: start,
+                    node_end: end,
+                    key_end_offset: end,
+                    key_col: self.ctx.col_of(start),
+                    key_len: 0,
+                    is_rocket: false,
+                    is_kwsplat: true,
+                    operator_col: None,
+                    operator_end_col: None,
+                    operator_start_offset: None,
+                    operator_end_offset: None,
+                    value_col: None,
+                    value_start_offset: None,
+                    value_on_new_line: false,
+                    value_omission: false,
                     begins_line: self.ctx.begins_its_line(start),
                     first_line_end: end,
                 });
@@ -279,13 +305,21 @@ impl<'a> HashAlignmentVisitor<'a> {
                 let start = elem.location().start_offset();
                 let end = elem.location().end_offset();
                 infos.push(PairInfo {
-                    node_start: start, node_end: end, key_end_offset: end,
-                    key_col: self.ctx.col_of(start), key_len: 0,
-                    is_rocket: false, is_kwsplat: true,
-                    operator_col: None, operator_end_col: None,
-                    operator_start_offset: None, operator_end_offset: None,
-                    value_col: None, value_start_offset: None,
-                    value_on_new_line: false, value_omission: false,
+                    node_start: start,
+                    node_end: end,
+                    key_end_offset: end,
+                    key_col: self.ctx.col_of(start),
+                    key_len: 0,
+                    is_rocket: false,
+                    is_kwsplat: true,
+                    operator_col: None,
+                    operator_end_col: None,
+                    operator_start_offset: None,
+                    operator_end_offset: None,
+                    value_col: None,
+                    value_start_offset: None,
+                    value_on_new_line: false,
+                    value_omission: false,
                     begins_line: self.ctx.begins_its_line(start),
                     first_line_end: end,
                 });
@@ -300,9 +334,17 @@ impl<'a> HashAlignmentVisitor<'a> {
         // Compute hash-level metrics for table alignment
         let all_non_kwsplat: Vec<&PairInfo> = pairs.iter().filter(|p| !p.is_kwsplat).collect();
         let max_key_width = all_non_kwsplat.iter().map(|p| p.key_len).max().unwrap_or(0);
-        let max_delimiter_width = all_non_kwsplat.iter().map(|p| {
-            if p.is_rocket { 4 } else { 2 } // " => " or ": "
-        }).max().unwrap_or(2);
+        let max_delimiter_width = all_non_kwsplat
+            .iter()
+            .map(|p| {
+                if p.is_rocket {
+                    4
+                } else {
+                    2
+                } // " => " or ": "
+            })
+            .max()
+            .unwrap_or(2);
 
         let rocket_styles = self.rocket_styles.to_vec();
         let colon_styles = self.colon_styles.to_vec();
@@ -316,7 +358,11 @@ impl<'a> HashAlignmentVisitor<'a> {
         let mut kwsplat_offenses: Vec<Offense> = Vec::new();
 
         let styles_for = |pair: &PairInfo| -> &[AlignmentStyle] {
-            if pair.is_rocket { &rocket_styles } else { &colon_styles }
+            if pair.is_rocket {
+                &rocket_styles
+            } else {
+                &colon_styles
+            }
         };
 
         // Initialize all style buckets so styles with 0 offenses are still candidates
@@ -333,10 +379,14 @@ impl<'a> HashAlignmentVisitor<'a> {
 
         // Check first pair (only separator/value spacing, key is reference)
         for &style in styles_for(first_pair) {
-            let delta = self.first_pair_deltas(first_pair, style, max_key_width, max_delimiter_width);
+            let delta =
+                self.first_pair_deltas(first_pair, style, max_key_width, max_delimiter_width);
             if !all_zero(&delta) {
                 deltas_by.insert((style, first_pair_idx), 0);
-                offending_idx_by.entry(style).or_default().push(first_pair_idx);
+                offending_idx_by
+                    .entry(style)
+                    .or_default()
+                    .push(first_pair_idx);
             }
         }
 
@@ -349,15 +399,18 @@ impl<'a> HashAlignmentVisitor<'a> {
                 if pair.begins_line {
                     let delta = first_pair.key_col as i64 - pair.key_col as i64;
                     if delta != 0 {
-                        kwsplat_offenses.push(
-                            self.make_offense_corrected(MSG_KWSPLAT, pair, first_pair.key_col),
-                        );
+                        kwsplat_offenses.push(self.make_offense_corrected(
+                            MSG_KWSPLAT,
+                            pair,
+                            first_pair.key_col,
+                        ));
                     }
                 }
                 continue;
             }
             for &style in styles_for(pair) {
-                let delta = self.pair_deltas(first_pair, pair, style, max_key_width, max_delimiter_width);
+                let delta =
+                    self.pair_deltas(first_pair, pair, style, max_key_width, max_delimiter_width);
                 if !all_zero(&delta) {
                     deltas_by.insert((style, idx), delta.key);
                     offending_idx_by.entry(style).or_default().push(idx);
@@ -372,20 +425,28 @@ impl<'a> HashAlignmentVisitor<'a> {
         let style_order: Vec<AlignmentStyle> = {
             let mut order = Vec::new();
             for &s in styles_for(first_pair) {
-                if !order.contains(&s) { order.push(s); }
+                if !order.contains(&s) {
+                    order.push(s);
+                }
             }
             for pair in pairs.iter() {
                 if !pair.is_kwsplat {
                     for &s in styles_for(pair) {
-                        if !order.contains(&s) { order.push(s); }
+                        if !order.contains(&s) {
+                            order.push(s);
+                        }
                     }
                 }
             }
             order
         };
-        let mut sorted_styles: Vec<(AlignmentStyle, Vec<usize>)> = offending_idx_by.into_iter().collect();
+        let mut sorted_styles: Vec<(AlignmentStyle, Vec<usize>)> =
+            offending_idx_by.into_iter().collect();
         sorted_styles.sort_by_key(|(style, idxs)| {
-            let order_idx = style_order.iter().position(|s| s == style).unwrap_or(usize::MAX);
+            let order_idx = style_order
+                .iter()
+                .position(|s| s == style)
+                .unwrap_or(usize::MAX);
             (idxs.len(), order_idx)
         });
 
@@ -404,8 +465,12 @@ impl<'a> HashAlignmentVisitor<'a> {
             let offense = match correction_delta {
                 Some(key_delta) => {
                     match self.build_pair_correction(
-                        pair, first_pair, first_style, key_delta,
-                        max_key_width, max_delimiter_width,
+                        pair,
+                        first_pair,
+                        first_style,
+                        key_delta,
+                        max_key_width,
+                        max_delimiter_width,
                     ) {
                         Some(c) => offense.with_correction(c),
                         None => offense,
@@ -419,8 +484,11 @@ impl<'a> HashAlignmentVisitor<'a> {
 
     fn make_offense(&self, msg: &str, pair: &PairInfo) -> Offense {
         self.ctx.offense_with_range(
-            "Layout/HashAlignment", msg, Severity::Convention,
-            pair.node_start, pair.first_line_end,
+            "Layout/HashAlignment",
+            msg,
+            Severity::Convention,
+            pair.node_start,
+            pair.first_line_end,
         )
     }
 
@@ -518,7 +586,9 @@ impl<'a> HashAlignmentVisitor<'a> {
                         }
                         AlignmentStyle::Table => {
                             // value at first_key_col + max_key_width + max_delimiter_width
-                            first_pair.key_col as i64 + max_key_width as i64 + max_delimiter_width as i64
+                            first_pair.key_col as i64
+                                + max_key_width as i64
+                                + max_delimiter_width as i64
                         }
                         AlignmentStyle::Separator => {
                             // value aligns to first pair's value column
@@ -537,19 +607,33 @@ impl<'a> HashAlignmentVisitor<'a> {
             }
         }
 
-        if edits.is_empty() { return None; }
+        if edits.is_empty() {
+            return None;
+        }
         edits.sort_by(|a, b| b.start_offset.cmp(&a.start_offset));
         Some(Correction { edits })
     }
 
     /// Make offense with correction using precomputed deltas.
     fn make_offense_with_deltas(
-        &self, msg: &str, pair: &PairInfo, first_pair: &PairInfo,
-        style: AlignmentStyle, key_delta: i64,
-        max_key_width: usize, max_delimiter_width: usize,
+        &self,
+        msg: &str,
+        pair: &PairInfo,
+        first_pair: &PairInfo,
+        style: AlignmentStyle,
+        key_delta: i64,
+        max_key_width: usize,
+        max_delimiter_width: usize,
     ) -> Offense {
         let offense = self.make_offense(msg, pair);
-        match self.build_pair_correction(pair, first_pair, style, key_delta, max_key_width, max_delimiter_width) {
+        match self.build_pair_correction(
+            pair,
+            first_pair,
+            style,
+            key_delta,
+            max_key_width,
+            max_delimiter_width,
+        ) {
             Some(c) => offense.with_correction(c),
             None => offense,
         }
@@ -558,7 +642,9 @@ impl<'a> HashAlignmentVisitor<'a> {
     /// Make offense with correction for kwsplat (key indent only).
     fn make_offense_corrected(&self, msg: &str, pair: &PairInfo, expected_col: usize) -> Offense {
         let offense = self.make_offense(msg, pair);
-        if !pair.begins_line { return offense; }
+        if !pair.begins_line {
+            return offense;
+        }
         let line_start = self.ctx.line_start(pair.node_start);
         let correction = Correction::replace(line_start, pair.node_start, " ".repeat(expected_col));
         offense.with_correction(correction)
@@ -567,36 +653,57 @@ impl<'a> HashAlignmentVisitor<'a> {
     // ── Delta computation ──
 
     fn first_pair_deltas(
-        &self, pair: &PairInfo, style: AlignmentStyle,
-        max_key_width: usize, max_delimiter_width: usize,
+        &self,
+        pair: &PairInfo,
+        style: AlignmentStyle,
+        max_key_width: usize,
+        max_delimiter_width: usize,
     ) -> Deltas {
         match style {
-            AlignmentStyle::Key => {
+            AlignmentStyle::Key => Deltas {
+                key: 0,
+                separator: self.key_separator_delta(pair),
+                value: self.key_value_delta(pair),
+            },
+            AlignmentStyle::Table => {
+                let sep_delta =
+                    self.table_separator_delta_for(pair.key_col, pair, max_key_width, 0);
+                let val_delta = self.table_value_delta_for(
+                    pair.key_col,
+                    pair,
+                    max_key_width,
+                    max_delimiter_width,
+                ) - sep_delta;
                 Deltas {
                     key: 0,
-                    separator: self.key_separator_delta(pair),
-                    value: self.key_value_delta(pair),
+                    separator: sep_delta,
+                    value: val_delta,
                 }
             }
-            AlignmentStyle::Table => {
-                let sep_delta = self.table_separator_delta_for(pair.key_col, pair, max_key_width, 0);
-                let val_delta = self.table_value_delta_for(pair.key_col, pair, max_key_width, max_delimiter_width) - sep_delta;
-                Deltas { key: 0, separator: sep_delta, value: val_delta }
-            }
-            AlignmentStyle::Separator => {
-                Deltas { key: 0, separator: 0, value: 0 }
-            }
+            AlignmentStyle::Separator => Deltas {
+                key: 0,
+                separator: 0,
+                value: 0,
+            },
         }
     }
 
     fn pair_deltas(
-        &self, first: &PairInfo, current: &PairInfo, style: AlignmentStyle,
-        max_key_width: usize, max_delimiter_width: usize,
+        &self,
+        first: &PairInfo,
+        current: &PairInfo,
+        style: AlignmentStyle,
+        max_key_width: usize,
+        max_delimiter_width: usize,
     ) -> Deltas {
         match style {
             AlignmentStyle::Key => {
                 if !current.begins_line {
-                    return Deltas { key: 0, separator: 0, value: 0 };
+                    return Deltas {
+                        key: 0,
+                        separator: 0,
+                        value: 0,
+                    };
                 }
                 Deltas {
                     key: first.key_col as i64 - current.key_col as i64,
@@ -606,15 +713,35 @@ impl<'a> HashAlignmentVisitor<'a> {
             }
             AlignmentStyle::Table => {
                 let key_delta = first.key_col as i64 - current.key_col as i64;
-                let sep_delta = self.table_separator_delta_for(first.key_col, current, max_key_width, key_delta);
-                let val_delta = self.table_value_delta_for(first.key_col, current, max_key_width, max_delimiter_width) - key_delta - sep_delta;
-                Deltas { key: key_delta, separator: sep_delta, value: val_delta }
+                let sep_delta = self.table_separator_delta_for(
+                    first.key_col,
+                    current,
+                    max_key_width,
+                    key_delta,
+                );
+                let val_delta = self.table_value_delta_for(
+                    first.key_col,
+                    current,
+                    max_key_width,
+                    max_delimiter_width,
+                ) - key_delta
+                    - sep_delta;
+                Deltas {
+                    key: key_delta,
+                    separator: sep_delta,
+                    value: val_delta,
+                }
             }
             AlignmentStyle::Separator => {
-                let key_delta = (first.key_col + first.key_len) as i64 - (current.key_col + current.key_len) as i64;
+                let key_delta = (first.key_col + first.key_len) as i64
+                    - (current.key_col + current.key_len) as i64;
                 let sep_delta = self.separator_sep_delta(first, current) - key_delta;
                 let val_delta = self.separator_value_delta(first, current) - key_delta - sep_delta;
-                Deltas { key: key_delta, separator: sep_delta, value: val_delta }
+                Deltas {
+                    key: key_delta,
+                    separator: sep_delta,
+                    value: val_delta,
+                }
             }
         }
     }
@@ -632,7 +759,9 @@ impl<'a> HashAlignmentVisitor<'a> {
     }
 
     fn key_value_delta(&self, pair: &PairInfo) -> i64 {
-        if pair.value_on_new_line || pair.value_omission { return 0; }
+        if pair.value_on_new_line || pair.value_omission {
+            return 0;
+        }
         if let (Some(op_end), Some(val_col)) = (pair.operator_end_col, pair.value_col) {
             return (op_end + 1) as i64 - val_col as i64;
         }
@@ -642,7 +771,11 @@ impl<'a> HashAlignmentVisitor<'a> {
     // ── Table alignment: keys left-aligned, separators/values column-aligned ──
 
     fn table_separator_delta_for(
-        &self, first_key_col: usize, current: &PairInfo, max_key_width: usize, key_delta: i64,
+        &self,
+        first_key_col: usize,
+        current: &PairInfo,
+        max_key_width: usize,
+        key_delta: i64,
     ) -> i64 {
         if current.is_rocket {
             if let Some(op_col) = current.operator_col {
@@ -654,10 +787,15 @@ impl<'a> HashAlignmentVisitor<'a> {
     }
 
     fn table_value_delta_for(
-        &self, first_key_col: usize, current: &PairInfo,
-        max_key_width: usize, max_delimiter_width: usize,
+        &self,
+        first_key_col: usize,
+        current: &PairInfo,
+        max_key_width: usize,
+        max_delimiter_width: usize,
     ) -> i64 {
-        if current.value_omission { return 0; }
+        if current.value_omission {
+            return 0;
+        }
         if let Some(val_col) = current.value_col {
             let correct = first_key_col + max_key_width + max_delimiter_width;
             return correct as i64 - val_col as i64;
@@ -677,7 +815,9 @@ impl<'a> HashAlignmentVisitor<'a> {
     }
 
     fn separator_value_delta(&self, first: &PairInfo, current: &PairInfo) -> i64 {
-        if current.value_omission { return 0; }
+        if current.value_omission {
+            return 0;
+        }
         if let (Some(f_val), Some(c_val)) = (first.value_col, current.value_col) {
             return f_val as i64 - c_val as i64;
         }
@@ -687,7 +827,9 @@ impl<'a> HashAlignmentVisitor<'a> {
     // ── Last-argument hash handling ──
 
     fn process_call_arguments(&mut self, args: &[Node]) {
-        if args.is_empty() { return; }
+        if args.is_empty() {
+            return;
+        }
         let last_arg = &args[args.len() - 1];
 
         if let Some(hash) = last_arg.as_hash_node() {
@@ -707,7 +849,9 @@ impl<'a> HashAlignmentVisitor<'a> {
             // This prevents conflicts between HashAlignment and ArgumentAlignment.
             if self.argument_alignment_fixed && args.len() > 1 {
                 let left_sibling = &args[args.len() - 2];
-                let sib_end_line = self.ctx.line_of(left_sibling.location().end_offset().saturating_sub(1));
+                let sib_end_line = self
+                    .ctx
+                    .line_of(left_sibling.location().end_offset().saturating_sub(1));
                 let kwh_start_line = self.ctx.line_of(kwh.location().start_offset());
                 if sib_end_line == kwh_start_line {
                     self.ignored_hashes.push(kwh.location().start_offset());
@@ -811,19 +955,24 @@ crate::register_cop!("Layout/HashAlignment", |cfg| {
             if let Some(s) = val.as_str() {
                 vec![s.to_string()]
             } else if let Some(seq) = val.as_sequence() {
-                seq.iter().filter_map(|v| v.as_str().map(String::from)).collect()
+                seq.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
             } else {
                 vec![default.to_string()]
             }
         } else {
             vec![default.to_string()]
         };
-        strings.iter().filter_map(|s| match s.as_str() {
-            "key" => Some(AlignmentStyle::Key),
-            "separator" => Some(AlignmentStyle::Separator),
-            "table" => Some(AlignmentStyle::Table),
-            _ => None,
-        }).collect()
+        strings
+            .iter()
+            .filter_map(|s| match s.as_str() {
+                "key" => Some(AlignmentStyle::Key),
+                "separator" => Some(AlignmentStyle::Separator),
+                "table" => Some(AlignmentStyle::Table),
+                _ => None,
+            })
+            .collect()
     };
 
     let rocket_styles = parse_styles("EnforcedHashRocketStyle", "key");
@@ -850,9 +999,8 @@ crate::register_cop!("Layout/HashAlignment", |cfg| {
         .map(|s| s == "with_fixed_indentation")
         .unwrap_or(false);
 
-    Some(Box::new(HashAlignment::new(
-        rocket_styles,
-        colon_styles,
-        last_arg_style,
-    ).with_argument_alignment_fixed(arg_align_fixed)))
+    Some(Box::new(
+        HashAlignment::new(rocket_styles, colon_styles, last_arg_style)
+            .with_argument_alignment_fixed(arg_align_fixed),
+    ))
 });

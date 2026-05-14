@@ -37,15 +37,24 @@ impl UriRegexpVisitor<'_> {
             Node::ConstantReadNode { .. } => {
                 let c = receiver.as_constant_read_node().unwrap();
                 let name = String::from_utf8_lossy(c.name().as_slice());
-                if name != "URI" { return; }
+                if name != "URI" {
+                    return;
+                }
                 ""
             }
             Node::ConstantPathNode { .. } => {
                 let cp = receiver.as_constant_path_node().unwrap();
-                if cp.parent().is_some() { return; }
-                let const_id = match cp.name() { Some(id) => id, None => return };
+                if cp.parent().is_some() {
+                    return;
+                }
+                let const_id = match cp.name() {
+                    Some(id) => id,
+                    None => return,
+                };
                 let name = String::from_utf8_lossy(const_id.as_slice());
-                if name != "URI" { return; }
+                if name != "URI" {
+                    return;
+                }
                 "::"
             }
             _ => return,
@@ -122,7 +131,10 @@ impl Cop for UriRegexp {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = UriRegexpVisitor { ctx, offenses: Vec::new() };
+        let mut visitor = UriRegexpVisitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }

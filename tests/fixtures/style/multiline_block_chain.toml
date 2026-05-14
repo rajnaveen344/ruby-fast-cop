@@ -78,6 +78,31 @@ column_end = 9
 message = "Avoid multi-line chains of blocks."
 
 [[tests]]
+name = "accepts_a_block_pass_after_a_multiline_block"
+source = '''
+items.map { |item|
+  item.value
+}.sum(&:to_i)
+'''
+offenses = []
+
+[[tests]]
+name = "registers_one_offense_when_a_later_chain_call_uses_block_pass"
+source = '''
+languages.map { |language|
+  language.split(";q=", 2)
+}.sort { |left, right|
+  right <=> left
+}.map(&:first).compact
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 0
+column_end = 6
+message = "Avoid multi-line chains of blocks."
+
+[[tests]]
 name = "rubocopcopstylemultilineblockchain_with_multiline_block_chaining_registers_two_offenses_for_a_chain_of_three_blocks"
 source = '''
 a do

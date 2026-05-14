@@ -32,7 +32,10 @@ impl<'a> Visit<'_> for AssignmentChecker {
         ruby_prism::visit_local_variable_write_node(self, node);
     }
 
-    fn visit_local_variable_operator_write_node(&mut self, node: &ruby_prism::LocalVariableOperatorWriteNode) {
+    fn visit_local_variable_operator_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableOperatorWriteNode,
+    ) {
         let n = String::from_utf8_lossy(node.name().as_slice());
         if n.as_ref() == self.name {
             self.found = true;
@@ -40,7 +43,10 @@ impl<'a> Visit<'_> for AssignmentChecker {
         ruby_prism::visit_local_variable_operator_write_node(self, node);
     }
 
-    fn visit_local_variable_and_write_node(&mut self, node: &ruby_prism::LocalVariableAndWriteNode) {
+    fn visit_local_variable_and_write_node(
+        &mut self,
+        node: &ruby_prism::LocalVariableAndWriteNode,
+    ) {
         let n = String::from_utf8_lossy(node.name().as_slice());
         if n.as_ref() == self.name {
             self.found = true;
@@ -68,13 +74,24 @@ fn collect_numbered_var_swaps(body: &Node, source: &str, edits: &mut Vec<Edit>) 
             let loc = node.location();
             let text = &self.source[loc.start_offset()..loc.end_offset()];
             if text == "_1" {
-                self.edits.push(Edit { start_offset: loc.start_offset(), end_offset: loc.end_offset(), replacement: "_2".into() });
+                self.edits.push(Edit {
+                    start_offset: loc.start_offset(),
+                    end_offset: loc.end_offset(),
+                    replacement: "_2".into(),
+                });
             } else if text == "_2" {
-                self.edits.push(Edit { start_offset: loc.start_offset(), end_offset: loc.end_offset(), replacement: "_1".into() });
+                self.edits.push(Edit {
+                    start_offset: loc.start_offset(),
+                    end_offset: loc.end_offset(),
+                    replacement: "_1".into(),
+                });
             }
         }
     }
-    let mut v = V { source, edits: Vec::new() };
+    let mut v = V {
+        source,
+        edits: Vec::new(),
+    };
     match body {
         Node::StatementsNode { .. } => v.visit_statements_node(&body.as_statements_node().unwrap()),
         _ => {}
@@ -115,13 +132,19 @@ fn visit_node_generic(checker: &mut AssignmentChecker, node: &Node) {
             checker.visit_local_variable_write_node(&node.as_local_variable_write_node().unwrap());
         }
         Node::LocalVariableOperatorWriteNode { .. } => {
-            checker.visit_local_variable_operator_write_node(&node.as_local_variable_operator_write_node().unwrap());
+            checker.visit_local_variable_operator_write_node(
+                &node.as_local_variable_operator_write_node().unwrap(),
+            );
         }
         Node::LocalVariableAndWriteNode { .. } => {
-            checker.visit_local_variable_and_write_node(&node.as_local_variable_and_write_node().unwrap());
+            checker.visit_local_variable_and_write_node(
+                &node.as_local_variable_and_write_node().unwrap(),
+            );
         }
         Node::LocalVariableOrWriteNode { .. } => {
-            checker.visit_local_variable_or_write_node(&node.as_local_variable_or_write_node().unwrap());
+            checker.visit_local_variable_or_write_node(
+                &node.as_local_variable_or_write_node().unwrap(),
+            );
         }
         _ => {} // Other node types — not assignment to local var
     }
@@ -288,8 +311,10 @@ impl<'a> EachWithObjectVisitor<'a> {
         if req_params.len() == 2 {
             let p0 = &req_params[0];
             let p1 = &req_params[1];
-            let p0_src = source[p0.location().start_offset()..p0.location().end_offset()].to_string();
-            let p1_src = source[p1.location().start_offset()..p1.location().end_offset()].to_string();
+            let p0_src =
+                source[p0.location().start_offset()..p0.location().end_offset()].to_string();
+            let p1_src =
+                source[p1.location().start_offset()..p1.location().end_offset()].to_string();
             edits.push(Edit {
                 start_offset: p0.location().start_offset(),
                 end_offset: p0.location().end_offset(),
@@ -325,7 +350,11 @@ impl<'a> EachWithObjectVisitor<'a> {
                 while pos < src_bytes.len() && src_bytes[pos] != b'\n' {
                     pos += 1;
                 }
-                if pos < src_bytes.len() { pos + 1 } else { pos }
+                if pos < src_bytes.len() {
+                    pos + 1
+                } else {
+                    pos
+                }
             } else {
                 ret_end
             };
@@ -398,7 +427,11 @@ impl<'a> EachWithObjectVisitor<'a> {
         }
     }
 
-    fn build_numblock_correction(&self, call: &ruby_prism::CallNode, body: &Node) -> Option<Correction> {
+    fn build_numblock_correction(
+        &self,
+        call: &ruby_prism::CallNode,
+        body: &Node,
+    ) -> Option<Correction> {
         let msg_loc = call.message_loc()?;
         let source = self.ctx.source;
         let mut edits: Vec<Edit> = Vec::new();
@@ -415,7 +448,6 @@ impl<'a> EachWithObjectVisitor<'a> {
 
         Some(Correction { edits })
     }
-
 }
 
 impl<'a> Visit<'_> for EachWithObjectVisitor<'a> {
@@ -425,9 +457,10 @@ impl<'a> Visit<'_> for EachWithObjectVisitor<'a> {
             if let Some(block_node) = node.block() {
                 if let Some(block) = block_node.as_block_node() {
                     let params = block.parameters();
-                    let is_numbered = params.as_ref().map(|p| {
-                        matches!(p, Node::NumberedParametersNode { .. })
-                    }).unwrap_or(false);
+                    let is_numbered = params
+                        .as_ref()
+                        .map(|p| matches!(p, Node::NumberedParametersNode { .. }))
+                        .unwrap_or(false);
 
                     if is_numbered {
                         // Numbered params block — check if _1 is returned

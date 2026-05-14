@@ -185,7 +185,14 @@ impl Cop for FloatDivision {
         };
 
         let correction = self.build_correction(
-            node, recv_range, right_range, left_inner, right_inner, left_coerce, right_coerce, ctx,
+            node,
+            recv_range,
+            right_range,
+            left_inner,
+            right_inner,
+            left_coerce,
+            right_coerce,
+            ctx,
         );
 
         let mut offense = ctx.offense(self.name(), message, self.severity(), &node.location());
@@ -273,7 +280,9 @@ impl FloatDivision {
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String }
+struct Cfg {
+    enforced_style: String,
+}
 
 crate::register_cop!("Style/FloatDivision", |cfg| {
     let c: Cfg = cfg.typed("Style/FloatDivision");

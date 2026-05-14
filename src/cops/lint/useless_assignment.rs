@@ -1,8 +1,8 @@
 use crate::cops::{CheckContext, Cop};
+use crate::helpers::variable_force::suggestion::{find_suggestion, find_suggestion_from_methods};
 use crate::helpers::variable_force::{
     AssignmentKind, Scope, VariableForceDispatcher, VariableForceHook,
 };
-use crate::helpers::variable_force::suggestion::{find_suggestion, find_suggestion_from_methods};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Visit;
 use std::sync::Mutex;
@@ -19,7 +19,9 @@ pub struct UselessAssignment {
 
 impl UselessAssignment {
     pub fn new() -> Self {
-        Self { ignored_ranges: Mutex::new(Vec::new()) }
+        Self {
+            ignored_ranges: Mutex::new(Vec::new()),
+        }
     }
 }
 
@@ -93,7 +95,8 @@ impl<'a> VariableForceHook for UselessAssignmentHook<'a> {
     fn after_leaving_scope(&mut self, scope: &Scope, source: &str) {
         // Collect which assignment offsets are "inner" in a chained assignment
         // by checking all variables' assignments
-        let mut ignored_offsets: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut ignored_offsets: std::collections::HashSet<usize> =
+            std::collections::HashSet::new();
 
         // First pass: identify chained assignments
         for variable in scope.variables.values() {
@@ -122,7 +125,12 @@ impl<'a> VariableForceHook for UselessAssignmentHook<'a> {
 
                 // Skip if this assignment is within a previously-ignored chained range
                 // (cross-pass IgnoredNode behavior).
-                if self.cop.ignored_ranges.lock().unwrap().iter()
+                if self
+                    .cop
+                    .ignored_ranges
+                    .lock()
+                    .unwrap()
+                    .iter()
                     .any(|&(rs, re)| rs <= assignment.name_start && assignment.name_end <= re)
                 {
                     continue;
@@ -133,13 +141,13 @@ impl<'a> VariableForceHook for UselessAssignmentHook<'a> {
                     continue;
                 }
 
-                let mut message = format!(
-                    "Useless assignment to variable - `{}`.",
-                    assignment.name
-                );
+                let mut message =
+                    format!("Useless assignment to variable - `{}`.", assignment.name);
 
                 if assignment.kind == AssignmentKind::MultipleAssignment {
-                    if let Some(suggestion) = find_suggestion_from_methods(&assignment.name, scope, source) {
+                    if let Some(suggestion) =
+                        find_suggestion_from_methods(&assignment.name, scope, source)
+                    {
                         message = format!(
                             "Useless assignment to variable - `{}`. Did you mean `{}`?",
                             assignment.name, suggestion
@@ -183,23 +191,30 @@ impl<'a> VariableForceHook for UselessAssignmentHook<'a> {
                 match assignment.kind {
                     AssignmentKind::Simple => {
                         // Check if this is a rescue `=> varname` pattern
-                        if let Some(arrow_start) = find_rescue_arrow(src_bytes, assignment.name_start) {
+                        if let Some(arrow_start) =
+                            find_rescue_arrow(src_bytes, assignment.name_start)
+                        {
                             // Delete ` => varname` (from arrow_start to name_end)
-                            offense = offense.with_correction(
-                                Correction::delete(arrow_start, assignment.name_end)
-                            );
+                            offense = offense.with_correction(Correction::delete(
+                                arrow_start,
+                                assignment.name_end,
+                            ));
                         } else if let Some(value_start) =
                             find_simple_assignment_value_start(source, assignment.name_end)
                         {
-                            offense = offense
-                                .with_correction(Correction::delete(assignment.name_start, value_start));
+                            offense = offense.with_correction(Correction::delete(
+                                assignment.name_start,
+                                value_start,
+                            ));
                         }
                     }
                     AssignmentKind::MultipleAssignment => {
                         // Replace variable name with `_`
-                        offense = offense.with_correction(
-                            Correction::replace(assignment.name_start, assignment.name_end, String::from("_"))
-                        );
+                        offense = offense.with_correction(Correction::replace(
+                            assignment.name_start,
+                            assignment.name_end,
+                            String::from("_"),
+                        ));
                     }
                     AssignmentKind::OperatorAssignment => {
                         if assignment.op.is_some() {
@@ -215,12 +230,12 @@ impl<'a> VariableForceHook for UselessAssignmentHook<'a> {
                             if op_start < op_end && op_end - op_start >= 2 {
                                 if is_sole_assignment {
                                     // Delete trailing `=`
-                                    offense = offense.with_correction(Correction::delete(op_end - 1, op_end));
+                                    offense = offense
+                                        .with_correction(Correction::delete(op_end - 1, op_end));
                                 } else {
                                     // Delete leading op char (`+`/`-`/`*`/etc.)
-                                    offense = offense.with_correction(
-                                        Correction::delete(op_start, op_end - 1)
-                                    );
+                                    offense = offense
+                                        .with_correction(Correction::delete(op_start, op_end - 1));
                                 }
                             }
                         }
@@ -235,9 +250,11 @@ impl<'a> VariableForceHook for UselessAssignmentHook<'a> {
                             if let Some(pos) = regexp_src.find(&pattern) {
                                 let abs_start = rs + pos;
                                 let abs_end = abs_start + pattern.len();
-                                offense = offense.with_correction(
-                                    Correction::replace(abs_start, abs_end, String::from("(?:"))
-                                );
+                                offense = offense.with_correction(Correction::replace(
+                                    abs_start,
+                                    abs_end,
+                                    String::from("(?:"),
+                                ));
                             }
                         }
                     }
@@ -268,7 +285,10 @@ impl<'a> UselessAssignmentHook<'a> {
         let result = ruby_prism::parse(self.ctx.source.as_bytes());
         let root = result.node();
         let program = root.as_program_node()?;
-        let mut finder = LvasgnRangeFinder { target_offset: name_start, range: None };
+        let mut finder = LvasgnRangeFinder {
+            target_offset: name_start,
+            range: None,
+        };
         for stmt in program.statements().body().iter() {
             finder.visit(&stmt);
         }
@@ -296,7 +316,12 @@ impl<'a> UselessAssignmentHook<'a> {
             }
             // Unary-op chain: `foo = -bar = ...` or `foo = !bar = ...`.
             // Approximation matching RuboCop's send_type? expression check.
-            if i < source.len() && (source[i] == b'-' || source[i] == b'+' || source[i] == b'!' || source[i] == b'~') {
+            if i < source.len()
+                && (source[i] == b'-'
+                    || source[i] == b'+'
+                    || source[i] == b'!'
+                    || source[i] == b'~')
+            {
                 return true;
             }
         }
@@ -508,7 +533,9 @@ fn find_rescue_arrow(source: &[u8], name_start: usize) -> Option<usize> {
     // Scan backwards from name_start looking for `=>`
     // Expected pattern: `rescue ExcType => varname` or `rescue => varname`
     // We want to find ` => ` ending at name_start
-    if name_start < 4 { return None; }
+    if name_start < 4 {
+        return None;
+    }
     // name_start points to first char of varname. Before it: `> ` or `>=`?
     // Layout: `... => varname` where `varname` starts at name_start
     // The `>` is at name_start-2, ` ` at name_start-1 (space before varname), `>` ...
@@ -516,14 +543,22 @@ fn find_rescue_arrow(source: &[u8], name_start: usize) -> Option<usize> {
     // So name_start = K+3, K+2 = ` `, K+1 = `>`, K = `=`
     let mut j = name_start;
     // Skip space before varname
-    while j > 0 && source[j-1] == b' ' { j -= 1; }
+    while j > 0 && source[j - 1] == b' ' {
+        j -= 1;
+    }
     // Now should be at `>`
-    if j < 2 { return None; }
-    if source[j-1] != b'>' || source[j-2] != b'=' { return None; }
+    if j < 2 {
+        return None;
+    }
+    if source[j - 1] != b'>' || source[j - 2] != b'=' {
+        return None;
+    }
     // j-2 = start of `=>`, skip space before `=>`
     let arrow = j - 2;
     let mut k = arrow;
-    while k > 0 && source[k-1] == b' ' { k -= 1; }
+    while k > 0 && source[k - 1] == b' ' {
+        k -= 1;
+    }
     Some(k)
 }
 
@@ -532,10 +567,18 @@ fn find_rescue_arrow(source: &[u8], name_start: usize) -> Option<usize> {
 fn find_op_assign_eq(source: &[u8], name_end: usize) -> Option<usize> {
     let mut i = name_end;
     // Skip whitespace
-    while i < source.len() && (source[i] == b' ' || source[i] == b'\t') { i += 1; }
+    while i < source.len() && (source[i] == b' ' || source[i] == b'\t') {
+        i += 1;
+    }
     // Skip operator chars (not `=`)
-    while i < source.len() && source[i] != b'=' && source[i] != b'\n' { i += 1; }
-    if i < source.len() && source[i] == b'=' { Some(i) } else { None }
+    while i < source.len() && source[i] != b'=' && source[i] != b'\n' {
+        i += 1;
+    }
+    if i < source.len() && source[i] == b'=' {
+        Some(i)
+    } else {
+        None
+    }
 }
 
 fn find_simple_assignment_value_start(source: &str, name_end: usize) -> Option<usize> {

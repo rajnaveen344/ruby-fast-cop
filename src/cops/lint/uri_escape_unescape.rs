@@ -9,7 +9,9 @@ use ruby_prism::Node;
 pub struct UriEscapeUnescape;
 
 impl UriEscapeUnescape {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const ESCAPE_METHODS: &[&str] = &["escape", "encode"];
@@ -19,8 +21,12 @@ const ESCAPE_MSG: &str = "use `CGI.escape`, `URI.encode_www_form` or `URI.encode
 const UNESCAPE_MSG: &str = "use `CGI.unescape`, `URI.decode_www_form` or `URI.decode_www_form_component` depending on your specific use case.";
 
 impl Cop for UriEscapeUnescape {
-    fn name(&self) -> &'static str { "Lint/UriEscapeUnescape" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UriEscapeUnescape"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -40,15 +46,22 @@ impl Cop for UriEscapeUnescape {
             Node::ConstantReadNode { .. } => {
                 let name = node_name!(recv.as_constant_read_node().unwrap());
                 let is = name == "URI";
-                let s = ctx.src(recv.location().start_offset(), recv.location().end_offset()).to_string();
+                let s = ctx
+                    .src(recv.location().start_offset(), recv.location().end_offset())
+                    .to_string();
                 (is, s)
             }
             Node::ConstantPathNode { .. } => {
                 let cp = recv.as_constant_path_node().unwrap();
-                let name = cp.name().map(|n| String::from_utf8_lossy(n.as_slice()).to_string()).unwrap_or_default();
+                let name = cp
+                    .name()
+                    .map(|n| String::from_utf8_lossy(n.as_slice()).to_string())
+                    .unwrap_or_default();
                 // ::URI has no parent constant
                 if name == "URI" && cp.parent().is_none() {
-                    let s = ctx.src(recv.location().start_offset(), recv.location().end_offset()).to_string();
+                    let s = ctx
+                        .src(recv.location().start_offset(), recv.location().end_offset())
+                        .to_string();
                     (true, s)
                 } else {
                     (false, String::new())

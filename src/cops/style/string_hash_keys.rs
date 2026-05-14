@@ -25,7 +25,11 @@ impl Cop for StringHashKeys {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = Visitor { ctx, offenses: Vec::new(), call_stack: Vec::new() };
+        let mut v = Visitor {
+            ctx,
+            offenses: Vec::new(),
+            call_stack: Vec::new(),
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -130,4 +134,6 @@ fn is_simple_symbol(s: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-crate::register_cop!("Style/StringHashKeys", |_cfg| Some(Box::new(StringHashKeys::new())));
+crate::register_cop!("Style/StringHashKeys", |_cfg| Some(Box::new(
+    StringHashKeys::new()
+)));

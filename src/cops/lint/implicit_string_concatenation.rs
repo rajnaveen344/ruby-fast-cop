@@ -5,22 +5,33 @@ use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const MSG: &str = "Combine %lhs and %rhs into a single string literal, rather than using implicit string concatenation.";
-const FOR_ARRAY: &str = " Or, if they were intended to be separate array elements, separate them with a comma.";
-const FOR_METHOD: &str = " Or, if they were intended to be separate method arguments, separate them with a comma.";
+const FOR_ARRAY: &str =
+    " Or, if they were intended to be separate array elements, separate them with a comma.";
+const FOR_METHOD: &str =
+    " Or, if they were intended to be separate method arguments, separate them with a comma.";
 
 #[derive(Default)]
 pub struct ImplicitStringConcatenation;
 
 impl ImplicitStringConcatenation {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for ImplicitStringConcatenation {
-    fn name(&self) -> &'static str { "Lint/ImplicitStringConcatenation" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/ImplicitStringConcatenation"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut visitor = Visitor { ctx, offenses: Vec::new() };
+        let mut visitor = Visitor {
+            ctx,
+            offenses: Vec::new(),
+        };
         visitor.visit_program_node(node);
         visitor.offenses
     }
@@ -58,9 +69,16 @@ impl<'a> Visitor<'a> {
                 if lhs_last_line == rhs_first_line {
                     // Ensure lhs source ends with its closing delimiter
                     let lhs_loc = lhs.location();
-                    let lhs_src = match self.ctx.source.get(lhs_loc.start_offset()..lhs_loc.end_offset()) {
+                    let lhs_src = match self
+                        .ctx
+                        .source
+                        .get(lhs_loc.start_offset()..lhs_loc.end_offset())
+                    {
                         Some(s) => s,
-                        None => { i += 1; continue; }
+                        None => {
+                            i += 1;
+                            continue;
+                        }
                     };
                     if !ends_with_delimiter(lhs_src) {
                         i += 1;
@@ -113,7 +131,11 @@ impl<'a> Visitor<'a> {
                         Correction::delete(lhs_loc.end_offset(), rhs_loc.end_offset())
                     } else {
                         // Insert " + " between lhs end and rhs start
-                        Correction::replace(lhs_loc.end_offset(), rhs_loc.start_offset(), " + ".to_string())
+                        Correction::replace(
+                            lhs_loc.end_offset(),
+                            rhs_loc.start_offset(),
+                            " + ".to_string(),
+                        )
                     };
                     offense = offense.with_correction(correction);
                     self.offenses.push(offense);
@@ -125,12 +147,17 @@ impl<'a> Visitor<'a> {
 }
 
 fn is_string_literal(node: &Node) -> bool {
-    matches!(node, Node::StringNode { .. } | Node::InterpolatedStringNode { .. })
+    matches!(
+        node,
+        Node::StringNode { .. } | Node::InterpolatedStringNode { .. }
+    )
 }
 
 fn ends_with_delimiter(src: &str) -> bool {
     let bytes = src.as_bytes();
-    if bytes.is_empty() { return false; }
+    if bytes.is_empty() {
+        return false;
+    }
     let last = bytes[bytes.len() - 1];
     last == b'\'' || last == b'"'
 }
@@ -183,7 +210,9 @@ fn is_in_array_context(source: &str, start: usize) -> bool {
         match b {
             b']' => depth += 1,
             b'[' => {
-                if depth == 0 { return true; }
+                if depth == 0 {
+                    return true;
+                }
                 depth -= 1;
             }
             _ => {}
@@ -200,7 +229,9 @@ fn is_in_method_context(source: &str, start: usize) -> bool {
         match b {
             b')' => depth += 1,
             b'(' => {
-                if depth == 0 { return true; }
+                if depth == 0 {
+                    return true;
+                }
                 depth -= 1;
             }
             _ => {}
@@ -209,4 +240,6 @@ fn is_in_method_context(source: &str, start: usize) -> bool {
     false
 }
 
-crate::register_cop!("Lint/ImplicitStringConcatenation", |_cfg| Some(Box::new(ImplicitStringConcatenation::new())));
+crate::register_cop!("Lint/ImplicitStringConcatenation", |_cfg| Some(Box::new(
+    ImplicitStringConcatenation::new()
+)));

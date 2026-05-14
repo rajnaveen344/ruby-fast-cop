@@ -16,7 +16,9 @@ pub struct ModuleMemberExistenceCheck {
 
 impl ModuleMemberExistenceCheck {
     pub fn with_allowed(allowed: HashSet<String>) -> Self {
-        Self { allowed_methods: allowed }
+        Self {
+            allowed_methods: allowed,
+        }
     }
 }
 
@@ -58,8 +60,12 @@ fn is_simple_arg(call: &ruby_prism::CallNode) -> bool {
 }
 
 impl Cop for ModuleMemberExistenceCheck {
-    fn name(&self) -> &'static str { "Style/ModuleMemberExistenceCheck" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/ModuleMemberExistenceCheck"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, parent: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         // parent must be `.include?` or `.member?`
@@ -104,7 +110,9 @@ impl Cop for ModuleMemberExistenceCheck {
             .map(|a| a.arguments().iter().collect::<Vec<_>>())
             .unwrap_or_default();
         if is_without_inherit(&inner_method) {
-            if !inner_args.is_empty() { return vec![]; }
+            if !inner_args.is_empty() {
+                return vec![];
+            }
         } else if inner_args.len() > 1 {
             return vec![];
         }
@@ -124,7 +132,8 @@ impl Cop for ModuleMemberExistenceCheck {
 
         // Build replacement: METHOD(arg) or METHOD(arg, inherit)
         let parent_arg_loc = parent_args[0].location();
-        let parent_arg_src = &ctx.source[parent_arg_loc.start_offset()..parent_arg_loc.end_offset()];
+        let parent_arg_src =
+            &ctx.source[parent_arg_loc.start_offset()..parent_arg_loc.end_offset()];
 
         let new_src = if is_without_inherit(&inner_method)
             || inner_args.is_empty()
@@ -133,7 +142,8 @@ impl Cop for ModuleMemberExistenceCheck {
             format!("{}({})", replacement, parent_arg_src)
         } else {
             let inner_arg_loc = inner_args[0].location();
-            let inner_arg_src = &ctx.source[inner_arg_loc.start_offset()..inner_arg_loc.end_offset()];
+            let inner_arg_src =
+                &ctx.source[inner_arg_loc.start_offset()..inner_arg_loc.end_offset()];
             format!("{}({}, {})", replacement, parent_arg_src, inner_arg_src)
         };
 
@@ -150,7 +160,11 @@ crate::register_cop!("Style/ModuleMemberExistenceCheck", |cfg| {
         .get_cop_config("Style/ModuleMemberExistenceCheck")
         .and_then(|c| c.raw.get("AllowedMethods"))
         .and_then(|v| v.as_sequence())
-        .map(|s| s.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+        .map(|s| {
+            s.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
         .unwrap_or_default();
     Some(Box::new(ModuleMemberExistenceCheck::with_allowed(allowed)))
 });

@@ -16,11 +16,7 @@ impl TrailingCommaInArguments {
         Self { style }
     }
 
-    fn check_call_node(
-        &self,
-        node: &ruby_prism::CallNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_call_node(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let source = ctx.source;
 
         let mut args: Vec<Node> = node
@@ -64,11 +60,7 @@ impl TrailingCommaInArguments {
         }
     }
 
-    fn find_delimiters(
-        &self,
-        node: &ruby_prism::CallNode,
-        source: &str,
-    ) -> Option<(usize, usize)> {
+    fn find_delimiters(&self, node: &ruby_prism::CallNode, source: &str) -> Option<(usize, usize)> {
         if let (Some(open_loc), Some(close_loc)) = (node.opening_loc(), node.closing_loc()) {
             let open_offset = open_loc.start_offset();
             let close_offset = close_loc.start_offset();
@@ -124,10 +116,7 @@ impl TrailingCommaInArguments {
                             comma_offset,
                             comma_offset + 1,
                         )
-                        .with_correction(Correction::delete(
-                            comma_offset,
-                            comma_offset + 1,
-                        ));
+                        .with_correction(Correction::delete(comma_offset, comma_offset + 1));
                     vec![offense]
                 } else {
                     vec![]
@@ -360,7 +349,9 @@ fn is_multiline_single_arg_needing_comma(
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style_for_multiline: String }
+struct Cfg {
+    enforced_style_for_multiline: String,
+}
 
 crate::register_cop!("Style/TrailingCommaInArguments", |cfg| {
     let c: Cfg = cfg.typed("Style/TrailingCommaInArguments");

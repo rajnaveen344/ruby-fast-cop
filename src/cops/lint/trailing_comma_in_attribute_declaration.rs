@@ -2,22 +2,28 @@
 //! https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/trailing_comma_in_attribute_declaration.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
 use crate::offense::Correction;
+use crate::offense::{Offense, Severity};
 
 #[derive(Default)]
 pub struct TrailingCommaInAttributeDeclaration;
 
 impl TrailingCommaInAttributeDeclaration {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 const ATTR_METHODS: &[&str] = &["attr_reader", "attr_writer", "attr_accessor", "attr"];
 const MSG: &str = "Avoid leaving a trailing comma in attribute declarations.";
 
 impl Cop for TrailingCommaInAttributeDeclaration {
-    fn name(&self) -> &'static str { "Lint/TrailingCommaInAttributeDeclaration" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/TrailingCommaInAttributeDeclaration"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method = node_name!(node);
@@ -64,13 +70,15 @@ impl Cop for TrailingCommaInAttributeDeclaration {
         // Correction: remove the comma
         let correction = Correction::delete(comma_start, comma_end);
 
-        vec![ctx.offense_with_range(
-            "Lint/TrailingCommaInAttributeDeclaration",
-            MSG,
-            Severity::Warning,
-            comma_start,
-            comma_end,
-        ).with_correction(correction)]
+        vec![ctx
+            .offense_with_range(
+                "Lint/TrailingCommaInAttributeDeclaration",
+                MSG,
+                Severity::Warning,
+                comma_start,
+                comma_end,
+            )
+            .with_correction(correction)]
     }
 }
 

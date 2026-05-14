@@ -17,7 +17,10 @@ pub struct NonNilCheck {
 
 impl NonNilCheck {
     pub fn new(include_semantic_changes: bool, nil_comparison_comparison_style: bool) -> Self {
-        Self { include_semantic_changes, nil_comparison_comparison_style }
+        Self {
+            include_semantic_changes,
+            nil_comparison_comparison_style,
+        }
     }
 }
 
@@ -62,7 +65,9 @@ struct NonNilCheckVisitor<'a> {
 
 impl<'a> NonNilCheckVisitor<'a> {
     fn is_ignored(&self, start: usize, end: usize) -> bool {
-        self.ignored_ranges.iter().any(|&(s, e)| s == start && e == end)
+        self.ignored_ranges
+            .iter()
+            .any(|&(s, e)| s == start && e == end)
     }
 
     fn collect_ignored(&mut self, program: &ruby_prism::ProgramNode) {
@@ -105,7 +110,9 @@ impl<'a> NonNilCheckVisitor<'a> {
         }
 
         let recv_src = match node.receiver() {
-            Some(r) => self.ctx.source[r.location().start_offset()..r.location().end_offset()].to_string(),
+            Some(r) => {
+                self.ctx.source[r.location().start_offset()..r.location().end_offset()].to_string()
+            }
             None => return,
         };
 
@@ -157,13 +164,21 @@ impl<'a> NonNilCheckVisitor<'a> {
 
         // `!x.nil?` → `x` (or `self` if no receiver)
         let replacement = match recv_call.receiver() {
-            Some(r) => self.ctx.source[r.location().start_offset()..r.location().end_offset()].to_string(),
+            Some(r) => {
+                self.ctx.source[r.location().start_offset()..r.location().end_offset()].to_string()
+            }
             None => "self".to_string(),
         };
 
         self.offenses.push(
             self.ctx
-                .offense_with_range("Style/NonNilCheck", MSG_REDUNDANCY, Severity::Convention, start, end)
+                .offense_with_range(
+                    "Style/NonNilCheck",
+                    MSG_REDUNDANCY,
+                    Severity::Convention,
+                    start,
+                    end,
+                )
                 .with_correction(Correction::replace(start, end, replacement)),
         );
     }
@@ -196,19 +211,35 @@ impl<'a> NonNilCheckVisitor<'a> {
         let kw_start = kw_loc.start_offset();
         let kw_end = kw_loc.end_offset();
         let cond_replacement = match cond_call.receiver() {
-            Some(r) => self.ctx.source[r.location().start_offset()..r.location().end_offset()].to_string(),
+            Some(r) => {
+                self.ctx.source[r.location().start_offset()..r.location().end_offset()].to_string()
+            }
             None => "self".to_string(),
         };
         let correction = Correction {
             edits: vec![
-                Edit { start_offset: kw_start, end_offset: kw_end, replacement: "if".to_string() },
-                Edit { start_offset: start, end_offset: end, replacement: cond_replacement },
+                Edit {
+                    start_offset: kw_start,
+                    end_offset: kw_end,
+                    replacement: "if".to_string(),
+                },
+                Edit {
+                    start_offset: start,
+                    end_offset: end,
+                    replacement: cond_replacement,
+                },
             ],
         };
 
         self.offenses.push(
             self.ctx
-                .offense_with_range("Style/NonNilCheck", MSG_REDUNDANCY, Severity::Convention, start, end)
+                .offense_with_range(
+                    "Style/NonNilCheck",
+                    MSG_REDUNDANCY,
+                    Severity::Convention,
+                    start,
+                    end,
+                )
                 .with_correction(correction),
         );
     }
@@ -232,7 +263,10 @@ impl IgnoredCollector {
             Some(body)
         };
         if let Some(last_node) = last {
-            self.ranges.push((last_node.location().start_offset(), last_node.location().end_offset()));
+            self.ranges.push((
+                last_node.location().start_offset(),
+                last_node.location().end_offset(),
+            ));
         }
     }
 
@@ -289,5 +323,8 @@ crate::register_cop!("Style/NonNilCheck", |cfg| {
     let c: Cfg = cfg.typed("Style/NonNilCheck");
     let nil_cmp: NilComparisonCfg = cfg.typed("Style/NilComparison");
     let nil_comparison_comparison_style = nil_cmp.enforced_style == "comparison";
-    Some(Box::new(NonNilCheck::new(c.include_semantic_changes, nil_comparison_comparison_style)))
+    Some(Box::new(NonNilCheck::new(
+        c.include_semantic_changes,
+        nil_comparison_comparison_style,
+    )))
 });

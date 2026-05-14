@@ -161,10 +161,7 @@ pub fn body_single_stmt<'a>(block: &BlockNode<'a>) -> Option<Node<'a>> {
 
 /// Match `memo[KEY] = VAL` — in Prism this is a CallNode with method `:[]=`,
 /// receiver `memo` (lvar), and two arguments (KEY, VAL).
-pub fn match_index_assign<'a>(
-    node: &Node<'a>,
-    memo_name: &str,
-) -> Option<(Node<'a>, Node<'a>)> {
+pub fn match_index_assign<'a>(node: &Node<'a>, memo_name: &str) -> Option<(Node<'a>, Node<'a>)> {
     let call = node.as_call_node()?;
     if node_name!(call).as_ref() != "[]=" {
         return None;
@@ -324,7 +321,8 @@ pub fn hash_transform_edits<'a>(
     // Check if body is a bare hash (needs `{ }` wrapping)
     // Both HashNode (braced `{k: v}`) and KeywordHashNode (bare `k: v` in method args) possible.
     let body_src = &source[body_expr.location().start_offset()..body_expr.location().end_offset()];
-    let is_bare_hash = (body_expr.as_hash_node().is_some() || body_expr.as_keyword_hash_node().is_some())
+    let is_bare_hash = (body_expr.as_hash_node().is_some()
+        || body_expr.as_keyword_hash_node().is_some())
         && !body_src.trim_start().starts_with('{');
     let new_body_src = if is_bare_hash {
         format!("{{ {} }}", body_src)

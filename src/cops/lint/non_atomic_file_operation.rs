@@ -12,7 +12,15 @@ use ruby_prism::{Node, Visit};
 const MAKE_FORCE_METHODS: &[&str] = &["makedirs", "mkdir_p", "mkpath"];
 const MAKE_METHODS: &[&str] = &["mkdir"];
 const REMOVE_FORCE_METHODS: &[&str] = &["rm_f", "rm_rf"];
-const REMOVE_METHODS: &[&str] = &["remove", "delete", "unlink", "remove_file", "rm", "rmdir", "safe_unlink"];
+const REMOVE_METHODS: &[&str] = &[
+    "remove",
+    "delete",
+    "unlink",
+    "remove_file",
+    "rm",
+    "rmdir",
+    "safe_unlink",
+];
 const RECURSIVE_REMOVE_METHODS: &[&str] = &["remove_dir", "remove_entry", "remove_entry_secure"];
 
 const EXIST_RECEIVERS: &[&str] = &["FileTest", "File", "Dir", "Shell"];
@@ -115,7 +123,12 @@ fn exist_call_info2<'a, 's>(
     let args = call.arguments()?;
     let first = args.arguments().iter().next()?;
     let loc = first.location();
-    Some((rname.into_owned(), mname, &src[loc.start_offset()..loc.end_offset()], first))
+    Some((
+        rname.into_owned(),
+        mname,
+        &src[loc.start_offset()..loc.end_offset()],
+        first,
+    ))
 }
 
 /// Unwrap `!x` and paren-wrapped nodes for condition extraction.
@@ -187,24 +200,28 @@ impl<'ctx, 's> V<'ctx, 's> {
 
         // Extract: condition, keyword-loc (begin of `if`/`unless`/`elsif`),
         // end-loc (end keyword) if block form, then_body, else_branch, modifier?, elsif?.
-        let (cond_node, kw_loc, end_loc_opt, then_body, has_else, is_elsif_branch) = if let Some(ifn) = if_node {
-            let cond = ifn.predicate();
-            let kw_loc = match ifn.if_keyword_loc() { Some(l) => l, None => return };
-            let end_loc = ifn.end_keyword_loc();
-            let then_body = ifn.statements();
-            let has_else = ifn.subsequent().is_some();
-            let is_elsif = is_elsif(ifn, src);
-            (cond, kw_loc, end_loc, then_body, has_else, is_elsif)
-        } else if let Some(un) = unless_node {
-            let cond = un.predicate();
-            let kw_loc = un.keyword_loc();
-            let end_loc = un.end_keyword_loc();
-            let then_body = un.statements();
-            let has_else = un.else_clause().is_some();
-            (cond, kw_loc, end_loc, then_body, has_else, false)
-        } else {
-            return;
-        };
+        let (cond_node, kw_loc, end_loc_opt, then_body, has_else, is_elsif_branch) =
+            if let Some(ifn) = if_node {
+                let cond = ifn.predicate();
+                let kw_loc = match ifn.if_keyword_loc() {
+                    Some(l) => l,
+                    None => return,
+                };
+                let end_loc = ifn.end_keyword_loc();
+                let then_body = ifn.statements();
+                let has_else = ifn.subsequent().is_some();
+                let is_elsif = is_elsif(ifn, src);
+                (cond, kw_loc, end_loc, then_body, has_else, is_elsif)
+            } else if let Some(un) = unless_node {
+                let cond = un.predicate();
+                let kw_loc = un.keyword_loc();
+                let end_loc = un.end_keyword_loc();
+                let then_body = un.statements();
+                let has_else = un.else_clause().is_some();
+                (cond, kw_loc, end_loc, then_body, has_else, false)
+            } else {
+                return;
+            };
 
         // Disallowed: has else branch (allowable_use_with_if) OR condition is
         // logical keyword (&&/||).
@@ -289,10 +306,7 @@ impl<'ctx, 's> V<'ctx, 's> {
         let mut offs: Vec<Offense> = Vec::new();
         if !force_method {
             let repl_m = replacement_method(&target_method);
-            let tmsg = format!(
-                "Use atomic file operation method `FileUtils.{}`.",
-                repl_m
-            );
+            let tmsg = format!("Use atomic file operation method `FileUtils.{}`.", repl_m);
             let tloc = target_call.location();
             offs.push(self.ctx.offense_with_range(
                 self.cop_name,
@@ -424,4 +438,6 @@ impl Cop for NonAtomicFileOperation {
     }
 }
 
-crate::register_cop!("Lint/NonAtomicFileOperation", |_cfg| Some(Box::new(NonAtomicFileOperation::new())));
+crate::register_cop!("Lint/NonAtomicFileOperation", |_cfg| Some(Box::new(
+    NonAtomicFileOperation::new()
+)));

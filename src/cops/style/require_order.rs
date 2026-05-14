@@ -99,9 +99,7 @@ impl<'a> ReqOrderVisitor<'a> {
                 }
             }
             // Group spans infos[i..j].
-            let group: Vec<&RequireInfo> = infos[i..j].iter()
-                .filter_map(|x| x.as_ref())
-                .collect();
+            let group: Vec<&RequireInfo> = infos[i..j].iter().filter_map(|x| x.as_ref()).collect();
 
             // Check if group is sorted.
             let names: Vec<&str> = group.iter().map(|r| r.name.as_str()).collect();
@@ -154,7 +152,8 @@ impl<'a> ReqOrderVisitor<'a> {
                 if let Some(first_idx) = first_offense_idx {
                     if let Some(correction) = self.build_sort_correction(&group) {
                         let offense = self.offenses.remove(first_idx);
-                        self.offenses.insert(first_idx, offense.with_correction(correction));
+                        self.offenses
+                            .insert(first_idx, offense.with_correction(correction));
                     }
                 }
             }
@@ -170,7 +169,8 @@ impl<'a> ReqOrderVisitor<'a> {
             return None;
         }
         // Collect source text for each element (including preceding comments).
-        let sources: Vec<&str> = group.iter()
+        let sources: Vec<&str> = group
+            .iter()
             .map(|r| &self.ctx.source[r.range_start..r.range_end])
             .collect();
 
@@ -179,15 +179,16 @@ impl<'a> ReqOrderVisitor<'a> {
         indexed.sort_by(|(_, a), (_, b)| a.name.cmp(&b.name));
 
         // Check if already sorted (shouldn't happen since we only call this when unsorted).
-        let sorted_sources: Vec<&str> = indexed.iter().map(|(orig_i, _)| sources[*orig_i]).collect();
+        let sorted_sources: Vec<&str> =
+            indexed.iter().map(|(orig_i, _)| sources[*orig_i]).collect();
 
         // Build edits: replace each element's range with the sorted element's text.
         // We're replacing in-place: element k's range gets sorted element k's text.
-        let edits: Vec<Edit> = group.iter().enumerate()
+        let edits: Vec<Edit> = group
+            .iter()
+            .enumerate()
             .zip(sorted_sources.iter())
-            .filter(|((k, elem), sorted_src)| {
-                sources[*k] != **sorted_src
-            })
+            .filter(|((k, elem), sorted_src)| sources[*k] != **sorted_src)
             .map(|((k, elem), sorted_src)| Edit {
                 start_offset: elem.range_start,
                 end_offset: elem.range_end,
@@ -371,4 +372,6 @@ impl<'pr, 'a> Visit<'pr> for ReqOrderVisitor<'a> {
     }
 }
 
-crate::register_cop!("Style/RequireOrder", |_cfg| Some(Box::new(RequireOrder::new())));
+crate::register_cop!("Style/RequireOrder", |_cfg| Some(Box::new(
+    RequireOrder::new()
+)));

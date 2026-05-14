@@ -26,7 +26,9 @@ impl RedundantFreeze {
     }
 
     pub fn with_config(string_literals_frozen_by_default: bool) -> Self {
-        Self { string_literals_frozen_by_default }
+        Self {
+            string_literals_frozen_by_default,
+        }
     }
 
     /// Check for `# frozen_string_literal: false` magic comment.
@@ -64,7 +66,8 @@ impl RedundantFreeze {
                 let inner = content[3..content.len() - 3].trim();
                 for part in inner.split(';') {
                     if let Some((key, val)) = part.trim().split_once(':') {
-                        if key.trim().to_lowercase().replace(['-', '_'], "") == "frozenstringliteral"
+                        if key.trim().to_lowercase().replace(['-', '_'], "")
+                            == "frozenstringliteral"
                         {
                             return val.trim().eq_ignore_ascii_case("true");
                         }
@@ -105,8 +108,7 @@ impl RedundantFreeze {
                     let has_interp = interp.parts().iter().any(|p| {
                         matches!(
                             p,
-                            Node::EmbeddedStatementsNode { .. }
-                                | Node::EmbeddedVariableNode { .. }
+                            Node::EmbeddedStatementsNode { .. } | Node::EmbeddedVariableNode { .. }
                         )
                     });
                     !has_interp
@@ -188,10 +190,7 @@ impl RedundantFreeze {
         }
 
         // Arithmetic ops
-        if matches!(
-            method.as_ref(),
-            "+" | "-" | "*" | "**" | "/" | "%" | "<<"
-        ) {
+        if matches!(method.as_ref(), "+" | "-" | "*" | "**" | "/" | "%" | "<<") {
             // Pattern 1: numeric receiver (e.g., `(1 + 2)`)
             if let Some(recv) = inner_call.receiver() {
                 if matches!(recv, Node::IntegerNode { .. } | Node::FloatNode { .. }) {
@@ -265,16 +264,21 @@ impl Cop for RedundantFreeze {
         // Correction: delete `.freeze` (from end of receiver to end of call)
         let recv_end = receiver.location().end_offset();
         let correction = Correction::delete(recv_end, end);
-        vec![ctx.offense_with_range(self.name(), MSG, self.severity(), start, end)
+        vec![ctx
+            .offense_with_range(self.name(), MSG, self.severity(), start, end)
             .with_correction(correction)]
     }
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { all_cops_string_literals_frozen_by_default: bool }
+struct Cfg {
+    all_cops_string_literals_frozen_by_default: bool,
+}
 
 crate::register_cop!("Style/RedundantFreeze", |cfg| {
     let c: Cfg = cfg.typed("Style/RedundantFreeze");
-    Some(Box::new(RedundantFreeze::with_config(c.all_cops_string_literals_frozen_by_default)))
+    Some(Box::new(RedundantFreeze::with_config(
+        c.all_cops_string_literals_frozen_by_default,
+    )))
 });

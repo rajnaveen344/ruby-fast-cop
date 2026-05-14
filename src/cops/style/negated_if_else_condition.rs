@@ -3,8 +3,8 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/style/negated_if_else_condition.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Correction, Edit, Offense, Severity};
 use crate::node_name;
+use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const COP_NAME: &str = "Style/NegatedIfElseCondition";
@@ -15,15 +15,25 @@ const NEGATED_EQ: &[&str] = &["!=", "!~"];
 pub struct NegatedIfElseCondition;
 
 impl NegatedIfElseCondition {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for NegatedIfElseCondition {
-    fn name(&self) -> &'static str { COP_NAME }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        COP_NAME
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = NegVisitor { ctx, offenses: Vec::new(), corrected_depth: 0 };
+        let mut v = NegVisitor {
+            ctx,
+            offenses: Vec::new(),
+            corrected_depth: 0,
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -63,7 +73,9 @@ impl<'a> NegVisitor<'a> {
         }
 
         // Must have a non-elsif else branch.
-        let Some(sub) = node.subsequent() else { return (None, false) };
+        let Some(sub) = node.subsequent() else {
+            return (None, false);
+        };
         let else_node = match &sub {
             Node::ElseNode { .. } => sub.as_else_node().unwrap(),
             _ => return (None, false), // elsif chain
@@ -76,7 +88,9 @@ impl<'a> NegVisitor<'a> {
 
         // Unwrap parentheses / begin nodes around the condition.
         let pred = node.predicate();
-        let Some(call) = unwrap_grouping_call(&pred) else { return (None, false) };
+        let Some(call) = unwrap_grouping_call(&pred) else {
+            return (None, false);
+        };
         let method = node_name!(call);
         let method_str = method.as_ref();
 
@@ -107,16 +121,22 @@ impl<'a> NegVisitor<'a> {
 
         let is_ternary = is_ternary(node, ctx.source);
         let type_label = if is_ternary { "ternary" } else { "if-else" };
-        let message = format!("Invert the negated condition and swap the {} branches.", type_label);
+        let message = format!(
+            "Invert the negated condition and swap the {} branches.",
+            type_label
+        );
 
         let n_start = node.location().start_offset();
         let n_end = node.location().end_offset();
-        let mut offense = ctx.offense_with_range(COP_NAME, &message, Severity::Convention, n_start, n_end);
+        let mut offense =
+            ctx.offense_with_range(COP_NAME, &message, Severity::Convention, n_start, n_end);
 
         // RuboCop: skip correction (but emit offense) when an enclosing IfNode was already corrected.
         let mut emitted_correction = false;
         if self.corrected_depth == 0 {
-            if let Some(corr) = build_correction(node, &else_node, call, is_neg_method, is_ternary, ctx) {
+            if let Some(corr) =
+                build_correction(node, &else_node, call, is_neg_method, is_ternary, ctx)
+            {
                 offense = offense.with_correction(corr);
                 emitted_correction = true;
             }
@@ -185,7 +205,11 @@ fn build_correction(
         let ae = arg.location().end_offset();
         format!("{} {} {}", ctx.src(rs, re), inv, ctx.src(as_, ae))
     };
-    edits.push(Edit { start_offset: cond_start, end_offset: cond_end, replacement: new_cond });
+    edits.push(Edit {
+        start_offset: cond_start,
+        end_offset: cond_end,
+        replacement: new_cond,
+    });
 
     // 2. Swap branches.
     let then_branch = if_node.statements();
@@ -196,9 +220,17 @@ fn build_correction(
         // find end of line (newline included).
         let bytes = ctx.source.as_bytes();
         let mut p = else_kw.end_offset();
-        while p < bytes.len() && bytes[p] != b'\n' { p += 1; }
-        if p < bytes.len() { p += 1; }
-        edits.push(Edit { start_offset: line_start, end_offset: p, replacement: String::new() });
+        while p < bytes.len() && bytes[p] != b'\n' {
+            p += 1;
+        }
+        if p < bytes.len() {
+            p += 1;
+        }
+        edits.push(Edit {
+            start_offset: line_start,
+            end_offset: p,
+            replacement: String::new(),
+        });
         return Some(Correction { edits });
     }
 
@@ -212,8 +244,16 @@ fn build_correction(
         let e_e = else_b.location().end_offset();
         let if_text = ctx.src(i_s, i_e).to_string();
         let else_text = ctx.src(e_s, e_e).to_string();
-        edits.push(Edit { start_offset: i_s, end_offset: i_e, replacement: else_text });
-        edits.push(Edit { start_offset: e_s, end_offset: e_e, replacement: if_text });
+        edits.push(Edit {
+            start_offset: i_s,
+            end_offset: i_e,
+            replacement: else_text,
+        });
+        edits.push(Edit {
+            start_offset: e_s,
+            end_offset: e_e,
+            replacement: if_text,
+        });
     } else {
         // if-else form. Swap text from end-of-condition .. begin-of-`else`
         // with text from end-of-`else` .. begin-of-`end`.
@@ -227,11 +267,21 @@ fn build_correction(
 
         let if_text = ctx.src(cond_e, else_kw_s).to_string();
         let else_text = ctx.src(else_kw_e, end_kw_s).to_string();
-        edits.push(Edit { start_offset: cond_e, end_offset: else_kw_s, replacement: else_text });
-        edits.push(Edit { start_offset: else_kw_e, end_offset: end_kw_s, replacement: if_text });
+        edits.push(Edit {
+            start_offset: cond_e,
+            end_offset: else_kw_s,
+            replacement: else_text,
+        });
+        edits.push(Edit {
+            start_offset: else_kw_e,
+            end_offset: end_kw_s,
+            replacement: if_text,
+        });
     }
 
     Some(Correction { edits })
 }
 
-crate::register_cop!("Style/NegatedIfElseCondition", |_cfg| Some(Box::new(NegatedIfElseCondition::new())));
+crate::register_cop!("Style/NegatedIfElseCondition", |_cfg| Some(Box::new(
+    NegatedIfElseCondition::new()
+)));

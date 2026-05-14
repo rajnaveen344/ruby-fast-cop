@@ -73,7 +73,8 @@ impl<'a> ShadowedArgumentHook<'a> {
         // Find the shadowing assignment using RuboCop's algorithm:
         // Walk assignments in order, find first unconditional non-shorthand one
         // that doesn't use the argument in its RHS.
-        let (shadow_offset, location_known) = match self.find_shadowing_assignment(variable, scope) {
+        let (shadow_offset, location_known) = match self.find_shadowing_assignment(variable, scope)
+        {
             Some(result) => result,
             None => return, // No shadowing found
         };
@@ -139,16 +140,11 @@ impl<'a> ShadowedArgumentHook<'a> {
 
             // Check if this assignment is inside a conditional context
             // (if/case/rescue/block relative to the scope)
-            let is_conditional = self.is_conditional_assignment(
-                assignment.node_offset,
-                scope.node_offset,
-            );
+            let is_conditional =
+                self.is_conditional_assignment(assignment.node_offset, scope.node_offset);
 
             // Check if the assignment uses the argument in its RHS
-            let uses_arg = self.assignment_uses_variable(
-                assignment.node_offset,
-                &variable.name,
-            );
+            let uses_arg = self.assignment_uses_variable(assignment.node_offset, &variable.name);
 
             if !uses_arg {
                 if is_conditional {
@@ -404,10 +400,7 @@ struct RefBeforeOffsetFinder<'a> {
 impl<'a> Visit<'_> for RefBeforeOffsetFinder<'a> {
     fn visit_local_variable_read_node(&mut self, node: &ruby_prism::LocalVariableReadNode) {
         let offset = node.location().start_offset();
-        if offset >= self.scope_start
-            && offset < self.scope_end
-            && offset < self.before_offset
-        {
+        if offset >= self.scope_start && offset < self.scope_end && offset < self.before_offset {
             let name = node_name!(node).to_string();
             if name == self.var_name {
                 self.found = true;
@@ -485,10 +478,7 @@ struct AssignmentRangeFinder {
 impl Visit<'_> for AssignmentRangeFinder {
     fn visit_local_variable_write_node(&mut self, node: &ruby_prism::LocalVariableWriteNode) {
         if node.name_loc().start_offset() == self.target_offset {
-            self.range = Some((
-                node.location().start_offset(),
-                node.location().end_offset(),
-            ));
+            self.range = Some((node.location().start_offset(), node.location().end_offset()));
             return;
         }
         ruby_prism::visit_local_variable_write_node(self, node);
@@ -499,14 +489,20 @@ impl Visit<'_> for AssignmentRangeFinder {
         let check_target = |target: &ruby_prism::Node| -> Option<(usize, usize)> {
             if let ruby_prism::Node::LocalVariableTargetNode { .. } = target {
                 if target.location().start_offset() == self.target_offset {
-                    return Some((target.location().start_offset(), target.location().end_offset()));
+                    return Some((
+                        target.location().start_offset(),
+                        target.location().end_offset(),
+                    ));
                 }
             }
             if let ruby_prism::Node::SplatNode { .. } = target {
                 let s = target.as_splat_node().unwrap();
                 if let Some(expr) = s.expression() {
                     if expr.location().start_offset() == self.target_offset {
-                        return Some((expr.location().start_offset(), expr.location().end_offset()));
+                        return Some((
+                            expr.location().start_offset(),
+                            expr.location().end_offset(),
+                        ));
                     }
                 }
             }
@@ -543,5 +539,7 @@ struct Cfg {
 
 crate::register_cop!("Lint/ShadowedArgument", |cfg| {
     let c: Cfg = cfg.typed("Lint/ShadowedArgument");
-    Some(Box::new(ShadowedArgument::with_config(c.ignore_implicit_references)))
+    Some(Box::new(ShadowedArgument::with_config(
+        c.ignore_implicit_references,
+    )))
 });

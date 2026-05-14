@@ -63,7 +63,14 @@ pub fn count_body_lines(
     if count_as_one.is_empty() {
         count_simple(lines, body_start, body_end, count_comments, excluded)
     } else {
-        count_with_folds(lines, body_start, body_end, count_comments, count_as_one, excluded)
+        count_with_folds(
+            lines,
+            body_start,
+            body_end,
+            count_comments,
+            count_as_one,
+            excluded,
+        )
     }
 }
 

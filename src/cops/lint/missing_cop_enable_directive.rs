@@ -7,19 +7,25 @@ use crate::offense::{Offense, Severity};
 use ruby_prism::ProgramNode;
 
 pub struct MissingCopEnableDirective {
-    max_range: f64, // f64::INFINITY means unlimited
+    max_range: f64,                  // f64::INFINITY means unlimited
     disabled_in_config: Vec<String>, // cop names explicitly Enabled: false in config
 }
 
 impl MissingCopEnableDirective {
     pub fn new(max_range: f64, disabled_in_config: Vec<String>) -> Self {
-        Self { max_range, disabled_in_config }
+        Self {
+            max_range,
+            disabled_in_config,
+        }
     }
 }
 
 impl Default for MissingCopEnableDirective {
     fn default() -> Self {
-        Self { max_range: f64::INFINITY, disabled_in_config: Vec::new() }
+        Self {
+            max_range: f64::INFINITY,
+            disabled_in_config: Vec::new(),
+        }
     }
 }
 
@@ -32,6 +38,7 @@ struct Directive {
     is_enable: bool,
     name: String,
     is_department: bool, // true if no '/' in name
+    inline: bool,
 }
 
 /// Parse all `# rubocop:disable/enable NAME` directives in source.
@@ -58,12 +65,24 @@ fn scan_directives(src: &str) -> Vec<Directive> {
             } else if rest.starts_with("disable") || rest.starts_with("todo") {
                 false
             } else {
-                i = if line_end < bytes.len() { line_end + 1 } else { bytes.len() };
-                if line_end < bytes.len() { line += 1; }
+                i = if line_end < bytes.len() {
+                    line_end + 1
+                } else {
+                    bytes.len()
+                };
+                if line_end < bytes.len() {
+                    line += 1;
+                }
                 continue;
             };
 
-            let keyword_len = if is_enable { 6 } else if rest.starts_with("todo") { 4 } else { 7 };
+            let keyword_len = if is_enable {
+                6
+            } else if rest.starts_with("todo") {
+                4
+            } else {
+                7
+            };
             let after_keyword = &rest[keyword_len..].trim_start();
 
             // Parse comma-separated cop/dept names
@@ -78,6 +97,9 @@ fn scan_directives(src: &str) -> Vec<Directive> {
             let hash_pos = line_str.find('#').unwrap_or(0);
             let comment_start = line_start + hash_pos;
             let comment_end = line_end;
+            let inline = line_str[..hash_pos]
+                .bytes()
+                .any(|b| !matches!(b, b' ' | b'\t'));
 
             for name in names {
                 let is_department = !name.contains('/');
@@ -88,12 +110,19 @@ fn scan_directives(src: &str) -> Vec<Directive> {
                     is_enable,
                     name: name.to_string(),
                     is_department,
+                    inline,
                 });
             }
         }
 
-        i = if line_end < bytes.len() { line_end + 1 } else { bytes.len() };
-        if line_end < bytes.len() { line += 1; }
+        i = if line_end < bytes.len() {
+            line_end + 1
+        } else {
+            bytes.len()
+        };
+        if line_end < bytes.len() {
+            line += 1;
+        }
     }
 
     result
@@ -128,6 +157,9 @@ impl Cop for MissingCopEnableDirective {
         let mut offenses = Vec::new();
 
         for (idx, dir) in directives.iter().enumerate() {
+            if dir.inline {
+                continue;
+            }
             if !dir.is_enable {
                 stack.push(DisableEntry {
                     name: dir.name.clone(),
@@ -144,7 +176,9 @@ impl Cop for MissingCopEnableDirective {
                     // RuboCop formula: range.max - range.min < max_range + 2
                     // range.min = disable_line, range.max = enable_line
                     let range_diff = dir.line - entry.disable_line;
-                    if self.max_range != f64::INFINITY && (range_diff as f64) >= self.max_range + 2.0 {
+                    if self.max_range != f64::INFINITY
+                        && (range_diff as f64) >= self.max_range + 2.0
+                    {
                         let disable_dir = &directives[entry.dir_idx];
                         let msg = self.format_message(&entry.name, entry.is_department, true);
                         offenses.push(ctx.offense_with_range(
@@ -231,5 +265,8 @@ crate::register_cop!("Lint/MissingCopEnableDirective", |cfg| {
         .map(|(k, _)| k.clone())
         .collect();
 
-    Some(Box::new(MissingCopEnableDirective::new(max_range, disabled_in_config)))
+    Some(Box::new(MissingCopEnableDirective::new(
+        max_range,
+        disabled_in_config,
+    )))
 });

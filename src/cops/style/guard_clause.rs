@@ -4,8 +4,8 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::guard_clause::{is_guard_clause, match_terminator};
-use crate::offense::{Correction, Edit, Offense, Severity};
 use crate::node_name;
+use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
 
 const COP_NAME: &str = "Style/GuardClause";
@@ -56,11 +56,7 @@ impl Cop for GuardClause {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = Visitor {
             ctx,
             cop: self,
@@ -82,13 +78,13 @@ struct Visitor<'a> {
 
 /// Information about an if/unless node: its keyword, branches, condition.
 struct IfInfo<'a> {
-    keyword: String,             // "if" or "unless"
+    keyword: String, // "if" or "unless"
     keyword_start: usize,
     keyword_end: usize,
     is_elsif: bool,
     is_modifier: bool,
     is_ternary: bool,
-    has_else: bool,              // has an else clause (could be elsif chain for if)
+    has_else: bool, // has an else clause (could be elsif chain for if)
     /// The else node is an `elsif` chain (only applicable to IfNode)
     has_elsif_conditional: bool,
     condition: Node<'a>,
@@ -200,16 +196,24 @@ impl<'a> Visitor<'a> {
         // Then-branch last statement (used for trivial-body check below)
         let then_last = info.then_statements.as_ref().and_then(|s| last_stmt(s));
 
-        let (example, is_multiline_form) = if self.too_long_for_single_line(info.keyword_start, &single_line) {
-            // Trivial body → skip offense entirely (matches RuboCop's trivial? rule).
-            if self.is_trivial(info, &then_last) {
-                return;
-            }
-            // Multi-statement form: `kw cond; return; end`
-            (format!("{} {}; return; end", inverse_keyword(&info.keyword), cond_src), true)
-        } else {
-            (single_line, false)
-        };
+        let (example, is_multiline_form) =
+            if self.too_long_for_single_line(info.keyword_start, &single_line) {
+                // Trivial body → skip offense entirely (matches RuboCop's trivial? rule).
+                if self.is_trivial(info, &then_last) {
+                    return;
+                }
+                // Multi-statement form: `kw cond; return; end`
+                (
+                    format!(
+                        "{} {}; return; end",
+                        inverse_keyword(&info.keyword),
+                        cond_src
+                    ),
+                    true,
+                )
+            } else {
+                (single_line, false)
+            };
 
         let correction = self.build_ending_correction(info, &cond_src, is_multiline_form);
         self.register_offense_keyword(info, &example, correction);
@@ -235,49 +239,72 @@ impl<'a> Visitor<'a> {
         let else_last = info.else_statements.as_ref().and_then(|s| last_stmt(s));
 
         // Borrow (don't move) so `then_last` stays usable for the trivial check below.
-        let (guard_source_node, kw, guard_in_if) = if then_last.as_ref().map_or(false, |n| is_guard_clause(n, self.ctx.source)) {
+        let (guard_source_node, kw, guard_in_if) = if then_last
+            .as_ref()
+            .map_or(false, |n| is_guard_clause(n, self.ctx.source))
+        {
             (then_last.as_ref().unwrap(), info.keyword.clone(), true)
-        } else if else_last.as_ref().map_or(false, |n| is_guard_clause(n, self.ctx.source)) {
-            (else_last.as_ref().unwrap(), inverse_keyword(&info.keyword).to_string(), false)
+        } else if else_last
+            .as_ref()
+            .map_or(false, |n| is_guard_clause(n, self.ctx.source))
+        {
+            (
+                else_last.as_ref().unwrap(),
+                inverse_keyword(&info.keyword).to_string(),
+                false,
+            )
         } else {
             return;
         };
 
         // Detect and_or_guard_clause: guard is inside `&&`/`||` — RuboCop skips autocorrect for else branches.
-        let and_or_guard = matches!(guard_source_node, Node::AndNode { .. } | Node::OrNode { .. });
+        let and_or_guard = matches!(
+            guard_source_node,
+            Node::AndNode { .. } | Node::OrNode { .. }
+        );
 
         // Build example: e.g., "return if foo", "raise 'x' unless bar"
         let guard_src = self.src(guard_source_node);
         let cond_src = self.src(&info.condition);
         let single_line = format!("{} {} {}", guard_src, kw, cond_src);
 
-        let (example, is_multiline_form) = if self.too_long_for_single_line(info.keyword_start, &single_line) {
-            // Trivial body check: inner guard clause is the only branch expression and
-            // the branch isn't nested if/begin — skip offense per trivial? rule.
-            if self.is_trivial(info, &then_last) {
-                return;
-            }
-            // Use the (possibly inverted) `kw` rather than info.keyword: when the
-            // guard clause is in the else branch we invert if↔unless.
-            (format!(
-                "{} {}; {}; end",
-                kw, cond_src, guard_src
-            ), true)
-        } else {
-            (single_line, false)
-        };
+        let (example, is_multiline_form) =
+            if self.too_long_for_single_line(info.keyword_start, &single_line) {
+                // Trivial body check: inner guard clause is the only branch expression and
+                // the branch isn't nested if/begin — skip offense per trivial? rule.
+                if self.is_trivial(info, &then_last) {
+                    return;
+                }
+                // Use the (possibly inverted) `kw` rather than info.keyword: when the
+                // guard clause is in the else branch we invert if↔unless.
+                (format!("{} {}; {}; end", kw, cond_src, guard_src), true)
+            } else {
+                (single_line, false)
+            };
 
         // RuboCop: skip autocorrect when and_or guard clause (guard.nil? → node.else? guard skipped)
         let correction = if and_or_guard {
             None
         } else {
-            self.build_on_if_correction(info, &cond_src, &guard_src, &kw, guard_in_if, is_multiline_form)
+            self.build_on_if_correction(
+                info,
+                &cond_src,
+                &guard_src,
+                &kw,
+                guard_in_if,
+                is_multiline_form,
+            )
         };
 
         self.register_offense_keyword(info, &example, correction);
     }
 
-    fn register_offense_keyword(&mut self, info: &IfInfo<'a>, example: &str, correction: Option<Correction>) {
+    fn register_offense_keyword(
+        &mut self,
+        info: &IfInfo<'a>,
+        example: &str,
+        correction: Option<Correction>,
+    ) {
         let msg = format!(
             "Use a guard clause (`{}`) instead of wrapping the code inside a conditional expression.",
             example
@@ -289,7 +316,11 @@ impl<'a> Visitor<'a> {
             info.keyword_start,
             info.keyword_end,
         );
-        let offense = if let Some(c) = correction { offense.with_correction(c) } else { offense };
+        let offense = if let Some(c) = correction {
+            offense.with_correction(c)
+        } else {
+            offense
+        };
         self.offenses.push(offense);
     }
 
@@ -415,7 +446,10 @@ impl<'a> Visitor<'a> {
             None => return false,
         };
         // Check that it's not an if or begin inside
-        if matches!(then_last, Node::IfNode { .. } | Node::UnlessNode { .. } | Node::BeginNode { .. }) {
+        if matches!(
+            then_last,
+            Node::IfNode { .. } | Node::UnlessNode { .. } | Node::BeginNode { .. }
+        ) {
             return false;
         }
         // Also check that there's only one statement in the body
@@ -432,7 +466,12 @@ impl<'a> Visitor<'a> {
     /// Build correction for `check_ending_if` (no-else trailing if/unless).
     /// replace keyword..condition with `return {inv_kw} {cond}` (or multiline form),
     /// then delete `end` keyword.
-    fn build_ending_correction(&self, info: &IfInfo, cond_src: &str, is_multiline_form: bool) -> Option<Correction> {
+    fn build_ending_correction(
+        &self,
+        info: &IfInfo,
+        cond_src: &str,
+        is_multiline_form: bool,
+    ) -> Option<Correction> {
         if info.end_kw_start == 0 {
             return None;
         }
@@ -444,18 +483,34 @@ impl<'a> Visitor<'a> {
         };
         let mut edits = vec![
             // 1. Replace keyword..condition_end
-            Edit { start_offset: info.keyword_start, end_offset: info.condition_end, replacement },
+            Edit {
+                start_offset: info.keyword_start,
+                end_offset: info.condition_end,
+                replacement,
+            },
         ];
         // 2. Handle `then` keyword (one-liner form): replace with newline
         if info.then_kw_start != 0 {
-            edits.push(Edit { start_offset: info.then_kw_start, end_offset: info.then_kw_end, replacement: "\n".into() });
+            edits.push(Edit {
+                start_offset: info.then_kw_start,
+                end_offset: info.then_kw_end,
+                replacement: "\n".into(),
+            });
         }
         // 3. Delete `end` keyword. For heredoc path, RuboCop uses remove_whole_lines.
         if info.has_heredoc {
             let (s, e) = self.range_by_whole_lines(info.end_kw_start, info.end_kw_end);
-            edits.push(Edit { start_offset: s, end_offset: e, replacement: String::new() });
+            edits.push(Edit {
+                start_offset: s,
+                end_offset: e,
+                replacement: String::new(),
+            });
         } else {
-            edits.push(Edit { start_offset: info.end_kw_start, end_offset: info.end_kw_end, replacement: String::new() });
+            edits.push(Edit {
+                start_offset: info.end_kw_start,
+                end_offset: info.end_kw_end,
+                replacement: String::new(),
+            });
         }
         Some(Correction { edits })
     }
@@ -463,7 +518,15 @@ impl<'a> Visitor<'a> {
     /// Build correction for `check_on_if` (has-else, guard clause in a branch).
     /// replace keyword..condition with `{guard_src} {kw} {cond}`,
     /// delete end-kw, else-kw, and guard branch source.
-    fn build_on_if_correction(&self, info: &IfInfo, cond_src: &str, guard_src: &str, kw: &str, guard_in_if: bool, is_multiline_form: bool) -> Option<Correction> {
+    fn build_on_if_correction(
+        &self,
+        info: &IfInfo,
+        cond_src: &str,
+        guard_src: &str,
+        kw: &str,
+        guard_in_if: bool,
+        is_multiline_form: bool,
+    ) -> Option<Correction> {
         if info.end_kw_start == 0 {
             return None;
         }
@@ -474,17 +537,29 @@ impl<'a> Visitor<'a> {
         };
         let mut edits = vec![
             // 1. Replace keyword..condition_end
-            Edit { start_offset: info.keyword_start, end_offset: info.condition_end, replacement },
+            Edit {
+                start_offset: info.keyword_start,
+                end_offset: info.condition_end,
+                replacement,
+            },
         ];
         // 2. Handle `then` keyword
         if info.then_kw_start != 0 {
-            edits.push(Edit { start_offset: info.then_kw_start, end_offset: info.then_kw_end, replacement: "\n".into() });
+            edits.push(Edit {
+                start_offset: info.then_kw_start,
+                end_offset: info.then_kw_end,
+                replacement: "\n".into(),
+            });
         }
 
         if info.has_heredoc {
             // Heredoc path — translate autocorrect_heredoc_argument.
             // Find heredoc node within guard branch
-            let heredoc_close_end = if let Some(stmts) = if guard_in_if { &info.then_statements } else { &info.else_statements } {
+            let heredoc_close_end = if let Some(stmts) = if guard_in_if {
+                &info.then_statements
+            } else {
+                &info.else_statements
+            } {
                 self.find_heredoc_close_end_in_stmts(stmts)
             } else {
                 None
@@ -497,7 +572,11 @@ impl<'a> Visitor<'a> {
 
             // 3. remove_whole_lines(end_kw)
             let (es, ee) = self.range_by_whole_lines(info.end_kw_start, info.end_kw_end);
-            edits.push(Edit { start_offset: es, end_offset: ee, replacement: String::new() });
+            edits.push(Edit {
+                start_offset: es,
+                end_offset: ee,
+                replacement: String::new(),
+            });
 
             if info.has_else {
                 // leave_branch present?
@@ -509,17 +588,29 @@ impl<'a> Visitor<'a> {
                 if lb_start != 0 && lb_end > lb_start {
                     let leave_src = self.ctx.source[lb_start..lb_end].to_string();
                     let (lws, lwe) = self.range_by_whole_lines(lb_start, lb_end);
-                    edits.push(Edit { start_offset: lws, end_offset: lwe, replacement: String::new() });
+                    edits.push(Edit {
+                        start_offset: lws,
+                        end_offset: lwe,
+                        replacement: String::new(),
+                    });
                     // Prism's closing_loc for a heredoc spans the whole terminator line including
                     // the trailing newline, so heredoc_close_end is start-of-next-line. Insert
                     // `{leave_branch.source}\n` there to land the leave-branch on its own line
                     // immediately after the heredoc terminator.
-                    edits.push(Edit { start_offset: heredoc_close_end, end_offset: heredoc_close_end, replacement: format!("{}\n", leave_src) });
+                    edits.push(Edit {
+                        start_offset: heredoc_close_end,
+                        end_offset: heredoc_close_end,
+                        replacement: format!("{}\n", leave_src),
+                    });
                 }
                 // remove_whole_lines(else_kw)
                 if info.else_kw_start != 0 {
                     let (ks, ke) = self.range_by_whole_lines(info.else_kw_start, info.else_kw_end);
-                    edits.push(Edit { start_offset: ks, end_offset: ke, replacement: String::new() });
+                    edits.push(Edit {
+                        start_offset: ks,
+                        end_offset: ke,
+                        replacement: String::new(),
+                    });
                 }
                 // remove_whole_lines(guard branch source)
                 let (gb_start, gb_end) = if guard_in_if {
@@ -529,15 +620,27 @@ impl<'a> Visitor<'a> {
                 };
                 if gb_start != 0 && gb_end > gb_start {
                     let (gs, ge) = self.range_by_whole_lines(gb_start, gb_end);
-                    edits.push(Edit { start_offset: gs, end_offset: ge, replacement: String::new() });
+                    edits.push(Edit {
+                        start_offset: gs,
+                        end_offset: ge,
+                        replacement: String::new(),
+                    });
                 }
             }
         } else {
             // 3. Delete `end` keyword
-            edits.push(Edit { start_offset: info.end_kw_start, end_offset: info.end_kw_end, replacement: String::new() });
+            edits.push(Edit {
+                start_offset: info.end_kw_start,
+                end_offset: info.end_kw_end,
+                replacement: String::new(),
+            });
             // 4. Delete `else` keyword
             if info.else_kw_start != 0 {
-                edits.push(Edit { start_offset: info.else_kw_start, end_offset: info.else_kw_end, replacement: String::new() });
+                edits.push(Edit {
+                    start_offset: info.else_kw_start,
+                    end_offset: info.else_kw_end,
+                    replacement: String::new(),
+                });
             }
             // 5. Delete guard branch (the branch containing the guard clause)
             let (branch_start, branch_end) = if guard_in_if {
@@ -546,7 +649,11 @@ impl<'a> Visitor<'a> {
                 (info.else_branch_src_start, info.else_branch_src_end)
             };
             if branch_start != 0 && branch_end > branch_start {
-                edits.push(Edit { start_offset: branch_start, end_offset: branch_end, replacement: String::new() });
+                edits.push(Edit {
+                    start_offset: branch_start,
+                    end_offset: branch_end,
+                    replacement: String::new(),
+                });
             }
         }
         Some(Correction { edits })
@@ -559,20 +666,33 @@ impl<'a> Visitor<'a> {
         let line_start = src[..start].rfind('\n').map_or(0, |p| p + 1);
         // Find end of line containing `end-1`
         let search_from = end.saturating_sub(1).min(src.len());
-        let nl = src[search_from..].find('\n').map(|p| search_from + p + 1).unwrap_or(src.len());
+        let nl = src[search_from..]
+            .find('\n')
+            .map(|p| search_from + p + 1)
+            .unwrap_or(src.len());
         (line_start, nl)
     }
 
     /// Recursively find a heredoc node in a branch's statements; return the byte offset
     /// just AFTER the closing terminator's line (including its trailing newline).
     /// This mirrors RuboCop's `heredoc_node.loc.heredoc_end`.
-    fn find_heredoc_close_end_in_stmts(&self, stmts: &ruby_prism::StatementsNode<'a>) -> Option<usize> {
+    fn find_heredoc_close_end_in_stmts(
+        &self,
+        stmts: &ruby_prism::StatementsNode<'a>,
+    ) -> Option<usize> {
         let source = self.ctx.source;
-        struct H<'s> { source: &'s str, close_end: Option<usize> }
+        struct H<'s> {
+            source: &'s str,
+            close_end: Option<usize>,
+        }
         impl<'s> H<'s> {
             fn record(&mut self, opening: Option<(usize, usize)>, closing: Option<(usize, usize)>) {
                 if let (Some((os, oe)), Some((_cs, ce))) = (opening, closing) {
-                    if self.source.get(os..oe).map_or(false, |s| s.starts_with("<<")) {
+                    if self
+                        .source
+                        .get(os..oe)
+                        .map_or(false, |s| s.starts_with("<<"))
+                    {
                         // RuboCop's heredoc_end location is positioned right after the
                         // terminator word but BEFORE the trailing newline. Insert "\n..."
                         // after that position to land at the start of the next line.
@@ -589,77 +709,128 @@ impl<'a> Visitor<'a> {
                     n.opening_loc().map(|l| (l.start_offset(), l.end_offset())),
                     n.closing_loc().map(|l| (l.start_offset(), l.end_offset())),
                 );
-                if self.close_end.is_some() { return; }
+                if self.close_end.is_some() {
+                    return;
+                }
                 ruby_prism::visit_string_node(self, n);
             }
-            fn visit_interpolated_string_node(&mut self, n: &ruby_prism::InterpolatedStringNode<'v>) {
+            fn visit_interpolated_string_node(
+                &mut self,
+                n: &ruby_prism::InterpolatedStringNode<'v>,
+            ) {
                 self.record(
                     n.opening_loc().map(|l| (l.start_offset(), l.end_offset())),
                     n.closing_loc().map(|l| (l.start_offset(), l.end_offset())),
                 );
-                if self.close_end.is_some() { return; }
+                if self.close_end.is_some() {
+                    return;
+                }
                 ruby_prism::visit_interpolated_string_node(self, n);
             }
             fn visit_x_string_node(&mut self, n: &ruby_prism::XStringNode<'v>) {
                 let o = n.opening_loc();
                 let c = n.closing_loc();
-                self.record(Some((o.start_offset(), o.end_offset())), Some((c.start_offset(), c.end_offset())));
-                if self.close_end.is_some() { return; }
+                self.record(
+                    Some((o.start_offset(), o.end_offset())),
+                    Some((c.start_offset(), c.end_offset())),
+                );
+                if self.close_end.is_some() {
+                    return;
+                }
                 ruby_prism::visit_x_string_node(self, n);
             }
-            fn visit_interpolated_x_string_node(&mut self, n: &ruby_prism::InterpolatedXStringNode<'v>) {
+            fn visit_interpolated_x_string_node(
+                &mut self,
+                n: &ruby_prism::InterpolatedXStringNode<'v>,
+            ) {
                 let o = n.opening_loc();
                 let c = n.closing_loc();
-                self.record(Some((o.start_offset(), o.end_offset())), Some((c.start_offset(), c.end_offset())));
-                if self.close_end.is_some() { return; }
+                self.record(
+                    Some((o.start_offset(), o.end_offset())),
+                    Some((c.start_offset(), c.end_offset())),
+                );
+                if self.close_end.is_some() {
+                    return;
+                }
                 ruby_prism::visit_interpolated_x_string_node(self, n);
             }
         }
-        let mut h = H { source, close_end: None };
+        let mut h = H {
+            source,
+            close_end: None,
+        };
         for node in stmts.body().iter() {
             h.visit(&node);
-            if h.close_end.is_some() { break; }
+            if h.close_end.is_some() {
+                break;
+            }
         }
         h.close_end
     }
 
     /// Check if a branch's statements contain a heredoc node (string with `<<` opening).
     fn branch_has_heredoc_raw(&self, stmts: Option<ruby_prism::StatementsNode<'a>>) -> bool {
-        let stmts = match stmts { Some(s) => s, None => return false };
+        let stmts = match stmts {
+            Some(s) => s,
+            None => return false,
+        };
         let source = self.ctx.source;
-        struct H<'s> { source: &'s str, found: bool }
+        struct H<'s> {
+            source: &'s str,
+            found: bool,
+        }
         impl<'v, 's> Visit<'v> for H<'s> {
             fn visit_string_node(&mut self, n: &ruby_prism::StringNode<'v>) {
                 if let Some(loc) = n.opening_loc() {
-                    if self.source.get(loc.start_offset()..loc.end_offset())
-                        .map_or(false, |s| s.starts_with("<<")) {
-                        self.found = true; return;
+                    if self
+                        .source
+                        .get(loc.start_offset()..loc.end_offset())
+                        .map_or(false, |s| s.starts_with("<<"))
+                    {
+                        self.found = true;
+                        return;
                     }
                 }
                 ruby_prism::visit_string_node(self, n);
             }
-            fn visit_interpolated_string_node(&mut self, n: &ruby_prism::InterpolatedStringNode<'v>) {
+            fn visit_interpolated_string_node(
+                &mut self,
+                n: &ruby_prism::InterpolatedStringNode<'v>,
+            ) {
                 if let Some(loc) = n.opening_loc() {
-                    if self.source.get(loc.start_offset()..loc.end_offset())
-                        .map_or(false, |s| s.starts_with("<<")) {
-                        self.found = true; return;
+                    if self
+                        .source
+                        .get(loc.start_offset()..loc.end_offset())
+                        .map_or(false, |s| s.starts_with("<<"))
+                    {
+                        self.found = true;
+                        return;
                     }
                 }
                 ruby_prism::visit_interpolated_string_node(self, n);
             }
             fn visit_x_string_node(&mut self, n: &ruby_prism::XStringNode<'v>) {
                 let loc = n.opening_loc();
-                if self.source.get(loc.start_offset()..loc.end_offset())
-                    .map_or(false, |s| s.starts_with("<<")) {
-                    self.found = true; return;
+                if self
+                    .source
+                    .get(loc.start_offset()..loc.end_offset())
+                    .map_or(false, |s| s.starts_with("<<"))
+                {
+                    self.found = true;
+                    return;
                 }
                 ruby_prism::visit_x_string_node(self, n);
             }
         }
-        let mut h = H { source, found: false };
+        let mut h = H {
+            source,
+            found: false,
+        };
         for node in stmts.body().iter() {
             h.visit(&node);
-            if h.found { return true; }
+            if h.found {
+                return true;
+            }
         }
         false
     }
@@ -688,11 +859,16 @@ impl<'a> Visitor<'a> {
                 node_start: node.location().start_offset(),
                 node_end: node.location().end_offset(),
                 condition_end: 0,
-                end_kw_start: 0, end_kw_end: 0,
-                else_kw_start: 0, else_kw_end: 0,
-                then_kw_start: 0, then_kw_end: 0,
-                if_branch_src_start: 0, if_branch_src_end: 0,
-                else_branch_src_start: 0, else_branch_src_end: 0,
+                end_kw_start: 0,
+                end_kw_end: 0,
+                else_kw_start: 0,
+                else_kw_end: 0,
+                then_kw_start: 0,
+                then_kw_end: 0,
+                if_branch_src_start: 0,
+                if_branch_src_end: 0,
+                else_branch_src_start: 0,
+                else_branch_src_end: 0,
                 has_heredoc: false,
             });
         }
@@ -701,24 +877,33 @@ impl<'a> Visitor<'a> {
         let is_elsif = kw_src == "elsif";
 
         // Detect else chain
-        let (has_else, has_elsif_conditional, else_stmts, else_kw_start, else_kw_end) = match node.subsequent() {
-            Some(Node::ElseNode { .. }) => {
-                let else_node = node.subsequent().unwrap();
-                let en = else_node.as_else_node().unwrap();
-                let ekw = en.else_keyword_loc();
-                (true, false, en.statements(), ekw.start_offset(), ekw.end_offset())
-            }
-            Some(Node::IfNode { .. }) => (true, true, None, 0, 0),
-            _ => (false, false, None, 0, 0),
-        };
+        let (has_else, has_elsif_conditional, else_stmts, else_kw_start, else_kw_end) =
+            match node.subsequent() {
+                Some(Node::ElseNode { .. }) => {
+                    let else_node = node.subsequent().unwrap();
+                    let en = else_node.as_else_node().unwrap();
+                    let ekw = en.else_keyword_loc();
+                    (
+                        true,
+                        false,
+                        en.statements(),
+                        ekw.start_offset(),
+                        ekw.end_offset(),
+                    )
+                }
+                Some(Node::IfNode { .. }) => (true, true, None, 0, 0),
+                _ => (false, false, None, 0, 0),
+            };
 
         // end keyword
-        let (end_kw_start, end_kw_end) = node.end_keyword_loc()
+        let (end_kw_start, end_kw_end) = node
+            .end_keyword_loc()
             .map(|l| (l.start_offset(), l.end_offset()))
             .unwrap_or((0, 0));
 
         // then keyword (for `if cond then body end` form)
-        let (then_kw_start, then_kw_end) = node.then_keyword_loc()
+        let (then_kw_start, then_kw_end) = node
+            .then_keyword_loc()
             .map(|l| (l.start_offset(), l.end_offset()))
             .unwrap_or((0, 0));
 
@@ -726,17 +911,23 @@ impl<'a> Visitor<'a> {
         let condition_end = condition.location().end_offset();
 
         // Branch ranges
-        let (if_branch_src_start, if_branch_src_end) = node.statements()
+        let (if_branch_src_start, if_branch_src_end) = node
+            .statements()
             .map(|s| (s.location().start_offset(), s.location().end_offset()))
             .unwrap_or((0, 0));
 
-        let (else_branch_src_start, else_branch_src_end) = else_stmts.as_ref()
+        let (else_branch_src_start, else_branch_src_end) = else_stmts
+            .as_ref()
             .map(|s| (s.location().start_offset(), s.location().end_offset()))
             .unwrap_or((0, 0));
 
         // Heredoc detection: check if any branch body contains a heredoc opening
         let else_stmts_for_heredoc = if let Some(Node::ElseNode { .. }) = node.subsequent() {
-            node.subsequent().unwrap().as_else_node().unwrap().statements()
+            node.subsequent()
+                .unwrap()
+                .as_else_node()
+                .unwrap()
+                .statements()
         } else {
             None
         };
@@ -758,11 +949,16 @@ impl<'a> Visitor<'a> {
             node_start: node.location().start_offset(),
             node_end: node.location().end_offset(),
             condition_end,
-            end_kw_start, end_kw_end,
-            else_kw_start, else_kw_end,
-            then_kw_start, then_kw_end,
-            if_branch_src_start, if_branch_src_end,
-            else_branch_src_start, else_branch_src_end,
+            end_kw_start,
+            end_kw_end,
+            else_kw_start,
+            else_kw_end,
+            then_kw_start,
+            then_kw_end,
+            if_branch_src_start,
+            if_branch_src_end,
+            else_branch_src_start,
+            else_branch_src_end,
             has_heredoc,
         })
     }
@@ -777,24 +973,26 @@ impl<'a> Visitor<'a> {
             None => (false, None, 0, 0),
         };
 
-        let (end_kw_start, end_kw_end) = node.end_keyword_loc()
+        let (end_kw_start, end_kw_end) = node
+            .end_keyword_loc()
             .map(|l| (l.start_offset(), l.end_offset()))
             .unwrap_or((0, 0));
 
         let condition = node.predicate();
         let condition_end = condition.location().end_offset();
 
-        let (if_branch_src_start, if_branch_src_end) = node.statements()
+        let (if_branch_src_start, if_branch_src_end) = node
+            .statements()
             .map(|s| (s.location().start_offset(), s.location().end_offset()))
             .unwrap_or((0, 0));
 
-        let (else_branch_src_start, else_branch_src_end) = else_stmts.as_ref()
+        let (else_branch_src_start, else_branch_src_end) = else_stmts
+            .as_ref()
             .map(|s| (s.location().start_offset(), s.location().end_offset()))
             .unwrap_or((0, 0));
 
         let has_heredoc = self.branch_has_heredoc_raw(node.statements())
-            || self.branch_has_heredoc_raw(node.else_clause()
-                .and_then(|ec| ec.statements()));
+            || self.branch_has_heredoc_raw(node.else_clause().and_then(|ec| ec.statements()));
 
         Some(IfInfo {
             keyword: "unless".to_string(),
@@ -811,11 +1009,16 @@ impl<'a> Visitor<'a> {
             node_start: node.location().start_offset(),
             node_end: node.location().end_offset(),
             condition_end,
-            end_kw_start, end_kw_end,
-            else_kw_start, else_kw_end,
-            then_kw_start: 0, then_kw_end: 0,
-            if_branch_src_start, if_branch_src_end,
-            else_branch_src_start, else_branch_src_end,
+            end_kw_start,
+            end_kw_end,
+            else_kw_start,
+            else_kw_end,
+            then_kw_start: 0,
+            then_kw_end: 0,
+            if_branch_src_start,
+            if_branch_src_end,
+            else_branch_src_start,
+            else_branch_src_end,
             has_heredoc,
         })
     }
@@ -838,10 +1041,13 @@ fn last_stmt<'a>(stmts: &ruby_prism::StatementsNode<'a>) -> Option<Node<'a>> {
 }
 
 fn collect_lvasgn_names<'pr>(node: &Node<'pr>) -> Vec<String> {
-    struct C { names: Vec<String> }
+    struct C {
+        names: Vec<String>,
+    }
     impl<'v> Visit<'v> for C {
         fn visit_local_variable_write_node(&mut self, n: &ruby_prism::LocalVariableWriteNode<'v>) {
-            self.names.push(String::from_utf8_lossy(n.name().as_slice()).to_string());
+            self.names
+                .push(String::from_utf8_lossy(n.name().as_slice()).to_string());
             ruby_prism::visit_local_variable_write_node(self, n);
         }
     }
@@ -851,10 +1057,13 @@ fn collect_lvasgn_names<'pr>(node: &Node<'pr>) -> Vec<String> {
 }
 
 fn collect_lvar_reads<'pr>(node: &Node<'pr>, out: &mut Vec<String>) {
-    struct C<'b> { out: &'b mut Vec<String> }
+    struct C<'b> {
+        out: &'b mut Vec<String>,
+    }
     impl<'v, 'b> Visit<'v> for C<'b> {
         fn visit_local_variable_read_node(&mut self, n: &ruby_prism::LocalVariableReadNode<'v>) {
-            self.out.push(String::from_utf8_lossy(n.name().as_slice()).to_string());
+            self.out
+                .push(String::from_utf8_lossy(n.name().as_slice()).to_string());
         }
     }
     let mut c = C { out };
@@ -863,12 +1072,10 @@ fn collect_lvar_reads<'pr>(node: &Node<'pr>, out: &mut Vec<String>) {
 
 impl<'a> Visit<'a> for Visitor<'a> {
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode<'a>) {
-        self.walk_def(node.body().and_then(|b| {
-            match b {
-                Node::StatementsNode { .. } => Some(b.as_statements_node().unwrap()),
-                Node::BeginNode { .. } => b.as_begin_node().unwrap().statements(),
-                _ => None,
-            }
+        self.walk_def(node.body().and_then(|b| match b {
+            Node::StatementsNode { .. } => Some(b.as_statements_node().unwrap()),
+            Node::BeginNode { .. } => b.as_begin_node().unwrap().statements(),
+            _ => None,
         }));
         // Also check the body as a single expression if not statements
         if let Some(body) = node.body() {
@@ -944,7 +1151,10 @@ impl<'a> Visit<'a> for Visitor<'a> {
         self.in_assignment_rhs = was;
     }
 
-    fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode<'a>) {
+    fn visit_instance_variable_write_node(
+        &mut self,
+        node: &ruby_prism::InstanceVariableWriteNode<'a>,
+    ) {
         let was = self.in_assignment_rhs;
         self.in_assignment_rhs = true;
         ruby_prism::visit_instance_variable_write_node(self, node);
@@ -975,19 +1185,31 @@ impl<'a> Visit<'a> for Visitor<'a> {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { min_body_length: i64, allow_consecutive_conditionals: bool }
+struct Cfg {
+    min_body_length: i64,
+    allow_consecutive_conditionals: bool,
+}
 impl Default for Cfg {
-    fn default() -> Self { Self { min_body_length: 1, allow_consecutive_conditionals: false } }
+    fn default() -> Self {
+        Self {
+            min_body_length: 1,
+            allow_consecutive_conditionals: false,
+        }
+    }
 }
 
 crate::register_cop!("Style/GuardClause", |cfg| {
     let c: Cfg = cfg.typed("Style/GuardClause");
     let max_line_length = if cfg.is_cop_enabled("Layout/LineLength") {
-        cfg.get_cop_config("Layout/LineLength").and_then(|c| c.max).map(|m| m as usize)
+        cfg.get_cop_config("Layout/LineLength")
+            .and_then(|c| c.max)
+            .map(|m| m as usize)
     } else {
         None
     };
     Some(Box::new(GuardClause::with_config(
-        c.min_body_length, c.allow_consecutive_conditionals, max_line_length,
+        c.min_body_length,
+        c.allow_consecutive_conditionals,
+        max_line_length,
     )))
 });

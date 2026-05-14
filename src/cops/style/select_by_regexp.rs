@@ -5,10 +5,16 @@ use crate::offense::{Correction, Offense, Severity};
 pub struct SelectByRegexp;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum MethodKind { Select, Reject }
+enum MethodKind {
+    Select,
+    Reject,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum MatchKind { Positive, Negative }
+enum MatchKind {
+    Positive,
+    Negative,
+}
 
 impl MatchKind {
     fn negate(self) -> Self {
@@ -20,7 +26,9 @@ impl MatchKind {
 }
 
 impl SelectByRegexp {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 
     fn method_kind(name: &str) -> Option<MethodKind> {
         match name {
@@ -32,8 +40,10 @@ impl SelectByRegexp {
 
     fn replacement_method(method_kind: MethodKind, match_kind: MatchKind) -> &'static str {
         match (method_kind, match_kind) {
-            (MethodKind::Select, MatchKind::Positive) | (MethodKind::Reject, MatchKind::Negative) => "grep",
-            (MethodKind::Select, MatchKind::Negative) | (MethodKind::Reject, MatchKind::Positive) => "grep_v",
+            (MethodKind::Select, MatchKind::Positive)
+            | (MethodKind::Reject, MatchKind::Negative) => "grep",
+            (MethodKind::Select, MatchKind::Negative)
+            | (MethodKind::Reject, MatchKind::Positive) => "grep_v",
         }
     }
 
@@ -58,7 +68,9 @@ impl SelectByRegexp {
             ruby_prism::Node::ConstantPathNode { .. } => {
                 let path_node = receiver.as_constant_path_node().unwrap();
                 path_node.parent().is_none()
-                    && path_node.name().map_or(false, |n| String::from_utf8_lossy(n.as_slice()) == "ENV")
+                    && path_node
+                        .name()
+                        .map_or(false, |n| String::from_utf8_lossy(n.as_slice()) == "ENV")
             }
             _ => false,
         }
@@ -72,7 +84,9 @@ impl SelectByRegexp {
             ruby_prism::Node::ConstantPathNode { .. } => {
                 let path_node = node.as_constant_path_node().unwrap();
                 if path_node.parent().is_none() {
-                    path_node.name().map(|n| String::from_utf8_lossy(n.as_slice()).into_owned())
+                    path_node
+                        .name()
+                        .map(|n| String::from_utf8_lossy(n.as_slice()).into_owned())
                 } else {
                     None
                 }
@@ -88,14 +102,18 @@ impl SelectByRegexp {
                 let block_params = params.as_block_parameters_node().unwrap();
                 let inner_params = block_params.parameters()?;
                 let req_count = inner_params.requireds().iter().count();
-                if req_count != 1 || inner_params.optionals().iter().next().is_some()
-                    || inner_params.rest().is_some() || inner_params.keywords().iter().next().is_some()
+                if req_count != 1
+                    || inner_params.optionals().iter().next().is_some()
+                    || inner_params.rest().is_some()
+                    || inner_params.keywords().iter().next().is_some()
                 {
                     return None;
                 }
                 let requireds: Vec<_> = inner_params.requireds().iter().collect();
                 if let ruby_prism::Node::RequiredParameterNode { .. } = &requireds[0] {
-                    Some(node_name!(requireds[0].as_required_parameter_node().unwrap()).into_owned())
+                    Some(
+                        node_name!(requireds[0].as_required_parameter_node().unwrap()).into_owned(),
+                    )
                 } else {
                     None
                 }
@@ -113,17 +131,23 @@ impl SelectByRegexp {
     }
 
     fn analyze_block_body(
-        block: &ruby_prism::BlockNode, param_name: &str, source: &str,
+        block: &ruby_prism::BlockNode,
+        param_name: &str,
+        source: &str,
     ) -> Option<(MatchKind, String)> {
         let body = block.body()?;
         let stmts_node = body.as_statements_node()?;
         let stmts: Vec<_> = stmts_node.body().iter().collect();
-        if stmts.len() != 1 { return None; }
+        if stmts.len() != 1 {
+            return None;
+        }
         Self::analyze_stmt(&stmts[0], param_name, source)
     }
 
     fn analyze_stmt(
-        stmt: &ruby_prism::Node, param_name: &str, source: &str,
+        stmt: &ruby_prism::Node,
+        param_name: &str,
+        source: &str,
     ) -> Option<(MatchKind, String)> {
         if let ruby_prism::Node::CallNode { .. } = stmt {
             let call = stmt.as_call_node().unwrap();
@@ -138,7 +162,9 @@ impl SelectByRegexp {
                             if let Some(inner_stmts) = paren_body.as_statements_node() {
                                 let inner_body: Vec<_> = inner_stmts.body().iter().collect();
                                 if inner_body.len() == 1 {
-                                    if let Some((k, r)) = Self::analyze_match_expr(&inner_body[0], param_name, source) {
+                                    if let Some((k, r)) =
+                                        Self::analyze_match_expr(&inner_body[0], param_name, source)
+                                    {
                                         return Some((k.negate(), r));
                                     }
                                 }
@@ -153,26 +179,36 @@ impl SelectByRegexp {
     }
 
     fn analyze_match_expr(
-        node: &ruby_prism::Node, param_name: &str, source: &str,
+        node: &ruby_prism::Node,
+        param_name: &str,
+        source: &str,
     ) -> Option<(MatchKind, String)> {
         match node {
             ruby_prism::Node::CallNode { .. } => {
                 Self::analyze_call(&node.as_call_node().unwrap(), param_name, source)
             }
-            ruby_prism::Node::MatchWriteNode { .. } => {
-                Self::analyze_call(&node.as_match_write_node().unwrap().call(), param_name, source)
-            }
+            ruby_prism::Node::MatchWriteNode { .. } => Self::analyze_call(
+                &node.as_match_write_node().unwrap().call(),
+                param_name,
+                source,
+            ),
             _ => None,
         }
     }
 
     fn analyze_call(
-        call: &ruby_prism::CallNode, param_name: &str, source: &str,
+        call: &ruby_prism::CallNode,
+        param_name: &str,
+        source: &str,
     ) -> Option<(MatchKind, String)> {
         let method = node_name!(call);
         let receiver = call.receiver()?;
-        let args: Vec<_> = call.arguments().map_or(vec![], |a| a.arguments().iter().collect());
-        if args.len() != 1 { return None; }
+        let args: Vec<_> = call
+            .arguments()
+            .map_or(vec![], |a| a.arguments().iter().collect());
+        if args.len() != 1 {
+            return None;
+        }
 
         match method.as_ref() {
             "match?" => {
@@ -185,7 +221,11 @@ impl SelectByRegexp {
                 }
             }
             "=~" | "!~" => {
-                let kind = if method == "=~" { MatchKind::Positive } else { MatchKind::Negative };
+                let kind = if method == "=~" {
+                    MatchKind::Positive
+                } else {
+                    MatchKind::Negative
+                };
                 if Self::is_param_ref(&receiver, param_name) {
                     Some((kind, Self::node_source(&args[0], source)?))
                 } else if Self::is_param_ref(&args[0], param_name) {
@@ -216,14 +256,18 @@ impl SelectByRegexp {
 
     fn node_source(node: &ruby_prism::Node, source: &str) -> Option<String> {
         let loc = node.location();
-        source.get(loc.start_offset()..loc.end_offset()).map(|s| s.to_string())
+        source
+            .get(loc.start_offset()..loc.end_offset())
+            .map(|s| s.to_string())
     }
 
     fn block_offense_end(block: &ruby_prism::BlockNode, source: &str) -> usize {
         let open_loc = block.opening_loc();
         let is_do = source.get(open_loc.start_offset()..open_loc.end_offset()) == Some("do");
         if is_do {
-            block.parameters().map_or(open_loc.end_offset(), |p| p.location().end_offset())
+            block
+                .parameters()
+                .map_or(open_loc.end_offset(), |p| p.location().end_offset())
         } else {
             block.location().end_offset()
         }
@@ -237,8 +281,12 @@ impl SelectByRegexp {
 }
 
 impl Cop for SelectByRegexp {
-    fn name(&self) -> &'static str { "Style/SelectByRegexp" }
-    fn severity(&self) -> Severity { Severity::Convention }
+    fn name(&self) -> &'static str {
+        "Style/SelectByRegexp"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Convention
+    }
 
     fn check_call(&self, node: &ruby_prism::CallNode, ctx: &CheckContext) -> Vec<Offense> {
         let method_name = node_name!(node);
@@ -260,7 +308,10 @@ impl Cop for SelectByRegexp {
             _ => return vec![],
         };
 
-        if node.receiver().map_or(false, |r| Self::is_hash_receiver(&r, ctx.source)) {
+        if node
+            .receiver()
+            .map_or(false, |r| Self::is_hash_receiver(&r, ctx.source))
+        {
             return vec![];
         }
 
@@ -269,27 +320,42 @@ impl Cop for SelectByRegexp {
             None => return vec![],
         };
 
-        let (match_kind, regexp_src) = match Self::analyze_block_body(&block_node, &param_name, ctx.source) {
-            Some(result) => result,
-            None => return vec![],
-        };
+        let (match_kind, regexp_src) =
+            match Self::analyze_block_body(&block_node, &param_name, ctx.source) {
+                Some(result) => result,
+                None => return vec![],
+            };
 
         let replacement = Self::replacement_method(method_kind, match_kind);
         if replacement == "grep_v" && !ctx.ruby_version_at_least(2, 3) {
             return vec![];
         }
 
-        let message = format!("Prefer `{}` to `{}` with a regexp match.", replacement, method_name);
+        let message = format!(
+            "Prefer `{}` to `{}` with a regexp match.",
+            replacement, method_name
+        );
 
-        let start_offset = node.receiver().map_or(node.location().start_offset(), |r| r.location().start_offset());
+        let start_offset = node.receiver().map_or(node.location().start_offset(), |r| {
+            r.location().start_offset()
+        });
         let offense_end_offset = Self::block_offense_end(&block_node, ctx.source);
         let correction_end_offset = block_node.location().end_offset();
 
-        let mut offense = ctx.offense_with_range(self.name(), &message, self.severity(), start_offset, offense_end_offset);
+        let mut offense = ctx.offense_with_range(
+            self.name(),
+            &message,
+            self.severity(),
+            start_offset,
+            offense_end_offset,
+        );
 
         let safe_nav = Self::uses_safe_navigation(node, ctx.source);
         let receiver_src = node.receiver().map(|r| {
-            ctx.source.get(r.location().start_offset()..r.location().end_offset()).unwrap_or("").to_string()
+            ctx.source
+                .get(r.location().start_offset()..r.location().end_offset())
+                .unwrap_or("")
+                .to_string()
         });
         let nav_op = if safe_nav { "&." } else { "." };
         let corrected = match receiver_src {
@@ -297,7 +363,11 @@ impl Cop for SelectByRegexp {
             None => format!("{}({})", replacement, regexp_src),
         };
 
-        offense = offense.with_correction(Correction::replace(start_offset, correction_end_offset, corrected));
+        offense = offense.with_correction(Correction::replace(
+            start_offset,
+            correction_end_offset,
+            corrected,
+        ));
         vec![offense]
     }
 }

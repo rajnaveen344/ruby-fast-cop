@@ -9,12 +9,18 @@ use ruby_prism::{CallNode, Node, Visit};
 pub struct UselessRuby2Keywords;
 
 impl UselessRuby2Keywords {
-    pub fn new() -> Self { Self }
+    pub fn new() -> Self {
+        Self
+    }
 }
 
 impl Cop for UselessRuby2Keywords {
-    fn name(&self) -> &'static str { "Lint/UselessRuby2Keywords" }
-    fn severity(&self) -> Severity { Severity::Warning }
+    fn name(&self) -> &'static str {
+        "Lint/UselessRuby2Keywords"
+    }
+    fn severity(&self) -> Severity {
+        Severity::Warning
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = StackedVisitor {
@@ -36,8 +42,13 @@ fn parameters_allowed(p: &ruby_prism::ParametersNode) -> bool {
     let has_kwrest = p.keyword_rest().is_some();
 
     // Empty arguments → not allowed (offense)
-    if !has_restarg && !any_required && !any_optional && !any_post
-        && !any_keywords && !has_kwrest && p.block().is_none()
+    if !has_restarg
+        && !any_required
+        && !any_optional
+        && !any_post
+        && !any_keywords
+        && !has_kwrest
+        && p.block().is_none()
     {
         return false;
     }
@@ -127,10 +138,13 @@ struct StackedVisitor<'a, 'src> {
 
 impl<'a, 'src> StackedVisitor<'a, 'src> {
     fn collect_siblings(&self) -> Vec<Vec<Node<'src>>> {
-        self.frames.iter().map(|f| match f {
-            ScopeFrame::Stmts(s) => s.body().iter().collect(),
-            ScopeFrame::Program(p) => p.statements().body().iter().collect(),
-        }).collect()
+        self.frames
+            .iter()
+            .map(|f| match f {
+                ScopeFrame::Stmts(s) => s.body().iter().collect(),
+                ScopeFrame::Program(p) => p.statements().body().iter().collect(),
+            })
+            .collect()
     }
 
     fn check_call(&mut self, call: &CallNode<'src>) {
@@ -158,7 +172,10 @@ impl<'a, 'src> StackedVisitor<'a, 'src> {
                 let method_name = String::from_utf8_lossy(def.name().as_slice());
                 self.offenses.push(self.ctx.offense_with_range(
                     "Lint/UselessRuby2Keywords",
-                    &format!("`ruby2_keywords` is unnecessary for method `{}`.", method_name),
+                    &format!(
+                        "`ruby2_keywords` is unnecessary for method `{}`.",
+                        method_name
+                    ),
                     Severity::Warning,
                     s.start_offset(),
                     s.end_offset(),
@@ -182,7 +199,10 @@ impl<'a, 'src> StackedVisitor<'a, 'src> {
             let loc = call.location();
             self.offenses.push(self.ctx.offense_with_range(
                 "Lint/UselessRuby2Keywords",
-                &format!("`ruby2_keywords` is unnecessary for method `{}`.", method_name),
+                &format!(
+                    "`ruby2_keywords` is unnecessary for method `{}`.",
+                    method_name
+                ),
                 Severity::Warning,
                 loc.start_offset(),
                 loc.end_offset(),
@@ -201,7 +221,8 @@ fn reborrow_stmts<'src>(p: &ruby_prism::StatementsNode<'src>) -> ruby_prism::Sta
 
 impl<'a, 'src> Visit<'src> for StackedVisitor<'a, 'src> {
     fn visit_program_node(&mut self, node: &ruby_prism::ProgramNode<'src>) {
-        self.frames.push(ScopeFrame::Program(reborrow_program(node)));
+        self.frames
+            .push(ScopeFrame::Program(reborrow_program(node)));
         ruby_prism::visit_program_node(self, node);
         self.frames.pop();
     }
@@ -211,10 +232,16 @@ impl<'a, 'src> Visit<'src> for StackedVisitor<'a, 'src> {
             if let Some(stmts) = body.as_statements_node() {
                 self.frames.push(ScopeFrame::Stmts(reborrow_stmts(&stmts)));
                 true
-            } else { false }
-        } else { false };
+            } else {
+                false
+            }
+        } else {
+            false
+        };
         ruby_prism::visit_class_node(self, node);
-        if pushed { self.frames.pop(); }
+        if pushed {
+            self.frames.pop();
+        }
     }
 
     fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode<'src>) {
@@ -222,10 +249,16 @@ impl<'a, 'src> Visit<'src> for StackedVisitor<'a, 'src> {
             if let Some(stmts) = body.as_statements_node() {
                 self.frames.push(ScopeFrame::Stmts(reborrow_stmts(&stmts)));
                 true
-            } else { false }
-        } else { false };
+            } else {
+                false
+            }
+        } else {
+            false
+        };
         ruby_prism::visit_module_node(self, node);
-        if pushed { self.frames.pop(); }
+        if pushed {
+            self.frames.pop();
+        }
     }
 
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode<'src>) {
@@ -233,10 +266,16 @@ impl<'a, 'src> Visit<'src> for StackedVisitor<'a, 'src> {
             if let Some(stmts) = body.as_statements_node() {
                 self.frames.push(ScopeFrame::Stmts(reborrow_stmts(&stmts)));
                 true
-            } else { false }
-        } else { false };
+            } else {
+                false
+            }
+        } else {
+            false
+        };
         ruby_prism::visit_def_node(self, node);
-        if pushed { self.frames.pop(); }
+        if pushed {
+            self.frames.pop();
+        }
     }
 
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode<'src>) {

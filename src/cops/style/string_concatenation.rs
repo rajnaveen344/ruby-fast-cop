@@ -45,11 +45,7 @@ impl Cop for StringConcatenation {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut v = Visitor {
             ctx,
             mode: self.mode,
@@ -210,7 +206,8 @@ impl<'pr> Visit<'pr> for Visitor<'_> {
                     let correctable = parts.iter().all(|p| !is_uncorrectable(p, src));
                     if correctable {
                         let replacement = build_replacement(&parts, src);
-                        offense = offense.with_correction(Correction::replace(start, end, replacement));
+                        offense =
+                            offense.with_correction(Correction::replace(start, end, replacement));
                     }
                     self.offenses.push(offense);
                 }
@@ -272,7 +269,7 @@ enum PartKind {
         is_single_quoted: bool,
         value: String, // unescaped value from Prism
     },
-    Dstr,   // interpolated string node
+    Dstr, // interpolated string node
     Other {
         /// Inner string concat corrections: (inner_start, inner_end, replacement_text)
         /// to be applied within this Other expression before wrapping in #{...}
@@ -292,8 +289,8 @@ struct PartInfo {
 }
 
 enum DstrChildKind {
-    Str(String),        // StringNode — store unescaped value
-    Embedded,           // EmbeddedStatements/Variable — emit source as-is
+    Str(String),            // StringNode — store unescaped value
+    Embedded,               // EmbeddedStatements/Variable — emit source as-is
     Nested(Vec<DstrChild>), // nested InterpolatedStringNode — recurse
 }
 
@@ -314,7 +311,10 @@ fn collect_inner_str_concat_corrections(node: &Node, src: &str) -> Vec<(usize, u
     impl<'s, 'pr> Visit<'pr> for Finder<'s> {
         fn visit_call_node(&mut self, node: &ruby_prism::CallNode<'pr>) {
             let is_plus = is_plus_call(node, self.src);
-            if is_plus && self.in_plus_chain == 0 && chain_has_string_concat(&node.as_node(), self.src) {
+            if is_plus
+                && self.in_plus_chain == 0
+                && chain_has_string_concat(&node.as_node(), self.src)
+            {
                 // Collect parts and build correction
                 let parts = collect_parts_from_call(node, self.src);
                 let correctable = parts.iter().all(|p| !is_uncorrectable_part(p, self.src));
@@ -342,7 +342,11 @@ fn collect_inner_str_concat_corrections(node: &Node, src: &str) -> Vec<(usize, u
             }
         }
     }
-    let mut finder = Finder { src, corrections: vec![], in_plus_chain: 0 };
+    let mut finder = Finder {
+        src,
+        corrections: vec![],
+        in_plus_chain: 0,
+    };
     finder.visit(node);
     finder.corrections
 }
@@ -373,15 +377,27 @@ fn collect_dstr_children_from_parts(nodes: Vec<Node>) -> Vec<DstrChild> {
             Node::StringNode { .. } => {
                 let sn = child.as_string_node().unwrap();
                 let val = String::from_utf8_lossy(sn.unescaped()).to_string();
-                result.push(DstrChild { start, end, kind: DstrChildKind::Str(val) });
+                result.push(DstrChild {
+                    start,
+                    end,
+                    kind: DstrChildKind::Str(val),
+                });
             }
             Node::InterpolatedStringNode { .. } => {
                 let dstr = child.as_interpolated_string_node().unwrap();
                 let nested = collect_dstr_children_from_parts(dstr.parts().iter().collect());
-                result.push(DstrChild { start, end, kind: DstrChildKind::Nested(nested) });
+                result.push(DstrChild {
+                    start,
+                    end,
+                    kind: DstrChildKind::Nested(nested),
+                });
             }
             _ => {
-                result.push(DstrChild { start, end, kind: DstrChildKind::Embedded });
+                result.push(DstrChild {
+                    start,
+                    end,
+                    kind: DstrChildKind::Embedded,
+                });
             }
         }
     }
@@ -420,22 +436,39 @@ fn collect_parts_inner(node: &Node, src: &str, parts: &mut Vec<PartInfo>) {
                 || node_src.starts_with("%q(")
                 || (node_src.starts_with("%(") && !node_src.starts_with("%(\""));
             parts.push(PartInfo {
-                start, end,
-                kind: PartKind::Str { is_single_quoted, value },
+                start,
+                end,
+                kind: PartKind::Str {
+                    is_single_quoted,
+                    value,
+                },
                 dstr_children: vec![],
             });
         }
         Node::InterpolatedStringNode { .. } => {
             let dstr = node.as_interpolated_string_node().unwrap();
             let children = collect_dstr_children_from_parts(dstr.parts().iter().collect());
-            parts.push(PartInfo { start, end, kind: PartKind::Dstr, dstr_children: children });
+            parts.push(PartInfo {
+                start,
+                end,
+                kind: PartKind::Dstr,
+                dstr_children: children,
+            });
         }
         _ => {
             // Collect inner string concat corrections within this Other node
             let inner_corrections = collect_inner_str_concat_corrections(node, src);
             // For ParenthesesNode, we want to strip outer parens when emitting #{...}
             let is_parens = matches!(node, Node::ParenthesesNode { .. });
-            parts.push(PartInfo { start, end, kind: PartKind::Other { inner_corrections, is_parens }, dstr_children: vec![] });
+            parts.push(PartInfo {
+                start,
+                end,
+                kind: PartKind::Other {
+                    inner_corrections,
+                    is_parens,
+                },
+                dstr_children: vec![],
+            });
         }
     }
 }
@@ -443,8 +476,12 @@ fn collect_parts_inner(node: &Node, src: &str, parts: &mut Vec<PartInfo>) {
 /// Part is uncorrectable if: multiline or heredoc.
 fn is_uncorrectable(p: &PartInfo, src: &str) -> bool {
     let node_src = &src[p.start..p.end];
-    if node_src.contains('\n') { return true; }
-    if node_src.starts_with("<<") { return true; }
+    if node_src.contains('\n') {
+        return true;
+    }
+    if node_src.starts_with("<<") {
+        return true;
+    }
     false
 }
 
@@ -457,7 +494,11 @@ fn build_replacement(parts: &[PartInfo], src: &str) -> String {
 
 /// Apply inner corrections (absolute offsets) to the node_src string.
 /// Corrections are (abs_start, abs_end, replacement); node_base = absolute offset of node_src[0].
-fn apply_inner_corrections(node_src: &str, node_base: usize, corrections: &[(usize, usize, String)]) -> String {
+fn apply_inner_corrections(
+    node_src: &str,
+    node_base: usize,
+    corrections: &[(usize, usize, String)],
+) -> String {
     if corrections.is_empty() {
         return node_src.to_string();
     }
@@ -500,14 +541,18 @@ fn emit_dstr_children(children: &[DstrChild], src: &str, out: &mut String) {
 
 fn adjust_part(p: &PartInfo, src: &str) -> String {
     match &p.kind {
-        PartKind::Str { is_single_quoted, value } => {
+        PartKind::Str {
+            is_single_quoted,
+            value,
+        } => {
             if *is_single_quoted {
                 // single-quoted: escape \, ", #{, #@, #$
-                value.replace('\\', "\\\\")
-                     .replace('"', "\\\"")
-                     .replace("#{", "\\#{")
-                     .replace("#@", "\\#@")
-                     .replace("#$", "\\#$")
+                value
+                    .replace('\\', "\\\\")
+                    .replace('"', "\\\"")
+                    .replace("#{", "\\#{")
+                    .replace("#@", "\\#@")
+                    .replace("#$", "\\#$")
             } else {
                 // double-quoted: use value with double-quote escaping
                 // Ruby's inspect[1..-2]: re-escape for double-quote context
@@ -519,11 +564,14 @@ fn adjust_part(p: &PartInfo, src: &str) -> String {
             emit_dstr_children(&p.dstr_children, src, &mut result);
             result
         }
-        PartKind::Other { inner_corrections, is_parens } => {
+        PartKind::Other {
+            inner_corrections,
+            is_parens,
+        } => {
             let node_src = &src[p.start..p.end];
             // Strip outer parens if this is a ParenthesesNode
             let expr = if *is_parens && node_src.starts_with('(') && node_src.ends_with(')') {
-                &node_src[1..node_src.len()-1]
+                &node_src[1..node_src.len() - 1]
             } else {
                 node_src
             };
@@ -558,12 +606,17 @@ fn double_quote_escape(s: &str) -> String {
 
 /// If any adjusted part is a literal `"`, escape it to `\"`.
 fn handle_quotes(parts: Vec<String>) -> Vec<String> {
-    parts.into_iter().map(|p| if p == "\"" { "\\\"".to_string() } else { p }).collect()
+    parts
+        .into_iter()
+        .map(|p| if p == "\"" { "\\\"".to_string() } else { p })
+        .collect()
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { mode: String }
+struct Cfg {
+    mode: String,
+}
 
 crate::register_cop!("Style/StringConcatenation", |cfg| {
     let c: Cfg = cfg.typed("Style/StringConcatenation");

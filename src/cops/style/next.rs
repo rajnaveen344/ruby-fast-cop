@@ -11,12 +11,42 @@ const MSG: &str = "Use `next` to skip iteration.";
 
 /// RuboCop's enumerator_method? check
 const ENUMERATOR_METHODS: &[&str] = &[
-    "collect", "collect!", "detect", "downto", "each", "each_cons", "each_key",
-    "each_object", "each_pair", "each_slice", "each_value", "each_with_index",
-    "each_with_object", "find", "find_all", "find_index", "flat_map", "grep",
-    "grep_v", "inject", "loop", "map", "map!", "max_by", "min_by", "minmax_by",
-    "reduce", "reject", "reject!", "reverse_each", "select", "select!", "sort_by",
-    "sum", "times", "upto",
+    "collect",
+    "collect!",
+    "detect",
+    "downto",
+    "each",
+    "each_cons",
+    "each_key",
+    "each_object",
+    "each_pair",
+    "each_slice",
+    "each_value",
+    "each_with_index",
+    "each_with_object",
+    "find",
+    "find_all",
+    "find_index",
+    "flat_map",
+    "grep",
+    "grep_v",
+    "inject",
+    "loop",
+    "map",
+    "map!",
+    "max_by",
+    "min_by",
+    "minmax_by",
+    "reduce",
+    "reject",
+    "reject!",
+    "reverse_each",
+    "select",
+    "select!",
+    "sort_by",
+    "sum",
+    "times",
+    "upto",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,11 +98,7 @@ impl Cop for Next {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = NextVisitor {
             ctx,
             cop: self,
@@ -116,7 +142,11 @@ impl<'a> NextVisitor<'a> {
 
         let correction = self.build_correction_for_body(&body);
         let mut offense = self.ctx.offense_with_range(
-            COP_NAME, MSG, Severity::Convention, off_start, off_cond_end,
+            COP_NAME,
+            MSG,
+            Severity::Convention,
+            off_start,
+            off_cond_end,
         );
         if let Some(corr) = correction {
             offense = offense.with_correction(corr);
@@ -301,12 +331,18 @@ impl<'a> NextVisitor<'a> {
         let start = node.location().start_offset();
         let node_end = node.location().end_offset();
         let cond_end = match node {
-            Node::IfNode { .. } => {
-                node.as_if_node().unwrap().predicate().location().end_offset()
-            }
-            Node::UnlessNode { .. } => {
-                node.as_unless_node().unwrap().predicate().location().end_offset()
-            }
+            Node::IfNode { .. } => node
+                .as_if_node()
+                .unwrap()
+                .predicate()
+                .location()
+                .end_offset(),
+            Node::UnlessNode { .. } => node
+                .as_unless_node()
+                .unwrap()
+                .predicate()
+                .location()
+                .end_offset(),
             _ => return None,
         };
         Some((start, cond_end, start, node_end))
@@ -319,7 +355,10 @@ impl<'a> NextVisitor<'a> {
                 let child_start = children[i].location().start_offset();
                 let child_end = children[i].location().end_offset();
                 if child_start == node_start && child_end == node_end {
-                    if matches!(&children[i - 1], Node::IfNode { .. } | Node::UnlessNode { .. }) {
+                    if matches!(
+                        &children[i - 1],
+                        Node::IfNode { .. } | Node::UnlessNode { .. }
+                    ) {
                         return true;
                     }
                 }
@@ -370,8 +409,13 @@ impl<'a> NextVisitor<'a> {
                     let node_start = node.location().start_offset();
                     let node_end = node.location().end_offset();
                     let indent = self.ctx.col_of(node_start);
-                    let replacement =
-                        format!("next {} {}\n{}{}", inv_kw, cond_src, " ".repeat(indent), body_src);
+                    let replacement = format!(
+                        "next {} {}\n{}{}",
+                        inv_kw,
+                        cond_src,
+                        " ".repeat(indent),
+                        body_src
+                    );
                     Some(Correction {
                         edits: vec![Edit {
                             start_offset: node_start,
@@ -404,10 +448,17 @@ impl<'a> NextVisitor<'a> {
                         let end_line_start = self.ctx.line_start(end_start);
                         // Check if end is followed by whitespace-only (to include preceding \n)
                         let after_end = &src[end_end..];
-                        let followed_by_ws_only = after_end.chars().next().map_or(true, |c| c == '\n' || c == '\r')
+                        let followed_by_ws_only = after_end
+                            .chars()
+                            .next()
+                            .map_or(true, |c| c == '\n' || c == '\r')
                             || after_end.starts_with('\n')
-                            || after_end.trim_start_matches(|c: char| c == ' ' || c == '\t').starts_with('\n')
-                            || after_end.trim_start_matches(|c: char| c == ' ' || c == '\t').is_empty();
+                            || after_end
+                                .trim_start_matches(|c: char| c == ' ' || c == '\t')
+                                .starts_with('\n')
+                            || after_end
+                                .trim_start_matches(|c: char| c == ' ' || c == '\t')
+                                .is_empty();
                         let remove_start = if followed_by_ws_only && end_line_start > 0 {
                             end_line_start - 1 // include preceding \n
                         } else {
@@ -440,8 +491,13 @@ impl<'a> NextVisitor<'a> {
                     let node_start = node.location().start_offset();
                     let node_end = node.location().end_offset();
                     let indent = self.ctx.col_of(node_start);
-                    let replacement =
-                        format!("next {} {}\n{}{}", inv_kw, cond_src, " ".repeat(indent), body_src);
+                    let replacement = format!(
+                        "next {} {}\n{}{}",
+                        inv_kw,
+                        cond_src,
+                        " ".repeat(indent),
+                        body_src
+                    );
                     Some(Correction {
                         edits: vec![Edit {
                             start_offset: node_start,
@@ -465,8 +521,12 @@ impl<'a> NextVisitor<'a> {
                         let end_line_start = self.ctx.line_start(end_start);
                         let after_end = &src[end_end..];
                         let followed_by_ws_only = after_end.starts_with('\n')
-                            || after_end.trim_start_matches(|c: char| c == ' ' || c == '\t').starts_with('\n')
-                            || after_end.trim_start_matches(|c: char| c == ' ' || c == '\t').is_empty();
+                            || after_end
+                                .trim_start_matches(|c: char| c == ' ' || c == '\t')
+                                .starts_with('\n')
+                            || after_end
+                                .trim_start_matches(|c: char| c == ' ' || c == '\t')
+                                .is_empty();
                         let remove_start = if followed_by_ws_only && end_line_start > 0 {
                             end_line_start - 1
                         } else {
@@ -478,7 +538,8 @@ impl<'a> NextVisitor<'a> {
                             replacement: String::new(),
                         });
                     }
-                    let reindent_edits = self.build_reindent_edits_unless(node, src, src_bytes, cond_end);
+                    let reindent_edits =
+                        self.build_reindent_edits_unless(node, src, src_bytes, cond_end);
                     edits.extend(reindent_edits);
                     Some(Correction { edits })
                 }
@@ -488,7 +549,13 @@ impl<'a> NextVisitor<'a> {
     }
 
     /// Build re-indent edits for IfNode body lines.
-    fn build_reindent_edits(&self, node: &Node, src: &str, _src_bytes: &[u8], _cond_end: usize) -> Vec<Edit> {
+    fn build_reindent_edits(
+        &self,
+        node: &Node,
+        src: &str,
+        _src_bytes: &[u8],
+        _cond_end: usize,
+    ) -> Vec<Edit> {
         let n = match node.as_if_node() {
             Some(n) => n,
             None => return vec![],
@@ -509,12 +576,25 @@ impl<'a> NextVisitor<'a> {
         };
         let body_first_line_start = self.next_line_start(src, header_end);
         let end_line_start = self.ctx.line_start(end_loc.start_offset());
-        let heredoc_ranges = self.collect_heredoc_ranges_in_source(src, body_first_line_start, end_line_start);
-        self.reindent_lines_with_heredoc(src, body_first_line_start, end_line_start, target_indent, &heredoc_ranges)
+        let heredoc_ranges =
+            self.collect_heredoc_ranges_in_source(src, body_first_line_start, end_line_start);
+        self.reindent_lines_with_heredoc(
+            src,
+            body_first_line_start,
+            end_line_start,
+            target_indent,
+            &heredoc_ranges,
+        )
     }
 
     /// Build re-indent edits for UnlessNode body lines.
-    fn build_reindent_edits_unless(&self, node: &Node, src: &str, _src_bytes: &[u8], _cond_end: usize) -> Vec<Edit> {
+    fn build_reindent_edits_unless(
+        &self,
+        node: &Node,
+        src: &str,
+        _src_bytes: &[u8],
+        _cond_end: usize,
+    ) -> Vec<Edit> {
         let n = match node.as_unless_node() {
             Some(n) => n,
             None => return vec![],
@@ -533,18 +613,32 @@ impl<'a> NextVisitor<'a> {
         };
         let body_first_line_start = self.next_line_start(src, header_end);
         let end_line_start = self.ctx.line_start(end_loc.start_offset());
-        let heredoc_ranges = self.collect_heredoc_ranges_in_source(src, body_first_line_start, end_line_start);
-        self.reindent_lines_with_heredoc(src, body_first_line_start, end_line_start, target_indent, &heredoc_ranges)
+        let heredoc_ranges =
+            self.collect_heredoc_ranges_in_source(src, body_first_line_start, end_line_start);
+        self.reindent_lines_with_heredoc(
+            src,
+            body_first_line_start,
+            end_line_start,
+            target_indent,
+            &heredoc_ranges,
+        )
     }
 
     /// Byte offset of the start of the line after the line containing `offset`.
     fn next_line_start(&self, src: &str, offset: usize) -> usize {
-        src[offset..].find('\n').map_or(src.len(), |p| offset + p + 1)
+        src[offset..]
+            .find('\n')
+            .map_or(src.len(), |p| offset + p + 1)
     }
 
     /// Collect byte ranges of heredoc body+closing lines in source between from_offset and to_offset.
     /// Scans source text for heredoc markers `<<[-~]?IDENT` and tracks their body line ranges.
-    fn collect_heredoc_ranges_in_source(&self, src: &str, from_offset: usize, to_offset: usize) -> Vec<(usize, usize)> {
+    fn collect_heredoc_ranges_in_source(
+        &self,
+        src: &str,
+        from_offset: usize,
+        to_offset: usize,
+    ) -> Vec<(usize, usize)> {
         let mut ranges = Vec::new();
         let region = &src[from_offset..to_offset.min(src.len())];
         let src_bytes = src.as_bytes();
@@ -559,11 +653,17 @@ impl<'a> NextVisitor<'a> {
                 if src_bytes[scan] == b'<' && src_bytes[scan + 1] == b'<' {
                     // Check for heredoc: <<[-~]?IDENT or <<[-~]?"IDENT" etc.
                     let mut marker_pos = scan + 2;
-                    if marker_pos < line_end && (src_bytes[marker_pos] == b'-' || src_bytes[marker_pos] == b'~') {
+                    if marker_pos < line_end
+                        && (src_bytes[marker_pos] == b'-' || src_bytes[marker_pos] == b'~')
+                    {
                         marker_pos += 1;
                     }
                     // Skip optional quote
-                    let quote_char = if marker_pos < line_end && (src_bytes[marker_pos] == b'\'' || src_bytes[marker_pos] == b'"' || src_bytes[marker_pos] == b'`') {
+                    let quote_char = if marker_pos < line_end
+                        && (src_bytes[marker_pos] == b'\''
+                            || src_bytes[marker_pos] == b'"'
+                            || src_bytes[marker_pos] == b'`')
+                    {
                         let q = src_bytes[marker_pos];
                         marker_pos += 1;
                         Some(q)
@@ -572,7 +672,10 @@ impl<'a> NextVisitor<'a> {
                     };
                     // Read identifier
                     let ident_start = marker_pos;
-                    while marker_pos < line_end && (src_bytes[marker_pos].is_ascii_alphanumeric() || src_bytes[marker_pos] == b'_') {
+                    while marker_pos < line_end
+                        && (src_bytes[marker_pos].is_ascii_alphanumeric()
+                            || src_bytes[marker_pos] == b'_')
+                    {
                         marker_pos += 1;
                     }
                     if marker_pos > ident_start {
@@ -582,10 +685,14 @@ impl<'a> NextVisitor<'a> {
                         let mut search_pos = body_start;
                         let close_pat = identifier;
                         while search_pos < src.len() {
-                            let close_line_end = src[search_pos..].find('\n').map_or(src.len(), |p| search_pos + p);
+                            let close_line_end = src[search_pos..]
+                                .find('\n')
+                                .map_or(src.len(), |p| search_pos + p);
                             let close_line = &src[search_pos..close_line_end];
                             let trimmed = close_line.trim();
-                            if trimmed == close_pat || (quote_char.is_some() && trimmed == close_pat) {
+                            if trimmed == close_pat
+                                || (quote_char.is_some() && trimmed == close_pat)
+                            {
                                 // Found closing marker. Exclude BODY lines from reindent (body_start..close_line_start).
                                 // The closing marker line itself IS reindented (it's normal Ruby code position).
                                 ranges.push((body_start, search_pos));
@@ -608,17 +715,32 @@ impl<'a> NextVisitor<'a> {
     /// Compute re-indent edits for lines in range [from_offset, to_offset).
     /// Non-blank lines get `delta` leading spaces removed.
     /// `target_indent` = desired final indentation.
-    fn reindent_lines(&self, src: &str, from_offset: usize, to_offset: usize, target_indent: usize) -> Vec<Edit> {
+    fn reindent_lines(
+        &self,
+        src: &str,
+        from_offset: usize,
+        to_offset: usize,
+        target_indent: usize,
+    ) -> Vec<Edit> {
         self.reindent_lines_with_heredoc(src, from_offset, to_offset, target_indent, &[])
     }
 
-    fn reindent_lines_with_heredoc(&self, src: &str, from_offset: usize, to_offset: usize, target_indent: usize, heredoc_ranges: &[(usize, usize)]) -> Vec<Edit> {
+    fn reindent_lines_with_heredoc(
+        &self,
+        src: &str,
+        from_offset: usize,
+        to_offset: usize,
+        target_indent: usize,
+        heredoc_ranges: &[(usize, usize)],
+    ) -> Vec<Edit> {
         if from_offset >= to_offset {
             return vec![];
         }
 
         let is_in_heredoc = |offset: usize| -> bool {
-            heredoc_ranges.iter().any(|(s, e)| offset >= *s && offset < *e)
+            heredoc_ranges
+                .iter()
+                .any(|(s, e)| offset >= *s && offset < *e)
         };
 
         // Collect line starts, skipping heredoc body lines
@@ -712,10 +834,18 @@ impl Visit<'_> for NextVisitor<'_> {
 
 #[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { enforced_style: String, min_body_length: i64, allow_consecutive_conditionals: bool }
+struct Cfg {
+    enforced_style: String,
+    min_body_length: i64,
+    allow_consecutive_conditionals: bool,
+}
 impl Default for Cfg {
     fn default() -> Self {
-        Self { enforced_style: String::new(), min_body_length: 1, allow_consecutive_conditionals: false }
+        Self {
+            enforced_style: String::new(),
+            min_body_length: 3,
+            allow_consecutive_conditionals: false,
+        }
     }
 }
 
@@ -725,5 +855,9 @@ crate::register_cop!("Style/Next", |cfg| {
         "always" => EnforcedStyle::Always,
         _ => EnforcedStyle::SkipModifierIfs,
     };
-    Some(Box::new(Next::with_config(style, c.min_body_length, c.allow_consecutive_conditionals)))
+    Some(Box::new(Next::with_config(
+        style,
+        c.min_body_length,
+        c.allow_consecutive_conditionals,
+    )))
 });

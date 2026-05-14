@@ -140,10 +140,7 @@ fn capitalize(s: &str) -> String {
 /// `source` is the program source text so we can pull the parameter name as a
 /// `String` directly from its `name_loc()` — avoids lifetime issues with
 /// Prism's internal constant pool.
-pub fn extract_params(
-    source: &str,
-    params_node: &ruby_prism::ParametersNode,
-) -> Vec<ParamInfo> {
+pub fn extract_params(source: &str, params_node: &ruby_prism::ParametersNode) -> Vec<ParamInfo> {
     let mut out = Vec::new();
 
     let name_from_loc = |loc: &ruby_prism::Location| -> String {

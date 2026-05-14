@@ -5,7 +5,7 @@ Full list of all RuboCop cops tracked by ruby-fast-cop, organized by department 
 
 **Pending-default progress: 156 / 156 (100%)**. **Disabled-default progress: 54 / 54 (100%)**.
 
-**Autocorrect progress: 11,219 / 11,219 (100%)** — Phase 0 complete. Only 3 fixture cases skipped via `pending = true`, all RuboCop-pending fixtures: Layout/IndentationWidth×2 (mixed tab/space) and Lint/UselessAssignment (loop-body liveness). All previously-deferred local cases (BlockAlignment call-chain, HashAlignment prefer-table, LineLength YARD-tab) are now wired by fixing cop logic and `decode_source`.
+**Autocorrect progress: 11,232 / 11,232 (100%)** — Phase 0 complete. Only 3 fixture cases skipped via `pending = true`, all RuboCop-pending fixtures: Layout/IndentationWidth×2 (mixed tab/space) and Lint/UselessAssignment (loop-body liveness). All previously-deferred local cases (BlockAlignment call-chain, HashAlignment prefer-table, LineLength YARD-tab) are now wired by fixing cop logic and `decode_source`.
 
 ## Summary
 
@@ -13,16 +13,16 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
-| Style      |     175/175 |       91/91 |     32/32 |   14,566 / 14,566 |       7,289 / 7,289 (100%) |
-| Lint       |     100/100 |       50/50 |       4/4 |     5,949 / 5,949 |       1,908 / 1,908 (100%) |
-| Layout     |       81/81 |         5/5 |     14/14 |     4,642 / 4,642 |       1,852 / 1,852 (100%) |
-| Metrics    |         9/9 |         1/1 |       0/0 |         272 / 272 |           n/a (0 expected) |
-| Naming     |       16/16 |         2/2 |       1/1 |     2,216 / 2,216 |             86 / 86 (100%) |
+| Style      |     175/175 |       91/91 |     32/32 |   14,600 / 14,600 |       7,327 / 7,327 (100%) |
+| Lint       |     100/100 |       50/50 |       4/4 |     5,960 / 5,960 |       1,908 / 1,908 (100%) |
+| Layout     |       81/81 |         5/5 |     14/14 |     4,661 / 4,661 |       1,857 / 1,857 (100%) |
+| Metrics    |         9/9 |         1/1 |       0/0 |         278 / 278 |           n/a (0 expected) |
+| Naming     |       16/16 |         2/2 |       1/1 |     2,225 / 2,225 |             86 / 86 (100%) |
 | Gemspec    |         4/4 |         5/5 |       1/1 |         193 / 193 |             24 / 24 (100%) |
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,049/28,049** | **11,219 / 11,219 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,128/28,128** | **11,232 / 11,232 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config

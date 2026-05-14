@@ -12,7 +12,9 @@ pub struct StabbyLambdaParentheses {
 
 impl Default for StabbyLambdaParentheses {
     fn default() -> Self {
-        Self { require_parens: true }
+        Self {
+            require_parens: true,
+        }
     }
 }
 
@@ -47,28 +49,42 @@ impl StabbyLambdaParentheses {
                     replacement: format!("({})", params_src),
                 }],
             };
-            Some(ctx.offense(
-                "Style/StabbyLambdaParentheses",
-                "Wrap stabby lambda arguments with parentheses.",
-                Severity::Convention,
-                &bp_loc,
-            ).with_correction(correction))
+            Some(
+                ctx.offense(
+                    "Style/StabbyLambdaParentheses",
+                    "Wrap stabby lambda arguments with parentheses.",
+                    Severity::Convention,
+                    &bp_loc,
+                )
+                .with_correction(correction),
+            )
         } else if !self.require_parens && has_parens {
             // Remove parens: delete opening and closing
             let open = bp.opening_loc().unwrap();
             let close = bp.closing_loc().unwrap();
             let correction = Correction {
                 edits: vec![
-                    Edit { start_offset: close.start_offset(), end_offset: close.end_offset(), replacement: String::new() },
-                    Edit { start_offset: open.start_offset(), end_offset: open.end_offset(), replacement: String::new() },
+                    Edit {
+                        start_offset: close.start_offset(),
+                        end_offset: close.end_offset(),
+                        replacement: String::new(),
+                    },
+                    Edit {
+                        start_offset: open.start_offset(),
+                        end_offset: open.end_offset(),
+                        replacement: String::new(),
+                    },
                 ],
             };
-            Some(ctx.offense(
-                "Style/StabbyLambdaParentheses",
-                "Do not wrap stabby lambda arguments with parentheses.",
-                Severity::Convention,
-                &bp_loc,
-            ).with_correction(correction))
+            Some(
+                ctx.offense(
+                    "Style/StabbyLambdaParentheses",
+                    "Do not wrap stabby lambda arguments with parentheses.",
+                    Severity::Convention,
+                    &bp_loc,
+                )
+                .with_correction(correction),
+            )
         } else {
             None
         }

@@ -9,18 +9,29 @@ pub struct SafeNavigationChainLength {
 }
 
 impl SafeNavigationChainLength {
-    pub fn new(max: usize) -> Self { Self { max } }
+    pub fn new(max: usize) -> Self {
+        Self { max }
+    }
 }
 
 impl Default for SafeNavigationChainLength {
-    fn default() -> Self { Self { max: 2 } }
+    fn default() -> Self {
+        Self { max: 2 }
+    }
 }
 
 impl Cop for SafeNavigationChainLength {
-    fn name(&self) -> &'static str { "Style/SafeNavigationChainLength" }
+    fn name(&self) -> &'static str {
+        "Style/SafeNavigationChainLength"
+    }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let mut v = V { ctx, max: self.max, offenses: Vec::new(), parent_is_csend_with_self_recv: false };
+        let mut v = V {
+            ctx,
+            max: self.max,
+            offenses: Vec::new(),
+            parent_is_csend_with_self_recv: false,
+        };
         v.visit_program_node(node);
         v.offenses
     }
@@ -40,10 +51,18 @@ impl<'a> V<'a> {
         let mut n = node;
         let mut count = 0;
         loop {
-            let call = match n.as_call_node() { Some(c) => c, None => break };
-            if !call.is_safe_navigation() { break; }
+            let call = match n.as_call_node() {
+                Some(c) => c,
+                None => break,
+            };
+            if !call.is_safe_navigation() {
+                break;
+            }
             count += 1;
-            n = match call.receiver() { Some(r) => r, None => break };
+            n = match call.receiver() {
+                Some(r) => r,
+                None => break,
+            };
         }
         count
     }
@@ -84,16 +103,22 @@ impl<'a> Visit<'a> for V<'a> {
         let prev = self.parent_is_csend_with_self_recv;
         self.parent_is_csend_with_self_recv = false;
         if let Some(args) = node.arguments() {
-            for a in args.arguments().iter() { self.visit(&a); }
+            for a in args.arguments().iter() {
+                self.visit(&a);
+            }
         }
-        if let Some(block) = node.block() { self.visit(&block); }
+        if let Some(block) = node.block() {
+            self.visit(&block);
+        }
         self.parent_is_csend_with_self_recv = prev;
     }
 }
 
 #[derive(Default, serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
-struct Cfg { max: Option<usize> }
+struct Cfg {
+    max: Option<usize>,
+}
 
 crate::register_cop!("Style/SafeNavigationChainLength", |cfg| {
     let c: Cfg = cfg.typed("Style/SafeNavigationChainLength");

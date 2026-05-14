@@ -13,7 +13,11 @@ pub struct ParameterLists {
 
 impl ParameterLists {
     pub fn new(max: usize, max_optional: usize, count_keyword_args: bool) -> Self {
-        Self { max, max_optional, count_keyword_args }
+        Self {
+            max,
+            max_optional,
+            count_keyword_args,
+        }
     }
 
     fn count_params(&self, params: &ruby_prism::ParametersNode) -> usize {
@@ -45,6 +49,14 @@ impl ParameterLists {
         params.optionals().len()
     }
 
+    fn is_lambda_or_proc_block(source: &str, block_start: usize) -> bool {
+        let before = source[..block_start].trim_end();
+        before.ends_with("proc")
+            || before.ends_with("lambda")
+            || before.ends_with("Proc.new")
+            || before.ends_with("::Proc.new")
+    }
+
     /// Check if def node is `initialize` inside a Struct.new or Data.define block
     fn is_in_struct_or_data_block(node: &ruby_prism::DefNode, ctx: &CheckContext) -> bool {
         if node_name!(node) != "initialize" {
@@ -58,7 +70,10 @@ impl ParameterLists {
 fn is_initialize_in_struct_block(source: &str, def_offset: usize) -> bool {
     let result = ruby_prism::parse(source.as_bytes());
     let tree = result.node();
-    let mut checker = StructBlockChecker { def_offset, found: false };
+    let mut checker = StructBlockChecker {
+        def_offset,
+        found: false,
+    };
     checker.visit(&tree);
     checker.found
 }
@@ -103,7 +118,9 @@ fn is_struct_or_data_call(node: &ruby_prism::CallNode) -> bool {
         }
         ruby_prism::Node::ConstantPathNode { .. } => {
             let cp = recv.as_constant_path_node().unwrap();
-            if cp.parent().is_some() { return false; }
+            if cp.parent().is_some() {
+                return false;
+            }
             match cp.name() {
                 Some(id) => String::from_utf8_lossy(id.as_slice()).to_string(),
                 None => return false,
@@ -115,11 +132,15 @@ fn is_struct_or_data_call(node: &ruby_prism::CallNode) -> bool {
 }
 
 impl Default for ParameterLists {
-    fn default() -> Self { Self::new(5, 3, true) }
+    fn default() -> Self {
+        Self::new(5, 3, true)
+    }
 }
 
 impl Cop for ParameterLists {
-    fn name(&self) -> &'static str { "Metrics/ParameterLists" }
+    fn name(&self) -> &'static str {
+        "Metrics/ParameterLists"
+    }
 
     fn check_def(&self, node: &ruby_prism::DefNode, ctx: &CheckContext) -> Vec<Offense> {
         // DefNode.parameters() returns Option<ParametersNode> directly
@@ -141,7 +162,13 @@ impl Cop for ParameterLists {
             );
             let def_start = node.location().start_offset();
             let def_end = find_end_of_first_line(ctx.source, def_start);
-            offenses.push(ctx.offense_with_range(self.name(), &msg, self.severity(), def_start, def_end));
+            offenses.push(ctx.offense_with_range(
+                self.name(),
+                &msg,
+                self.severity(),
+                def_start,
+                def_end,
+            ));
         }
 
         if !skip_total {
@@ -152,15 +179,59 @@ impl Cop for ParameterLists {
                     self.max, total, self.max
                 );
                 // Offense spans lparen.start..rparen.end to match RuboCop's ArgsNode range
-                let start = node.lparen_loc().map(|l| l.start_offset()).unwrap_or_else(|| params.location().start_offset());
-                let end = node.rparen_loc().map(|l| l.end_offset()).unwrap_or_else(|| params.location().end_offset());
+                let start = node
+                    .lparen_loc()
+                    .map(|l| l.start_offset())
+                    .unwrap_or_else(|| params.location().start_offset());
+                let end = node
+                    .rparen_loc()
+                    .map(|l| l.end_offset())
+                    .unwrap_or_else(|| params.location().end_offset());
                 offenses.push(ctx.offense_with_range(
-                    self.name(), &msg, self.severity(), start, end,
+                    self.name(),
+                    &msg,
+                    self.severity(),
+                    start,
+                    end,
                 ));
             }
         }
 
         offenses
+    }
+
+    fn check_block(&self, node: &ruby_prism::BlockNode, ctx: &CheckContext) -> Vec<Offense> {
+        if Self::is_lambda_or_proc_block(ctx.source, node.opening_loc().start_offset()) {
+            return vec![];
+        }
+
+        let Some(raw_params) = node.parameters() else {
+            return vec![];
+        };
+        let Some(block_params) = raw_params.as_block_parameters_node() else {
+            return vec![];
+        };
+        let Some(params) = block_params.parameters() else {
+            return vec![];
+        };
+
+        let total = self.count_params(&params);
+        if total <= self.max {
+            return vec![];
+        }
+
+        let msg = format!(
+            "Avoid parameter lists longer than {} parameters. [{}/{}]",
+            self.max, total, self.max
+        );
+        let loc = block_params.location();
+        vec![ctx.offense_with_range(
+            self.name(),
+            &msg,
+            self.severity(),
+            loc.start_offset(),
+            loc.end_offset(),
+        )]
     }
 }
 
@@ -173,10 +244,20 @@ struct ParameterListsCfg {
 }
 
 impl Default for ParameterListsCfg {
-    fn default() -> Self { Self { max: 5, max_optional_parameters: 3, count_keyword_args: true } }
+    fn default() -> Self {
+        Self {
+            max: 5,
+            max_optional_parameters: 3,
+            count_keyword_args: true,
+        }
+    }
 }
 
 crate::register_cop!("Metrics/ParameterLists", |cfg| {
     let c: ParameterListsCfg = cfg.typed("Metrics/ParameterLists");
-    Some(Box::new(ParameterLists::new(c.max, c.max_optional_parameters, c.count_keyword_args)))
+    Some(Box::new(ParameterLists::new(
+        c.max,
+        c.max_optional_parameters,
+        c.count_keyword_args,
+    )))
 });

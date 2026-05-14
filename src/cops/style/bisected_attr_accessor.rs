@@ -43,7 +43,7 @@ impl Cop for BisectedAttrAccessor {
 /// Represents one `attr_reader`/`attr_writer`/`attr` call with its attributes.
 #[derive(Debug, Clone)]
 struct AttrCall {
-    kind: AttrKind, // reader or writer
+    kind: AttrKind,      // reader or writer
     attrs: Vec<AttrArg>, // each attribute argument
     call_start: usize,
     call_end: usize,
@@ -60,8 +60,8 @@ enum AttrKind {
 /// An attribute argument (symbol or splat)
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum AttrArg {
-    Symbol(String),   // :foo
-    Splat(String),    // *ATTRS
+    Symbol(String), // :foo
+    Splat(String),  // *ATTRS
 }
 
 impl AttrArg {
@@ -99,7 +99,8 @@ impl Scope {
     fn set_visibility(&mut self, vis: &str) {
         self.current_visibility = vis.to_string();
         if !self.buckets.iter().any(|(v, _)| v == vis) {
-            self.buckets.push((vis.to_string(), VisibilityBucket::default()));
+            self.buckets
+                .push((vis.to_string(), VisibilityBucket::default()));
         }
     }
 
@@ -108,7 +109,13 @@ impl Scope {
         if let Some(b) = self.buckets.iter_mut().find(|(v, _)| *v == vis) {
             b.1.readers.push(call);
         } else {
-            self.buckets.push((vis.clone(), VisibilityBucket { readers: vec![call], writers: vec![] }));
+            self.buckets.push((
+                vis.clone(),
+                VisibilityBucket {
+                    readers: vec![call],
+                    writers: vec![],
+                },
+            ));
         }
     }
 
@@ -117,7 +124,13 @@ impl Scope {
         if let Some(b) = self.buckets.iter_mut().find(|(v, _)| *v == vis) {
             b.1.writers.push(call);
         } else {
-            self.buckets.push((vis.clone(), VisibilityBucket { readers: vec![], writers: vec![call] }));
+            self.buckets.push((
+                vis.clone(),
+                VisibilityBucket {
+                    readers: vec![],
+                    writers: vec![call],
+                },
+            ));
         }
     }
 }
@@ -261,16 +274,19 @@ impl AttrVisitor<'_> {
             }
 
             // Find bisected attrs (in original order they appear in first reader)
-            let all_reader_attrs: Vec<AttrArg> = readers.iter()
+            let all_reader_attrs: Vec<AttrArg> = readers
+                .iter()
                 .flat_map(|r| r.attrs.iter().cloned())
                 .collect();
-            let bisected_set: std::collections::HashSet<AttrArg> = reader_map.keys()
+            let bisected_set: std::collections::HashSet<AttrArg> = reader_map
+                .keys()
                 .filter(|a| writer_map.contains_key(a))
                 .cloned()
                 .collect();
             // Preserve order from readers
             let mut seen = std::collections::HashSet::new();
-            let bisected_attrs: Vec<AttrArg> = all_reader_attrs.into_iter()
+            let bisected_attrs: Vec<AttrArg> = all_reader_attrs
+                .into_iter()
                 .filter(|a| bisected_set.contains(a) && seen.insert(a.clone()))
                 .collect();
 
@@ -309,13 +325,19 @@ impl AttrVisitor<'_> {
 
             // Group bisected by reader call index
             for (ci, call) in readers.iter().enumerate() {
-                let bisected_in_this: Vec<AttrArg> = call.attrs.iter()
+                let bisected_in_this: Vec<AttrArg> = call
+                    .attrs
+                    .iter()
                     .filter(|a| bisected_set.contains(a))
                     .cloned()
                     .collect();
-                if bisected_in_this.is_empty() { continue; }
+                if bisected_in_this.is_empty() {
+                    continue;
+                }
 
-                let remaining: Vec<AttrArg> = call.attrs.iter()
+                let remaining: Vec<AttrArg> = call
+                    .attrs
+                    .iter()
                     .filter(|a| !bisected_set.contains(a))
                     .cloned()
                     .collect();
@@ -323,11 +345,14 @@ impl AttrVisitor<'_> {
                 let all_bisected = remaining.is_empty();
                 let indent = Self::get_indent(source, call.call_start);
 
-                let (line_start, line_end) = Self::range_with_newline(source, call.call_start, call.call_end);
+                let (line_start, line_end) =
+                    Self::range_with_newline(source, call.call_start, call.call_end);
 
                 // accessor line: attr_accessor :x, :y, ...
-                let accessor_names: Vec<String> = bisected_in_this.iter().map(|a| a.display()).collect();
-                let accessor_line = format!("{}attr_accessor {}\n", indent, accessor_names.join(", "));
+                let accessor_names: Vec<String> =
+                    bisected_in_this.iter().map(|a| a.display()).collect();
+                let accessor_line =
+                    format!("{}attr_accessor {}\n", indent, accessor_names.join(", "));
 
                 if all_bisected {
                     // Replace whole line (including newline) with attr_accessor line
@@ -338,13 +363,22 @@ impl AttrVisitor<'_> {
                     });
                 } else {
                     // Insert accessor line before, then replace node with remaining reader
-                    let remaining_names: Vec<String> = remaining.iter().map(|a| a.display()).collect();
+                    let remaining_names: Vec<String> =
+                        remaining.iter().map(|a| a.display()).collect();
                     let reader_replacement = format!("attr_reader {}", remaining_names.join(", "));
                     // Insert accessor line before this node
                     edits.push(Edit {
                         start_offset: line_start,
                         end_offset: call.call_start,
-                        replacement: format!("{}{}\n", indent, accessor_names.iter().map(|n| format!("attr_accessor {}", n)).collect::<Vec<_>>().join(&format!("\n{}", indent))),
+                        replacement: format!(
+                            "{}{}\n",
+                            indent,
+                            accessor_names
+                                .iter()
+                                .map(|n| format!("attr_accessor {}", n))
+                                .collect::<Vec<_>>()
+                                .join(&format!("\n{}", indent))
+                        ),
                     });
                     // Actually for multiple bisected attrs in one reader call, we emit one attr_accessor line
                     // Let me reconsider - RuboCop emits one `attr_accessor :x, :y` line
@@ -369,19 +403,26 @@ impl AttrVisitor<'_> {
 
             // Process writers
             for call in writers.iter() {
-                let bisected_in_this: Vec<AttrArg> = call.attrs.iter()
+                let bisected_in_this: Vec<AttrArg> = call
+                    .attrs
+                    .iter()
                     .filter(|a| bisected_set.contains(a))
                     .cloned()
                     .collect();
-                if bisected_in_this.is_empty() { continue; }
+                if bisected_in_this.is_empty() {
+                    continue;
+                }
 
-                let remaining: Vec<AttrArg> = call.attrs.iter()
+                let remaining: Vec<AttrArg> = call
+                    .attrs
+                    .iter()
                     .filter(|a| !bisected_set.contains(a))
                     .cloned()
                     .collect();
                 let all_bisected = remaining.is_empty();
 
-                let (line_start, line_end) = Self::range_with_newline(source, call.call_start, call.call_end);
+                let (line_start, line_end) =
+                    Self::range_with_newline(source, call.call_start, call.call_end);
 
                 if all_bisected {
                     // Remove whole line
@@ -392,7 +433,8 @@ impl AttrVisitor<'_> {
                     });
                 } else {
                     // Replace with remaining writer
-                    let remaining_names: Vec<String> = remaining.iter().map(|a| a.display()).collect();
+                    let remaining_names: Vec<String> =
+                        remaining.iter().map(|a| a.display()).collect();
                     let writer_replacement = format!("attr_writer {}", remaining_names.join(", "));
                     edits.push(Edit {
                         start_offset: call.call_start,
@@ -406,7 +448,12 @@ impl AttrVisitor<'_> {
                 // Emit offenses without corrections
                 for (start, end, msg) in all_offense_positions {
                     offenses.push(self.ctx.offense_with_range(
-                        self.cop.name(), &msg, self.cop.severity(), start, end));
+                        self.cop.name(),
+                        &msg,
+                        self.cop.severity(),
+                        start,
+                        end,
+                    ));
                 }
             } else {
                 // Sort edits by start_offset (apply_corrections expects sorted or will sort)
@@ -418,7 +465,12 @@ impl AttrVisitor<'_> {
                 let mut first = true;
                 for (start, end, msg) in all_offense_positions {
                     let off = self.ctx.offense_with_range(
-                        self.cop.name(), &msg, self.cop.severity(), start, end);
+                        self.cop.name(),
+                        &msg,
+                        self.cop.severity(),
+                        start,
+                        end,
+                    );
                     if first {
                         offenses.push(off.with_correction(correction.clone()));
                         first = false;

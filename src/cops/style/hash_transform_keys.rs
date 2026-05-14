@@ -30,11 +30,27 @@ impl HashTransformKeys {
         hash_brackets_outer: bool,
     ) -> Correction {
         let edits = htm::hash_transform_edits(
-            source, outer_start, outer_end,
-            block_call, block, NEW_METHOD, new_arg, key_expr,
-            map_to_h_outer_end, hash_brackets_outer,
+            source,
+            outer_start,
+            outer_end,
+            block_call,
+            block,
+            NEW_METHOD,
+            new_arg,
+            key_expr,
+            map_to_h_outer_end,
+            hash_brackets_outer,
         );
-        Correction { edits: edits.into_iter().map(|(s, e, r)| Edit { start_offset: s, end_offset: e, replacement: r }).collect() }
+        Correction {
+            edits: edits
+                .into_iter()
+                .map(|(s, e, r)| Edit {
+                    start_offset: s,
+                    end_offset: e,
+                    replacement: r,
+                })
+                .collect(),
+        }
     }
 
     fn check_block_node(
@@ -101,9 +117,13 @@ impl HashTransformKeys {
         let end = block.location().end_offset();
         let msg = "Prefer `transform_keys` over `each_with_object`.".to_string();
 
-        let correction = Self::make_correction(ctx.source, block_call, block, start, end, key_arg, &key_expr, None, false);
-        Some(ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
-            .with_correction(correction))
+        let correction = Self::make_correction(
+            ctx.source, block_call, block, start, end, key_arg, &key_expr, None, false,
+        );
+        Some(
+            ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+                .with_correction(correction),
+        )
     }
 
     fn check_to_h_block(
@@ -135,16 +155,16 @@ impl HashTransformKeys {
         let end = block.location().end_offset();
         let msg = "Prefer `transform_keys` over `to_h {...}`.".to_string();
 
-        let correction = Self::make_correction(ctx.source, block_call, block, start, end, &key_arg, &key_expr, None, false);
-        Some(ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
-            .with_correction(correction))
+        let correction = Self::make_correction(
+            ctx.source, block_call, block, start, end, &key_arg, &key_expr, None, false,
+        );
+        Some(
+            ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+                .with_correction(correction),
+        )
     }
 
-    fn check_hash_brackets_map(
-        &self,
-        outer: &CallNode,
-        ctx: &CheckContext,
-    ) -> Option<Offense> {
+    fn check_hash_brackets_map(&self, outer: &CallNode, ctx: &CheckContext) -> Option<Offense> {
         let (block, inner_call) = htm::match_hash_brackets_map(outer)?;
         let (key_arg, val_arg) = htm::extract_simple_two_params(&block)?;
         let (key_expr, val_expr) = htm::match_array_pair(&block)?;
@@ -165,9 +185,21 @@ impl HashTransformKeys {
         let end = outer.location().end_offset();
         let msg = "Prefer `transform_keys` over `Hash[_.map {...}]`.".to_string();
 
-        let correction = Self::make_correction(ctx.source, &inner_call, &block, start, end, &key_arg, &key_expr, None, true);
-        Some(ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
-            .with_correction(correction))
+        let correction = Self::make_correction(
+            ctx.source,
+            &inner_call,
+            &block,
+            start,
+            end,
+            &key_arg,
+            &key_expr,
+            None,
+            true,
+        );
+        Some(
+            ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+                .with_correction(correction),
+        )
     }
 
     fn check_map_to_h(&self, outer: &CallNode, ctx: &CheckContext) -> Option<Offense> {
@@ -188,15 +220,34 @@ impl HashTransformKeys {
         }
         let inner_recv = inner_call.receiver()?;
         let start = inner_recv.location().start_offset();
-        let outer_end = outer.message_loc().map(|l| l.end_offset()).unwrap_or(outer.location().end_offset());
+        let outer_end = outer
+            .message_loc()
+            .map(|l| l.end_offset())
+            .unwrap_or(outer.location().end_offset());
         let msg = "Prefer `transform_keys` over `map {...}.to_h`.".to_string();
 
         // RuboCop: if `to_h` itself has a block, don't strip the `.to_h` trailing chars.
-        let strip_trailing = if outer.block().is_none() { Some(outer_end) } else { None };
+        let strip_trailing = if outer.block().is_none() {
+            Some(outer_end)
+        } else {
+            None
+        };
 
-        let correction = Self::make_correction(ctx.source, &inner_call, &block, start, outer_end, &key_arg, &key_expr, strip_trailing, false);
-        Some(ctx.offense_with_range(self.name(), &msg, self.severity(), start, outer_end)
-            .with_correction(correction))
+        let correction = Self::make_correction(
+            ctx.source,
+            &inner_call,
+            &block,
+            start,
+            outer_end,
+            &key_arg,
+            &key_expr,
+            strip_trailing,
+            false,
+        );
+        Some(
+            ctx.offense_with_range(self.name(), &msg, self.severity(), start, outer_end)
+                .with_correction(correction),
+        )
     }
 }
 

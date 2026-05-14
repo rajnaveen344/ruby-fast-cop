@@ -26,11 +26,7 @@ impl Cop for SelfAssignment {
         Severity::Convention
     }
 
-    fn check_program(
-        &self,
-        node: &ruby_prism::ProgramNode,
-        ctx: &CheckContext,
-    ) -> Vec<Offense> {
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut visitor = SelfAssignmentVisitor {
             ctx,
             offenses: Vec::new(),
@@ -126,18 +122,20 @@ impl<'a> SelfAssignmentVisitor<'a> {
                             arg_list[0].location().start_offset(),
                             arg_list[0].location().end_offset(),
                         );
-                        let correction = Correction { edits: vec![
-                            crate::offense::Edit {
-                                start_offset: operator_loc_start,
-                                end_offset: operator_loc_start,
-                                replacement: method.to_string(),
-                            },
-                            crate::offense::Edit {
-                                start_offset: value.location().start_offset(),
-                                end_offset: value.location().end_offset(),
-                                replacement: arg_source.to_string(),
-                            },
-                        ]};
+                        let correction = Correction {
+                            edits: vec![
+                                crate::offense::Edit {
+                                    start_offset: operator_loc_start,
+                                    end_offset: operator_loc_start,
+                                    replacement: method.to_string(),
+                                },
+                                crate::offense::Edit {
+                                    start_offset: value.location().start_offset(),
+                                    end_offset: value.location().end_offset(),
+                                    replacement: arg_source.to_string(),
+                                },
+                            ],
+                        };
 
                         self.offenses.push(offense.with_correction(correction));
                     }
@@ -174,18 +172,20 @@ impl<'a> SelfAssignmentVisitor<'a> {
                 rhs_node.location().start_offset(),
                 rhs_node.location().end_offset(),
             );
-            let correction = Correction { edits: vec![
-                crate::offense::Edit {
-                    start_offset: operator_loc_start,
-                    end_offset: operator_loc_start,
-                    replacement: operator_str.to_string(),
-                },
-                crate::offense::Edit {
-                    start_offset: value.location().start_offset(),
-                    end_offset: value.location().end_offset(),
-                    replacement: rhs_source.to_string(),
-                },
-            ]};
+            let correction = Correction {
+                edits: vec![
+                    crate::offense::Edit {
+                        start_offset: operator_loc_start,
+                        end_offset: operator_loc_start,
+                        replacement: operator_str.to_string(),
+                    },
+                    crate::offense::Edit {
+                        start_offset: value.location().start_offset(),
+                        end_offset: value.location().end_offset(),
+                        replacement: rhs_source.to_string(),
+                    },
+                ],
+            };
 
             self.offenses.push(offense.with_correction(correction));
         }
@@ -205,10 +205,7 @@ impl Visit<'_> for SelfAssignmentVisitor<'_> {
         ruby_prism::visit_local_variable_write_node(self, node);
     }
 
-    fn visit_instance_variable_write_node(
-        &mut self,
-        node: &ruby_prism::InstanceVariableWriteNode,
-    ) {
+    fn visit_instance_variable_write_node(&mut self, node: &ruby_prism::InstanceVariableWriteNode) {
         let name = node_name!(node).to_string();
         let var_info = VarInfo::Instance(name);
         let value = node.value();

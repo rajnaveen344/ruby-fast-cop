@@ -55,7 +55,8 @@ impl Cop for ArrayJoin {
         // Get arg source for the join call
         let arg_src = {
             let arg_loc = arg_list[0].location();
-            ctx.src(arg_loc.start_offset(), arg_loc.end_offset()).to_string()
+            ctx.src(arg_loc.start_offset(), arg_loc.end_offset())
+                .to_string()
         };
         // Correction: replace (optional_space)*arg → .join(arg)
         // Eat leading whitespace before `*`
@@ -66,7 +67,8 @@ impl Cop for ArrayJoin {
         }
         let node_end = node.location().end_offset();
         let correction = Correction::replace(repl_start, node_end, format!(".join({})", arg_src));
-        vec![ctx.offense(self.name(), MSG, self.severity(), &sel)
+        vec![ctx
+            .offense(self.name(), MSG, self.severity(), &sel)
             .with_correction(correction)]
     }
 }
