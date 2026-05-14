@@ -44,7 +44,7 @@ impl CommentIndentation {
         let line = lines[line_idx];
         // Own line = the line is whitespace then #
         let trimmed = line.trim_start_matches(|c: char| c == ' ' || c == '\t');
-        trimmed.starts_with('#')
+        trimmed.starts_with('#') && !trimmed.starts_with("#{")
     }
 
     fn line_after_comment<'a>(&self, lines: &[&'a str], comment_idx: usize) -> Option<&'a str> {
@@ -74,7 +74,7 @@ impl CommentIndentation {
 
     fn less_indented(&self, line: &str) -> bool {
         let trimmed = line.trim_start_matches(|c: char| c == ' ' || c == '\t');
-        if trimmed.starts_with("end")
+        if is_end_keyword(trimmed)
             || trimmed.starts_with(')')
             || trimmed.starts_with(']')
             || trimmed.starts_with('}')
@@ -143,6 +143,15 @@ impl CommentIndentation {
 
         result
     }
+}
+
+fn is_end_keyword(trimmed: &str) -> bool {
+    let Some(rest) = trimmed.strip_prefix("end") else {
+        return false;
+    };
+    rest.chars()
+        .next()
+        .map_or(true, |c| !(c == '_' || c.is_ascii_alphanumeric()))
 }
 
 impl Cop for CommentIndentation {

@@ -64,6 +64,37 @@ AllowForAlignment = false
 Width = 2
 
 [[tests]]
+name = "accepts_interpolation_lines_inside_extended_regexp"
+source = '''
+TOKEN = /
+  #{PARTIAL_REGEX}
+/x
+'''
+offenses = []
+
+[tests.config]
+AllowForAlignment = false
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
+name = "does_not_treat_identifier_starting_with_end_as_end_keyword"
+source = '''
+def example
+  # comment
+  end_date = Time.now
+end
+'''
+offenses = []
+
+[tests.config]
+AllowForAlignment = false
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
 name = "rubocopcoplayoutcommentindentation_when_allow_for_alignment_is_false_behaves_like_any_allow_for_alignment_registers_offenses_and_corrects_before___end___but_not_after"
 source = '''
  #
