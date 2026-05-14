@@ -169,16 +169,17 @@ impl Cop for CollectionQuerying {
     }
 }
 
-#[derive(Default, serde::Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-struct Cfg {
-    #[serde(rename = "AllCopsActiveSupportExtensionsEnabled")]
-    all_cops_active_support_extensions_enabled: bool,
-}
-
 crate::register_cop!("Style/CollectionQuerying", |cfg| {
-    let c: Cfg = cfg.typed("Style/CollectionQuerying");
-    Some(Box::new(CollectionQuerying::with_config(
-        c.all_cops_active_support_extensions_enabled,
-    )))
+    let cop_config = cfg.get_cop_config("Style/CollectionQuerying");
+    let active_support = cop_config
+        .and_then(|c| c.raw.get("ActiveSupportExtensionsEnabled"))
+        .and_then(|v| v.as_bool())
+        .or_else(|| {
+            cop_config
+                .and_then(|c| c.raw.get("AllCopsActiveSupportExtensionsEnabled"))
+                .and_then(|v| v.as_bool())
+        })
+        .or(cfg.all_cops.active_support_extensions_enabled)
+        .unwrap_or(false);
+    Some(Box::new(CollectionQuerying::with_config(active_support)))
 });

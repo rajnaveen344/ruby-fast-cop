@@ -48,18 +48,6 @@ fn is_empty_or_nil(n: &Node, source: &str) -> bool {
     text == "''" || text == "\"\""
 }
 
-/// True if node is a literal or atom (not a call/send).
-fn is_literal(n: &Node) -> bool {
-    n.as_string_node().is_some()
-        || n.as_integer_node().is_some()
-        || n.as_float_node().is_some()
-        || n.as_symbol_node().is_some()
-        || n.as_true_node().is_some()
-        || n.as_false_node().is_some()
-        || n.as_nil_node().is_some()
-        || n.as_interpolated_string_node().is_some()
-}
-
 impl Cop for EmptyStringInsideInterpolation {
     fn name(&self) -> &'static str {
         "Style/EmptyStringInsideInterpolation"
@@ -138,29 +126,25 @@ impl<'a> V<'a> {
         }
         let a = &if_items[0];
         let b = &else_items[0];
-        // One must be empty/nil, other must be a literal (not a send).
+        // RuboCop only requires one empty/nil branch; the other branch is reused as source.
         let a_empty = is_empty_or_nil(a, source);
         let b_empty = is_empty_or_nil(b, source);
         let cond = i.predicate();
         let cond_src = src(&cond, source);
         let replacement_expr;
-        if b_empty && !a_empty && is_literal(a) {
+        if b_empty && !a_empty {
             // `cond ? A : ''` → `A if cond`
             replacement_expr = format!("{} if {}", src(a, source), cond_src);
-        } else if a_empty && !b_empty && is_literal(b) {
+        } else if a_empty && !b_empty {
             // `cond ? '' : B` → `B unless cond`
             replacement_expr = format!("{} unless {}", src(b, source), cond_src);
         } else {
             return;
         }
-        // Offense range: inside the `#{...}` — from the `#{` + 2 to the `}` - 0 exclusive.
-        let emb_loc = emb.location();
-        let start = emb_loc.start_offset() + 2; // skip `#{`
-        let end = emb_loc.end_offset() - 1; // skip `}`
+        let inner_loc = inner.location();
+        let start = inner_loc.start_offset();
+        let end = inner_loc.end_offset();
         let msg = "Do not return empty strings in string interpolation.";
-        // column_end is +1 for `}` based on fixtures: for `"#{condition ? 'foo' : ''}"` range 3..25 includes last char.
-        // Actually fixture column_end = 25 means exclusive end at 25; source index 25 is `}`.
-        // So end = emb_loc.end_offset() - 1 matches.
         let correction = Correction::replace(
             inner.location().start_offset(),
             inner.location().end_offset(),
@@ -210,9 +194,6 @@ impl<'a> V<'a> {
                 return;
             }
             let cond = i.predicate();
-            if !is_literal(body) {
-                return;
-            }
             (
                 false,
                 src(&cond, source).to_string(),
@@ -236,9 +217,6 @@ impl<'a> V<'a> {
                 return;
             }
             let cond = u.predicate();
-            if !is_literal(body) {
-                return;
-            }
             (
                 true,
                 src(&cond, source).to_string(),

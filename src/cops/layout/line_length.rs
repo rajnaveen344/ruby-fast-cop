@@ -179,21 +179,23 @@ impl LineLength {
         }
         let mut last_match: Option<(usize, usize)> = None;
 
-        for scheme in &self.uri_schemes {
-            let needle = format!("{}://", scheme);
-            let mut search_from = 0;
-            while let Some(byte_pos) = line[search_from..].find(&needle) {
-                let abs_start = search_from + byte_pos;
-                let uri_end = line[abs_start..]
-                    .find(char::is_whitespace)
-                    .unwrap_or(line.len() - abs_start);
-                let abs_end = abs_start + uri_end;
-                let char_start = line[..abs_start].chars().count();
-                let char_end = line[..abs_end].chars().count();
-                if last_match.map_or(true, |(prev, _)| char_start > prev) {
-                    last_match = Some((char_start, char_end));
-                }
-                search_from = abs_end;
+        let scheme_pattern = self
+            .uri_schemes
+            .iter()
+            .map(|scheme| regex::escape(scheme))
+            .collect::<Vec<_>>()
+            .join("|");
+        let Ok(uri_re) = Regex::new(&format!(r"(?:{}):\S*", scheme_pattern)) else {
+            return None;
+        };
+
+        for mat in uri_re.find_iter(line) {
+            let abs_start = mat.start();
+            let abs_end = mat.end();
+            let char_start = line[..abs_start].chars().count();
+            let char_end = line[..abs_end].chars().count();
+            if last_match.map_or(true, |(prev, _)| char_start > prev) {
+                last_match = Some((char_start, char_end));
             }
         }
         last_match

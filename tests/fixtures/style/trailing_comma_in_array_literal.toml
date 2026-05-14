@@ -230,6 +230,31 @@ EnforcedStyleForMultiline = "consistent_comma"
 SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
 
 [[tests]]
+name = "registers_missing_comma_on_single_line_hash_item_at_hash_start"
+source = '''
+VALUES = [
+  :published_at,
+  { context_notes_attributes: %i[id body_markdown] }
+]
+'''
+corrected = '''
+VALUES = [
+  :published_at,
+  { context_notes_attributes: %i[id body_markdown] },
+]
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 2
+column_end = 52
+message = "Put a comma after the last item of a multiline array."
+
+[tests.config]
+EnforcedStyleForMultiline = "comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
 name = "rubocopcopstyletrailingcommainarrayliteral_with_single_line_list_of_values_when_enforcedstyleformultiline_is_consistent_comma_behaves_like_single_line_lists_accepts_literal_without_trailing_comma"
 strip_trailing_newline = true
 source = '''

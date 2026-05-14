@@ -514,13 +514,17 @@ fn directive_name_matches(name: &str, cop_name: &str) -> bool {
 
 fn scan_rubocop_directives(source: &str) -> Vec<RubocopDirective> {
     let mut directives = Vec::new();
-    for (idx, line) in source.lines().enumerate() {
-        let Some(hash_pos) = find_comment_hash(line) else {
-            continue;
-        };
-        let comment = &line[hash_pos..];
-        let inline = line[..hash_pos].bytes().any(|b| !matches!(b, b' ' | b'\t'));
-        if let Some(directive) = parse_rubocop_directive(comment, idx as u32 + 1, inline) {
+    let parsed = ruby_prism::parse(source.as_bytes());
+    for comment_node in parsed.comments() {
+        let loc = comment_node.location();
+        let start = loc.start_offset();
+        let comment = &source[start..loc.end_offset()];
+        let line_start = crate::helpers::source::line_start_offset(source, start);
+        let inline = source[line_start..start]
+            .bytes()
+            .any(|b| !matches!(b, b' ' | b'\t'));
+        let line = crate::helpers::source::line_at_offset(source, start);
+        if let Some(directive) = parse_rubocop_directive(comment, line, inline) {
             directives.push(directive);
         }
     }

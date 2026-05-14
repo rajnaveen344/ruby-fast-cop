@@ -36,8 +36,8 @@ impl Cop for SafeNavigationWithEmpty {
 
 impl SafeNavigationWithEmpty {
     fn check_condition(&self, cond: Node, ctx: &CheckContext) -> Vec<Offense> {
-        // Pattern: (csend ... :empty?) where csend is the condition
-        // Also handle negation: (not (csend ... :empty?)) — but RuboCop only flags direct csend
+        // RuboCop pattern: (if (csend (send ...) :empty?) ...)
+        // Local variables are intentionally skipped.
         let csend = match cond.as_call_node() {
             Some(c)
                 if node_name!(c) == "empty?"
@@ -55,6 +55,9 @@ impl SafeNavigationWithEmpty {
             Some(r) => r,
             None => return vec![],
         };
+        if !Self::receiver_is_regular_send(&recv, ctx) {
+            return vec![];
+        }
         let recv_src = ctx.src(recv.location().start_offset(), recv.location().end_offset());
 
         let loc = csend.location();
@@ -73,6 +76,18 @@ impl SafeNavigationWithEmpty {
                 loc.end_offset(),
             )
             .with_correction(correction)]
+    }
+
+    fn receiver_is_regular_send(receiver: &Node, ctx: &CheckContext) -> bool {
+        let Some(call) = receiver.as_call_node() else {
+            return false;
+        };
+
+        if let Some(op_loc) = call.call_operator_loc() {
+            return ctx.src(op_loc.start_offset(), op_loc.end_offset()) != "&.";
+        }
+
+        true
     }
 }
 

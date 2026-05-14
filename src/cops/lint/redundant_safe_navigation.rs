@@ -9,7 +9,6 @@
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{Node, Visit};
-use std::collections::HashSet;
 
 const COP_NAME: &str = "Lint/RedundantSafeNavigation";
 const MSG: &str = "Redundant safe navigation detected, use `.` instead.";
@@ -18,6 +17,16 @@ const MSG_NON_NIL: &str = "Redundant safe navigation on non-nil receiver (detect
 
 /// Methods that always return an instance (nil.to_s => "", nil.to_i => 0, etc.)
 const GUARANTEED_INSTANCE_METHODS: &[&str] = &["to_s", "to_i", "to_f", "to_a", "to_h"];
+const DEFAULT_ALLOWED_METHODS: &[&str] = &[
+    "instance_of?",
+    "kind_of?",
+    "is_a?",
+    "eql?",
+    "respond_to?",
+    "equal?",
+];
+const RAILS_ALLOWED_METHODS: &[&str] = &["presence", "present?"];
+const DEFAULT_ADDITIONAL_NIL_METHODS: &[&str] = &["present?", "blank?", "try", "try!"];
 
 /// Regex: SNAKE_CASE = /\A[[:digit:][:upper:]_]+\z/
 fn is_snake_case(name: &str) -> bool {
@@ -112,9 +121,15 @@ pub struct RedundantSafeNavigation {
 impl RedundantSafeNavigation {
     pub fn new() -> Self {
         Self {
-            allowed_methods: vec!["respond_to?".to_string()],
+            allowed_methods: DEFAULT_ALLOWED_METHODS
+                .iter()
+                .map(|method| method.to_string())
+                .collect(),
             infer_non_nil_receiver: false,
-            additional_nil_methods: Vec::new(),
+            additional_nil_methods: DEFAULT_ADDITIONAL_NIL_METHODS
+                .iter()
+                .map(|method| method.to_string())
+                .collect(),
         }
     }
 
@@ -1080,15 +1095,32 @@ struct Cfg {
 impl Default for Cfg {
     fn default() -> Self {
         Self {
-            allowed_methods: vec!["respond_to?".to_string()],
+            allowed_methods: DEFAULT_ALLOWED_METHODS
+                .iter()
+                .map(|method| method.to_string())
+                .collect(),
             infer_non_nil_receiver: false,
-            additional_nil_methods: Vec::new(),
+            additional_nil_methods: DEFAULT_ADDITIONAL_NIL_METHODS
+                .iter()
+                .map(|method| method.to_string())
+                .collect(),
         }
     }
 }
 
 crate::register_cop!("Lint/RedundantSafeNavigation", |cfg| {
-    let c: Cfg = cfg.typed("Lint/RedundantSafeNavigation");
+    let mut c: Cfg = cfg.typed("Lint/RedundantSafeNavigation");
+    let explicit_allowed_methods = cfg
+        .get_cop_config("Lint/RedundantSafeNavigation")
+        .and_then(|cop_cfg| cop_cfg.raw.get("AllowedMethods"))
+        .is_some();
+    if !explicit_allowed_methods && cfg.all_cops.active_support_extensions_enabled == Some(true) {
+        for method in RAILS_ALLOWED_METHODS {
+            if !c.allowed_methods.iter().any(|allowed| allowed == method) {
+                c.allowed_methods.push(method.to_string());
+            }
+        }
+    }
     Some(Box::new(RedundantSafeNavigation::with_config(
         c.allowed_methods,
         c.infer_non_nil_receiver,

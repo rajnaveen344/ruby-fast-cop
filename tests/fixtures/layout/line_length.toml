@@ -24,6 +24,33 @@ URISchemes = ["http", "https"]
 IndentationWidth = 2
 
 [[tests]]
+name = "forem_highlights_after_long_regex_uri_prefix"
+source = '''
+  validates :primary_stream_url, format: { with: /\Ahttps:\/\/(www\.)?(youtube\.com|youtu\.be|twitch\.tv|player\.twitch\.tv|streamyard\.com)\/.*\z/, message: "must be a valid HTTPS YouTube, Twitch, or Streamyard URL" }, allow_blank: true
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 148
+column_end = 237
+message = "Line is too long. [237/120]"
+
+[tests.config]
+AutoCorrect = true
+Max = 120
+
+[[tests]]
+name = "forem_inline_disable_after_percent_regexp_suppresses_line_length"
+source = '''
+regex: %r{(?:secret|token|key|password|passwd|pwd|api_key|apikey|auth)\s*[=:]\s*["']?[A-Za-z0-9+/]{40,}={0,2}["']?}i }, # rubocop:disable Layout/LineLength
+'''
+offenses = []
+
+[tests.config]
+AutoCorrect = true
+Max = 120
+
+[[tests]]
 name = "rubocopcoplayoutlinelength_highlights_excessive_characters"
 source = '''
 ################################################################################abc

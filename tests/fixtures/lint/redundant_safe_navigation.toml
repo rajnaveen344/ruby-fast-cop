@@ -1507,3 +1507,21 @@ message = "Redundant safe navigation on non-nil receiver (detected by analyzing 
 AdditionalNilMethods = ["present?", "blank?", "try", "try!"]
 AllowedMethods = ["instance_of?", "kind_of?", "is_a?", "eql?", "respond_to?", "equal?"]
 InferNonNilReceiver = true
+
+[[tests]]
+name = "rubocopcoplintredundantsafenavigation_with_active_support_registers_an_offense_for_present_in_condition"
+source = '''
+return [] unless response&.strip&.present?
+'''
+corrected = '''
+return [] unless response&.strip.present?
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 32
+column_end = 34
+message = "Redundant safe navigation detected, use `.` instead."
+
+[tests.config.AllCops]
+ActiveSupportExtensionsEnabled = true

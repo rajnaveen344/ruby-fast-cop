@@ -188,6 +188,25 @@ EnforcedStyleForMultiline = "consistent_comma"
 SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
 
 [[tests]]
+name = "does_not_register_trailing_comma_for_hash_value_omission_when_target_ruby_version_is_30"
+ruby_version = "3.0"
+source = '''
+def item_statuses
+  {
+    key:,
+    label_i18n_key: "views.sidebars.onboarding_progress.items.#{key}",
+    action_url: resolve_action_url(item),
+    completed: !items[key].nil?,
+  }
+end
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyleForMultiline = "no_comma"
+SupportedStylesForMultiline = ["comma", "consistent_comma", "diff_comma", "no_comma"]
+
+[[tests]]
 name = "rubocopcopstyletrailingcommainhashliteral_with_single_line_list_of_values_when_enforcedstyleformultiline_is_consistent_comma_behaves_like_single_line_lists_accepts_literal_without_trailing_comma"
 strip_trailing_newline = true
 source = '''

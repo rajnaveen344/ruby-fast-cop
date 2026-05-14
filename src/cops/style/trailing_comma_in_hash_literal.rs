@@ -29,6 +29,9 @@ impl Cop for TrailingCommaInHashLiteral {
         if elements.is_empty() {
             return vec![];
         }
+        if ctx.target_ruby_version < 3.1 && elements.iter().any(is_value_omission_assoc) {
+            return vec![];
+        }
 
         let open = node.opening_loc().start_offset();
         let close = node.closing_loc().start_offset();
@@ -43,6 +46,16 @@ impl Cop for TrailingCommaInHashLiteral {
             false,
         )
     }
+}
+
+fn is_value_omission_assoc(node: &Node) -> bool {
+    let Some(assoc) = node.as_assoc_node() else {
+        return false;
+    };
+    let key = assoc.key();
+    let value = assoc.value();
+    key.location().start_offset() == value.location().start_offset()
+        && key.location().end_offset() == value.location().end_offset()
 }
 
 #[derive(Default, serde::Deserialize)]

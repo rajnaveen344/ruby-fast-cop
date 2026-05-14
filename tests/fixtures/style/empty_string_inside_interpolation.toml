@@ -334,6 +334,52 @@ offenses = []
 EnforcedStyle = "trailing_conditional"
 
 [[tests]]
+name = "forem_trailing_conditional_registers_when_empty_true_branch_and_heredoc_false_branch_has_leading_space"
+source = '''
+<<~PROMPT
+  #{ @is_negative ? "" : <<~EXTRA_LABELS
+  - `very_good_and_on_topic`: High-quality content
+  EXTRA_LABELS
+  }
+PROMPT
+'''
+corrected = '''
+<<~PROMPT
+  #{ <<~EXTRA_LABELS unless @is_negative
+  - `very_good_and_on_topic`: High-quality content
+  EXTRA_LABELS
+  }
+PROMPT
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 5
+column_end = 40
+message = "Do not return empty strings in string interpolation."
+
+[tests.config]
+EnforcedStyle = "trailing_conditional"
+
+[[tests]]
+name = "forem_trailing_conditional_registers_when_non_empty_branch_is_instance_variable"
+source = '''
+"canonical_url: #{mark_canonical? ? @feed_source_url : ''}"
+'''
+corrected = '''
+"canonical_url: #{@feed_source_url if mark_canonical?}"
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 18
+column_end = 57
+message = "Do not return empty strings in string interpolation."
+
+[tests.config]
+EnforcedStyle = "trailing_conditional"
+
+[[tests]]
 name = "rubocopcopstyleemptystringinsideinterpolation_when_enforcedstyle_is_ternary_registers_an_offense_when_a_trailing_if_is_used_inside_string_interpolation"
 source = '''
 "#{'foo' if condition}"

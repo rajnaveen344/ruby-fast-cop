@@ -260,3 +260,39 @@ source = '''
 x.count(&:foo?) > 1
 '''
 offenses = []
+
+[[tests]]
+name = "forem_articles_count_greater_than_one_with_all_cops_active_support"
+source = '''
+@articles.count > 1
+'''
+corrected = '''
+@articles.many?
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 10
+column_end = 19
+message = "Use `many?` instead."
+
+[tests.config.AllCops]
+ActiveSupportExtensionsEnabled = true
+
+[[tests]]
+name = "forem_cached_followed_tags_count_greater_than_one_with_all_cops_active_support"
+source = '''
+user.cached_followed_tag_names.count > 1
+'''
+corrected = '''
+user.cached_followed_tag_names.many?
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 31
+column_end = 40
+message = "Use `many?` instead."
+
+[tests.config.AllCops]
+ActiveSupportExtensionsEnabled = true

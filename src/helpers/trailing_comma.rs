@@ -586,8 +586,11 @@ pub fn offense_range(last: &Node, source: &str) -> (usize, usize) {
         }
         Node::HashNode { .. } => {
             let hash = last.as_hash_node().unwrap();
-            let closing_loc = hash.closing_loc();
-            (closing_loc.start_offset(), closing_loc.end_offset())
+            multiline_autocorrect_range(
+                hash.location().start_offset(),
+                hash.location().end_offset(),
+                source,
+            )
         }
         Node::InterpolatedStringNode { .. } => {
             let n = last.as_interpolated_string_node().unwrap();
@@ -647,6 +650,16 @@ fn assoc_key_start_before(offset: usize, source: &str) -> usize {
         key_start -= 1;
     }
     line_start + key_start
+}
+
+fn multiline_autocorrect_range(start: usize, end: usize, source: &str) -> (usize, usize) {
+    let expr = &source[start..end];
+    let line_start = expr.rfind('\n').map_or(0, |idx| idx + 1);
+    let first_non_space = expr[line_start..]
+        .bytes()
+        .position(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+        .unwrap_or(0);
+    (start + line_start + first_non_space, end)
 }
 
 pub fn insertion_point_for_comma(last: &Node, source: &str) -> usize {
