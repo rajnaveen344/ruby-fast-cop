@@ -98,7 +98,8 @@ echo ">> Running ruby-fast-cop on $CORPUS/$SUBDIR"
 set +e
 (
   cd "$CORPUS"
-  "$FASTCOP" --no-warnings -f emacs "$SUBDIR" > "$FASTCOP_OUT" 2>"$FASTCOP_ERR"
+  BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
+    "$FASTCOP" --no-warnings -f emacs "$SUBDIR" > "$FASTCOP_OUT" 2>"$FASTCOP_ERR"
 )
 FASTCOP_STATUS=$?
 set -e

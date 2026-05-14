@@ -1299,6 +1299,7 @@ fn dup_node<'pr>(node: &Node<'pr>) -> Node<'pr> {
         Node::BeginNode { .. } => node.as_begin_node().unwrap().as_node(),
         Node::RangeNode { .. } => node.as_range_node().unwrap().as_node(),
         Node::LambdaNode { .. } => node.as_lambda_node().unwrap().as_node(),
+        Node::DefinedNode { .. } => node.as_defined_node().unwrap().as_node(),
         Node::DefNode { .. } => node.as_def_node().unwrap().as_node(),
         Node::ClassNode { .. } => node.as_class_node().unwrap().as_node(),
         Node::ModuleNode { .. } => node.as_module_node().unwrap().as_node(),

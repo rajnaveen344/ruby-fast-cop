@@ -577,10 +577,26 @@ impl<'a> SafeNavChainVisitor<'a> {
     }
 }
 
-#[derive(serde::Deserialize, Default)]
+fn default_allowed_methods() -> Vec<String> {
+    ["present?", "blank?", "presence"]
+        .into_iter()
+        .map(String::from)
+        .collect()
+}
+
+#[derive(serde::Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 struct Cfg {
+    #[serde(default = "default_allowed_methods")]
     allowed_methods: Vec<String>,
+}
+
+impl Default for Cfg {
+    fn default() -> Self {
+        Self {
+            allowed_methods: default_allowed_methods(),
+        }
+    }
 }
 
 crate::register_cop!("Lint/SafeNavigationChain", |cfg| {

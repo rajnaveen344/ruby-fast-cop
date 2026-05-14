@@ -119,6 +119,9 @@ impl InterpStringVisitor<'_> {
         let loc = node.location();
         let src = &self.ctx.source[loc.start_offset()..loc.end_offset()];
         // Only handle plain quoted strings (not heredoc, not %q, etc.)
+        if src.len() < 2 {
+            return;
+        }
         let is_single = src.starts_with('\'');
         let is_double = src.starts_with('"');
         if !is_single && !is_double {

@@ -14559,3 +14559,14 @@ offenses = []
 AllowedMethods = ["present?", "blank?", "presence", "try", "try!"]
 ConvertCodeThatCanStartToReturnNil = false
 MaxChainLength = 2
+
+[[tests]]
+name = "does_not_crash_when_rhs_guard_uses_defined"
+source = '''
+def foo
+  if chat_message_subquery.exists? && defined?(Chat::Message)
+    Chat::Message.where(id: chat_message_subquery)
+  end
+end
+'''
+offenses = []

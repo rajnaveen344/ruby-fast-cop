@@ -218,5 +218,24 @@ source = '''
 '''
 offenses = []
 
+[[tests]]
+name = "does_not_crash_on_quoted_string_locations_inside_heredoc_interpolation"
+source = '''
+<<~HTML
+  <script #{type_module ? 'type="module"' : "defer"}></script>
+HTML
+'''
+corrected = '''
+<<~HTML
+  <script #{type_module ? 'type="module"' : 'defer'}></script>
+HTML
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 44
+column_end = 51
+message = "Prefer single-quoted strings inside interpolations."
+
 [tests.config]
 EnforcedStyle = "single_quotes"

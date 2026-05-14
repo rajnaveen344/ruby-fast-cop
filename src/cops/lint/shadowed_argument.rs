@@ -132,7 +132,9 @@ impl<'a> ShadowedArgumentHook<'a> {
             // Shorthand assignments (||=, &&=) always use the argument
             if matches!(
                 assignment.kind,
-                AssignmentKind::OrAssignment | AssignmentKind::AndAssignment
+                AssignmentKind::OperatorAssignment
+                    | AssignmentKind::OrAssignment
+                    | AssignmentKind::AndAssignment
             ) {
                 location_known = false;
                 continue;

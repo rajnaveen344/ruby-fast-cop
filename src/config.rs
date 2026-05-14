@@ -183,7 +183,11 @@ struct RawAllCops {
         deserialize_with = "deserialize_string_or_vec"
     )]
     exclude: Vec<String>,
-    #[serde(rename = "TargetRubyVersion")]
+    #[serde(
+        rename = "TargetRubyVersion",
+        default,
+        deserialize_with = "deserialize_optional_f64"
+    )]
     target_ruby_version: Option<f64>,
     #[serde(rename = "UseCache")]
     use_cache: Option<bool>,
@@ -212,6 +216,32 @@ where
     }
 }
 
+fn deserialize_optional_f64<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum F64Scalar {
+        Float(f64),
+        Int(i64),
+        String(String),
+    }
+
+    let Some(value) = Option::<F64Scalar>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+
+    match value {
+        F64Scalar::Float(value) => Ok(Some(value)),
+        F64Scalar::Int(value) => Ok(Some(value as f64)),
+        F64Scalar::String(value) => value
+            .parse::<f64>()
+            .map(Some)
+            .map_err(serde::de::Error::custom),
+    }
+}
+
 fn yaml_string_or_vec(value: &serde_yaml::Value) -> Vec<String> {
     match value {
         serde_yaml::Value::String(s) => vec![s.clone()],
@@ -221,6 +251,23 @@ fn yaml_string_or_vec(value: &serde_yaml::Value) -> Vec<String> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+fn bundle_show(gem_name: &str, current_dir: &Path) -> Option<PathBuf> {
+    let output = std::process::Command::new("bundle")
+        .arg("show")
+        .arg(gem_name)
+        .current_dir(current_dir)
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    let path_str = String::from_utf8_lossy(&output.stdout);
+    let path = PathBuf::from(path_str.trim());
+    path.exists().then_some(path)
 }
 
 enum EitherIter<L, R> {
@@ -557,24 +604,24 @@ impl Config {
 
     /// Try to find gem using bundler
     fn resolve_gem_via_bundler(&self, gem_name: &str) -> Option<PathBuf> {
+        if let Ok(bundle_gemfile) = std::env::var("BUNDLE_GEMFILE") {
+            let bundle_path = PathBuf::from(bundle_gemfile);
+            let bundle_dir = if bundle_path.is_dir() {
+                bundle_path
+            } else {
+                bundle_path.parent()?.to_path_buf()
+            };
+            if let Some(path) = bundle_show(gem_name, &bundle_dir) {
+                return Some(path);
+            }
+        }
+
         // Find Gemfile.lock in base_dir or parents
         let mut search_dir = self.base_dir.clone();
         loop {
             if search_dir.join("Gemfile.lock").exists() {
-                // Try `bundle show gem_name`
-                if let Ok(output) = std::process::Command::new("bundle")
-                    .arg("show")
-                    .arg(gem_name)
-                    .current_dir(&search_dir)
-                    .output()
-                {
-                    if output.status.success() {
-                        let path_str = String::from_utf8_lossy(&output.stdout);
-                        let path = PathBuf::from(path_str.trim());
-                        if path.exists() {
-                            return Some(path);
-                        }
-                    }
+                if let Some(path) = bundle_show(gem_name, &search_dir) {
+                    return Some(path);
                 }
                 break;
             }
@@ -1429,6 +1476,17 @@ Metrics/BlockLength:
         let block_length = config.cops.get("Metrics/BlockLength").unwrap();
         assert_eq!(block_length.include, vec!["app/**/*.rb"]);
         assert_eq!(block_length.exclude, vec!["spec/**/*"]);
+    }
+
+    #[test]
+    fn test_parse_target_ruby_version_string() {
+        let yaml = r#"
+AllCops:
+  TargetRubyVersion: "3.3"
+"#;
+        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+
+        assert_eq!(config.all_cops.target_ruby_version, Some(3.3));
     }
 
     #[test]
