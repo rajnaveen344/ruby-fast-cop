@@ -738,6 +738,18 @@ impl<'a, 'src> Visit<'src> for Visitor<'a, 'src> {
 
     // ── Symbols ──
     fn visit_symbol_node(&mut self, node: &ruby_prism::SymbolNode<'src>) {
+        // RuboCop scans parser tokens. Ruby label keys (`foo:`) are `tLABEL`,
+        // not `tSYMBOL`, so CheckSymbols must not flag them.
+        let loc = node.location();
+        if self
+            .ctx
+            .source
+            .as_bytes()
+            .get(loc.end_offset().saturating_sub(1))
+            == Some(&b':')
+        {
+            return;
+        }
         if let Some(value_loc) = node.value_loc() {
             self.scan_loc(value_loc, TokenKind::Symbol);
         }

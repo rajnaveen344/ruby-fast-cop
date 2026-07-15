@@ -112,6 +112,11 @@ impl<'a, 'b> V<'a, 'b> {
                 }
             } else {
                 if b == b'#' {
+                    let comment = &self.ctx.source[i..e];
+                    if empty_block_disabling_comment(comment) {
+                        i = e;
+                        continue;
+                    }
                     return true;
                 }
                 if b == b'\'' || b == b'"' {
@@ -123,6 +128,20 @@ impl<'a, 'b> V<'a, 'b> {
         }
         false
     }
+}
+
+fn empty_block_disabling_comment(comment: &str) -> bool {
+    let text = comment.trim_start();
+    if !text.starts_with("# rubocop:disable") && !text.starts_with("# rubocop:todo") {
+        return false;
+    }
+    text.split_whitespace()
+        .skip(1)
+        .flat_map(|part| part.split(','))
+        .any(|part| {
+            let name = part.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '/');
+            name == "all" || name == "Lint/EmptyBlock"
+        })
 }
 
 impl<'a, 'b> Visit<'_> for V<'a, 'b> {

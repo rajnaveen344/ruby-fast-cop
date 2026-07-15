@@ -186,6 +186,23 @@ impl<'a> RescueEnsureVisitor<'a> {
         let do_line = self.ctx.line_of(do_off);
         let call_line = self.ctx.line_of(call_off);
 
+        if self.begin_end_alignment_style.as_deref() == Some("start_of_line")
+            && do_line != call_line
+            && call_node
+                .receiver()
+                .is_some_and(|recv| receiver_chain_has_real_block(&recv))
+        {
+            let line_start = self.ctx.line_start(call_off);
+            let line_text = self.ctx.line_text(call_off);
+            let trimmed = line_text.trim_start();
+            let indent = line_text.len() - trimmed.len();
+            return AlignInfo {
+                col: indent,
+                source: trimmed.trim_end().to_string(),
+                line: call_line,
+            };
+        }
+
         // Check for assignment context on same line
         if let Some(assign) = self.find_assignment_context(call_off) {
             if assign.line == call_line {
@@ -543,6 +560,21 @@ fn extract_assignment_target(s: &str) -> String {
         }
         None => String::new(),
     }
+}
+
+fn receiver_chain_has_real_block(node: &ruby_prism::Node) -> bool {
+    if let Some(call) = node.as_call_node() {
+        if call
+            .block()
+            .is_some_and(|block| matches!(block, ruby_prism::Node::BlockNode { .. }))
+        {
+            return true;
+        }
+        return call
+            .receiver()
+            .is_some_and(|recv| receiver_chain_has_real_block(&recv));
+    }
+    false
 }
 
 crate::register_cop!("Layout/RescueEnsureAlignment", |cfg| {

@@ -225,11 +225,7 @@ fn get_block_arg_name(block: &ruby_prism::BlockNode, source: &str) -> Option<Str
     }
     // First param (before any comma)
     let first = inner.split(',').next()?.trim().to_string();
-    if first.is_empty() {
-        None
-    } else {
-        Some(first)
-    }
+    if first.is_empty() { None } else { Some(first) }
 }
 
 fn block_arg_is_reassigned(body: &str, arg: &str) -> bool {

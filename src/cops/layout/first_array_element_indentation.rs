@@ -1,6 +1,6 @@
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::multiline_element_indentation::{
-    indent_base, EnforcedStyle, IndentBaseType, ParentPairInfo,
+    EnforcedStyle, IndentBaseType, ParentPairInfo, indent_base,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::{Node, Visit};
@@ -267,11 +267,15 @@ fn base_description(t: IndentBaseType) -> &'static str {
 
 fn right_bracket_message(t: IndentBaseType) -> &'static str {
     match t {
-        IndentBaseType::LeftBraceOrBracket => "Indent the right bracket the same as the left bracket.",
+        IndentBaseType::LeftBraceOrBracket => {
+            "Indent the right bracket the same as the left bracket."
+        }
         IndentBaseType::FirstColumnAfterLeftParenthesis => {
             "Indent the right bracket the same as the first position after the preceding left parenthesis."
         }
-        IndentBaseType::ParentHashKey => "Indent the right bracket the same as the parent hash key.",
+        IndentBaseType::ParentHashKey => {
+            "Indent the right bracket the same as the parent hash key."
+        }
         IndentBaseType::StartOfLine => {
             "Indent the right bracket the same as the start of the line where the left bracket is."
         }
@@ -325,6 +329,18 @@ impl<'a> Visit<'_> for Visitor<'a> {
         if has_parens {
             self.parent_call_parens.pop();
         }
+    }
+
+    fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
+        let old = self.parent_pair.take();
+        ruby_prism::visit_block_node(self, node);
+        self.parent_pair = old;
+    }
+
+    fn visit_lambda_node(&mut self, node: &ruby_prism::LambdaNode) {
+        let old = self.parent_pair.take();
+        ruby_prism::visit_lambda_node(self, node);
+        self.parent_pair = old;
     }
 
     fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode) {

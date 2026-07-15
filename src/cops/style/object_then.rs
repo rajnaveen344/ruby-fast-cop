@@ -86,9 +86,10 @@ impl Cop for ObjectThen {
             preferred.to_string()
         };
         let msg = format!("Prefer `{}` over `{}`.", preferred, method);
-        vec![ctx
-            .offense_with_range(self.name(), &msg, Severity::Convention, start, end)
-            .with_correction(Correction::replace(start, end, replacement))]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, Severity::Convention, start, end)
+                .with_correction(Correction::replace(start, end, replacement)),
+        ]
     }
 }
 

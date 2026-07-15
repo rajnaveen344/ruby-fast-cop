@@ -162,9 +162,10 @@ impl Cop for RedundantFetchBlock {
 
         let correction = Correction::replace(method_start, call_end, new_call);
 
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), method_start, call_end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), method_start, call_end)
+                .with_correction(correction),
+        ]
     }
 }
 

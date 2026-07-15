@@ -79,9 +79,9 @@ Style/Documentation:
 
 ## Cop Coverage
 
-RuboCop (v1.85.0) has **606 user-facing cops** across 9 departments. We have **606 TOML test fixtures** — one per cop — with **28,075 test cases** extracted from RuboCop's own RSpec suite.
+RuboCop (v1.85.0) has **606 user-facing cops** across 9 departments. All **606 cops are implemented**, backed by one TOML fixture per cop and **28,240 test cases** extracted from RuboCop's RSpec suite. Three upstream-pending cases are skipped; the remaining 28,237 pass. See [COPS.md](COPS.md) for the coverage matrix.
 
-### Implemented Cops (74 of 606 — all passing)
+### Selected implemented cops
 
 | Cop                                        | Tests | Status  |
 | ------------------------------------------ | ----- | ------- |
@@ -364,12 +364,12 @@ cargo run --bin fixture_stats
 
 ### Medium Priority
 
-- [ ] **JSON formatter** - `-f json` for CI integration
-- [ ] **`--only` / `--except` flags** - Filter cops at runtime
+- [x] **JSON formatter** - `-f json` for CI integration
+- [x] **`--only` / `--except` flags** - Filter cops at runtime
 
 ### Low Priority
 
-- [ ] **Emacs formatter** - `-f emacs` output format
+- [x] **Emacs formatter** - `-f emacs` output format
 - [ ] **DisplayStyleGuide** - Show style guide URLs in offense messages
 - [ ] **Cache** - Probably not needed (already fast enough)
 
@@ -382,15 +382,15 @@ cargo run --bin fixture_stats
 
 | Feature          | RuboCop         | ruby-fast-cop           |
 | ---------------- | --------------- | ----------------------- |
-| Performance      | Baseline        | 50-100x faster (target) |
-| Cop count        | 606             | 97 implemented          |
-| Test coverage    | ~28k test cases | 606 fixtures (1:1)      |
-| Custom Ruby cops | Yes             | No                      |
-| .rubocop.yml     | Yes             | Yes                     |
-| Auto-correct     | Yes             | Yes (24 of 74 cops)     |
-| Library API      | Limited         | Yes                     |
-| inherit_from     | Yes             | Yes                     |
-| inherit_gem      | Yes             | Yes                     |
+| Performance      | Baseline        | Benchmark suite not yet published |
+| Cop count        | 606             | 606 implemented                  |
+| Test coverage    | ~28k test cases | 606 fixtures; 28,237 cases pass  |
+| Custom Ruby cops | Yes             | No                               |
+| .rubocop.yml     | Yes             | Core config compatible           |
+| Auto-correct     | Yes             | 11,232/11,232 fixture corrections |
+| Library API      | Limited         | Yes                              |
+| inherit_from     | Yes             | Yes                              |
+| inherit_gem      | Yes             | Yes                              |
 
 ## License
 

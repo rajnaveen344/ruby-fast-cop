@@ -100,7 +100,7 @@ impl<'a> HVisitor<'a> {
             chosen = Some(cur.clone());
         } else {
             prev_range = (cur.id, cur.id + 1); // identity-ish; replaced below
-                                               // Better: prev's full extent. Use cur's location range:
+            // Better: prev's full extent. Use cur's location range:
             let n_loc = node.location();
             prev_range = (n_loc.start_offset(), n_loc.end_offset());
             for frame in self.stack.iter().rev() {
@@ -296,11 +296,7 @@ fn parse_delimiter(opening: &str) -> Option<String> {
             .take_while(|c| c.is_alphanumeric() || *c == '_')
             .collect()
     };
-    if d.is_empty() {
-        None
-    } else {
-        Some(d)
-    }
+    if d.is_empty() { None } else { Some(d) }
 }
 
 fn find_terminator_line(source: &str, after_offset: usize, delim: &str) -> Option<usize> {

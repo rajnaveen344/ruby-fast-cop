@@ -362,7 +362,7 @@ fn check_source(
         1
     };
     let target_line_1indexed = line_no + offset; // line index (1-indexed) of the reported source_range
-                                                 // source_range(buffer, line, 0) — zero-width at col 0 of that line.
+    // source_range(buffer, line, 0) — zero-width at col 0 of that line.
 
     let byte_offset = line_byte_offset(source, target_line_1indexed);
     let loc = Location::from_offsets(source, byte_offset, byte_offset);

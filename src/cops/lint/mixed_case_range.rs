@@ -37,18 +37,10 @@ impl Cop for MixedCaseRange {
 /// Examples: A-z → A-Za-z, Z-a → Za, G-f → G-Za-f, A-b → A-Za-b
 fn split_range(la: u8, lb: u8) -> String {
     fn class_end(c: u8) -> u8 {
-        if c.is_ascii_uppercase() {
-            b'Z'
-        } else {
-            b'z'
-        }
+        if c.is_ascii_uppercase() { b'Z' } else { b'z' }
     }
     fn class_begin(c: u8) -> u8 {
-        if c.is_ascii_uppercase() {
-            b'A'
-        } else {
-            b'a'
-        }
+        if c.is_ascii_uppercase() { b'A' } else { b'a' }
     }
 
     let upper_end = class_end(la);

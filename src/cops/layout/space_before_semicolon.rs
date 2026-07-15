@@ -42,15 +42,34 @@ impl Cop for SpaceBeforeSemicolon {
         let bytes = source.as_bytes();
         let len = bytes.len();
         let mut i = 0;
-
-        // Track state to skip string contents
-        // Simple approach: scan for ';' preceded by spaces on same line
-        // Skip string/comment content via brace/string tracking is complex,
-        // so use the same approach as RuboCop's token-based SpaceBeforePunctuation:
-        // detect runs of whitespace immediately before ';' on same line.
+        let mut in_single = false;
+        let mut in_double = false;
+        let mut in_comment = false;
 
         while i < len {
+            match bytes[i] {
+                b'\n' => {
+                    in_comment = false;
+                }
+                b'#' if !in_single && !in_double => {
+                    in_comment = true;
+                }
+                b'\'' if !in_double && !in_comment => {
+                    in_single = !in_single;
+                }
+                b'"' if !in_single && !in_comment => {
+                    in_double = !in_double;
+                }
+                b'\\' if in_single || in_double => {
+                    i += 1;
+                }
+                _ => {}
+            }
             if bytes[i] == b';' {
+                if in_single || in_double || in_comment {
+                    i += 1;
+                    continue;
+                }
                 // Is there whitespace before this ';' on the same line?
                 if i > 0 {
                     let mut j = i - 1;

@@ -8,7 +8,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::preceding_following_alignment::{
-    aligned_with_something, AlignRange, AlignmentIndex,
+    AlignRange, AlignmentIndex, aligned_with_something,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::Visit;
@@ -443,11 +443,7 @@ fn string_content_range(
         Some(c) => c.start_offset(),
         None => full.end_offset(),
     };
-    if e > s {
-        Some((s, e))
-    } else {
-        None
-    }
+    if e > s { Some((s, e)) } else { None }
 }
 
 // ── Token-pair pass ──

@@ -230,11 +230,7 @@ impl Cop for SelectByKind {
         };
 
         let replacement = if is_select_family(m) {
-            if negated {
-                "grep_v"
-            } else {
-                "grep"
-            }
+            if negated { "grep_v" } else { "grep" }
         } else if negated {
             "grep"
         } else {

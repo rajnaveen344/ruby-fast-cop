@@ -30,8 +30,7 @@ impl ArgumentAlignment {
 }
 
 const ALIGN_MSG: &str = "Align the arguments of a method call if they span more than one line.";
-const FIXED_MSG: &str =
-    "Use one level of indentation for arguments following the first line of a multi-line method call.";
+const FIXED_MSG: &str = "Use one level of indentation for arguments following the first line of a multi-line method call.";
 
 impl Cop for ArgumentAlignment {
     fn name(&self) -> &'static str {

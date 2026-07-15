@@ -91,13 +91,14 @@ impl Cop for RedundantArrayConstructor {
                 let off_end = sel.end_offset();
                 let array_src = &ctx.source
                     [array_node.location().start_offset()..array_node.location().end_offset()];
-                vec![ctx
-                    .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                    .with_correction(Correction::replace(
-                        call_start,
-                        call_end,
-                        array_src.to_string(),
-                    ))]
+                vec![
+                    ctx.offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
+                        .with_correction(Correction::replace(
+                            call_start,
+                            call_end,
+                            array_src.to_string(),
+                        )),
+                ]
             }
             "[]" => {
                 // Array[...] - any number of args, including zero
@@ -123,13 +124,14 @@ impl Cop for RedundantArrayConstructor {
                 // to call end.
                 let repl_start = sel.start_offset();
                 let replacement = &ctx.source[repl_start..call_end];
-                vec![ctx
-                    .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                    .with_correction(Correction::replace(
-                        call_start,
-                        call_end,
-                        replacement.to_string(),
-                    ))]
+                vec![
+                    ctx.offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
+                        .with_correction(Correction::replace(
+                            call_start,
+                            call_end,
+                            replacement.to_string(),
+                        )),
+                ]
             }
             "Array" => {
                 // Array(array_literal) - Kernel#Array, no receiver
@@ -151,13 +153,14 @@ impl Cop for RedundantArrayConstructor {
                 let off_end = sel.end_offset();
                 let array_src = &ctx.source
                     [array_node.location().start_offset()..array_node.location().end_offset()];
-                vec![ctx
-                    .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                    .with_correction(Correction::replace(
-                        call_start,
-                        call_end,
-                        array_src.to_string(),
-                    ))]
+                vec![
+                    ctx.offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
+                        .with_correction(Correction::replace(
+                            call_start,
+                            call_end,
+                            array_src.to_string(),
+                        )),
+                ]
             }
             _ => vec![],
         }

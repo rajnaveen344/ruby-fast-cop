@@ -67,9 +67,10 @@ impl Cop for ArrayJoin {
         }
         let node_end = node.location().end_offset();
         let correction = Correction::replace(repl_start, node_end, format!(".join({})", arg_src));
-        vec![ctx
-            .offense(self.name(), MSG, self.severity(), &sel)
-            .with_correction(correction)]
+        vec![
+            ctx.offense(self.name(), MSG, self.severity(), &sel)
+                .with_correction(correction),
+        ]
     }
 }
 

@@ -311,6 +311,9 @@ fn sym_name(node: &Node) -> Option<String> {
 }
 
 fn lvar_name(node: &Node) -> Option<String> {
+    if let Some(implicit) = node.as_implicit_node() {
+        return lvar_name(&implicit.value());
+    }
     let lv = node.as_local_variable_read_node()?;
     Some(String::from_utf8_lossy(lv.name().as_slice()).into_owned())
 }

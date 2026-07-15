@@ -48,10 +48,7 @@ struct OverallStats {
 
 /// Find all TOML test fixture files
 fn discover_test_files() -> Vec<PathBuf> {
-    let pattern = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/**/*.toml"
-    );
+    let pattern = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/**/*.toml");
 
     let mut files: Vec<PathBuf> = glob(pattern)
         .expect("Failed to read glob pattern")
@@ -66,7 +63,8 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
 
     let verbose = args.contains(&"--verbose".to_string()) || args.contains(&"-v".to_string());
-    let department_filter = args.iter()
+    let department_filter = args
+        .iter()
         .position(|a| a == "--department" || a == "-d")
         .and_then(|i| args.get(i + 1))
         .map(|s| s.to_lowercase());
@@ -109,7 +107,9 @@ fn main() {
             overall.unimplemented_cops += 1;
         }
 
-        let dept_stats = by_department.entry(test_file.department.clone()).or_default();
+        let dept_stats = by_department
+            .entry(test_file.department.clone())
+            .or_default();
         dept_stats.total_files += 1;
         if test_file.implemented {
             dept_stats.implemented_cops += 1;
@@ -136,8 +136,14 @@ fn main() {
     println!("Overall Summary");
     println!("───────────────────────────────────────────────────────────────");
     println!("  Total fixture files:        {:>6}", overall.total_files);
-    println!("  Implemented cops:           {:>6}", overall.implemented_cops);
-    println!("  Unimplemented cops:         {:>6}", overall.unimplemented_cops);
+    println!(
+        "  Implemented cops:           {:>6}",
+        overall.implemented_cops
+    );
+    println!(
+        "  Unimplemented cops:         {:>6}",
+        overall.unimplemented_cops
+    );
     println!();
     println!("  Total test cases:           {:>6}", overall.total_tests);
     println!();
@@ -145,35 +151,32 @@ fn main() {
     // Print by department
     println!("By Department");
     println!("───────────────────────────────────────────────────────────────");
-    println!("{:<20} {:>6} {:>6} {:>10}",
-        "Department", "Cops", "Tests", "Implemented");
+    println!(
+        "{:<20} {:>6} {:>6} {:>10}",
+        "Department", "Cops", "Tests", "Implemented"
+    );
     println!("{}", "─".repeat(50));
 
     for (dept, stats) in &by_department {
-        println!("{:<20} {:>6} {:>6} {:>10}",
-            dept,
-            stats.total_files,
-            stats.total_tests,
-            stats.implemented_cops);
+        println!(
+            "{:<20} {:>6} {:>6} {:>10}",
+            dept, stats.total_files, stats.total_tests, stats.implemented_cops
+        );
     }
     println!();
 
     // Print implemented cops detail
     println!("Implemented Cops");
     println!("───────────────────────────────────────────────────────────────");
-    let implemented: Vec<_> = by_cop.iter()
-        .filter(|(_, s)| s.implemented)
-        .collect();
+    let implemented: Vec<_> = by_cop.iter().filter(|(_, s)| s.implemented).collect();
 
     if implemented.is_empty() {
         println!("  (none)");
     } else {
-        println!("{:<35} {:>6}",
-            "Cop", "Tests");
+        println!("{:<35} {:>6}", "Cop", "Tests");
         println!("{}", "─".repeat(45));
         for (cop, stats) in &implemented {
-            println!("{:<35} {:>6}",
-                cop, stats.total_tests);
+            println!("{:<35} {:>6}", cop, stats.total_tests);
         }
     }
     println!();
@@ -186,12 +189,10 @@ fn main() {
         let mut cops_by_tests: Vec<_> = by_cop.iter().collect();
         cops_by_tests.sort_by(|a, b| b.1.total_tests.cmp(&a.1.total_tests));
 
-        println!("{:<40} {:>6}",
-            "Cop", "Tests");
+        println!("{:<40} {:>6}", "Cop", "Tests");
         println!("{}", "─".repeat(50));
         for (cop, stats) in cops_by_tests.iter().take(20) {
-            println!("{:<40} {:>6}",
-                cop, stats.total_tests);
+            println!("{:<40} {:>6}", cop, stats.total_tests);
         }
         println!();
     }

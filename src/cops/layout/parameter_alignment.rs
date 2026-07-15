@@ -30,8 +30,7 @@ impl ParameterAlignment {
 
 const ALIGN_MSG: &str =
     "Align the parameters of a method definition if they span more than one line.";
-const FIXED_MSG: &str =
-    "Use one level of indentation for parameters following the first line of a multi-line method definition.";
+const FIXED_MSG: &str = "Use one level of indentation for parameters following the first line of a multi-line method definition.";
 
 impl Cop for ParameterAlignment {
     fn name(&self) -> &'static str {

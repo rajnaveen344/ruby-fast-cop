@@ -49,6 +49,20 @@ message = "This loop will have at most one iteration."
 AllowedPatterns = ["(?-mix:(exactly|at_least|at_most)\\(\\d+\\)\\.times)"]
 
 [[tests]]
+name = "registers_each_batch_with_unconditional_break"
+source = '''
+relation.each_batch(of: batch_size) do |batch|
+  break
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 46
+message = "This loop will have at most one iteration."
+
+[[tests]]
 name = "rubocopcoplintunreachableloop_does_not_register_an_offense_when_branch_includes_continue_statement_preceding_break_statement"
 source = '''
 while x > 0

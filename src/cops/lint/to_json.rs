@@ -42,15 +42,16 @@ impl Cop for ToJSON {
         // Correction: insert (*_args) after the method name
         let correction = Correction::insert(offense_end, "(*_args)".to_string());
 
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 "Lint/ToJSON",
                 "`#to_json` requires an optional argument to be parsable via JSON.generate(obj).",
                 Severity::Warning,
                 offense_start,
                 offense_end,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

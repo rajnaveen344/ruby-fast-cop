@@ -91,9 +91,10 @@ impl Cop for StderrPuts {
 
         let correction = Correction::replace(recv_start, call_end, corrected);
 
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), recv_start, offense_end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), recv_start, offense_end)
+                .with_correction(correction),
+        ]
     }
 }
 

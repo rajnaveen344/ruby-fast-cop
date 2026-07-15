@@ -7,7 +7,7 @@
 //!   cargo run --bin ast -- --no-source 'x + 1'   # omit source snippets
 //!   cargo run --bin ast -- --loc 'x.foo'           # include byte offsets + 1-based line:col
 
-use ruby_prism::{parse, Node, Visit};
+use ruby_prism::{Node, Visit, parse};
 use std::fs;
 use std::io::{self, Read};
 use std::process::ExitCode;
@@ -27,9 +27,15 @@ fn main() -> ExitCode {
             "--loc" => show_loc = true,
             "--stdin" => from_stdin = true,
             "--file" | "-f" => from_file = iter.next(),
-            "--help" | "-h" => { print_help(); return ExitCode::SUCCESS; }
+            "--help" | "-h" => {
+                print_help();
+                return ExitCode::SUCCESS;
+            }
             _ => {
-                if a.starts_with("--") { eprintln!("unknown flag: {}", a); return ExitCode::from(2); }
+                if a.starts_with("--") {
+                    eprintln!("unknown flag: {}", a);
+                    return ExitCode::from(2);
+                }
                 positional = Some(a);
             }
         }
@@ -37,12 +43,17 @@ fn main() -> ExitCode {
 
     let source: Vec<u8> = if from_stdin {
         let mut buf = Vec::new();
-        if io::stdin().read_to_end(&mut buf).is_err() { return ExitCode::from(2); }
+        if io::stdin().read_to_end(&mut buf).is_err() {
+            return ExitCode::from(2);
+        }
         buf
     } else if let Some(path) = from_file {
         match fs::read(&path) {
             Ok(b) => b,
-            Err(e) => { eprintln!("read {}: {}", path, e); return ExitCode::from(2); }
+            Err(e) => {
+                eprintln!("read {}: {}", path, e);
+                return ExitCode::from(2);
+            }
         }
     } else if let Some(s) = positional {
         s.into_bytes()
@@ -53,7 +64,13 @@ fn main() -> ExitCode {
 
     let result = parse(&source);
     let line_starts = compute_line_starts(&source);
-    let mut dumper = Dumper { src: &source, depth: 0, show_source, show_loc, line_starts };
+    let mut dumper = Dumper {
+        src: &source,
+        depth: 0,
+        show_source,
+        show_loc,
+        line_starts,
+    };
     dumper.visit(&result.node());
 
     for err in result.errors() {
@@ -91,7 +108,9 @@ struct Dumper<'a> {
 }
 
 impl Dumper<'_> {
-    fn print_indent(&self) { print!("{}", "  ".repeat(self.depth)); }
+    fn print_indent(&self) {
+        print!("{}", "  ".repeat(self.depth));
+    }
 
     fn snippet(&self, start: usize, end: usize) -> String {
         let bytes = &self.src[start..end.min(self.src.len())];
@@ -107,7 +126,9 @@ impl Dumper<'_> {
 
     fn node_kind(node: &Node) -> String {
         let dbg = format!("{node:?}");
-        let end = dbg.find(|c: char| c == '(' || c == '{' || c == ' ').unwrap_or(dbg.len());
+        let end = dbg
+            .find(|c: char| c == '(' || c == '{' || c == ' ')
+            .unwrap_or(dbg.len());
         let raw = &dbg[..end];
         let trimmed = raw.strip_suffix("Node").unwrap_or(raw);
         to_snake(trimmed)
@@ -139,7 +160,11 @@ impl Dumper<'_> {
         let loc = node.location();
         let start = loc.start_offset();
         let end = loc.end_offset();
-        let loc_str = if self.show_loc { self.fmt_loc(start, end) } else { String::new() };
+        let loc_str = if self.show_loc {
+            self.fmt_loc(start, end)
+        } else {
+            String::new()
+        };
         let snip_str = if self.show_source {
             format!(" `{}`", self.snippet(start, end))
         } else {
@@ -173,7 +198,9 @@ impl<'pr> Visit<'pr> for Dumper<'_> {
 fn compute_line_starts(src: &[u8]) -> Vec<usize> {
     let mut starts = vec![0usize];
     for (i, b) in src.iter().enumerate() {
-        if *b == b'\n' { starts.push(i + 1); }
+        if *b == b'\n' {
+            starts.push(i + 1);
+        }
     }
     starts
 }
@@ -182,7 +209,9 @@ fn to_snake(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 4);
     for (i, c) in s.chars().enumerate() {
         if c.is_uppercase() {
-            if i > 0 { out.push('_'); }
+            if i > 0 {
+                out.push('_');
+            }
             out.extend(c.to_lowercase());
         } else {
             out.push(c);

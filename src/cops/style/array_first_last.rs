@@ -91,9 +91,10 @@ impl Cop for ArrayFirstLast {
             // arr[0] → arr.first  — replace from '[' through end
             Correction::replace(msg_loc.start_offset(), node_end, format!(".{}", preferred))
         };
-        vec![ctx
-            .offense_with_range(self.name(), &message, self.severity(), start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), &message, self.severity(), start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

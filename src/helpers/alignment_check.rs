@@ -97,11 +97,7 @@ fn char_width(c: char) -> usize {
         0x20000..=0x2FFFD |
         0x30000..=0x3FFFD
     );
-    if wide {
-        2
-    } else {
-        1
-    }
+    if wide { 2 } else { 1 }
 }
 
 /// Indentation (0-indexed byte column of first non-ws) of the line containing `offset`.

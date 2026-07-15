@@ -48,9 +48,10 @@ impl Cop for StringChars {
         let end = node.location().end_offset();
         let current = &ctx.source[start..end];
         let msg = format!("Use `chars` instead of `{}`.", current);
-        vec![ctx
-            .offense_with_range(self.name(), &msg, Severity::Convention, start, end)
-            .with_correction(Correction::replace(start, end, "chars".to_string()))]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, Severity::Convention, start, end)
+                .with_correction(Correction::replace(start, end, "chars".to_string())),
+        ]
     }
 }
 

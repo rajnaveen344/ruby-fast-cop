@@ -4,8 +4,7 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
 use ruby_prism::Node;
 
-const MSG_INVALID: &str =
-    "Format string is invalid because formatting sequence types (numbered, named or unnumbered) are mixed.";
+const MSG_INVALID: &str = "Format string is invalid because formatting sequence types (numbered, named or unnumbered) are mixed.";
 
 #[derive(Default)]
 pub struct FormatParameterMismatch;
@@ -366,8 +365,8 @@ fn parse_format_sequences(source: &str) -> Result<Vec<FormatSeq>, ()> {
                     let num_str = std::str::from_utf8(&bytes[digit_start..i]).unwrap_or("0");
                     let num: usize = num_str.parse().unwrap_or(0);
                     i += 1; // skip $
-                            // This is a numbered format sequence - parse remaining
-                            // Skip flags again after number
+                    // This is a numbered format sequence - parse remaining
+                    // Skip flags again after number
                     while i < len && matches!(bytes[i], b'#' | b'0' | b'-' | b'+' | b' ') {
                         i += 1;
                     }

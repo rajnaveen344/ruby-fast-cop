@@ -177,9 +177,10 @@ impl Cop for RedundantInitialize {
 
         let correction = Correction::delete(start, end);
 
-        vec![ctx
-            .offense_with_range(self.name(), msg, Severity::Convention, start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), msg, Severity::Convention, start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

@@ -392,11 +392,7 @@ impl<'a> BlockVisitor<'a> {
     ) -> bool {
         if multiline {
             let chained = self.is_chained(call, block);
-            if chained {
-                braces
-            } else {
-                !braces
-            }
+            if chained { braces } else { !braces }
         } else {
             braces
         }
@@ -860,11 +856,7 @@ impl<'a> BlockVisitor<'a> {
         while i < src.len() && (src[i] == b' ' || src[i] == b'\t') {
             i += 1;
         }
-        if i < src.len() {
-            Some(i)
-        } else {
-            None
-        }
+        if i < src.len() { Some(i) } else { None }
     }
 }
 

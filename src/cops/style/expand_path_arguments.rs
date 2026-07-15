@@ -115,11 +115,7 @@ impl ExpandPathArguments {
         };
 
         let new_default_dir = if d <= 1 {
-            if d == 0 {
-                "__FILE__"
-            } else {
-                "__dir__"
-            }
+            if d == 0 { "__FILE__" } else { "__dir__" }
         } else {
             "__dir__"
         };

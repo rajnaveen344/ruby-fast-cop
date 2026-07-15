@@ -74,7 +74,7 @@ fn build_merge_correction(
     let mut rest = line;
     while let Some(pos) = rest.find("# rubocop:") {
         rest = &rest[pos + 2..]; // skip "# "
-                                 // Skip "rubocop:disable " or "rubocop:todo "
+        // Skip "rubocop:disable " or "rubocop:todo "
         if let Some(after) = rest
             .strip_prefix("rubocop:disable ")
             .or_else(|| rest.strip_prefix("rubocop:todo "))

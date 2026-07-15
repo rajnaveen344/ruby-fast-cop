@@ -178,11 +178,7 @@ impl OperatorIndex {
                     col += 1;
                 }
                 line_comment.push(start + col < end && bytes[start + col] == b'#');
-                if start + col >= end {
-                    None
-                } else {
-                    Some(col)
-                }
+                if start + col >= end { None } else { Some(col) }
             })
             .collect();
         Self {

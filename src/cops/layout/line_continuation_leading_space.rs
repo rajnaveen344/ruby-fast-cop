@@ -151,7 +151,7 @@ impl<'a> Visitor<'a> {
         }
         // ending = the matched `'\s*\\\n` portion: length = 1 (quote) + ws + 2 ('\\\n')
         let ending_len = ending_len + 1; // include the quote
-                                         // Now count trailing whitespace BEFORE the quote (inside the string).
+        // Now count trailing whitespace BEFORE the quote (inside the string).
         let quote_pos = p - 1;
         let mut ws_end = quote_pos;
         let mut ws_start = ws_end;
@@ -222,7 +222,7 @@ impl<'a> Visitor<'a> {
             return;
         }
         let beginning_len = i + 1; // ws + quote
-                                   // Now count whitespace inside the string after the opening quote.
+        // Now count whitespace inside the string after the opening quote.
         let mut ws_start = beginning_len;
         let mut ws_end = ws_start;
         while ws_end < bytes.len() && (bytes[ws_end] == b' ' || bytes[ws_end] == b'\t') {

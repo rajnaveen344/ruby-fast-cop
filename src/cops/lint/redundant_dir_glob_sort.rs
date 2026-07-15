@@ -109,9 +109,10 @@ impl Cop for RedundantDirGlobSort {
         let edit_start = dot_loc.map(|l| l.start_offset()).unwrap_or(sel_start);
         let correction = Correction::delete(edit_start, sel_end);
 
-        vec![ctx
-            .offense_with_range(self.name(), MSG, self.severity(), sel_start, sel_end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, self.severity(), sel_start, sel_end)
+                .with_correction(correction),
+        ]
     }
 }
 

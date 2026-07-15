@@ -55,6 +55,11 @@ impl Cop for EmptyComment {
         let source = ctx.source;
         let lines: Vec<&str> = source.split('\n').collect();
         let n = lines.len();
+        let parsed = ruby_prism::parse(ctx.source.as_bytes());
+        let comment_starts: std::collections::HashSet<usize> = parsed
+            .comments()
+            .map(|comment| comment.location().start_offset())
+            .collect();
 
         // Parse lines: find comment positions per line
         // Each line: find if it has a '#' comment and whether it's empty/border
@@ -116,6 +121,16 @@ impl Cop for EmptyComment {
                 continue;
             }
             let hash_col = hash_col.unwrap();
+            if !comment_starts.contains(&(line_start + hash_col)) {
+                line_infos.push(LineInfo {
+                    kind: LineKind::Code,
+                    comment_start: 0,
+                    comment_end: 0,
+                    comment_text: "",
+                    line_byte_start: line_start,
+                });
+                continue;
+            }
             let comment_text = &line[hash_col..];
             let comment_abs_start = line_start + hash_col;
             let comment_abs_end = line_start + line.len();

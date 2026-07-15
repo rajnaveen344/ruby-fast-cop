@@ -98,9 +98,10 @@ impl Cop for YAMLFileRead {
         };
         let start = msg_loc.start_offset();
         let end = node.location().end_offset();
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), start, end)
-            .with_correction(Correction::replace(start, end, prefer))]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+                .with_correction(Correction::replace(start, end, prefer)),
+        ]
     }
 }
 

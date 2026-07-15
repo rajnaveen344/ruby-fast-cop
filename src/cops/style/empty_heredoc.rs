@@ -24,11 +24,7 @@ impl EmptyHeredoc {
     }
 
     fn preferred(&self) -> &'static str {
-        if self.double_quotes {
-            "\"\""
-        } else {
-            "''"
-        }
+        if self.double_quotes { "\"\"" } else { "''" }
     }
 }
 
@@ -103,9 +99,10 @@ impl Cop for EmptyHeredoc {
                 replacement: String::new(),
             },
         ];
-        vec![ctx
-            .offense_with_range(self.name(), MSG, self.severity(), start, end)
-            .with_correction(Correction { edits })]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, self.severity(), start, end)
+                .with_correction(Correction { edits }),
+        ]
     }
 }
 

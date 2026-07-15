@@ -167,6 +167,9 @@ struct RedundantSelfVisitor<'a> {
     temp_names: Vec<HashSet<String>>,
     /// Temporary names that must not be treated as local clashes.
     shadowed_names: Vec<HashSet<String>>,
+    /// RuboCop records self op-assignment LHS sends in @allowed_send_nodes.
+    /// parser Node equality is structural, so later identical self.foo sends are allowed too.
+    allowed_self_methods: HashSet<String>,
     /// Track whether we're inside a block with no explicit params (for `self.it` check)
     block_no_params_depth: usize,
 }
@@ -181,6 +184,7 @@ impl<'a> RedundantSelfVisitor<'a> {
             }],
             temp_names: Vec::new(),
             shadowed_names: Vec::new(),
+            allowed_self_methods: HashSet::new(),
             block_no_params_depth: 0,
         }
     }
@@ -347,6 +351,10 @@ impl<'a> RedundantSelfVisitor<'a> {
 
         // Check if method name clashes with a local variable/argument
         if self.name_clashes(&method_name) {
+            return;
+        }
+
+        if self.allowed_self_methods.contains(method_name.as_ref()) {
             return;
         }
 
@@ -675,6 +683,7 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         ruby_prism::visit_call_or_write_node(self, node);
         if matches!(node.receiver(), Some(Node::SelfNode { .. })) {
             let name = String::from_utf8_lossy(node.read_name().as_slice()).to_string();
+            self.allowed_self_methods.insert(name.clone());
             self.add_name(&name);
         }
     }
@@ -683,6 +692,7 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         ruby_prism::visit_call_and_write_node(self, node);
         if matches!(node.receiver(), Some(Node::SelfNode { .. })) {
             let name = String::from_utf8_lossy(node.read_name().as_slice()).to_string();
+            self.allowed_self_methods.insert(name.clone());
             self.add_name(&name);
         }
     }
@@ -691,6 +701,7 @@ impl Visit<'_> for RedundantSelfVisitor<'_> {
         ruby_prism::visit_call_operator_write_node(self, node);
         if matches!(node.receiver(), Some(Node::SelfNode { .. })) {
             let name = String::from_utf8_lossy(node.read_name().as_slice()).to_string();
+            self.allowed_self_methods.insert(name.clone());
             self.add_name(&name);
         }
     }

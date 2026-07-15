@@ -252,17 +252,9 @@ impl Cop for SelectByRange {
         };
 
         let replacement_method = if is_select_family(m) || is_find_family(m) {
-            if negated {
-                "grep_v"
-            } else {
-                "grep"
-            }
+            if negated { "grep_v" } else { "grep" }
         } else {
-            if negated {
-                "grep"
-            } else {
-                "grep_v"
-            }
+            if negated { "grep" } else { "grep_v" }
         };
         let suffix = if is_find_family(m) { ".first" } else { "" };
 

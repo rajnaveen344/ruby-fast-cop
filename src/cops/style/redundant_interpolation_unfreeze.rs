@@ -93,9 +93,10 @@ impl Cop for RedundantInterpolationUnfreeze {
             let off_start = sel.start_offset();
             let off_end = sel.end_offset();
 
-            return vec![ctx
-                .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                .with_correction(Correction::replace(call_start, call_end, recv_src))];
+            return vec![
+                ctx.offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
+                    .with_correction(Correction::replace(call_start, call_end, recv_src)),
+            ];
         }
 
         // Case 2: String.new(dstr)
@@ -129,9 +130,10 @@ impl Cop for RedundantInterpolationUnfreeze {
             let off_start = call_start;
             let off_end = sel.end_offset();
 
-            return vec![ctx
-                .offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
-                .with_correction(Correction::replace(call_start, call_end, dstr_src))];
+            return vec![
+                ctx.offense_with_range(self.name(), MSG, self.severity(), off_start, off_end)
+                    .with_correction(Correction::replace(call_start, call_end, dstr_src)),
+            ];
         }
 
         vec![]

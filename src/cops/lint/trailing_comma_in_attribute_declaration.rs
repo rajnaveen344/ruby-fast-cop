@@ -70,15 +70,16 @@ impl Cop for TrailingCommaInAttributeDeclaration {
         // Correction: remove the comma
         let correction = Correction::delete(comma_start, comma_end);
 
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 "Lint/TrailingCommaInAttributeDeclaration",
                 MSG,
                 Severity::Warning,
                 comma_start,
                 comma_end,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

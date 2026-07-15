@@ -52,9 +52,10 @@ impl Cop for ClassCheck {
         };
         let correction =
             Correction::replace(sel.start_offset(), sel.end_offset(), prefer.to_string());
-        vec![ctx
-            .offense(self.name(), &msg, self.severity(), &sel)
-            .with_correction(correction)]
+        vec![
+            ctx.offense(self.name(), &msg, self.severity(), &sel)
+                .with_correction(correction),
+        ]
     }
 }
 

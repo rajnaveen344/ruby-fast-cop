@@ -895,7 +895,9 @@ fn head_is_assignment_to_condition(
     let assigned_var = extract_assignment_target(head_src);
     if let Some(var_name) = assigned_var {
         let cond_vars = extract_condition_variables(&if_node.predicate(), ctx);
-        return cond_vars.iter().any(|cv| cv == &var_name);
+        return cond_vars
+            .iter()
+            .any(|cv| cv == &var_name || condition_uses_var(cv, &var_name));
     }
     false
 }

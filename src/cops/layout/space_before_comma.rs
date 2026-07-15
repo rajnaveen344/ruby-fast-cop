@@ -3,6 +3,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
+use regex::Regex;
 
 #[derive(Default)]
 pub struct SpaceBeforeComma;
@@ -22,6 +23,7 @@ impl Cop for SpaceBeforeComma {
         let source = ctx.source;
         let bytes = source.as_bytes();
         let mut offenses = Vec::new();
+        let heredoc_ranges = heredoc_body_ranges(source);
 
         // Track if we're inside a string or comment to avoid false positives
         // Simple scan: find sequences of spaces/tabs followed by comma
@@ -74,6 +76,10 @@ impl Cop for SpaceBeforeComma {
             }
 
             if b == b',' && in_string_depth == 0 {
+                if heredoc_ranges.iter().any(|(s, e)| i >= *s && i < *e) {
+                    i += 1;
+                    continue;
+                }
                 // Look back for spaces
                 let comma_pos = i;
                 let mut j = comma_pos;
@@ -109,6 +115,35 @@ impl Cop for SpaceBeforeComma {
 
         offenses
     }
+}
+
+fn heredoc_body_ranges(source: &str) -> Vec<(usize, usize)> {
+    let heredoc_re = Regex::new(r#"<<[~-](['"`]?)([A-Za-z_]\w*)['"`]?"#).unwrap();
+    let mut ranges = Vec::new();
+    let mut search_start = 0;
+    while search_start < source.len() {
+        let Some(caps) = heredoc_re.captures(&source[search_start..]) else {
+            break;
+        };
+        let mat = caps.get(0).unwrap();
+        let opening_end = search_start + mat.end();
+        let delimiter = caps.get(2).unwrap().as_str();
+        let Some(body_rel) = source[opening_end..].find('\n') else {
+            break;
+        };
+        let body_start = opening_end + body_rel + 1;
+        let closing_re =
+            Regex::new(&format!(r"(?m)^[ \t]*{}[ \t]*$", regex::escape(delimiter))).unwrap();
+        let Some(closing) = closing_re.find(&source[body_start..]) else {
+            search_start = opening_end;
+            continue;
+        };
+        let closing_start = body_start + closing.start();
+        let closing_end = body_start + closing.end();
+        ranges.push((body_start, closing_start));
+        search_start = closing_end;
+    }
+    ranges
 }
 
 crate::register_cop!("Layout/SpaceBeforeComma", |_cfg| Some(Box::new(

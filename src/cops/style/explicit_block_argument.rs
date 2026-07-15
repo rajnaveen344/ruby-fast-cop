@@ -328,7 +328,7 @@ impl<'a> ExplicitBlockArgumentVisitor<'a> {
             Some(b) => b,
             None => {
                 return source[call.location().start_offset()..call.location().end_offset()]
-                    .to_string()
+                    .to_string();
             }
         };
 

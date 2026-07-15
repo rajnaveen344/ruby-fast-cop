@@ -13,23 +13,23 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
-| Style      |     175/175 |       91/91 |     32/32 |   14,600 / 14,600 |       7,327 / 7,327 (100%) |
-| Lint       |     100/100 |       50/50 |       4/4 |     5,960 / 5,960 |       1,908 / 1,908 (100%) |
-| Layout     |       81/81 |         5/5 |     14/14 |     4,661 / 4,661 |       1,857 / 1,857 (100%) |
-| Metrics    |         9/9 |         1/1 |       0/0 |         278 / 278 |           n/a (0 expected) |
-| Naming     |       16/16 |         2/2 |       1/1 |     2,225 / 2,225 |             86 / 86 (100%) |
+| Style      |     175/175 |       91/91 |     32/32 |   14,651 / 14,651 |       7,327 / 7,327 (100%) |
+| Lint       |     100/100 |       50/50 |       4/4 |     5,992 / 5,992 |       1,908 / 1,908 (100%) |
+| Layout     |       81/81 |         5/5 |     14/14 |     4,679 / 4,679 |       1,857 / 1,857 (100%) |
+| Metrics    |         9/9 |         1/1 |       0/0 |         282 / 282 |           n/a (0 expected) |
+| Naming     |       16/16 |         2/2 |       1/1 |     2,232 / 2,232 |             86 / 86 (100%) |
 | Gemspec    |         4/4 |         5/5 |       1/1 |         193 / 193 |             24 / 24 (100%) |
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,128/28,128** | **11,232 / 11,232 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,240/28,240** | **11,232 / 11,232 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config
 - **Disabled**: Runs only when explicitly enabled in config
 - **Layout autocorrect dept-complete**: previously-deferred residuals (chain-block alignment via `start_for_line_node` topmost-same-line walk; prefer-table mixed-style correction via per-style column_deltas with first-configured-style correction) now wired. Remaining base_indent fixture-format quirks (~28) deferred to `decode_source` Phase 0 #2.
 
-## Style (198/298 implemented, 14,567 tests)
+## Style (298/298 implemented, 14,651 tests)
 
 ### Enabled by Default (175 cops, 9,202 tests)
 
@@ -344,7 +344,7 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 | Style/UnlessLogicalOperators               |    28 | Implemented |
 | Style/YodaExpression                       |    10 | Implemented |
 
-## Lint (154/154 implemented, 5,961 tests)
+## Lint (154/154 implemented, 5,992 tests)
 
 ### Enabled by Default (100 cops, 3,859 tests)
 
@@ -515,7 +515,7 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 | Lint/NumberConversion            |    36 | -      |
 | Lint/ShadowingOuterLocalVariable |    31 | -      |
 
-## Layout (100/100 implemented, 4,654 tests)
+## Layout (100/100 implemented, 4,679 tests)
 
 ### Enabled by Default (81 cops, 4,067 tests)
 
@@ -632,7 +632,7 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 | Layout/RedundantLineBreak                 |   112 | Implemented |
 | Layout/SingleLineBlockChain               |     9 | Implemented |
 
-## Metrics (9/10 implemented, 272 tests)
+## Metrics (10/10 implemented, 282 tests)
 
 ### Enabled by Default (9 cops, 259 tests)
 
@@ -654,7 +654,7 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 | ------------------------------- | ----: | ----------- |
 | Metrics/CollectionLiteralLength |    13 | Implemented |
 
-## Naming (17/19 implemented, 2,217 tests)
+## Naming (19/19 implemented, 2,232 tests)
 
 ### Enabled by Default (16 cops, 884 tests)
 
@@ -690,7 +690,7 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 | ------------------------ | ----: | ----------- |
 | Naming/InclusiveLanguage |    35 | Implemented |
 
-## Gemspec (4/10 implemented, 193 tests)
+## Gemspec (10/10 implemented, 193 tests)
 
 ### Enabled by Default (4 cops, 61 tests)
 
@@ -717,7 +717,7 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 | ------------------------- | ----: | ----------- |
 | Gemspec/DependencyVersion |    77 | Implemented |
 
-## Bundler (5/7 implemented, 101 tests)
+## Bundler (7/7 implemented, 101 tests)
 
 ### Enabled by Default (5 cops, 69 tests)
 
@@ -736,7 +736,7 @@ Cop-count cells show `implemented / total`. Autocorrect column shows `wired / ex
 | Bundler/GemComment |    26 | Implemented |
 | Bundler/GemVersion |     6 | Implemented |
 
-## Security (5/7 implemented, 102 tests)
+## Security (7/7 implemented, 102 tests)
 
 ### Enabled by Default (5 cops, 49 tests)
 

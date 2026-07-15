@@ -1,7 +1,7 @@
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::alignment_check::alignment_correction;
 use crate::helpers::multiline_element_indentation::{
-    indent_base, EnforcedStyle, IndentBaseType, ParentPairInfo,
+    EnforcedStyle, IndentBaseType, ParentPairInfo, indent_base,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::{Node, Visit};
@@ -420,6 +420,18 @@ impl<'a> Visit<'_> for Visitor<'a> {
     fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode) {
         let old = self.parent_pair.take();
         ruby_prism::visit_array_node(self, node);
+        self.parent_pair = old;
+    }
+
+    fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
+        let old = self.parent_pair.take();
+        ruby_prism::visit_block_node(self, node);
+        self.parent_pair = old;
+    }
+
+    fn visit_lambda_node(&mut self, node: &ruby_prism::LambdaNode) {
+        let old = self.parent_pair.take();
+        ruby_prism::visit_lambda_node(self, node);
         self.parent_pair = old;
     }
 

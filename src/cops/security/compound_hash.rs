@@ -115,11 +115,7 @@ impl<'a, 'b> V<'a, 'b> {
     }
     fn grandparent(&self) -> Option<Marker> {
         let n = self.stack.len();
-        if n < 2 {
-            None
-        } else {
-            Some(self.stack[n - 2])
-        }
+        if n < 2 { None } else { Some(self.stack[n - 2]) }
     }
 
     fn flag(&mut self, msg: &'static str, start: usize, end: usize) {

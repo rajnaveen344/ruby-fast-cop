@@ -101,11 +101,7 @@ impl<'a> Visit<'_> for Visitor<'a> {
             let coll_node = node.collection();
             let needs_parens = collection_needs_parens(&coll_node);
             let dot = if let Some(call) = coll_node.as_call_node() {
-                if call.is_safe_navigation() {
-                    "&."
-                } else {
-                    "."
-                }
+                if call.is_safe_navigation() { "&." } else { "." }
             } else {
                 "."
             };

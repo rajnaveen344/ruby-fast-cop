@@ -75,6 +75,7 @@ const NIL_METHODS: &[&str] = &[
     "display",
     "enum_for",
     "to_enum",
+    "to_param",
     "extend",
     "singleton_class",
     "singleton_method",

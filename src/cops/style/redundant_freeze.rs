@@ -103,15 +103,8 @@ impl RedundantFreeze {
                     return false;
                 }
                 if ruby_version >= 3.0 {
-                    let interp = node.as_interpolated_string_node().unwrap();
-                    // On 3.0+, strings with real interpolation are NOT frozen
-                    let has_interp = interp.parts().iter().any(|p| {
-                        matches!(
-                            p,
-                            Node::EmbeddedStatementsNode { .. } | Node::EmbeddedVariableNode { .. }
-                        )
-                    });
-                    !has_interp
+                    // On 3.0+, strings with real interpolation are NOT frozen.
+                    !interpolated_string_has_interpolation(node)
                 } else {
                     true
                 }
@@ -226,6 +219,18 @@ impl RedundantFreeze {
     }
 }
 
+fn interpolated_string_has_interpolation(node: &Node) -> bool {
+    let Some(interp) = node.as_interpolated_string_node() else {
+        return false;
+    };
+    interp.parts().iter().any(|part| {
+        matches!(
+            part,
+            Node::EmbeddedStatementsNode { .. } | Node::EmbeddedVariableNode { .. }
+        ) || interpolated_string_has_interpolation(&part)
+    })
+}
+
 impl Cop for RedundantFreeze {
     fn name(&self) -> &'static str {
         "Style/RedundantFreeze"
@@ -264,9 +269,10 @@ impl Cop for RedundantFreeze {
         // Correction: delete `.freeze` (from end of receiver to end of call)
         let recv_end = receiver.location().end_offset();
         let correction = Correction::delete(recv_end, end);
-        vec![ctx
-            .offense_with_range(self.name(), MSG, self.severity(), start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, self.severity(), start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

@@ -1015,15 +1015,15 @@ impl AccessModifierDeclarations {
                 // del_start = after modifier keyword, del_end = start of `def`
                 let del_start = after_modifier_start; // position of `;`
                 let del_end = after_modifier_start + chars_to_def; // position of `d` in `def`
-                                                                   // Insert space + find all following defs on same line and prefix them too
-                                                                   // For now, handle the simple case: delete `; ` between modifier and each def
-                                                                   // Also handle multiple defs: `private; def foo; end; def bar; end`
-                                                                   // → `private def foo; end; private def bar; end`
-                                                                   // Strategy: replace `;` separators before each `def` with `; private `
+                // Insert space + find all following defs on same line and prefix them too
+                // For now, handle the simple case: delete `; ` between modifier and each def
+                // Also handle multiple defs: `private; def foo; end; def bar; end`
+                // → `private def foo; end; private def bar; end`
+                // Strategy: replace `;` separators before each `def` with `; private `
                 let full_line = modifier_line;
                 let col_end = info.column_end as usize;
                 let rest_of_line = &full_line[col_end..]; // `; def foo; end; def bar; end`
-                                                          // Build corrected rest: for each `; def` → `; private def`, first `; def` → ` def`
+                // Build corrected rest: for each `; def` → `; private def`, first `; def` → ` def`
                 let mut corrected_rest = String::new();
                 let mut remaining = rest_of_line;
                 let mut first = true;

@@ -126,9 +126,10 @@ impl Cop for RedundantCurrentDirectoryInPath {
         // silences dead_code warnings for the locals we captured.
         let _ = (full_node_start, full_node_end);
 
-        vec![ctx
-            .offense_with_range(self.name(), MSG, self.severity(), begin, end_offense)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, self.severity(), begin, end_offense)
+                .with_correction(correction),
+        ]
     }
 }
 

@@ -55,8 +55,8 @@ impl Cop for InsecureProtocolSource {
                         Please change your source to 'https://rubygems.org' if possible, or 'http://rubygems.org' if not."
                     );
                     let loc = first.location();
-                    vec![ctx
-                        .offense_with_range(
+                    vec![
+                        ctx.offense_with_range(
                             self.name(),
                             &msg,
                             self.severity(),
@@ -67,7 +67,8 @@ impl Cop for InsecureProtocolSource {
                             loc.start_offset(),
                             loc.end_offset(),
                             "'https://rubygems.org'".to_string(),
-                        ))]
+                        )),
+                    ]
                 } else {
                     vec![]
                 }
@@ -80,8 +81,8 @@ impl Cop for InsecureProtocolSource {
                         return vec![];
                     }
                     let loc = first.location();
-                    vec![ctx
-                        .offense_with_range(
+                    vec![
+                        ctx.offense_with_range(
                             self.name(),
                             "Use `https://rubygems.org` instead of `http://rubygems.org`.",
                             self.severity(),
@@ -92,7 +93,8 @@ impl Cop for InsecureProtocolSource {
                             loc.start_offset(),
                             loc.end_offset(),
                             "'https://rubygems.org'".to_string(),
-                        ))]
+                        )),
+                    ]
                 } else {
                     vec![]
                 }

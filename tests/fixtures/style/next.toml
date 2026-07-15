@@ -839,6 +839,32 @@ column_start = 2
 column_end = 14
 message = "Use `next` to skip iteration."
 
+[[tests]]
+name = "registers_each_batch_trailing_condition"
+source = '''
+relation.each_batch do
+  work
+  if runtime_limiter.over_time?
+    schedule
+    break
+  end
+end
+'''
+corrected = '''
+relation.each_batch do
+  work
+  next unless runtime_limiter.over_time?
+  schedule
+  break
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 2
+column_end = 31
+message = "Use `next` to skip iteration."
+
 [tests.config]
 AllowConsecutiveConditionals = false
 EnforcedStyle = "skip_modifier_ifs"

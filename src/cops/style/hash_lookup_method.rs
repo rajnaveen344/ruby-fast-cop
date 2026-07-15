@@ -96,15 +96,16 @@ impl Cop for HashLookupMethod {
                 let node_start = node.location().start_offset();
                 let node_end = node.location().end_offset();
                 let correction = Correction::replace(node_start, node_end, replacement);
-                vec![ctx
-                    .offense_with_range(
+                vec![
+                    ctx.offense_with_range(
                         self.name(),
                         BRACKET_MSG,
                         Severity::Convention,
                         msg_loc.start_offset(),
                         msg_loc.end_offset(),
                     )
-                    .with_correction(correction)]
+                    .with_correction(correction),
+                ]
             }
             EnforcedStyle::Fetch => {
                 if method != "[]" {
@@ -136,15 +137,16 @@ impl Cop for HashLookupMethod {
                 let loc = node.location();
                 let correction =
                     Correction::replace(loc.start_offset(), loc.end_offset(), replacement);
-                vec![ctx
-                    .offense_with_range(
+                vec![
+                    ctx.offense_with_range(
                         self.name(),
                         FETCH_MSG,
                         Severity::Convention,
                         loc.start_offset(),
                         loc.end_offset(),
                     )
-                    .with_correction(correction)]
+                    .with_correction(correction),
+                ]
             }
         }
     }

@@ -182,15 +182,16 @@ impl Cop for RedundantSelfAssignmentBranch {
         let correction =
             Correction::replace(if_loc.start_offset(), if_loc.end_offset(), replacement);
 
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 self.name(),
                 MSG,
                 Severity::Convention,
                 offense_start,
                 offense_end,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

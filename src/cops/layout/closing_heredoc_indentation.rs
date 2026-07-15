@@ -159,10 +159,16 @@ impl Cop for ClosingHeredocIndentation {
             } else {
                 expected_indent
             };
+            let chained_stmt_indent = if code_before_heredoc.starts_with('.') {
+                chained_receiver_indent(source, line_containing_opening_start)
+            } else {
+                None
+            };
 
             // Offense: closing doesn't match expected, AND (if argument) doesn't match stmt start
-            let closing_ok =
-                closing_indent == expected_indent || (is_argument && closing_indent == stmt_indent);
+            let closing_ok = closing_indent == expected_indent
+                || (is_argument && closing_indent == stmt_indent)
+                || chained_stmt_indent == Some(closing_indent);
             if !closing_ok {
                 let msg = format!("`{}` is not aligned with `<<-{}`.", delimiter, delimiter)
                     .replace(
@@ -214,6 +220,21 @@ impl Cop for ClosingHeredocIndentation {
 
         offenses
     }
+}
+
+fn chained_receiver_indent(source: &str, mut line_start: usize) -> Option<usize> {
+    while line_start > 0 {
+        let prev_end = line_start - 1;
+        let prev_start = source[..prev_end].rfind('\n').map_or(0, |p| p + 1);
+        let prev = &source[prev_start..prev_end];
+        let trimmed = prev.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('.') {
+            line_start = prev_start;
+            continue;
+        }
+        return Some(ClosingHeredocIndentation::indent_at(source, prev_start));
+    }
+    None
 }
 
 crate::register_cop!("Layout/ClosingHeredocIndentation", |_cfg| {

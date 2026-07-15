@@ -188,9 +188,7 @@ impl PredicateMethod {
             Node::CaseNode { .. } => self.classify_case_branches(node, source),
             Node::CaseMatchNode { .. } => self.classify_case_match_branches(node, source),
 
-            Node::BeginNode { .. } => {
-                ReturnKind::Unknown
-            }
+            Node::BeginNode { .. } => ReturnKind::Unknown,
 
             Node::ParenthesesNode { .. } => {
                 let paren = node.as_parentheses_node().unwrap();
@@ -352,11 +350,10 @@ impl PredicateMethod {
                 .unwrap_or_else(|| vec![ReturnKind::NonBoolean]),
             Node::ParenthesesNode { .. } if unwrap_grouping => {
                 let paren = node.as_parentheses_node().unwrap();
-                paren
-                    .body()
-                    .map_or_else(|| vec![ReturnKind::NonBoolean], |body| {
-                        self.return_values(&body, source, true)
-                    })
+                paren.body().map_or_else(
+                    || vec![ReturnKind::NonBoolean],
+                    |body| self.return_values(&body, source, true),
+                )
             }
             Node::ParenthesesNode { .. } | Node::BeginNode { .. } => vec![ReturnKind::Unknown],
             Node::StatementsNode { .. } => self

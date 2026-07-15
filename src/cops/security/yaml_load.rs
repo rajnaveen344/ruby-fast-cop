@@ -60,8 +60,8 @@ impl Cop for YAMLLoad {
         }
 
         let msg_loc = node.message_loc().unwrap();
-        vec![ctx
-            .offense(
+        vec![
+            ctx.offense(
                 self.name(),
                 "Prefer using `YAML.safe_load` over `YAML.load`.",
                 self.severity(),
@@ -71,7 +71,8 @@ impl Cop for YAMLLoad {
                 msg_loc.start_offset(),
                 msg_loc.end_offset(),
                 String::from("safe_load"),
-            ))]
+            )),
+        ]
     }
 }
 

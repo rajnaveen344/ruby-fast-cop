@@ -350,11 +350,7 @@ impl<'a> EachWithObjectVisitor<'a> {
                 while pos < src_bytes.len() && src_bytes[pos] != b'\n' {
                     pos += 1;
                 }
-                if pos < src_bytes.len() {
-                    pos + 1
-                } else {
-                    pos
-                }
+                if pos < src_bytes.len() { pos + 1 } else { pos }
             } else {
                 ret_end
             };

@@ -7,8 +7,7 @@ use crate::cops::{CheckContext, Cop};
 use crate::helpers::percent_literal;
 use crate::offense::{Offense, Severity};
 
-const MSG: &str =
-    "Within percent literals, nested percent literals do not function and may be unwanted in the result.";
+const MSG: &str = "Within percent literals, nested percent literals do not function and may be unwanted in the result.";
 
 /// The percent-literal types RuboCop considers (from `PreferredDelimiters::PERCENT_LITERAL_TYPES`).
 const PERCENT_TYPES: &[&str] = &["%w", "%W", "%i", "%I", "%q", "%Q", "%r", "%s", "%x"];

@@ -1,7 +1,7 @@
 //! Style/RedundantRegexpEscape - Detects redundant backslash escapes inside regexp literals.
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::escape::{is_interpolation_start, skip_interpolation, Delimiters};
+use crate::helpers::escape::{Delimiters, is_interpolation_start, skip_interpolation};
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::Visit;
 

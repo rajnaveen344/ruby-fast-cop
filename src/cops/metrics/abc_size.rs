@@ -3,7 +3,7 @@
 //! Ported from https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/metrics/abc_size.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::abc_size::{calculate, AbcResult};
+use crate::helpers::abc_size::{AbcResult, calculate};
 use crate::helpers::allowed_methods::is_method_allowed;
 use crate::node_name;
 use crate::offense::{Offense, Severity};

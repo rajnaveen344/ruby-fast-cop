@@ -51,11 +51,7 @@ impl TrailingWhitespace {
             end -= 1;
         }
 
-        if end < chars.len() {
-            Some(end)
-        } else {
-            None
-        }
+        if end < chars.len() { Some(end) } else { None }
     }
 
     /// Detect heredoc body line ranges and per-line metadata.

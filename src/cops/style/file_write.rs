@@ -157,8 +157,8 @@ impl Cop for FileWrite {
                 replacement.push('\n');
                 replacement.push_str(trail);
             }
-            return vec![ctx
-                .offense_with_range(
+            return vec![
+                ctx.offense_with_range(
                     self.name(),
                     &msg,
                     self.severity(),
@@ -169,7 +169,8 @@ impl Cop for FileWrite {
                     selector_start,
                     offense_end,
                     replacement,
-                ))];
+                )),
+            ];
         }
 
         // Pattern 2: `File.open(f, 'w') { |x| x.write(content) }`
@@ -265,8 +266,8 @@ impl Cop for FileWrite {
                 replacement.push('\n');
                 replacement.push_str(trail);
             }
-            return vec![ctx
-                .offense_with_range(
+            return vec![
+                ctx.offense_with_range(
                     self.name(),
                     &msg,
                     self.severity(),
@@ -277,7 +278,8 @@ impl Cop for FileWrite {
                     selector_start,
                     offense_end,
                     replacement,
-                ))];
+                )),
+            ];
         }
 
         vec![]

@@ -252,7 +252,7 @@ impl<'a> Visitor<'a> {
         if i == arg_begin {
             return;
         } // no leading space
-          // Skip if newline just before (multiline block args).
+        // Skip if newline just before (multiline block args).
         if i > 0 && (bytes[i - 1] == b'\n' || bytes[i - 1] == b'\r') {
             return;
         }

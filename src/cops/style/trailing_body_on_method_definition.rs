@@ -246,11 +246,7 @@ pub fn find_semicolon_before_body(bytes: &[u8], first_body_start: usize) -> Opti
     while i > 0 && bytes[i] == b' ' {
         i -= 1;
     }
-    if bytes[i] == b';' {
-        Some(i)
-    } else {
-        None
-    }
+    if bytes[i] == b';' { Some(i) } else { None }
 }
 
 impl Visit<'_> for TrailingBodyVisitor<'_> {

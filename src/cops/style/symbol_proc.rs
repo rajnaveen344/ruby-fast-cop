@@ -103,6 +103,12 @@ impl<'a> SymbolProcVisitor<'a> {
         if body_call.block().is_some() {
             return None;
         }
+        if body_call
+            .call_operator_loc()
+            .is_some_and(|loc| loc.as_slice() == b"&.")
+        {
+            return None;
+        }
 
         let body_method = String::from_utf8_lossy(body_call.name().as_slice()).to_string();
 

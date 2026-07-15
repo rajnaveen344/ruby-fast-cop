@@ -85,9 +85,10 @@ impl Cop for RedundantRegexpConstructor {
         let call_start = call_loc.start_offset();
         let call_end = call_loc.end_offset();
         let msg = format!("Remove the redundant `Regexp.{}`.", method_str);
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), call_start, call_end)
-            .with_correction(Correction::replace(call_start, call_end, regexp_src))]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), call_start, call_end)
+                .with_correction(Correction::replace(call_start, call_end, regexp_src)),
+        ]
     }
 }
 

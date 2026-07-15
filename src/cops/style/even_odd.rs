@@ -137,9 +137,10 @@ impl Cop for EvenOdd {
             let start = node.location().start_offset();
             let end = node.location().end_offset();
             let replacement = format!("{}.{}?", base_source, method);
-            vec![ctx
-                .offense_with_range(self.name(), &msg, self.severity(), start, end)
-                .with_correction(Correction::replace(start, end, replacement))]
+            vec![
+                ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+                    .with_correction(Correction::replace(start, end, replacement)),
+            ]
         } else {
             vec![]
         }

@@ -293,6 +293,7 @@ pub use file_read::FileRead;
 pub use file_touch::FileTouch;
 pub use file_write::FileWrite;
 pub use float_division::{EnforcedStyle as FloatDivisionStyle, FloatDivision};
+pub use r#for::{EnforcedStyle as ForStyle, For};
 pub use format_string::FormatString;
 pub use format_string_token::{EnforcedStyle as FormatStringTokenStyle, FormatStringToken};
 pub use frozen_string_literal_comment::{
@@ -369,7 +370,6 @@ pub use percent_q_literals::{EnforcedStyle as PercentQLiteralsStyle, PercentQLit
 pub use perl_backrefs::PerlBackrefs;
 pub use preferred_hash_methods::PreferredHashMethods;
 pub use proc::Proc;
-pub use r#for::{EnforcedStyle as ForStyle, For};
 pub use raise_args::{EnforcedStyle as RaiseArgsStyle, RaiseArgs};
 pub use random_with_offset::RandomWithOffset;
 pub use redundant_argument::RedundantArgument;

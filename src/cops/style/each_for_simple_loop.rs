@@ -49,13 +49,10 @@ impl<'a> EachForSimpleLoopVisitor<'a> {
             // Try small values first via i32
             let src = &n.location().as_slice();
             std::str::from_utf8(src).ok().and_then(|s| {
-                s.trim_start_matches('-').parse::<i64>().ok().map(|v| {
-                    if src.starts_with(&b"-"[..]) {
-                        -v
-                    } else {
-                        v
-                    }
-                })
+                s.trim_start_matches('-')
+                    .parse::<i64>()
+                    .ok()
+                    .map(|v| if src.starts_with(&b"-"[..]) { -v } else { v })
             })
         })
     }

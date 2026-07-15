@@ -5,17 +5,24 @@
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
 use ruby_prism::ProgramNode;
+use std::collections::HashSet;
 
 pub struct MissingCopEnableDirective {
     max_range: f64,                  // f64::INFINITY means unlimited
     disabled_in_config: Vec<String>, // cop names explicitly Enabled: false in config
+    external_cops: HashSet<String>,
 }
 
 impl MissingCopEnableDirective {
-    pub fn new(max_range: f64, disabled_in_config: Vec<String>) -> Self {
+    pub fn new(
+        max_range: f64,
+        disabled_in_config: Vec<String>,
+        external_cops: HashSet<String>,
+    ) -> Self {
         Self {
             max_range,
             disabled_in_config,
+            external_cops,
         }
     }
 }
@@ -25,6 +32,7 @@ impl Default for MissingCopEnableDirective {
         Self {
             max_range: f64::INFINITY,
             disabled_in_config: Vec::new(),
+            external_cops: HashSet::new(),
         }
     }
 }
@@ -230,7 +238,9 @@ impl Cop for MissingCopEnableDirective {
 
             // Skip if cop is explicitly disabled in config and range extends to EOF
             // (RuboCop: cop_class disabled in registry for this config + range.max == Infinity)
-            if self.disabled_in_config.contains(&entry.name) {
+            if self.disabled_in_config.contains(&entry.name)
+                || self.external_cops.contains(&entry.name)
+            {
                 continue;
             }
 
@@ -295,8 +305,21 @@ crate::register_cop!("Lint/MissingCopEnableDirective", |cfg| {
         .map(|(k, _)| k.clone())
         .collect();
 
+    let external_cops: HashSet<String> = cfg
+        .get_unsupported_cops()
+        .into_iter()
+        .cloned()
+        .chain(
+            cfg.cops
+                .keys()
+                .filter(|name| name.contains('/') && !crate::cops::registry::is_registered(name))
+                .cloned(),
+        )
+        .collect();
+
     Some(Box::new(MissingCopEnableDirective::new(
         max_range,
         disabled_in_config,
+        external_cops,
     )))
 });

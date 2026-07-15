@@ -62,9 +62,10 @@ impl Cop for PreferredHashMethods {
             method_loc.end_offset(),
             good.to_string(),
         );
-        vec![ctx
-            .offense(self.name(), &msg, self.severity(), &method_loc)
-            .with_correction(correction)]
+        vec![
+            ctx.offense(self.name(), &msg, self.severity(), &method_loc)
+                .with_correction(correction),
+        ]
     }
 }
 

@@ -120,6 +120,7 @@ impl RedundantParentheses {
             || path.is_splat()
             || current.inner.basic_conditional()
             || self.shorthand_assignment_receiver(current, path)
+            || current.inner.shorthand_assignment()
             || self.setter_rhs_parentheses(current, path)
             || self.infix_operator_assignment_rhs(current, path)
             || self.parenthesized_call_arg_skip(current, path)
@@ -525,6 +526,10 @@ fn singular_parenthesized_parent(path: &AstPath) -> bool {
     let Some(parent) = path.parent() else {
         return true;
     };
+    if path.is_array() {
+        let array = parent.as_array_node().unwrap();
+        return array.elements().iter().count() == 1;
+    }
     matches!(
         parent,
         Node::ProgramNode { .. }
@@ -545,8 +550,8 @@ fn square_brackets_call(node: &Node) -> bool {
 
 fn nontrivial_operator_call_operand(call: &ruby_prism::CallNode) -> bool {
     call.receiver()
-        .map_or(false, |receiver| nontrivial_call_operand(&receiver))
-        || call.arguments().map_or(false, |args| {
+        .is_some_and(|receiver| nontrivial_call_operand(&receiver))
+        || call.arguments().is_some_and(|args| {
             args.arguments()
                 .iter()
                 .any(|arg| nontrivial_call_operand(&arg))
@@ -562,7 +567,7 @@ fn nontrivial_call_operand(node: &Node) -> bool {
         || call.opening_loc().is_some()
         || call
             .arguments()
-            .map_or(false, |args| args.arguments().iter().count() > 0)
+            .is_some_and(|args| args.arguments().iter().count() > 0)
 }
 
 /// RuboCop: a fold of `node.literal? / variable? / constant? / assignment? /

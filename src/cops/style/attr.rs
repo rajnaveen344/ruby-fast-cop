@@ -107,9 +107,10 @@ impl Cop for Attr {
         }
 
         let correction = Correction { edits };
-        vec![ctx
-            .offense(self.name(), &msg, self.severity(), &method_loc)
-            .with_correction(correction)]
+        vec![
+            ctx.offense(self.name(), &msg, self.severity(), &method_loc)
+                .with_correction(correction),
+        ]
     }
 }
 

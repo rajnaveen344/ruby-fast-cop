@@ -113,13 +113,14 @@ impl Cop for JSONLoad {
 
         let msg = format!("Prefer `JSON.parse` over `JSON.{}`.", method);
         let msg_loc = node.message_loc().unwrap();
-        vec![ctx
-            .offense(self.name(), &msg, self.severity(), &msg_loc)
-            .with_correction(Correction::replace(
-                msg_loc.start_offset(),
-                msg_loc.end_offset(),
-                String::from("parse"),
-            ))]
+        vec![
+            ctx.offense(self.name(), &msg, self.severity(), &msg_loc)
+                .with_correction(Correction::replace(
+                    msg_loc.start_offset(),
+                    msg_loc.end_offset(),
+                    String::from("parse"),
+                )),
+        ]
     }
 }
 

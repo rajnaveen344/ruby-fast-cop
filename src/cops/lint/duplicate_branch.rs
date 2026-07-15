@@ -144,7 +144,11 @@ fn body_text<'src>(
     }
     let start = items.first().unwrap().location().start_offset();
     let end = items.last().unwrap().location().end_offset();
-    Some(source[start..end].to_string())
+    let text = &source[start..end];
+    if text.contains("<<~") || text.contains("<<-") {
+        return None;
+    }
+    Some(text.to_string())
 }
 
 fn body_single_node<'src>(stmts: &Option<ruby_prism::StatementsNode<'src>>) -> Option<Node<'src>> {

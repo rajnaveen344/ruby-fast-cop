@@ -239,9 +239,10 @@ impl Cop for YodaCondition {
         }
         let correction = Correction { edits };
 
-        vec![ctx
-            .offense_with_range(self.name(), &message, self.severity(), start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), &message, self.severity(), start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

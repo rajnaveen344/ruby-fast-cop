@@ -71,9 +71,10 @@ impl Cop for ArrayIntersectWithSingleElement {
             }],
         };
 
-        vec![ctx
-            .offense_with_range(self.name(), MSG, self.severity(), sel_start, call_end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, self.severity(), sel_start, call_end)
+                .with_correction(correction),
+        ]
     }
 }
 

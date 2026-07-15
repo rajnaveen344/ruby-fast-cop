@@ -162,7 +162,7 @@ fn find_rubocop_directive(line: &str) -> Option<usize> {
     // Check if it starts with "rubocop"
     if keyword.starts_with("rubocop") {
         let after_rubocop = &keyword[7..]; // "rubocop" is 7 chars
-                                           // Must have optional spaces then ':'
+        // Must have optional spaces then ':'
         let colon_pos = after_rubocop.find(':');
         if colon_pos.is_some() {
             return Some(hash_pos);

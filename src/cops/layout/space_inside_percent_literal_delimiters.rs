@@ -60,7 +60,7 @@ impl SpaceInsidePercentLiteralDelimiters {
                         };
 
                         let content_start = i + 3; // right after opening delimiter
-                                                   // Find matching close delimiter, handling nesting for paired delimiters
+                        // Find matching close delimiter, handling nesting for paired delimiters
                         let mut j = content_start;
                         let mut depth = 1u32;
                         let paired = open != close;

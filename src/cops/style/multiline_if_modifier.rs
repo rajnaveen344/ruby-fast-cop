@@ -175,15 +175,16 @@ impl Cop for MultilineIfModifier {
             }],
         };
 
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 self.name(),
                 msg,
                 self.severity(),
                 body_start,
                 body_start + 1,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 
     fn check_unless(&self, node: &UnlessNode, ctx: &CheckContext) -> Vec<Offense> {
@@ -239,15 +240,16 @@ impl Cop for MultilineIfModifier {
             }],
         };
 
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 self.name(),
                 msg,
                 self.severity(),
                 body_start,
                 body_start + 1,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 
@@ -274,7 +276,7 @@ fn expand_to_outer_modifier<'a>(
     if let Some(rest) = stripped.strip_prefix(" if ") {
         let outer_cond = rest.trim_end();
         let outer_end = pos + 1 + 3 + outer_cond.len(); // " if " + cond
-                                                        // eff_body = current node source (node_start..node_end includes body + if keyword + inner cond)
+        // eff_body = current node source (node_start..node_end includes body + if keyword + inner cond)
         let eff_body = source[node_start..node_end].to_string();
         return (
             node_start,

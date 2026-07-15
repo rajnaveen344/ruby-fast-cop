@@ -179,11 +179,7 @@ fn insertion_offset(source: &str, comments: &[(usize, usize, String)]) -> usize 
         while i < bytes.len() && bytes[i] != b'\n' {
             i += 1;
         }
-        if i < bytes.len() {
-            i + 1
-        } else {
-            i
-        }
+        if i < bytes.len() { i + 1 } else { i }
     }
 }
 

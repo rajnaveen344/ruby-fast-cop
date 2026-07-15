@@ -67,15 +67,16 @@ impl SafeNavigationWithEmpty {
             format!("{} && {}.empty?", recv_src, recv_src),
         );
 
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 "Lint/SafeNavigationWithEmpty",
                 MSG,
                 Severity::Warning,
                 loc.start_offset(),
                 loc.end_offset(),
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 
     fn receiver_is_regular_send(receiver: &Node, ctx: &CheckContext) -> bool {

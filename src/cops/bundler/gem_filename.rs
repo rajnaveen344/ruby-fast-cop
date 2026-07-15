@@ -51,8 +51,8 @@ impl Cop for GemFilename {
                 }
                 "gems.locked" => {
                     let msg = format!(
-                            "Expected a `Gemfile.lock` with `Gemfile` but found `gems.locked` file (file path: {path})."
-                        );
+                        "Expected a `Gemfile.lock` with `Gemfile` but found `gems.locked` file (file path: {path})."
+                    );
                     vec![self.global_offense(ctx, &msg)]
                 }
                 "Gemfile" | "Gemfile.lock" => vec![],
@@ -67,8 +67,8 @@ impl Cop for GemFilename {
                 }
                 "Gemfile.lock" => {
                     let msg = format!(
-                            "Expected a `gems.locked` file with `gems.rb` but found `Gemfile.lock` (file path: {path})."
-                        );
+                        "Expected a `gems.locked` file with `gems.rb` but found `Gemfile.lock` (file path: {path})."
+                    );
                     vec![self.global_offense(ctx, &msg)]
                 }
                 "gems.rb" | "gems.locked" => vec![],

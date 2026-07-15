@@ -225,11 +225,7 @@ impl<'a> RRVisitor<'a> {
                 if let Some(first) = arg_nodes.first() {
                     if let Node::ParenthesesNode { .. } = first {
                         let paren = first.as_parentheses_node().unwrap();
-                        if paren.body().is_none() {
-                            0
-                        } else {
-                            arg_count
-                        }
+                        if paren.body().is_none() { 0 } else { arg_count }
                     } else {
                         arg_count
                     }

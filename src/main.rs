@@ -1,6 +1,6 @@
 use ruby_fast_cop::{
-    build_cops_from_config_filtered, check_and_correct_file_with_cops,
-    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names, Config, Offense,
+    Config, Offense, build_cops_from_config_filtered, check_and_correct_file_with_cops,
+    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
 };
 use std::path::PathBuf;
 
@@ -377,17 +377,8 @@ CONFIGURATION:
     Gem resolution uses Ruby's Gem::Specification (requires ruby in PATH).
 
 SUPPORTED COPS:
-    Layout/LineLength
-    Lint/AssignmentInCondition
-    Lint/Debugger
-    Metrics/BlockLength
-    Style/AutoResourceCleanup
-    Style/FormatStringToken
-    Style/HashSyntax
-    Style/MethodCalledOnDoEndBlock
-    Style/RaiseArgs
-    Style/RescueStandardError
-    Style/StringMethods
+    All 606 RuboCop v1.85.0 user-facing cops are implemented.
+    Run --list-cops to print their names.
 
 Unsupported cops in your config will be listed as warnings.
 "#

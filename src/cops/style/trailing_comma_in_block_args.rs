@@ -80,15 +80,16 @@ impl Cop for TrailingCommaInBlockArgs {
         };
 
         let correction = Correction::delete(comma_offset, comma_offset + 1);
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 COP_NAME,
                 MSG,
                 Severity::Convention,
                 comma_offset,
                 comma_offset + 1,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

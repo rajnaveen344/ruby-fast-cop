@@ -56,7 +56,8 @@ struct Visitor<'a> {
 
 impl<'a> Visitor<'a> {
     fn is_void_context_method_name(name: &str) -> bool {
-        name == "initialize" || name.ends_with('=')
+        name == "initialize"
+            || (name.ends_with('=') && !matches!(name, "==" | "!=" | "<=" | ">=" | "=~" | "!~"))
     }
 
     fn is_singleton_initialize(node: &ruby_prism::DefNode) -> bool {

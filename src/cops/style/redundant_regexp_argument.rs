@@ -286,9 +286,10 @@ impl Cop for RedundantRegexpArgument {
 
         let off_start = full_loc.start_offset();
         let off_end = full_loc.end_offset();
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), off_start, off_end)
-            .with_correction(Correction::replace(off_start, off_end, prefer))]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), off_start, off_end)
+                .with_correction(Correction::replace(off_start, off_end, prefer)),
+        ]
     }
 }
 

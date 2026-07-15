@@ -349,11 +349,7 @@ fn macro_kind(node: &Node) -> &'static str {
         Node::CallNode { .. } => {
             // Plain `foo :x` → "send"; `foo do ... end` → "block"
             let c = node.as_call_node().unwrap();
-            if c.block().is_some() {
-                "block"
-            } else {
-                "send"
-            }
+            if c.block().is_some() { "block" } else { "send" }
         }
         _ => "send",
     }

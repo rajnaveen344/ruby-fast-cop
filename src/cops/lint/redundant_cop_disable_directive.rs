@@ -524,6 +524,13 @@ impl Cop for RedundantCopDisableDirective {
                 }
                 .unwrap_or((dir.line, u32::MAX));
 
+                if range.1 == u32::MAX
+                    && has_source_after_directive(src, dir.line)
+                    && self.disabled_by_config(&n.name)
+                {
+                    continue;
+                }
+
                 let is_dept = !n.name.contains('/') && KNOWN_DEPARTMENTS.contains(&n.name.as_str());
 
                 // "Already disabled by previous directive / dept umbrella":
@@ -735,6 +742,26 @@ impl RedundantCopDisableDirective {
             .any(|cop| cop.to_lowercase().starts_with(&dept_prefix))
             || KNOWN_DEPARTMENTS.contains(&dept)
     }
+
+    fn disabled_by_config(&self, raw: &str) -> bool {
+        if self.disabled_in_config.contains(raw) {
+            return true;
+        }
+        if let Some(canon) = canonical_cop(raw, &self.known_cops) {
+            if self.disabled_in_config.contains(&canon) {
+                return true;
+            }
+        }
+        let dept = raw.split_once('/').map(|(dept, _)| dept).unwrap_or(raw);
+        self.disabled_depts_in_config.contains(dept)
+    }
+}
+
+fn has_source_after_directive(src: &str, line: u32) -> bool {
+    src.lines()
+        .enumerate()
+        .skip(line as usize)
+        .any(|(_, text)| !text.trim().is_empty())
 }
 
 fn is_core_department(name: &str) -> bool {

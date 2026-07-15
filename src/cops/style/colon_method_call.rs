@@ -68,14 +68,15 @@ impl Cop for ColonMethodCall {
 
         let correction =
             Correction::replace(op_loc.start_offset(), op_loc.end_offset(), ".".to_string());
-        vec![ctx
-            .offense(
+        vec![
+            ctx.offense(
                 self.name(),
                 "Do not use `::` for method calls.",
                 self.severity(),
                 &op_loc,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

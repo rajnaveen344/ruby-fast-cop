@@ -254,14 +254,14 @@ impl Cop for LineContinuationSpacing {
                     // Actually re-read: ws=4 case `if 2 + 2    \` expected col 8..13. N=13. start=N-5=8 ✓.
                     // Pattern: col_end = N (line char len without newline), col_start = col_end - (ws_count + 1) for ws>=1, or col_end = N-1 col_start = N-2 for ws=0 space.
                     let cend = line_char_len - 1; // position of backslash (0-indexed)
-                                                  // Wait: line_char_len for `if 2 + 2 \` = 10 chars. col_end=10? TOML says 10 for ws=1 no_space.
-                                                  // Hmm conflict again. Let me recount: `if 2 + 2 \` — i,f,space,2,space,+,space,2,space,\ = 10 chars. TOML for no_space ws=1 says col_start=8, col_end=10.
-                                                  // So col_end = line_char_len = 10 (= one past the backslash).
-                                                  // ws=1 no_space, col_start = 8, col_end = 10. col_start = col_end - (ws+1) = 10-2 = 8 ✓
-                                                  // ws=2 no_space `if 2 + 2  \` 11 chars, TOML 8..11: col_end=11=line_char_len, col_start=11-3=8 ✓
-                                                  // ws=4 no_space `if 2 + 2    \` 13 chars, TOML 8..13: col_end=13=line_char_len, col_start=13-5=8 ✓
-                                                  // ws=2 space `if 2 + 2  \` 11 chars TOML 8..11: matches.
-                                                  // ws=0 space `if 2 + 2\` 9 chars TOML 8..9: col_end=9=line_char_len, col_start=8=col_end-1.
+                    // Wait: line_char_len for `if 2 + 2 \` = 10 chars. col_end=10? TOML says 10 for ws=1 no_space.
+                    // Hmm conflict again. Let me recount: `if 2 + 2 \` — i,f,space,2,space,+,space,2,space,\ = 10 chars. TOML for no_space ws=1 says col_start=8, col_end=10.
+                    // So col_end = line_char_len = 10 (= one past the backslash).
+                    // ws=1 no_space, col_start = 8, col_end = 10. col_start = col_end - (ws+1) = 10-2 = 8 ✓
+                    // ws=2 no_space `if 2 + 2  \` 11 chars, TOML 8..11: col_end=11=line_char_len, col_start=11-3=8 ✓
+                    // ws=4 no_space `if 2 + 2    \` 13 chars, TOML 8..13: col_end=13=line_char_len, col_start=13-5=8 ✓
+                    // ws=2 space `if 2 + 2  \` 11 chars TOML 8..11: matches.
+                    // ws=0 space `if 2 + 2\` 9 chars TOML 8..9: col_end=9=line_char_len, col_start=8=col_end-1.
                     let _ = cend;
                     let cend2 = line_char_len;
                     (cend2 - (ws_count + 1).max(1), cend2)

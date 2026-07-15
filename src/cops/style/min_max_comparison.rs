@@ -106,18 +106,10 @@ impl Cop for MinMaxComparison {
         let preferred = if same_src(&lhs, &if_branch, ctx.source)
             && same_src(&rhs, &else_branch, ctx.source)
         {
-            if is_greater {
-                "max"
-            } else {
-                "min"
-            }
+            if is_greater { "max" } else { "min" }
         } else if same_src(&lhs, &else_branch, ctx.source) && same_src(&rhs, &if_branch, ctx.source)
         {
-            if !is_greater {
-                "max"
-            } else {
-                "min"
-            }
+            if !is_greater { "max" } else { "min" }
         } else {
             return vec![];
         };
@@ -158,15 +150,16 @@ impl Cop for MinMaxComparison {
         } else {
             Correction::replace(start, end, replacement)
         };
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 "Style/MinMaxComparison",
                 &msg,
                 Severity::Convention,
                 start,
                 end,
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

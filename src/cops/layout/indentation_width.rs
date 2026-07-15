@@ -312,11 +312,7 @@ fn parse_heredoc_delim(s: &str) -> Option<String> {
         .chars()
         .take_while(|c| c.is_alphanumeric() || *c == '_')
         .collect();
-    if delim.is_empty() {
-        None
-    } else {
-        Some(delim)
-    }
+    if delim.is_empty() { None } else { Some(delim) }
 }
 
 /// Check if the first thing on the body line IS the body node

@@ -71,11 +71,7 @@ impl<'a> DotVisitor<'a> {
                 .take_while(|c| c.is_alphanumeric() || *c == '_')
                 .collect()
         };
-        if delim.is_empty() {
-            None
-        } else {
-            Some(delim)
-        }
+        if delim.is_empty() { None } else { Some(delim) }
     }
 
     /// Scan source forward from `after_offset` to find the line that contains only the heredoc

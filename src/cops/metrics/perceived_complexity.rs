@@ -3,7 +3,7 @@
 //! Ported from https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/metrics/perceived_complexity.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::method_complexity::{check_program, ComplexityKind, MethodComplexityConfig};
+use crate::helpers::method_complexity::{ComplexityKind, MethodComplexityConfig, check_program};
 use crate::offense::{Offense, Severity};
 
 pub struct PerceivedComplexity {

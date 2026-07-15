@@ -221,18 +221,20 @@ impl Cop for FrozenStringLiteralComment {
                         "# frozen_string_literal: true\n".to_string()
                     };
                     let line_num = (line_idx + 1) as u32;
-                    return vec![Offense::new(
-                        self.name(),
-                        "Frozen string literal comment must be set to `true`.",
-                        self.severity(),
-                        Location::new(line_num, 0, line_num, line_text.chars().count() as u32),
-                        ctx.filename,
-                    )
-                    .with_correction(Correction::replace(
-                        start,
-                        line_end_nl,
-                        replacement,
-                    ))];
+                    return vec![
+                        Offense::new(
+                            self.name(),
+                            "Frozen string literal comment must be set to `true`.",
+                            self.severity(),
+                            Location::new(line_num, 0, line_num, line_text.chars().count() as u32),
+                            ctx.filename,
+                        )
+                        .with_correction(Correction::replace(
+                            start,
+                            line_end_nl,
+                            replacement,
+                        )),
+                    ];
                 }
                 vec![self.make_missing_offense(
                     ctx,
@@ -245,14 +247,16 @@ impl Cop for FrozenStringLiteralComment {
                 {
                     let (start, end) = Self::frozen_comment_byte_range(ctx.source, line_idx);
                     let line_num = (line_idx + 1) as u32;
-                    return vec![Offense::new(
-                        self.name(),
-                        "Unnecessary frozen string literal comment.",
-                        self.severity(),
-                        Location::new(line_num, 0, line_num, line_text.chars().count() as u32),
-                        ctx.filename,
-                    )
-                    .with_correction(Correction::delete(start, end))];
+                    return vec![
+                        Offense::new(
+                            self.name(),
+                            "Unnecessary frozen string literal comment.",
+                            self.severity(),
+                            Location::new(line_num, 0, line_num, line_text.chars().count() as u32),
+                            ctx.filename,
+                        )
+                        .with_correction(Correction::delete(start, end)),
+                    ];
                 }
                 vec![]
             }

@@ -53,9 +53,10 @@ impl Cop for ReverseFind {
         };
         let start = inner_sel.start_offset();
         let end = outer_sel.end_offset();
-        vec![ctx
-            .offense_with_range(self.name(), MSG, Severity::Convention, start, end)
-            .with_correction(Correction::replace(start, end, "rfind".to_string()))]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, Severity::Convention, start, end)
+                .with_correction(Correction::replace(start, end, "rfind".to_string())),
+        ]
     }
 }
 

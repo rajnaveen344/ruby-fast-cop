@@ -184,9 +184,11 @@ impl<'a> DuplicateMethodsVisitor<'a> {
             .enumerate()
             .skip(earlier as usize)
             .take((later - earlier - 1) as usize)
-            .any(|(_, line)| matches!(line.trim_start(), "rescue" | "ensure") || {
-                let trimmed = line.trim_start();
-                trimmed.starts_with("rescue ") || trimmed.starts_with("ensure ")
+            .any(|(_, line)| {
+                matches!(line.trim_start(), "rescue" | "ensure") || {
+                    let trimmed = line.trim_start();
+                    trimmed.starts_with("rescue ") || trimmed.starts_with("ensure ")
+                }
             })
     }
 

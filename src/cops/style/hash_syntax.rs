@@ -143,6 +143,12 @@ impl HashSyntax {
         if has_non_symbol_rocket {
             return;
         }
+        if assocs
+            .iter()
+            .any(|a| a.operator_loc().is_some() && !self.can_use_ruby19_for_style(&a.key(), ctx))
+        {
+            return;
+        }
 
         for assoc in assocs {
             if assoc.operator_loc().is_some() && self.can_use_ruby19_for_style(&assoc.key(), ctx) {

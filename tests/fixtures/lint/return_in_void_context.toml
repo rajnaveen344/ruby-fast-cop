@@ -224,6 +224,17 @@ end
 offenses = []
 
 [[tests]]
+name = "rubocopcoplintreturninvoidcontext_with_an_equality_method_containing_a_return_accepts"
+source = '''
+class A
+  def ==(other)
+    return false unless other
+  end
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintreturninvoidcontext_with_a_non_initialize_method_containing_a_return_accepts"
 source = '''
 class A

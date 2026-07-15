@@ -12,8 +12,7 @@ use ruby_prism::{Node, Visit};
 const COP_NAME: &str = "Layout/MultilineAssignmentLayout";
 const NEW_LINE_MSG: &str =
     "Right hand side of multi-line assignment is on the same line as the assignment operator `=`.";
-const SAME_LINE_MSG: &str =
-    "Right hand side of multi-line assignment is not on the same line as the assignment operator `=`.";
+const SAME_LINE_MSG: &str = "Right hand side of multi-line assignment is not on the same line as the assignment operator `=`.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Style {

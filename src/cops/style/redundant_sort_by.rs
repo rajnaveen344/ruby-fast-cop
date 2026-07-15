@@ -135,9 +135,10 @@ impl Cop for RedundantSortBy {
         // Delete from start of sort_by message_loc to end of block, replace with "sort"
         let correction = Correction::replace(start, end, "sort");
 
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

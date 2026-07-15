@@ -155,9 +155,10 @@ impl Cop for Not {
         };
 
         let msg = "Use `!` instead of `not`.";
-        vec![ctx
-            .offense_with_range(self.name(), msg, self.severity(), start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), msg, self.severity(), start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

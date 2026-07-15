@@ -237,9 +237,10 @@ impl Cop for FileEmpty {
         // That's already `node.location()`.
         let start = loc.start_offset();
         let end = loc.end_offset();
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), start, end)
-            .with_correction(Correction::replace(start, end, replacement))]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), start, end)
+                .with_correction(Correction::replace(start, end, replacement)),
+        ]
     }
 }
 

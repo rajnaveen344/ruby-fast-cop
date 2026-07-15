@@ -3,7 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/layout/empty_lines_around_block_body.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::empty_lines_around_body::{check, Style};
+use crate::helpers::empty_lines_around_body::{Style, check};
 use crate::offense::{Offense, Severity};
 use ruby_prism::Visit;
 

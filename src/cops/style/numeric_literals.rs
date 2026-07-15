@@ -257,7 +257,7 @@ fn find_unary_minus_offset(source: &str, node_start: usize) -> Option<usize> {
                         // Assignment or expression-start characters
                         b'=' | b'(' | b',' | b'[' | b':' | b';' | b'|' | b'!' | b'>' | b'<'
                         | b'+' | b'-' | b'*' | b'/' | b'%' | b'^' | b'&' | b'~' | b'?' | b'\n' => {
-                            return Some(pos)
+                            return Some(pos);
                         }
                         _ => return None,
                     }

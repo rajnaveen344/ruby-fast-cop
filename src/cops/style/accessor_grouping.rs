@@ -300,7 +300,7 @@ impl<'a> AccessorGroupingVisitor<'a> {
         while expanded_start > 0 {
             // Go to end of previous line
             let prev_line_end = expanded_start - 1; // points to the \n before our line_start
-                                                    // Find start of previous line
+            // Find start of previous line
             let mut prev_line_start = prev_line_end;
             while prev_line_start > 0 && bytes[prev_line_start - 1] != b'\n' {
                 prev_line_start -= 1;

@@ -4,7 +4,7 @@
 //! and a forbidden/allowed list). Mirrors RuboCop's UncommunicativeName mixin.
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::uncommunicative_name::{check_params, extract_params, UncommunicativeConfig};
+use crate::helpers::uncommunicative_name::{UncommunicativeConfig, check_params, extract_params};
 use crate::offense::{Offense, Severity};
 
 pub struct MethodParameterName {

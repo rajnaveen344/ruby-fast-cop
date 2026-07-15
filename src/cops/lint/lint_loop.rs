@@ -67,7 +67,7 @@ impl<'a> Visitor<'a> {
 
         // Find the end of `end while condition` — from body_end_start to end of that line
         let after_end = body_end_start + 3; // len("end")
-                                            // Find end of condition line
+        // Find end of condition line
         let cond_line_end = src[keyword_end..]
             .find('\n')
             .map_or(src.len(), |p| keyword_end + p + 1);

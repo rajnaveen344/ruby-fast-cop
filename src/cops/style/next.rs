@@ -16,6 +16,7 @@ const ENUMERATOR_METHODS: &[&str] = &[
     "detect",
     "downto",
     "each",
+    "each_batch",
     "each_cons",
     "each_key",
     "each_object",

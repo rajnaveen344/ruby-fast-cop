@@ -75,9 +75,10 @@ impl Cop for EnvHome {
         let loc = node.location();
         let start = loc.start_offset();
         let end = loc.end_offset();
-        vec![ctx
-            .offense_with_range(self.name(), MSG, self.severity(), start, end)
-            .with_correction(Correction::replace(start, end, "Dir.home"))]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, self.severity(), start, end)
+                .with_correction(Correction::replace(start, end, "Dir.home")),
+        ]
     }
 }
 

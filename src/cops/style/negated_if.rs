@@ -4,7 +4,7 @@
 //! Mixin: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/mixin/negative_conditional.rb
 
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::negative_conditional::{match_negative_condition, MSG};
+use crate::helpers::negative_conditional::{MSG, match_negative_condition};
 use crate::offense::{Correction, Edit, Offense, Severity};
 
 const COP_NAME: &str = "Style/NegatedIf";

@@ -83,11 +83,7 @@ impl Cop for CopDirectiveSyntax {
                 Some(mm) => {
                     let pre = &text[..mm.start()];
                     let pre_re = Regex::new(r"\A#\s*\z").unwrap();
-                    if pre_re.is_match(pre) {
-                        None
-                    } else {
-                        Some(mm)
-                    }
+                    if pre_re.is_match(pre) { None } else { Some(mm) }
                 }
                 None => None,
             };

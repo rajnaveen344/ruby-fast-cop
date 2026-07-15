@@ -570,6 +570,12 @@ impl<'a> Visitor<'a> {
             }
         }
 
+        if self.allow_cop_directives
+            && self.line_has_foreign_cop_directive(self.ctx.line_of(keyword_start))
+        {
+            return false;
+        }
+
         // First-line comment + code after end
         let first_line_has_comment = self.line_has_comment(self.ctx.line_of(keyword_start));
         if first_line_has_comment && self.has_code_after_end(end_keyword_loc) {
@@ -1007,6 +1013,17 @@ impl<'a> Visitor<'a> {
         let line_offset = source::line_byte_offset(self.ctx.source, line_num);
         let line_text = self.ctx.line_text(line_offset);
         source::find_comment_start(line_text).is_some()
+    }
+
+    fn line_has_foreign_cop_directive(&self, line_num: usize) -> bool {
+        let line_offset = source::line_byte_offset(self.ctx.source, line_num);
+        let line_text = self.ctx.line_text(line_offset);
+        source::find_comment_start(line_text).is_some_and(|pos| {
+            let comment = &line_text[pos..];
+            comment.contains("rubocop:")
+                && !comment.contains("Style/IfUnlessModifier")
+                && !comment.contains("Style")
+        })
     }
 
     fn has_undefined_defined(&self, condition: &Node, if_node_start: usize) -> bool {

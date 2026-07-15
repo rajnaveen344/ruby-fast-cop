@@ -135,9 +135,10 @@ impl Cop for DateTime {
             _ => "Time".to_string(),
         };
         let correction = Correction::replace(recv_start, recv_end, time_replacement);
-        vec![ctx
-            .offense_with_range(self.name(), CLASS_MSG, self.severity(), start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), CLASS_MSG, self.severity(), start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

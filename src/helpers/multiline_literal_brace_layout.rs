@@ -112,11 +112,7 @@ fn end_of_line(src: &[u8], pos: usize) -> usize {
     while p < src.len() && src[p] != b'\n' {
         p += 1;
     }
-    if p < src.len() {
-        p + 1
-    } else {
-        p
-    }
+    if p < src.len() { p + 1 } else { p }
 }
 
 // ── Correction builders ─────────────────────────────────────────────────────

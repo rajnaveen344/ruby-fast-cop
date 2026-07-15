@@ -6,7 +6,7 @@
 
 use crate::cops::style::negated_if::build_correction;
 use crate::cops::{CheckContext, Cop};
-use crate::helpers::negative_conditional::{match_negative_condition, MSG};
+use crate::helpers::negative_conditional::{MSG, match_negative_condition};
 use crate::offense::{Offense, Severity};
 
 const COP_NAME: &str = "Style/NegatedWhile";

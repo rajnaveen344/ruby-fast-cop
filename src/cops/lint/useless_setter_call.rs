@@ -118,8 +118,7 @@ fn extract_setter_receiver(node: &Node, source: &str) -> Option<(String, usize, 
     let method_str = method.as_ref();
 
     // Must be a setter: method ends with `=` but not `==`
-    let is_setter = (method_str.ends_with('=') && method_str != "==" && method_str != "!=")
-        || method_str == "[]="
+    let is_setter = (method_str.ends_with('=') && !matches!(method_str, "==" | "!=" | "<=" | ">="))
         || method_str == "[]=";
 
     if !is_setter {

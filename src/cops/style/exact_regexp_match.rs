@@ -84,9 +84,10 @@ impl Cop for ExactRegexpMatch {
 
         let start = node.location().start_offset();
         let end = node.location().end_offset();
-        vec![ctx
-            .offense_with_range(self.name(), &msg, Severity::Convention, start, end)
-            .with_correction(Correction::replace(start, end, prefer))]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, Severity::Convention, start, end)
+                .with_correction(Correction::replace(start, end, prefer)),
+        ]
     }
 }
 

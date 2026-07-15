@@ -78,7 +78,12 @@ fn check_hash_elements(elements: Vec<Node>, ctx: &CheckContext, offenses: &mut V
         else {
             continue;
         };
-        offenses.push(syntax_offense(ctx, token, offset, offset + token_width(token)));
+        offenses.push(syntax_offense(
+            ctx,
+            token,
+            offset,
+            offset + token_width(token),
+        ));
     }
 }
 

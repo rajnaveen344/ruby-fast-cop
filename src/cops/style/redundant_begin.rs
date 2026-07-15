@@ -694,6 +694,9 @@ impl<'a> RedundantBeginVisitor<'a> {
         // Determine if in assignment context
         let before = &self.ctx.source[..kw_loc.start_offset()];
         let trimmed_before = before.trim_end();
+        if trimmed_before.ends_with("] =") {
+            return;
+        }
         let is_assignment = trimmed_before.ends_with("||=")
             || trimmed_before.ends_with("&&=")
             || (trimmed_before.ends_with('=') && !trimmed_before.ends_with("=="));

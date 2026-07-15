@@ -64,6 +64,9 @@ enum Ancestor {
     MethodCallArgs,
     /// Inside an array literal (resets assignment context)
     ArrayLiteral,
+    /// Inside a conditional/keyword expression body, which RuboCop does not
+    /// treat as the RHS expression for outer assignment alignment.
+    UnalignedRhs,
 }
 
 struct OpVisitor<'a> {
@@ -252,7 +255,8 @@ impl<'a> OpVisitor<'a> {
                 }
                 Ancestor::BlockBody
                 | Ancestor::KeywordCondition { .. }
-                | Ancestor::ArrayLiteral => return None,
+                | Ancestor::ArrayLiteral
+                | Ancestor::UnalignedRhs => return None,
                 _ => {}
             }
         }
@@ -453,7 +457,8 @@ fn is_ternary(node: &ruby_prism::IfNode) -> bool {
 fn is_modifier_form(ctx: &CheckContext, kw_off: usize) -> bool {
     let ls = ctx.line_start(kw_off);
     let before = &ctx.source[ls..kw_off];
-    !before.trim().is_empty()
+    let before = before.trim_end();
+    !before.trim().is_empty() && !before.ends_with('=')
 }
 
 // ---- Visitor ----
@@ -498,12 +503,14 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
                         this.visit(&node.predicate());
                     },
                 );
-                if let Some(stmts) = node.statements() {
-                    self.visit_statements_node(&stmts);
-                }
-                if let Some(subs) = node.subsequent() {
-                    self.visit(&subs);
-                }
+                self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+                    if let Some(stmts) = node.statements() {
+                        this.visit_statements_node(&stmts);
+                    }
+                    if let Some(subs) = node.subsequent() {
+                        this.visit(&subs);
+                    }
+                });
                 return;
             }
         }
@@ -524,12 +531,14 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
                     this.visit(&node.predicate());
                 },
             );
-            if let Some(stmts) = node.statements() {
-                self.visit_statements_node(&stmts);
-            }
-            if let Some(ec) = node.else_clause() {
-                self.visit_else_node(&ec);
-            }
+            self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+                if let Some(stmts) = node.statements() {
+                    this.visit_statements_node(&stmts);
+                }
+                if let Some(ec) = node.else_clause() {
+                    this.visit_else_node(&ec);
+                }
+            });
             return;
         }
         ruby_prism::visit_unless_node(self, node);
@@ -549,9 +558,11 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
                     this.visit(&node.predicate());
                 },
             );
-            if let Some(stmts) = node.statements() {
-                self.visit_statements_node(&stmts);
-            }
+            self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+                if let Some(stmts) = node.statements() {
+                    this.visit_statements_node(&stmts);
+                }
+            });
             return;
         }
         ruby_prism::visit_while_node(self, node);
@@ -571,9 +582,11 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
                     this.visit(&node.predicate());
                 },
             );
-            if let Some(stmts) = node.statements() {
-                self.visit_statements_node(&stmts);
-            }
+            self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+                if let Some(stmts) = node.statements() {
+                    this.visit_statements_node(&stmts);
+                }
+            });
             return;
         }
         ruby_prism::visit_until_node(self, node);
@@ -593,9 +606,28 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
             },
         );
         self.visit(&node.index());
-        if let Some(stmts) = node.statements() {
-            self.visit_statements_node(&stmts);
-        }
+        self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+            if let Some(stmts) = node.statements() {
+                this.visit_statements_node(&stmts);
+            }
+        });
+    }
+
+    fn visit_return_node(&mut self, node: &ruby_prism::ReturnNode) {
+        let kw_off = node.keyword_loc().start_offset();
+        let kw_len = node.keyword_loc().end_offset() - kw_off;
+        self.with_ancestor(
+            Ancestor::KeywordCondition {
+                kw_offset: kw_off,
+                kw_len,
+                is_for: false,
+            },
+            |this| {
+                if let Some(args) = node.arguments() {
+                    this.visit_arguments_node(&args);
+                }
+            },
+        );
     }
 
     fn visit_parentheses_node(&mut self, node: &ruby_prism::ParenthesesNode) {

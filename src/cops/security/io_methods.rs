@@ -90,8 +90,8 @@ impl Cop for IoMethods {
                     .unwrap_or(loc.end_offset())
             });
         let msg = format!("`File.{}` is safer than `IO.{}`.", method, method);
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 self.name(),
                 &msg,
                 Severity::Warning,
@@ -102,7 +102,8 @@ impl Cop for IoMethods {
                 recv_loc.start_offset(),
                 recv_loc.end_offset(),
                 "File".to_string(),
-            ))]
+            )),
+        ]
     }
 }
 

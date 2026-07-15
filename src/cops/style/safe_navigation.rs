@@ -919,7 +919,9 @@ impl<'a> SafeNavVisitor<'a> {
             return false;
         }
 
-        let actual_rhs = self.unwrap_parens_parsed(&rhs_node);
+        let Some(actual_rhs) = self.unwrap_parens_parsed(&rhs_node) else {
+            return false;
+        };
         if !self.find_matching_receiver(&actual_rhs, rhs_src, &checked_var_src) {
             return false;
         }
@@ -1149,7 +1151,7 @@ impl<'a> SafeNavVisitor<'a> {
             })
     }
 
-    fn unwrap_parens_parsed<'b>(&self, node: &Node<'b>) -> Node<'b> {
+    fn unwrap_parens_parsed<'b>(&self, node: &Node<'b>) -> Option<Node<'b>> {
         if let Node::ParenthesesNode { .. } = node {
             let paren = node.as_parentheses_node().unwrap();
             if let Some(body) = paren.body() {
@@ -1257,13 +1259,20 @@ impl<'a> SafeNavVisitor<'a> {
     }
 }
 
-fn dup_node<'pr>(node: &Node<'pr>) -> Node<'pr> {
-    match node {
+fn dup_node<'pr>(node: &Node<'pr>) -> Option<Node<'pr>> {
+    let copied = match node {
         Node::LocalVariableReadNode { .. } => node.as_local_variable_read_node().unwrap().as_node(),
         Node::ConstantReadNode { .. } => node.as_constant_read_node().unwrap().as_node(),
         Node::CallNode { .. } => node.as_call_node().unwrap().as_node(),
+        Node::CallAndWriteNode { .. } => node.as_call_and_write_node().unwrap().as_node(),
+        Node::CallOperatorWriteNode { .. } => node.as_call_operator_write_node().unwrap().as_node(),
+        Node::CallOrWriteNode { .. } => node.as_call_or_write_node().unwrap().as_node(),
+        Node::CallTargetNode { .. } => node.as_call_target_node().unwrap().as_node(),
         Node::AndNode { .. } => node.as_and_node().unwrap().as_node(),
         Node::OrNode { .. } => node.as_or_node().unwrap().as_node(),
+        Node::ArgumentsNode { .. } => node.as_arguments_node().unwrap().as_node(),
+        Node::AssocNode { .. } => node.as_assoc_node().unwrap().as_node(),
+        Node::AssocSplatNode { .. } => node.as_assoc_splat_node().unwrap().as_node(),
         Node::ParenthesesNode { .. } => node.as_parentheses_node().unwrap().as_node(),
         Node::NilNode { .. } => node.as_nil_node().unwrap().as_node(),
         Node::IfNode { .. } => node.as_if_node().unwrap().as_node(),
@@ -1284,19 +1293,88 @@ fn dup_node<'pr>(node: &Node<'pr>) -> Node<'pr> {
         Node::InstanceVariableReadNode { .. } => {
             node.as_instance_variable_read_node().unwrap().as_node()
         }
+        Node::InstanceVariableAndWriteNode { .. } => node
+            .as_instance_variable_and_write_node()
+            .unwrap()
+            .as_node(),
+        Node::InstanceVariableOperatorWriteNode { .. } => node
+            .as_instance_variable_operator_write_node()
+            .unwrap()
+            .as_node(),
+        Node::InstanceVariableOrWriteNode { .. } => {
+            node.as_instance_variable_or_write_node().unwrap().as_node()
+        }
         Node::ClassVariableReadNode { .. } => node.as_class_variable_read_node().unwrap().as_node(),
+        Node::ClassVariableAndWriteNode { .. } => {
+            node.as_class_variable_and_write_node().unwrap().as_node()
+        }
+        Node::ClassVariableOperatorWriteNode { .. } => node
+            .as_class_variable_operator_write_node()
+            .unwrap()
+            .as_node(),
+        Node::ClassVariableOrWriteNode { .. } => {
+            node.as_class_variable_or_write_node().unwrap().as_node()
+        }
+        Node::ClassVariableTargetNode { .. } => {
+            node.as_class_variable_target_node().unwrap().as_node()
+        }
+        Node::ClassVariableWriteNode { .. } => {
+            node.as_class_variable_write_node().unwrap().as_node()
+        }
         Node::GlobalVariableReadNode { .. } => {
             node.as_global_variable_read_node().unwrap().as_node()
         }
+        Node::GlobalVariableAndWriteNode { .. } => {
+            node.as_global_variable_and_write_node().unwrap().as_node()
+        }
+        Node::GlobalVariableOperatorWriteNode { .. } => node
+            .as_global_variable_operator_write_node()
+            .unwrap()
+            .as_node(),
+        Node::GlobalVariableOrWriteNode { .. } => {
+            node.as_global_variable_or_write_node().unwrap().as_node()
+        }
+        Node::GlobalVariableTargetNode { .. } => {
+            node.as_global_variable_target_node().unwrap().as_node()
+        }
+        Node::GlobalVariableWriteNode { .. } => {
+            node.as_global_variable_write_node().unwrap().as_node()
+        }
         Node::ConstantPathNode { .. } => node.as_constant_path_node().unwrap().as_node(),
+        Node::ConstantAndWriteNode { .. } => node.as_constant_and_write_node().unwrap().as_node(),
+        Node::ConstantOperatorWriteNode { .. } => {
+            node.as_constant_operator_write_node().unwrap().as_node()
+        }
+        Node::ConstantOrWriteNode { .. } => node.as_constant_or_write_node().unwrap().as_node(),
+        Node::ConstantTargetNode { .. } => node.as_constant_target_node().unwrap().as_node(),
+        Node::ConstantWriteNode { .. } => node.as_constant_write_node().unwrap().as_node(),
+        Node::ConstantPathAndWriteNode { .. } => {
+            node.as_constant_path_and_write_node().unwrap().as_node()
+        }
+        Node::ConstantPathOperatorWriteNode { .. } => node
+            .as_constant_path_operator_write_node()
+            .unwrap()
+            .as_node(),
+        Node::ConstantPathOrWriteNode { .. } => {
+            node.as_constant_path_or_write_node().unwrap().as_node()
+        }
+        Node::ConstantPathTargetNode { .. } => {
+            node.as_constant_path_target_node().unwrap().as_node()
+        }
+        Node::ConstantPathWriteNode { .. } => node.as_constant_path_write_node().unwrap().as_node(),
         Node::BlockNode { .. } => node.as_block_node().unwrap().as_node(),
         Node::ArrayNode { .. } => node.as_array_node().unwrap().as_node(),
         Node::HashNode { .. } => node.as_hash_node().unwrap().as_node(),
         Node::InterpolatedStringNode { .. } => {
             node.as_interpolated_string_node().unwrap().as_node()
         }
+        Node::EmbeddedStatementsNode { .. } => {
+            node.as_embedded_statements_node().unwrap().as_node()
+        }
+        Node::EmbeddedVariableNode { .. } => node.as_embedded_variable_node().unwrap().as_node(),
         Node::RegularExpressionNode { .. } => node.as_regular_expression_node().unwrap().as_node(),
         Node::BeginNode { .. } => node.as_begin_node().unwrap().as_node(),
+        Node::KeywordHashNode { .. } => node.as_keyword_hash_node().unwrap().as_node(),
         Node::RangeNode { .. } => node.as_range_node().unwrap().as_node(),
         Node::LambdaNode { .. } => node.as_lambda_node().unwrap().as_node(),
         Node::DefinedNode { .. } => node.as_defined_node().unwrap().as_node(),
@@ -1306,18 +1384,26 @@ fn dup_node<'pr>(node: &Node<'pr>) -> Node<'pr> {
         Node::LocalVariableWriteNode { .. } => {
             node.as_local_variable_write_node().unwrap().as_node()
         }
+        Node::LocalVariableTargetNode { .. } => {
+            node.as_local_variable_target_node().unwrap().as_node()
+        }
         Node::InstanceVariableWriteNode { .. } => {
             node.as_instance_variable_write_node().unwrap().as_node()
         }
+        Node::InstanceVariableTargetNode { .. } => {
+            node.as_instance_variable_target_node().unwrap().as_node()
+        }
+        Node::IndexAndWriteNode { .. } => node.as_index_and_write_node().unwrap().as_node(),
+        Node::IndexOperatorWriteNode { .. } => {
+            node.as_index_operator_write_node().unwrap().as_node()
+        }
+        Node::IndexOrWriteNode { .. } => node.as_index_or_write_node().unwrap().as_node(),
+        Node::IndexTargetNode { .. } => node.as_index_target_node().unwrap().as_node(),
         Node::MultiWriteNode { .. } => node.as_multi_write_node().unwrap().as_node(),
         Node::SplatNode { .. } => node.as_splat_node().unwrap().as_node(),
-        _ => {
-            #[cfg(debug_assertions)]
-            panic!("dup_node: unhandled node type");
-            #[cfg(not(debug_assertions))]
-            node.as_nil_node().unwrap().as_node()
-        }
-    }
+        _ => return None,
+    };
+    Some(copied)
 }
 
 impl<'a> Visit<'_> for SafeNavVisitor<'a> {

@@ -445,6 +445,19 @@ impl<'a> HashEachVisitor<'a> {
         if HashEachMethods::root_is_non_hash_literal(&receiver) {
             return;
         }
+        let receiver_src =
+            &self.ctx.source[receiver.location().start_offset()..receiver.location().end_offset()];
+        if let Some(body) = block.body() {
+            let mut checker = MutationChecker {
+                receiver_src,
+                source: self.ctx.source,
+                mutated: false,
+            };
+            checker.visit(&body);
+            if checker.mutated {
+                return;
+            }
+        }
 
         // Must have block parameters
         let params = match block.parameters() {

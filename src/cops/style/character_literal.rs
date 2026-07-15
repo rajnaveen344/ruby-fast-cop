@@ -121,7 +121,7 @@ impl Cop for CharacterLiteral {
                     // Must NOT be preceded by alphanumeric/_ (operator or method end)
                     let preceded_by_ident = i > 0 && {
                         let prev = bytes[i - 1];
-                        prev.is_ascii_alphanumeric() || prev == b'_'
+                        prev.is_ascii_alphanumeric() || prev == b'_' || prev == b'$'
                     };
                     if preceded_by_ident {
                         i += 1;

@@ -62,6 +62,12 @@ impl LeadingCommentSpace {
             return true;
         }
 
+        // Decorative ruler comments such as `#-----` are accepted by RuboCop's
+        // token path as border-style comments rather than prose comments.
+        if after_hash.len() >= 2 && after_hash.chars().all(|c| c == '-' || c == '=') {
+            return true;
+        }
+
         // Sprockets directive: #=
         if after_hash.starts_with('=') {
             return true;

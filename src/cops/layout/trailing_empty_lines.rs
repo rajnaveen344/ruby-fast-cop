@@ -134,14 +134,16 @@ impl Cop for TrailingEmptyLines {
                     let stripped_len = source.trim_end().len();
                     let correction = Correction::replace(stripped_len, source.len(), "\n");
 
-                    return vec![Offense::new(
-                        self.name(),
-                        &format!("{} trailing blank lines detected.", blank_lines),
-                        self.severity(),
-                        Location::new(offense_line, 0, offense_line, 1),
-                        ctx.filename,
-                    )
-                    .with_correction(correction)];
+                    return vec![
+                        Offense::new(
+                            self.name(),
+                            &format!("{} trailing blank lines detected.", blank_lines),
+                            self.severity(),
+                            Location::new(offense_line, 0, offense_line, 1),
+                            ctx.filename,
+                        )
+                        .with_correction(correction),
+                    ];
                 }
                 vec![]
             }
@@ -153,14 +155,16 @@ impl Cop for TrailingEmptyLines {
 
                     let correction = Correction::insert(source.len(), "\n");
 
-                    return vec![Offense::new(
-                        self.name(),
-                        "Trailing blank line missing.",
-                        self.severity(),
-                        Location::new(offense_line, 0, offense_line, 1),
-                        ctx.filename,
-                    )
-                    .with_correction(correction)];
+                    return vec![
+                        Offense::new(
+                            self.name(),
+                            "Trailing blank line missing.",
+                            self.severity(),
+                            Location::new(offense_line, 0, offense_line, 1),
+                            ctx.filename,
+                        )
+                        .with_correction(correction),
+                    ];
                 } else if blank_lines > 1 {
                     // Too many blank lines (should be exactly 1 blank line = 2 newlines)
                     let content_lines: Vec<&str> = effective_source.lines().collect();
@@ -173,17 +177,19 @@ impl Cop for TrailingEmptyLines {
                     let stripped_len = source.trim_end().len();
                     let correction = Correction::replace(stripped_len, source.len(), "\n\n");
 
-                    return vec![Offense::new(
-                        self.name(),
-                        &format!(
-                            "{} trailing blank lines instead of 1 detected.",
-                            blank_lines
-                        ),
-                        self.severity(),
-                        Location::new(offense_line, 0, offense_line, 1),
-                        ctx.filename,
-                    )
-                    .with_correction(correction)];
+                    return vec![
+                        Offense::new(
+                            self.name(),
+                            &format!(
+                                "{} trailing blank lines instead of 1 detected.",
+                                blank_lines
+                            ),
+                            self.severity(),
+                            Location::new(offense_line, 0, offense_line, 1),
+                            ctx.filename,
+                        )
+                        .with_correction(correction),
+                    ];
                 }
                 vec![]
             }

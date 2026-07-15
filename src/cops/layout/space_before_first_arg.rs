@@ -9,7 +9,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::helpers::preceding_following_alignment::{
-    aligned_with_something, AlignRange, AlignmentIndex,
+    AlignRange, AlignmentIndex, aligned_with_something,
 };
 use crate::offense::{Correction, Location, Offense, Severity};
 use ruby_prism::{Node, Visit};

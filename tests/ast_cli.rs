@@ -26,7 +26,12 @@ fn run_stdin(args: &[&str], input: &str) -> (String, String, i32) {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn ast");
-    child.stdin.as_mut().unwrap().write_all(input.as_bytes()).unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
     let out = child.wait_with_output().expect("wait ast");
     (
         String::from_utf8_lossy(&out.stdout).to_string(),
@@ -74,7 +79,10 @@ fn loc_flag_spans_multiline_as_line_col_range() {
 fn no_source_flag_strips_snippets() {
     let (stdout, _, code) = run(&["--no-source", "foo.bar"]);
     assert_eq!(code, 0);
-    assert!(!stdout.contains('`'), "snippets should be stripped; stdout:\n{stdout}");
+    assert!(
+        !stdout.contains('`'),
+        "snippets should be stripped; stdout:\n{stdout}"
+    );
     assert!(stdout.contains("(program"));
     assert!(stdout.contains("(call"));
 }
@@ -134,7 +142,9 @@ fn leaf_nodes_render_on_single_line() {
     let (stdout, _, _) = run(&["42"]);
     // Integer leaf → single-line "(integer `42`)"
     assert!(
-        stdout.lines().any(|l| l.contains("(integer") && l.trim_end().ends_with(')')),
+        stdout
+            .lines()
+            .any(|l| l.contains("(integer") && l.trim_end().ends_with(')')),
         "integer leaf should render on a single line; stdout:\n{stdout}"
     );
 }

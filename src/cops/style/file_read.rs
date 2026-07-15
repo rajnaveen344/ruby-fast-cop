@@ -141,8 +141,8 @@ impl Cop for FileRead {
                 .unwrap_or(offense_start);
             let replacement = format!("{}({})", read_method_for(mode_ref), filename);
             let msg = format!("Use `File.{}`.", read_method_for(mode_ref));
-            return vec![ctx
-                .offense_with_range(
+            return vec![
+                ctx.offense_with_range(
                     self.name(),
                     &msg,
                     self.severity(),
@@ -153,7 +153,8 @@ impl Cop for FileRead {
                     selector_start,
                     offense_end,
                     replacement,
-                ))];
+                )),
+            ];
         }
 
         // Cases 2 & 3: outer is File.open with either block_pass(&:read) or
@@ -294,8 +295,8 @@ impl Cop for FileRead {
                 .unwrap_or(offense_start);
             let replacement = format!("{}({})", read_method_for(mode_ref), filename);
             let msg = format!("Use `File.{}`.", read_method_for(mode_ref));
-            return vec![ctx
-                .offense_with_range(
+            return vec![
+                ctx.offense_with_range(
                     self.name(),
                     &msg,
                     self.severity(),
@@ -306,7 +307,8 @@ impl Cop for FileRead {
                     selector_start,
                     offense_end,
                     replacement,
-                ))];
+                )),
+            ];
         }
 
         vec![]

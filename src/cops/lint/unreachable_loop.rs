@@ -26,6 +26,7 @@ const LOOP_METHODS: &[&str] = &[
     "drop",
     "drop_while",
     "each",
+    "each_batch",
     "each_cons",
     "each_entry",
     "each_slice",
@@ -212,6 +213,9 @@ impl<'a> Visitor<'a> {
         match node {
             Node::BeginNode { .. } => {
                 let begin = node.as_begin_node().unwrap();
+                if begin.rescue_clause().is_some() || begin.ensure_clause().is_some() {
+                    return false;
+                }
                 let stmts: Vec<Node> = begin
                     .statements()
                     .map(|s| s.body().iter().collect())
@@ -334,6 +338,9 @@ impl<'a> Visitor<'a> {
         offense_node_start: usize,
         offense_node_end: usize,
     ) {
+        if body.as_ref().is_some_and(contains_rescue_or_ensure) {
+            return;
+        }
         let stmts = Self::statements(body);
         let Some(idx) = stmts.iter().position(|s| self.is_break_statement(s)) else {
             return;
@@ -354,6 +361,24 @@ impl<'a> Visitor<'a> {
             offense_node_end,
         ));
     }
+}
+
+fn contains_rescue_or_ensure(node: &Node) -> bool {
+    struct Scanner {
+        found: bool,
+    }
+    impl<'a> Visit<'a> for Scanner {
+        fn visit_rescue_node(&mut self, _node: &ruby_prism::RescueNode<'a>) {
+            self.found = true;
+        }
+
+        fn visit_ensure_node(&mut self, _node: &ruby_prism::EnsureNode<'a>) {
+            self.found = true;
+        }
+    }
+    let mut scanner = Scanner { found: false };
+    scanner.visit(node);
+    scanner.found
 }
 
 /// Reduce a body expression to its single top-level expression; if the body is a

@@ -140,6 +140,19 @@ struct PairInfo {
 
 impl<'a> HashAlignmentVisitor<'a> {
     fn check_hash_elements(&mut self, elements: &[Node]) {
+        if elements.iter().any(|elem| {
+            elem.as_assoc_node().is_some_and(|assoc| {
+                let key = assoc.key();
+                matches!(key, Node::LambdaNode { .. })
+                    && self.ctx.line_of(key.location().start_offset())
+                        != self
+                            .ctx
+                            .line_of(key.location().end_offset().saturating_sub(1))
+            })
+        }) {
+            return;
+        }
+
         let pairs = self.collect_pair_infos(elements);
         if pairs.is_empty() {
             return;
@@ -204,7 +217,11 @@ impl<'a> HashAlignmentVisitor<'a> {
             if let Some(assoc) = elem.as_assoc_node() {
                 let key = assoc.key();
                 let value = assoc.value();
-                let key_start = key.location().start_offset();
+                let key_start = if matches!(key, Node::LambdaNode { .. }) {
+                    assoc.location().start_offset()
+                } else {
+                    key.location().start_offset()
+                };
                 let key_end = key.location().end_offset();
                 let node_end = assoc.location().end_offset();
                 let key_col = self.ctx.col_of(key_start);
@@ -337,11 +354,7 @@ impl<'a> HashAlignmentVisitor<'a> {
         let max_delimiter_width = all_non_kwsplat
             .iter()
             .map(|p| {
-                if p.is_rocket {
-                    4
-                } else {
-                    2
-                } // " => " or ": "
+                if p.is_rocket { 4 } else { 2 } // " => " or ": "
             })
             .max()
             .unwrap_or(2);
@@ -833,6 +846,15 @@ impl<'a> HashAlignmentVisitor<'a> {
         let last_arg = &args[args.len() - 1];
 
         if let Some(hash) = last_arg.as_hash_node() {
+            if self.argument_alignment_fixed {
+                let elements: Vec<_> = hash.elements().iter().collect();
+                if let Some(first) = elements.first() {
+                    if !self.ctx.begins_its_line(first.location().start_offset()) {
+                        self.ignored_hashes.push(hash.location().start_offset());
+                        return;
+                    }
+                }
+            }
             let should_ignore = match self.last_arg_style {
                 LastArgumentHashStyle::AlwaysInspect => false,
                 LastArgumentHashStyle::AlwaysIgnore => true,
@@ -948,7 +970,6 @@ impl Visit<'_> for HashAlignmentVisitor<'_> {
 
 crate::register_cop!("Layout/HashAlignment", |cfg| {
     let cop_config = cfg.get_cop_config("Layout/HashAlignment");
-
     let parse_styles = |key: &str, default: &str| -> Vec<AlignmentStyle> {
         let raw = cop_config.and_then(|c| c.raw.get(key));
         let strings: Vec<String> = if let Some(val) = raw {

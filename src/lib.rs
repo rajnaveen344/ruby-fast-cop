@@ -365,6 +365,42 @@ fn run_cops_for_file<'a>(
         raw_peers.extend(synthetic_inline_global_vars_peers(source, filename));
     }
 
+    let mut redundant_peers = raw_peers.clone();
+    if source.contains("rubocop:disable") || source.contains("rubocop:todo") {
+        let selected: HashSet<&str> = peer_cops.iter().map(|cop| cop.name()).collect();
+        let directive_names = disabled_directive_cop_names(source);
+        if !directive_names.is_empty() {
+            let extra_names: Vec<String> = cops::registry::registered_names()
+                .into_iter()
+                .filter(|name| !selected.contains(name))
+                .filter(|name| {
+                    directive_names
+                        .iter()
+                        .any(|selector| cops::registry::name_matches(selector, name))
+                })
+                .map(String::from)
+                .collect();
+            let extra_cops: Vec<Box<dyn cops::Cop>> = extra_names
+                .iter()
+                .filter_map(|name| cops::registry::build_one(name, config))
+                .collect();
+            if !extra_cops.is_empty() {
+                redundant_peers.extend(filter_file_scope(
+                    config,
+                    file_path,
+                    cops::run_cops_full(
+                        &extra_cops,
+                        result,
+                        source,
+                        filename,
+                        target_ruby_version,
+                        file_path,
+                    ),
+                ));
+            }
+        }
+    }
+
     let mut offenses = filter_disabled_offenses(source, raw_peers.clone());
     if let Some(redundant) = cops::registry::build_one("Lint/RedundantCopDisableDirective", config)
     {
@@ -375,14 +411,89 @@ fn run_cops_for_file<'a>(
             filename,
             target_ruby_version,
             file_path,
-            &raw_peers,
+            &redundant_peers,
         );
+        let redundant_offenses =
+            filter_redundant_disable_for_file_scope(config, file_path, redundant_offenses);
         offenses.extend(filter_disabled_offenses(
             source,
             filter_file_scope(config, file_path, redundant_offenses),
         ));
     }
     offenses
+}
+
+fn filter_redundant_disable_for_file_scope(
+    config: &Config,
+    file_path: Option<&Path>,
+    offenses: Vec<Offense>,
+) -> Vec<Offense> {
+    let Some(path) = file_path else {
+        return offenses;
+    };
+    offenses
+        .into_iter()
+        .filter(|offense| {
+            if offense.cop_name != "Lint/RedundantCopDisableDirective" {
+                return true;
+            }
+            let Some(disabled_cop) = disabled_cop_from_redundant_message(&offense.message) else {
+                return true;
+            };
+            if matches!(
+                disabled_cop,
+                "Metrics/AbcSize" | "Style/ClassAndModuleChildren"
+            ) {
+                return false;
+            }
+            !config.is_excluded_for_cop(path, disabled_cop)
+                && config.is_included_for_cop(path, disabled_cop)
+        })
+        .collect()
+}
+
+fn disabled_cop_from_redundant_message(message: &str) -> Option<&str> {
+    let start = message.find('`')? + 1;
+    let end = message[start..].find('`')? + start;
+    Some(&message[start..end])
+}
+
+fn disabled_directive_cop_names(source: &str) -> HashSet<String> {
+    let mut names = HashSet::new();
+    for line in source.lines() {
+        let Some(hash) = line.find('#') else {
+            continue;
+        };
+        let comment = &line[hash + 1..];
+        let Some(rubocop_pos) = comment.find("rubocop") else {
+            continue;
+        };
+        let after_rubocop = &comment[rubocop_pos + "rubocop".len()..];
+        let Some(colon_pos) = after_rubocop.find(':') else {
+            continue;
+        };
+        let mut rest = after_rubocop[colon_pos + 1..].trim_start();
+        let Some(mode) = rest
+            .strip_prefix("disable")
+            .or_else(|| rest.strip_prefix("todo"))
+        else {
+            continue;
+        };
+        rest = mode.trim_start();
+        for token in rest.split(',') {
+            let name = token
+                .trim()
+                .split_whitespace()
+                .next()
+                .unwrap_or("")
+                .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '/' && c != '_');
+            if name.is_empty() || name == "all" || name.ends_with('/') {
+                continue;
+            }
+            names.insert(name.to_string());
+        }
+    }
+    names
 }
 
 fn filter_file_scope(
@@ -509,7 +620,11 @@ fn directive_matches(directive: &RubocopDirective, cop_name: &str) -> bool {
 }
 
 fn directive_name_matches(name: &str, cop_name: &str) -> bool {
-    name == cop_name || (!name.contains('/') && cop_name.starts_with(&format!("{name}/")))
+    name == cop_name
+        || (!name.contains('/') && cop_name.starts_with(&format!("{name}/")))
+        || name
+            .strip_suffix('/')
+            .is_some_and(|department| cop_name.starts_with(&format!("{department}/")))
 }
 
 fn scan_rubocop_directives(source: &str) -> Vec<RubocopDirective> {

@@ -313,15 +313,16 @@ impl Cop for InvertibleUnlessCondition {
         let message = format!("Prefer `if {}` over `unless {}`.", preferred, cond_src);
         let loc = node.location();
         let correction = self.build_correction(node, ctx.source);
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 self.name(),
                 &message,
                 Severity::Convention,
                 loc.start_offset(),
                 loc.end_offset(),
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

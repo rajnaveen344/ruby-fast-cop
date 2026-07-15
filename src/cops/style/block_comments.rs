@@ -60,7 +60,7 @@ impl Cop for BlockComments {
                         && (bytes.len() == j + 4 || bytes[j + 4] == b'\n' || bytes[j + 4] == b'\r')
                     {
                         content_end = j; // content ends before =end line
-                                         // block_end includes =end line + trailing newline
+                        // block_end includes =end line + trailing newline
                         block_end = j + 4;
                         if block_end < bytes.len() && bytes[block_end] == b'\n' {
                             block_end += 1;

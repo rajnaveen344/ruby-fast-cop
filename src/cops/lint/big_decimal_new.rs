@@ -104,15 +104,16 @@ impl Cop for BigDecimalNew {
 
         let correction = Correction::replace(recv_start, call_end, replacement);
 
-        vec![ctx
-            .offense_with_range(
+        vec![
+            ctx.offense_with_range(
                 "Lint/BigDecimalNew",
                 "`BigDecimal.new()` is deprecated. Use `BigDecimal()` instead.",
                 Severity::Warning,
                 msg_loc.start_offset(),
                 msg_loc.end_offset(),
             )
-            .with_correction(correction)]
+            .with_correction(correction),
+        ]
     }
 }
 

@@ -115,6 +115,8 @@ pub struct AllCopsConfig {
 pub struct CopConfig {
     /// Whether the cop is enabled
     pub enabled: Option<bool>,
+    /// Whether `Enabled` came from a real config file, not bundled defaults.
+    pub enabled_configured: bool,
     /// Whether the cop was configured as `Enabled: pending`.
     pub enabled_pending: bool,
     /// Files/patterns to exclude for this cop
@@ -408,6 +410,9 @@ impl Config {
             return None;
         }
         let mut config = Self::load_from_file_without_bundled_default(&default_config).ok()?;
+        for cop_config in config.cops.values_mut() {
+            cop_config.enabled_configured = false;
+        }
         config.rubocop_version = rubocop_version_from_gem_dir(&rubocop_dir);
         Some(config)
     }
@@ -470,9 +475,8 @@ impl Config {
         remote_url: Option<&str>,
     ) -> Result<Self, ConfigError> {
         let normalized_content = normalize_ruby_yaml_tags(content);
-        let raw: RawConfig =
-            serde_yaml::from_str(&normalized_content)
-                .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+        let raw: RawConfig = serde_yaml::from_str(&normalized_content)
+            .map_err(|e| ConfigError::ParseError(e.to_string()))?;
 
         let mut config = Config {
             base_dir: base_dir.to_path_buf(),
@@ -846,6 +850,7 @@ impl Config {
                 if let serde_yaml::Value::String(key_str) = key {
                     match key_str.as_str() {
                         "Enabled" => {
+                            config.enabled_configured = true;
                             if val.as_str() == Some("pending") {
                                 config.enabled_pending = true;
                             } else {
@@ -889,9 +894,8 @@ impl Config {
 
     /// Check if a file should be excluded globally
     pub fn is_excluded(&self, file_path: &Path) -> bool {
-        let file_str = file_path.to_string_lossy();
         for pattern in self.effective_all_cops_exclude() {
-            if self.matches_pattern(&file_str, pattern) {
+            if self.matches_path_pattern(file_path, pattern) {
                 return true;
             }
         }
@@ -904,9 +908,8 @@ impl Config {
             return false;
         }
 
-        let file_str = file_path.to_string_lossy();
         self.effective_all_cops_include()
-            .any(|pattern| self.matches_pattern(&file_str, pattern))
+            .any(|pattern| self.matches_path_pattern(file_path, pattern))
     }
 
     /// Check if a file should be excluded for a specific cop
@@ -918,9 +921,8 @@ impl Config {
 
         // Check cop-specific excludes
         if let Some(cop_config) = self.cops.get(cop_name) {
-            let file_str = file_path.to_string_lossy();
             for pattern in &cop_config.exclude {
-                if self.matches_pattern(&file_str, pattern) {
+                if self.matches_path_pattern(file_path, pattern) {
                     return true;
                 }
             }
@@ -932,11 +934,10 @@ impl Config {
     pub fn is_included_for_cop(&self, file_path: &Path, cop_name: &str) -> bool {
         if let Some(cop_config) = self.cops.get(cop_name) {
             if !cop_config.include.is_empty() {
-                let file_str = file_path.to_string_lossy();
                 return cop_config
                     .include
                     .iter()
-                    .any(|pattern| self.matches_pattern(&file_str, pattern));
+                    .any(|pattern| self.matches_path_pattern(file_path, pattern));
             }
         }
 
@@ -961,16 +962,22 @@ impl Config {
     /// 4. Otherwise → enabled.
     pub fn is_cop_enabled(&self, cop_name: &str) -> bool {
         if let Some(cop_config) = self.cops.get(cop_name) {
-            if let Some(explicit) = cop_config.enabled {
-                return explicit;
-            }
-            if cop_config.enabled_pending {
-                return matches!(self.all_cops.new_cops.as_deref(), Some("enable"));
+            if cop_config.enabled_configured {
+                if let Some(explicit) = cop_config.enabled {
+                    return explicit;
+                }
+                if cop_config.enabled_pending {
+                    return matches!(self.all_cops.new_cops.as_deref(), Some("enable"));
+                }
             }
         }
         if let Some(department) = cop_name.split('/').next() {
-            if let Some(explicit) = self.cops.get(department).and_then(|c| c.enabled) {
-                return explicit;
+            if let Some(department_config) = self.cops.get(department) {
+                if department_config.enabled_configured {
+                    if let Some(explicit) = department_config.enabled {
+                        return explicit;
+                    }
+                }
             }
         }
         if self.all_cops.disabled_by_default == Some(true) {
@@ -978,6 +985,16 @@ impl Config {
         }
         if self.all_cops.enabled_by_default == Some(true) {
             return true;
+        }
+        if let Some(cop_config) = self.cops.get(cop_name) {
+            if !cop_config.enabled_configured {
+                if cop_config.enabled_pending {
+                    return matches!(self.all_cops.new_cops.as_deref(), Some("enable"));
+                }
+                if let Some(default) = cop_config.enabled {
+                    return default;
+                }
+            }
         }
         if crate::cop_defaults::DISABLED_BY_DEFAULT.contains(&cop_name) {
             return false;
@@ -1105,6 +1122,21 @@ impl Config {
         false
     }
 
+    fn matches_path_pattern(&self, file_path: &Path, pattern: &str) -> bool {
+        let raw = file_path.to_string_lossy();
+        if self.matches_pattern(&raw, pattern) {
+            return true;
+        }
+        if !Path::new(pattern).is_absolute() {
+            return false;
+        }
+        let Ok(canonical) = std::fs::canonicalize(file_path) else {
+            return false;
+        };
+        let canonical = canonical.to_string_lossy();
+        canonical != raw && self.matches_pattern(&canonical, pattern)
+    }
+
     /// Extract possible root directory names from a pattern
     /// Handles brace expansion like "{spec,test}/**/*" -> ["spec", "test"]
     fn extract_pattern_roots(&self, pattern: &str) -> Vec<String> {
@@ -1172,8 +1204,7 @@ impl Config {
                 if let Some(key_str) = key.as_str() {
                     if val.is_mapping() {
                         if key_str == "AllCops" {
-                            if let Ok(all_cops) =
-                                serde_yaml::from_value::<RawAllCops>(val.clone())
+                            if let Ok(all_cops) = serde_yaml::from_value::<RawAllCops>(val.clone())
                             {
                                 config.all_cops.include.extend(all_cops.include);
                                 config.all_cops.exclude.extend(all_cops.exclude);
@@ -1498,11 +1529,10 @@ fn is_pascal_case(s: &str) -> bool {
 
 impl CopConfig {
     fn merge(&mut self, other: &CopConfig, inherit_mode: &InheritMode) {
-        if other.enabled.is_some() {
+        if other.enabled_configured {
             self.enabled = other.enabled;
-        }
-        if other.enabled_pending {
-            self.enabled_pending = true;
+            self.enabled_pending = other.enabled_pending;
+            self.enabled_configured = true;
         }
         merge_vec_setting(&mut self.exclude, &other.exclude, inherit_mode, "Exclude");
         merge_vec_setting(&mut self.include, &other.include, inherit_mode, "Include");
@@ -1925,6 +1955,53 @@ Style/StringLiterals:
     }
 
     #[test]
+    fn test_disabled_by_default_ignores_bundled_default_enabled() {
+        let mut config = Config::default();
+        config.all_cops.disabled_by_default = Some(true);
+        config.cops.insert(
+            "Style/StringLiterals".to_string(),
+            CopConfig {
+                enabled: Some(true),
+                enabled_configured: false,
+                ..CopConfig::default()
+            },
+        );
+
+        assert!(!config.is_cop_enabled("Style/StringLiterals"));
+
+        config.cops.insert(
+            "Style/StringLiterals".to_string(),
+            CopConfig {
+                enabled: Some(true),
+                enabled_configured: true,
+                ..CopConfig::default()
+            },
+        );
+
+        assert!(config.is_cop_enabled("Style/StringLiterals"));
+    }
+
+    #[test]
+    fn test_bundled_default_pending_uses_new_cops_setting() {
+        let mut config = Config::default();
+        config.all_cops.new_cops = Some("disable".to_string());
+        config.cops.insert(
+            "Style/ArrayIntersect".to_string(),
+            CopConfig {
+                enabled_pending: true,
+                enabled_configured: false,
+                ..CopConfig::default()
+            },
+        );
+
+        assert!(!config.is_cop_enabled("Style/ArrayIntersect"));
+
+        config.all_cops.new_cops = Some("enable".to_string());
+
+        assert!(config.is_cop_enabled("Style/ArrayIntersect"));
+    }
+
+    #[test]
     fn test_department_enabled_flag_applies_to_cops() {
         let yaml = r#"
 Style:
@@ -2070,6 +2147,37 @@ Metrics/BlockLength:
             Path::new("/project/spec/models/user_spec.rb"),
             "Metrics/BlockLength"
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_exclude_matches_canonical_absolute_paths() {
+        let root = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_config_symlink_{}",
+            std::process::id()
+        ));
+        let real_root = root.join("real");
+        let link_root = root.join("link");
+        let file_path = real_root.join("app/models/user.rb");
+        std::fs::create_dir_all(file_path.parent().unwrap()).unwrap();
+        std::fs::write(&file_path, "").unwrap();
+        std::os::unix::fs::symlink(&real_root, &link_root).unwrap();
+
+        let canonical_file_path = std::fs::canonicalize(&file_path).unwrap();
+        let yaml = format!(
+            "AllCops:\n  Exclude:\n    - '{}'\n",
+            canonical_file_path.to_string_lossy()
+        );
+        let config = Config::parse_with_inheritance(&yaml, Path::new(".")).unwrap();
+
+        assert!(config.is_excluded(&link_root.join("app/models/user.rb")));
+
+        let relative_yaml = "AllCops:\n  Exclude:\n    - '**/tmp/**/*'\n";
+        let relative_config =
+            Config::parse_with_inheritance(relative_yaml, Path::new(".")).unwrap();
+        assert!(!relative_config.is_excluded(&link_root.join("app/models/user.rb")));
+
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

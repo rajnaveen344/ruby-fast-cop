@@ -179,6 +179,19 @@ AllowComments = true
 AllowEmptyLambdas = false
 
 [[tests]]
+name = "registers_empty_block_when_only_comment_is_rubocop_directive"
+source = '''
+params :create_runner_params_ee do # rubocop:disable Lint/EmptyBlock -- Overridden in EE
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 88
+message = "Empty block detected."
+
+[[tests]]
 name = "rubocopcoplintemptyblock_when_allowemptylambdas_is_false_registers_an_offense_for_an_empty_stabby_lambda"
 source = '''
 -> {}

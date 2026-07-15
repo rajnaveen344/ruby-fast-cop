@@ -174,9 +174,10 @@ impl Cop for SingleLineBlockParams {
         }
 
         let correction = Correction { edits };
-        vec![ctx
-            .offense_with_range(COP_NAME, &message, Severity::Convention, po_start, pc_end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(COP_NAME, &message, Severity::Convention, po_start, pc_end)
+                .with_correction(correction),
+        ]
     }
 }
 

@@ -52,7 +52,7 @@ impl Cop for UnlessElse {
                     self.severity(),
                     node_start,
                     node_end,
-                )]
+                )];
             }
         };
 

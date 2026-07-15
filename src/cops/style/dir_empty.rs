@@ -74,9 +74,10 @@ impl Cop for DirEmpty {
             let loc = node.location();
             let start = loc.start_offset();
             let end = loc.end_offset();
-            vec![ctx
-                .offense_with_range(self.name(), &msg, Severity::Convention, start, end)
-                .with_correction(Correction::replace(start, end, replacement))]
+            vec![
+                ctx.offense_with_range(self.name(), &msg, Severity::Convention, start, end)
+                    .with_correction(Correction::replace(start, end, replacement)),
+            ]
         };
 
         // Pattern 3: Dir.children(x).empty?

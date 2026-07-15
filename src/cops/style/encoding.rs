@@ -241,7 +241,7 @@ fn remove_vim_encoding(line: &str) -> String {
     // Remove `, fileencoding=utf-8` or `, encoding=utf-8` from vim comment
     let trimmed = line.trim();
     let content = &trimmed[1..].trim(); // skip `#`
-                                        // Find `vim:` prefix
+    // Find `vim:` prefix
     let rest = &content[4..]; // skip `vim:`
     let rest = rest.trim_start_matches(' ');
 

@@ -112,9 +112,10 @@ impl Cop for Proc {
                 replacement: "proc".to_string(),
             }],
         };
-        vec![ctx
-            .offense_with_range(self.name(), MSG, self.severity(), start, end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), MSG, self.severity(), start, end)
+                .with_correction(correction),
+        ]
     }
 }
 

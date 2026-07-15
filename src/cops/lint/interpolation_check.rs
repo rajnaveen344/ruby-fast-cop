@@ -4,8 +4,7 @@ use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Visit;
 
-const MSG: &str =
-    "Interpolation in single quoted string detected. Use double quoted strings if you need interpolation.";
+const MSG: &str = "Interpolation in single quoted string detected. Use double quoted strings if you need interpolation.";
 
 #[derive(Default)]
 pub struct InterpolationCheck;
@@ -185,7 +184,7 @@ fn valid_interpolation(source: &str) -> bool {
     // This is a heuristic: look for %< inside the string
     // RuboCop re-parses; we check for known-bad patterns
     let content = &source[1..source.len().saturating_sub(1)]; // strip quotes
-                                                              // Find #{...} blocks and check their content
+    // Find #{...} blocks and check their content
     let mut i = 0usize;
     let cbytes = content.as_bytes();
     while i + 1 < cbytes.len() {

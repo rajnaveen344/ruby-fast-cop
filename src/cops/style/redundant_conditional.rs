@@ -49,6 +49,17 @@ fn is_false_node(node: &Node) -> bool {
     matches!(node, Node::FalseNode { .. })
 }
 
+fn is_comparison_condition(node: &Node) -> bool {
+    let Some(call) = node.as_call_node() else {
+        return false;
+    };
+    let name = String::from_utf8_lossy(call.name().as_slice());
+    matches!(
+        name.as_ref(),
+        "==" | "!=" | "===" | "=~" | "!~" | "<" | "<=" | ">" | ">=" | "eql?" | "equal?"
+    )
+}
+
 /// Get the single body node of statements if there's exactly one.
 /// Returns (start, end) offsets so we can check without cloning.
 fn single_body_offsets<'pr>(
@@ -126,6 +137,9 @@ impl<'a> RedundantConditionalVisitor<'a> {
         let (_, _, else_is_true, else_is_false) = else_info;
 
         let cond = node.predicate();
+        if !is_comparison_condition(&cond) {
+            return;
+        }
         let cond_src = self.src(cond.location().start_offset(), cond.location().end_offset());
 
         let (start, end) = if is_ternary {
@@ -193,6 +207,9 @@ impl<'a> RedundantConditionalVisitor<'a> {
         let (_, _, else_is_true, else_is_false) = else_info;
 
         let cond = elsif.predicate();
+        if !is_comparison_condition(&cond) {
+            return;
+        }
         let cond_src = self.src(cond.location().start_offset(), cond.location().end_offset());
 
         let start = elsif.location().start_offset();
@@ -249,6 +266,9 @@ impl<'a> RedundantConditionalVisitor<'a> {
         let (_, _, else_is_true, else_is_false) = else_info;
 
         let cond = node.predicate();
+        if !is_comparison_condition(&cond) {
+            return;
+        }
         let cond_src = self.src(cond.location().start_offset(), cond.location().end_offset());
 
         let start = node.location().start_offset();

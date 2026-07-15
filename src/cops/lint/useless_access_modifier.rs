@@ -11,6 +11,7 @@ const SCOPE_CREATING_EVAL: &[&str] = &["class_eval", "module_eval", "instance_ev
 const SCOPE_CREATING_NEW: &[&str] = &["Class", "Module", "Struct"];
 
 pub struct UselessAccessModifier {
+    active_support_extensions_enabled: bool,
     context_creating_methods: Vec<String>,
     method_creating_methods: Vec<String>,
 }
@@ -18,16 +19,19 @@ pub struct UselessAccessModifier {
 impl UselessAccessModifier {
     pub fn new() -> Self {
         Self {
+            active_support_extensions_enabled: false,
             context_creating_methods: Vec::new(),
             method_creating_methods: Vec::new(),
         }
     }
 
     pub fn with_config(
+        active_support_extensions_enabled: bool,
         context_creating_methods: Vec<String>,
         method_creating_methods: Vec<String>,
     ) -> Self {
         Self {
+            active_support_extensions_enabled,
             context_creating_methods,
             method_creating_methods,
         }
@@ -46,6 +50,7 @@ impl Cop for UselessAccessModifier {
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
         let mut checker = Checker {
             ctx,
+            active_support_extensions_enabled: self.active_support_extensions_enabled,
             context_creating_methods: &self.context_creating_methods,
             method_creating_methods: &self.method_creating_methods,
             offenses: Vec::new(),
@@ -65,6 +70,7 @@ impl Cop for UselessAccessModifier {
 
 struct Checker<'a> {
     ctx: &'a CheckContext<'a>,
+    active_support_extensions_enabled: bool,
     context_creating_methods: &'a [String],
     method_creating_methods: &'a [String],
     offenses: Vec<Offense>,
@@ -356,6 +362,13 @@ impl<'a> Checker<'a> {
                     return true;
                 }
 
+                if self.active_support_extensions_enabled
+                    && method_name == "helpers"
+                    && call_block_defines_instance_method(&call)
+                {
+                    return true;
+                }
+
                 // MethodCreatingMethods config (excluding 'included')
                 if method_name != "included"
                     && self
@@ -642,6 +655,28 @@ fn call_method_name(call: &ruby_prism::CallNode) -> String {
     node_name!(call).to_string()
 }
 
+fn call_block_defines_instance_method(call: &ruby_prism::CallNode) -> bool {
+    let Some(block) = call.block() else {
+        return false;
+    };
+    let Node::BlockNode { .. } = &block else {
+        return false;
+    };
+    let Some(body) = block.as_block_node().unwrap().body() else {
+        return false;
+    };
+    node_defines_instance_method(&body)
+}
+
+fn node_defines_instance_method(node: &Node) -> bool {
+    match node {
+        Node::DefNode { .. } => node.as_def_node().unwrap().receiver().is_none(),
+        _ => get_child_statements(node)
+            .iter()
+            .any(|child| node_defines_instance_method(child)),
+    }
+}
+
 fn is_scope_creating_new_receiver(recv: &Node) -> bool {
     match recv {
         Node::ConstantReadNode { .. } => {
@@ -723,6 +758,7 @@ crate::register_cop!("Lint/UselessAccessModifier", |cfg| {
         context_creating.push("included".to_string());
     }
     Some(Box::new(UselessAccessModifier::with_config(
+        c.active_support_extensions_enabled,
         context_creating,
         c.method_creating_methods,
     )))

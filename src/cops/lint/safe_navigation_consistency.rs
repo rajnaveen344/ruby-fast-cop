@@ -30,6 +30,13 @@ const NIL_METHODS: &[&str] = &[
     "then",
     "yield_self",
     "inspect",
+    "to_a",
+    "to_c",
+    "to_enum",
+    "to_f",
+    "to_h",
+    "to_i",
+    "to_r",
     "to_s",
     "frozen?",
 ];

@@ -9,8 +9,7 @@ use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::{DefNode, Node, ParametersNode, SuperNode, Visit};
 
 const MSG: &str = "Call `super` without arguments and parentheses when the signature is identical.";
-const MSG_INLINE_BLOCK: &str =
-    "Call `super` without arguments and parentheses when all positional and keyword arguments are forwarded.";
+const MSG_INLINE_BLOCK: &str = "Call `super` without arguments and parentheses when all positional and keyword arguments are forwarded.";
 
 #[derive(Default)]
 pub struct SuperArguments;

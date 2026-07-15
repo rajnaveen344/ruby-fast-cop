@@ -174,11 +174,7 @@ fn extract_heredoc_delim(s: &str) -> Option<String> {
             .chars()
             .take_while(|c| c.is_alphanumeric() || *c == '_')
             .collect();
-        if delim.is_empty() {
-            None
-        } else {
-            Some(delim)
-        }
+        if delim.is_empty() { None } else { Some(delim) }
     }
 }
 

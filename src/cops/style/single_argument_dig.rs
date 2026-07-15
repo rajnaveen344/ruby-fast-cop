@@ -153,9 +153,10 @@ impl SingleArgumentDig {
         // Correction: replace from receiver start to call end
         let correction = Correction::replace(recv_start, call_end, replacement);
 
-        vec![ctx
-            .offense_with_range(self.name(), &msg, self.severity(), recv_start, call_end)
-            .with_correction(correction)]
+        vec![
+            ctx.offense_with_range(self.name(), &msg, self.severity(), recv_start, call_end)
+                .with_correction(correction),
+        ]
     }
 }
 

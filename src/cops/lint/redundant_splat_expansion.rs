@@ -341,8 +341,9 @@ fn remove_brackets_str(array_node: &Node, source: &str) -> String {
     let arr = match array_node.as_array_node() {
         Some(a) => a,
         None => {
-            return source[array_node.location().start_offset()..array_node.location().end_offset()]
-                .to_string()
+            return source
+                [array_node.location().start_offset()..array_node.location().end_offset()]
+                .to_string();
         }
     };
 

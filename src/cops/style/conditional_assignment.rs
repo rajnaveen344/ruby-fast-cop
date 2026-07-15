@@ -1175,7 +1175,7 @@ impl<'a> ConditionalAssignmentVisitor<'a> {
                     sub = elsif.subsequent();
                 }
                 Node::ElseNode { .. } => {
-                    return Self::stmts_count(&s.as_else_node().unwrap().statements()) > 1
+                    return Self::stmts_count(&s.as_else_node().unwrap().statements()) > 1;
                 }
                 _ => break,
             }

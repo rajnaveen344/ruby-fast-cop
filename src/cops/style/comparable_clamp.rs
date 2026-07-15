@@ -59,11 +59,7 @@ fn as_lt_gt<'a>(n: Node<'a>, source: &'a str) -> Option<(String, String, String)
 /// Normalize to `(a < b)` pattern: returns (smaller_src, larger_src).
 /// For `a < b` -> (a, b); for `a > b` -> (b, a).
 fn normalize_lt<'a>(lhs: String, op: &str, rhs: String) -> (String, String) {
-    if op == "<" {
-        (lhs, rhs)
-    } else {
-        (rhs, lhs)
-    }
+    if op == "<" { (lhs, rhs) } else { (rhs, lhs) }
 }
 
 /// From a branch with 1 statement, extract that statement's source.

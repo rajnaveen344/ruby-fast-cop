@@ -434,7 +434,10 @@ fn run_test_case(test_case: &TestCase, cop_name: &str) -> TestCaseResult {
             }
         }
 
-        return TestCaseResult { errors, correction_validated: false };
+        return TestCaseResult {
+            errors,
+            correction_validated: false,
+        };
     }
 
     // Compare each offense
@@ -480,7 +483,10 @@ fn run_test_case(test_case: &TestCase, cop_name: &str) -> TestCaseResult {
                 "[{}] {}: TOML expects correction but cop emitted no Correction",
                 cop_name, test_case.name
             ));
-            errors.push(format!("  Expected corrected:\n{}", indent_block(&expected_corrected)));
+            errors.push(format!(
+                "  Expected corrected:\n{}",
+                indent_block(&expected_corrected)
+            ));
         } else {
             // Mirror RuboCop's `expect_correction(loop:)` semantics. Default is
             // iterate-to-fixed-point per cop (`loop: true`); specs that explicitly
@@ -488,38 +494,48 @@ fn run_test_case(test_case: &TestCase, cop_name: &str) -> TestCaseResult {
             //
             // Exception: `Lint/RedundantCopDisableDirective` peer-pass tests inject
             // synthetic peer offenses that only exist on pass 1; iterating drops them.
-            let actual_corrected = if !test_case.r#loop || cop_name == "Lint/RedundantCopDisableDirective" {
-                apply_corrections(&source, &offenses)
-            } else {
-                match build_single_cop(cop_name, &config) {
-                    Some(c) => {
-                        let cops_vec = vec![c];
-                        let (corrected, _, _) = check_and_correct_source_full(
-                            &source,
-                            test_filename,
-                            &cops_vec,
-                            ruby_version,
-                            tmp_path.as_deref(),
-                        );
-                        corrected
+            let actual_corrected =
+                if !test_case.r#loop || cop_name == "Lint/RedundantCopDisableDirective" {
+                    apply_corrections(&source, &offenses)
+                } else {
+                    match build_single_cop(cop_name, &config) {
+                        Some(c) => {
+                            let cops_vec = vec![c];
+                            let (corrected, _, _) = check_and_correct_source_full(
+                                &source,
+                                test_filename,
+                                &cops_vec,
+                                ruby_version,
+                                tmp_path.as_deref(),
+                            );
+                            corrected
+                        }
+                        None => apply_corrections(&source, &offenses),
                     }
-                    None => apply_corrections(&source, &offenses),
-                }
-            };
+                };
             if actual_corrected != expected_corrected {
                 errors.push(format!(
                     "[{}] {}: Correction mismatch",
                     cop_name, test_case.name
                 ));
-                errors.push(format!("  Expected corrected:\n{}", indent_block(&expected_corrected)));
-                errors.push(format!("  Actual corrected:\n{}", indent_block(&actual_corrected)));
+                errors.push(format!(
+                    "  Expected corrected:\n{}",
+                    indent_block(&expected_corrected)
+                ));
+                errors.push(format!(
+                    "  Actual corrected:\n{}",
+                    indent_block(&actual_corrected)
+                ));
             } else {
                 correction_validated = true;
             }
         }
     }
 
-    TestCaseResult { errors, correction_validated }
+    TestCaseResult {
+        errors,
+        correction_validated,
+    }
 }
 
 /// Indent a block of text for debug display
@@ -674,7 +690,10 @@ fn rubocop_parity_tests() {
     println!("  Skipped cops (unimplemented): {}", skipped_cops);
     println!("  Total test cases: {}", total_tests);
     println!("  Tests ran: {}", tests_ran);
-    println!("  Pending (skipped, see CLAUDE.md deferred edges): {}", pending_tests);
+    println!(
+        "  Pending (skipped, see CLAUDE.md deferred edges): {}",
+        pending_tests
+    );
     println!("  Corrections validated: {}", corrections_validated);
 
     if !all_errors.is_empty() {

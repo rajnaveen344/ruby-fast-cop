@@ -167,7 +167,7 @@ impl<'a, 'b> Visitor<'a, 'b> {
             let correction = if let Some(kw_pos) = if_keyword_pos {
                 // kw_pos = offset of `i` in `if` keyword within source
                 let after_if = kw_pos + 2; // skip `if`
-                                           // Skip space after `if`
+                // Skip space after `if`
                 let cond_start = skip_whitespace(source, after_if);
                 // Condition ends at end-of-line (for both modifier and block forms),
                 // or at `;` if same-line block form

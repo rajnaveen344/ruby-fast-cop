@@ -337,11 +337,7 @@ fn normalize_quantifier(t: &str) -> Option<char> {
 }
 
 fn merged(a: char, b: char) -> char {
-    if a == b {
-        a
-    } else {
-        '*'
-    }
+    if a == b { a } else { '*' }
 }
 
 /// Is this a "passive group with single child" (modulo free-space/alternation)?

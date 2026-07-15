@@ -65,8 +65,38 @@ impl Semicolon {
         positions
     }
 
+    fn line_without_trailing_comment(line: &str) -> &str {
+        let chars: Vec<(usize, char)> = line.char_indices().collect();
+        let mut in_single_quote = false;
+        let mut in_double_quote = false;
+        let mut i = 0;
+
+        while i < chars.len() {
+            let (_, ch) = chars[i];
+            match ch {
+                '#' if !in_single_quote && !in_double_quote => {
+                    return &line[..chars[i].0];
+                }
+                '\'' if !in_double_quote => {
+                    in_single_quote = !in_single_quote;
+                }
+                '"' if !in_single_quote => {
+                    in_double_quote = !in_double_quote;
+                }
+                '\\' if in_single_quote || in_double_quote => {
+                    i += 1;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+
+        line
+    }
+
     fn allowed_semicolons_in_line(line: &str, semi_positions: &[(usize, bool)]) -> Vec<usize> {
-        let trimmed = line.trim();
+        let code = Self::line_without_trailing_comment(line);
+        let trimmed = code.trim();
 
         let base = trimmed.trim_end_matches(';').trim_end();
 
