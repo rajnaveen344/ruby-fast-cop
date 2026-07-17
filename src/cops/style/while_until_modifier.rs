@@ -255,7 +255,10 @@ impl<'a> Visitor<'a> {
         while i > 0 {
             i -= 1;
             match bytes[i] {
-                b' ' | b'\t' | b'\n' | b'\r' => continue,
+                b' ' | b'\t' => continue,
+                // Lexical punctuation from an enclosing block/call on a
+                // previous line is not the loop's parser parent.
+                b'\n' | b'\r' => return false,
                 b'=' => {
                     if i > 0 && matches!(bytes[i - 1], b'=' | b'!' | b'>' | b'<') {
                         return false;

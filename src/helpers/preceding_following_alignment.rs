@@ -283,6 +283,12 @@ pub fn find_comment_start(line: &str) -> Option<usize> {
                 in_re = false;
             }
         } else {
+            if c == b'%' {
+                if let Some(end) = percent_literal_end(b, i) {
+                    i = end;
+                    continue;
+                }
+            }
             match c {
                 b'#' => return Some(i),
                 b'\'' => in_sq = true,
@@ -303,6 +309,50 @@ pub fn find_comment_start(line: &str) -> Option<usize> {
         i += 1;
     }
     None
+}
+
+fn percent_literal_end(bytes: &[u8], percent: usize) -> Option<usize> {
+    let mut delimiter_index = percent + 1;
+    if delimiter_index >= bytes.len() {
+        return None;
+    }
+    if bytes[delimiter_index].is_ascii_alphabetic() {
+        delimiter_index += 1;
+    }
+    if delimiter_index >= bytes.len() {
+        return None;
+    }
+
+    let opening = bytes[delimiter_index];
+    if opening.is_ascii_alphanumeric() || opening.is_ascii_whitespace() {
+        return None;
+    }
+    let closing = match opening {
+        b'(' => b')',
+        b'[' => b']',
+        b'{' => b'}',
+        b'<' => b'>',
+        other => other,
+    };
+    let paired = closing != opening;
+    let mut depth = 1usize;
+    let mut i = delimiter_index + 1;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            i += 2;
+            continue;
+        }
+        if paired && bytes[i] == opening {
+            depth += 1;
+        } else if bytes[i] == closing {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i + 1);
+            }
+        }
+        i += 1;
+    }
+    Some(bytes.len())
 }
 
 fn looks_like_regex_start(bytes: &[u8], i: usize) -> bool {

@@ -118,7 +118,7 @@ panic/crash count: 0
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq is byte/mode exact in both modes across 69 Ruby files; remaining corpora stay open.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files) and Sinatra (7 files) are byte/mode exact in both modes; remaining corpora stay open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -707,6 +707,21 @@ Corpus FP/FN: Detection unchanged; pinned Sidekiq offense-set gate remains 2,632
 Benchmark delta: Not measured; detached-worktree harness builds once per run. No performance claim.
 Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
 Commit: Recorded by the enclosing Sidekiq safe-autocorrect parity commit.
+```
+
+### Sinatra safe/all autocorrect byte parity
+
+```text
+Scope: P0.2 second independent real-project correction differential, pinned Sinatra 0c88089be7668326ec5ed52671732f8565a16353 lib.
+Behavior changed: WhileUntilModifier stops lexical parent inference at a newline, matching a standalone loop in a block body; shared alignment tokenization skips balanced percent literals so trailing comments remain visible after RegexpLiteral correction.
+RuboCop reference/version: RuboCop 1.85.0, StatementModifier#parenthesize?, Layout/ExtraSpacing, and PrecedingFollowingAlignment; analyzing as Ruby 2.7.
+Tests added: Exact detached-worktree safe/all correction differential over Sinatra lib.
+Fixture result: 28,262 runnable fixture/regression cases passed, 3 upstream-pending skipped, 11,256 corrections validated.
+Correction parity: Safe and all modes => 7 Ruby files byte-identical with identical modes in each mode.
+Corpus FP/FN: Detection gate remains 49 matched, 0 FN, 0 FP.
+Benchmark delta: Not measured.
+Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
+Commit: Recorded by the enclosing Sinatra autocorrect parity commit.
 ```
 
 ## RuboCop compatibility references
