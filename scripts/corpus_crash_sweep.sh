@@ -95,7 +95,7 @@ read_targets() {
 
 if [[ "$LIST_ONLY" -eq 1 ]]; then
   printf "%-12s %-7s %-11s %s\n" "name" "tier" "ruby" "paths"
-  while IFS=$'\t' read -r name _url _fetch_ref _checkout_ref target_ruby paths tier _notes; do
+  while IFS=$'\t' read -r name _url _fetch_ref _checkout_ref target_ruby paths tier _notes _bundle_gemfile; do
     if [[ "$tier" == "heavy" && "$INCLUDE_HEAVY" -ne 1 ]]; then
       continue
     fi
@@ -124,7 +124,7 @@ printf "target\ttier\tstatus\texit_code\toffenses\tsha\tartifacts\n" > "$SUMMARY
 failures=0
 ran=0
 
-while IFS=$'\t' read -r name url fetch_ref checkout_ref target_ruby paths tier notes; do
+while IFS=$'\t' read -r name url fetch_ref checkout_ref target_ruby paths tier notes bundle_gemfile; do
   if [[ "$tier" == "heavy" && "$INCLUDE_HEAVY" -ne 1 ]]; then
     echo ">> Skipping $name (heavy; pass --include-heavy)"
     continue
@@ -179,6 +179,19 @@ while IFS=$'\t' read -r name url fetch_ref checkout_ref target_ruby paths tier n
   stdout="$out_dir/fastcop.emacs.txt"
   stderr="$out_dir/fastcop.stderr.txt"
   metadata="$out_dir/metadata.txt"
+  bundle_path=""
+  if [[ -n "${bundle_gemfile:-}" ]]; then
+    bundle_path="$bundle_gemfile"
+    if [[ "$bundle_path" != /* ]]; then
+      bundle_path="$REPO_ROOT/$bundle_path"
+    fi
+    if [[ ! -f "$bundle_path" ]]; then
+      echo "error: $name bundle missing: $bundle_path" >&2
+      failures=$((failures + 1))
+      printf "%s\t%s\tmissing_bundle\t127\t0\t%s\t%s\n" "$name" "$tier" "$actual_sha" "$out_dir" >> "$SUMMARY"
+      continue
+    fi
+  fi
   {
     echo "generated_at_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "target: $name"
@@ -190,6 +203,7 @@ while IFS=$'\t' read -r name url fetch_ref checkout_ref target_ruby paths tier n
     echo "actual_sha: $actual_sha"
     echo "target_ruby: $target_ruby"
     echo "paths: $paths"
+    echo "bundle_gemfile: ${bundle_path:-none}"
     echo "ruby_fast_cop_version: $FASTCOP_VERSION"
     echo "ruby_fast_cop_git_sha: $FASTCOP_SHA"
   } > "$metadata"
@@ -198,7 +212,11 @@ while IFS=$'\t' read -r name url fetch_ref checkout_ref target_ruby paths tier n
   set +e
   (
     cd "$corpus_dir"
-    "$FASTCOP" --no-warnings -f emacs "${path_args[@]}" > "$stdout" 2> "$stderr"
+    if [[ -n "$bundle_path" ]]; then
+      BUNDLE_GEMFILE="$bundle_path" "$FASTCOP" --no-warnings -f emacs "${path_args[@]}" > "$stdout" 2> "$stderr"
+    else
+      "$FASTCOP" --no-warnings -f emacs "${path_args[@]}" > "$stdout" 2> "$stderr"
+    fi
   )
   status=$?
   set -e

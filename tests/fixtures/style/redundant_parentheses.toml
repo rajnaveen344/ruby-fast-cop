@@ -4133,6 +4133,26 @@ AllowInMultilineConditions = true
 Enabled = false
 
 [[tests]]
+name = "accepts_parentheses_required_by_real_parent_contexts"
+source = '''
+def comparison_result
+  (left == right)
+end
+
+result = (begin
+  Integer(value)
+rescue StandardError
+  false
+end)
+
+condition ? (@memo = value) : @memo
+local_value = true
+condition ? (!!local_value) : false
+(first || second) || (third || fourth)
+'''
+offenses = []
+
+[[tests]]
 name = "accepts_parenthesized_logical_expression_as_unparenthesized_call_argument"
 source = '''
 write_attribute :exclude_article_ids, (adjusted_input || [])

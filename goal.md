@@ -51,7 +51,7 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,246 fixture/regression cases; 28,243 pass and 3 upstream-pending cases are skipped.
+- [x] 28,249 fixture/regression cases; 28,246 pass and 3 upstream-pending cases are skipped.
 - [x] 11,256 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and selected Rails corpus scopes have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
@@ -89,7 +89,7 @@ Original goal baseline, updated as gates close:
 - [x] Make Forem exact for all implemented core cops; keep unsupported/plugin offenses separately reported.
 - [ ] Expand Rails beyond the current low-offense selected scope and make supported cops exact.
 - [x] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
-- [ ] Add Discourse exact supported-cop parity.
+- [x] Add Discourse exact supported-cop parity.
 - [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project.
 - [ ] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
 - [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
@@ -99,7 +99,7 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,243 pass, 3 upstream-pending skip
+fixture suite: 28,246 pass, 3 upstream-pending skip
 correction suite: 11,256/11,256
 panic/crash count: 0
 ```
@@ -440,7 +440,7 @@ Release candidate:
 Work in this order; do not skip ahead for visible features while P0 remains:
 
 1. Fix `-a` vs `-A`, exit/error semantics, JSON contract, and unsafe/correction safety.
-2. Re-establish exact pinned corpora, especially GitLab; add Discourse and broader Rails scope.
+2. Expand the pinned exact-parity matrix beyond Sidekiq, Rails, Forem, GitLab, and Discourse.
 3. Lock config/CLI differential tests and stdin behavior.
 4. Add deterministic parallel runner and content/config-aware cache.
 5. Build/publish reproducible benchmark harness; meet 9/10 budgets.
@@ -528,6 +528,21 @@ Correction parity: 11,256 corrections validated (+1 regression correction).
 Benchmark delta: Not measured; no performance claim for this correctness tranche.
 Known residual: broader Rails, Discourse, five additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
 Commit: Recorded by the enclosing GitLab exact-parity commit.
+```
+
+### Pinned Discourse exact-set closure
+
+```text
+Scope: Execution-order item 2, Discourse 87f9d907abbb395159da6e1a780b200b03d8e6aa, app,lib, real stree-compatible rubocop-discourse config, RuboCop 1.85.0.
+Behavior changed: RedundantParentheses now follows RuboCop's parent-sensitive offense-message cascade and resolves nested unary sends before deciding whether parentheses are redundant; InvertibleUnlessCondition excludes Prism calls carrying blocks because rubocop-ast dispatches those as block nodes; RedundantBegin recognizes explicit begin nodes used directly as call receiver/arguments. The corpus manifest now pins each target's parity bundle, and crash sweeps pass that bundle into fast-cop config loading.
+RuboCop reference/version: RuboCop 1.85.0, rubocop-ast 1.50.0, rubocop-discourse 3.18.0, and upstream Style/RedundantParentheses, Style/InvertibleUnlessCondition, and Style/RedundantBegin sources.
+Tests added: 3 focused fixture cases covering parent-sensitive comparison/assignment/logical/unary/begin-rescue parentheses, block-bearing invertible calls, and explicit begin operator arguments.
+Fixture result: cargo test --test tester -- --nocapture => 28,246 non-pending cases passed; 3 upstream-pending skipped.
+Corpus FP/FN: Discourse app,lib => effective config reports 0 offenses for both tools, 0 FN, 0 FP, 0 unsupported/custom. Bundle-aware crash sweep exits 0 with no panic/error. Fresh regressions remain exact: Sidekiq 2,632 matched; Rails selected scope 1 matched; Forem 1,915 matched plus 414 unsupported/plugin offenses separated; GitLab effective config 0 offenses. Every implemented-cop gate has 0 FN/FP.
+Correction parity: 11,256 corrections validated; no correction behavior changed in this tranche.
+Benchmark delta: Not measured; no performance claim for this correctness tranche.
+Known residual: broader Rails, five additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
+Commit: Recorded by the enclosing Discourse exact-parity commit.
 ```
 
 ## RuboCop compatibility references

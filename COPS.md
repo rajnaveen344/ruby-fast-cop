@@ -13,7 +13,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
-| Style      |     175/175 |       91/91 |     32/32 |   14,655 / 14,655 |       7,345 / 7,345 (100%) |
+| Style      |     175/175 |       91/91 |     32/32 |   14,658 / 14,658 |       7,345 / 7,345 (100%) |
 | Lint       |     100/100 |       50/50 |       4/4 |     5,992 / 5,992 |       1,910 / 1,910 (100%) |
 | Layout     |       81/81 |         5/5 |     14/14 |     4,678 / 4,678 |       1,861 / 1,861 (100%) |
 | Metrics    |         9/9 |         1/1 |       0/0 |         282 / 282 |           n/a (0 expected) |
@@ -22,16 +22,16 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,243/28,243** | **11,256 / 11,256 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,246/28,246** | **11,256 / 11,256 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config
 - **Disabled**: Runs only when explicitly enabled in config
 - **Layout autocorrect dept-complete**: previously-deferred residuals (chain-block alignment via `start_for_line_node` topmost-same-line walk; prefer-table mixed-style correction via per-style column_deltas with first-configured-style correction) now wired. Remaining base_indent fixture-format quirks (~28) deferred to `decode_source` Phase 0 #2.
 
-## Style (298/298 implemented, 14,651 tests)
+## Style (298/298 implemented, 14,658 tests)
 
-### Enabled by Default (175 cops, 9,202 tests)
+### Enabled by Default (175 cops, 9,204 tests)
 
 | Cop                                    | Tests | Status      |
 | -------------------------------------- | ----: | ----------- |
@@ -150,7 +150,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/RaiseArgs                        |    35 | Implemented |
 | Style/RandomWithOffset                 |    29 | Implemented |
 | Style/RedundantAssignment              |    11 | Implemented |
-| Style/RedundantBegin                   |    63 | Implemented |
+| Style/RedundantBegin                   |    64 | Implemented |
 | Style/RedundantCapitalW                |    13 | Implemented |
 | Style/RedundantCondition               |   102 | Implemented |
 | Style/RedundantConditional             |    11 | Implemented |
@@ -159,7 +159,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/RedundantFileExtensionInRequire  |     4 | Implemented |
 | Style/RedundantFreeze                  |    62 | Implemented |
 | Style/RedundantInterpolation           |    29 | Implemented |
-| Style/RedundantParentheses             |   331 | Implemented |
+| Style/RedundantParentheses             |   344 | Implemented |
 | Style/RedundantPercentQ                |    25 | Implemented |
 | Style/RedundantRegexpCharacterClass    |    47 | Implemented |
 | Style/RedundantRegexpEscape            |   217 | Implemented |
@@ -307,7 +307,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/TallyMethod                          |    32 | Implemented |
 | Style/YAMLFileRead                         |    11 | Implemented |
 
-### Disabled by Default (32 cops, 741 tests)
+### Disabled by Default (32 cops, 742 tests)
 
 | Cop                                        | Tests | Status      |
 | ------------------------------------------ | ----: | ----------- |
@@ -325,7 +325,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/HashLookupMethod                     |    15 | Implemented |
 | Style/ImplicitRuntimeError                 |     8 | Implemented |
 | Style/InlineComment                        |     3 | Implemented |
-| Style/InvertibleUnlessCondition            |    15 | Implemented |
+| Style/InvertibleUnlessCondition            |    16 | Implemented |
 | Style/IpAddresses                          |    14 | Implemented |
 | Style/MethodCallWithArgsParentheses        |   174 | Implemented |
 | Style/MethodCalledOnDoEndBlock             |    10 | Implemented |

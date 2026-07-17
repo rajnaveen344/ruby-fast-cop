@@ -22,6 +22,16 @@ message = "Prefer `if even?` over `unless odd?`."
 InverseMethods = { "!=" = "==", "even?" = "odd?", "odd?" = "even?", ">=" = "<", "<" = ">=", "zero?" = "nonzero?", "include?" = "exclude?", "exclude?" = "include?" }
 
 [[tests]]
+name = "does_not_invert_a_method_call_with_an_attached_block"
+source = '''
+return [] unless hosts.any? { |host| allowed?(host) }
+'''
+offenses = []
+
+[tests.config]
+InverseMethods = { "any?" = "none?" }
+
+[[tests]]
 name = "rubocopcopstyleinvertibleunlesscondition_registers_an_offense_and_corrects_parenthesized_methods_with_arguments_called_with_implicit_receivers"
 source = '''
 foo unless include?(value)

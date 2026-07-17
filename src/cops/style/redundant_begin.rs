@@ -36,6 +36,7 @@ impl Cop for RedundantBegin {
             ctx,
             offenses: Vec::new(),
             handled_begin_starts: std::collections::HashSet::new(),
+            call_context_begin_starts: std::collections::HashSet::new(),
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -48,17 +49,20 @@ struct RedundantBeginVisitor<'a> {
     /// Byte-offsets of begin keywords already registered so siblings (visit_begin_node
     /// vs check_def) don't double-register.
     handled_begin_starts: std::collections::HashSet<usize>,
+    /// Explicit begins used directly as a call receiver/argument. Prism keeps
+    /// these as BeginNode children of CallNode; rubocop-ast sees a `send`
+    /// parent, which makes the begin allowable.
+    call_context_begin_starts: std::collections::HashSet<usize>,
 }
 
 impl<'a> RedundantBeginVisitor<'a> {
-    fn register_offense(&mut self, begin_keyword_start: usize, begin_keyword_end: usize) {
-        self.offenses.push(self.ctx.offense_with_range(
-            COP_NAME,
-            MSG,
-            Severity::Convention,
-            begin_keyword_start,
-            begin_keyword_end,
-        ));
+    fn mark_call_context_begin(&mut self, node: &Node) {
+        if let Node::BeginNode { .. } = node {
+            let begin = node.as_begin_node().unwrap();
+            if let Some(loc) = begin.begin_keyword_loc() {
+                self.call_context_begin_starts.insert(loc.start_offset());
+            }
+        }
     }
 
     fn register_offense_with_node(
@@ -736,6 +740,13 @@ impl<'a> RedundantBeginVisitor<'a> {
     }
 
     fn is_allowable_kwbegin(&self, node: &ruby_prism::BeginNode) -> bool {
+        if node
+            .begin_keyword_loc()
+            .is_some_and(|loc| self.call_context_begin_starts.contains(&loc.start_offset()))
+        {
+            return true;
+        }
+
         // Empty begin
         if node.statements().is_none() {
             return true;
@@ -752,15 +763,6 @@ impl<'a> RedundantBeginVisitor<'a> {
         }
 
         false
-    }
-
-    fn begin_block_has_multiline_statements(&self, node: &ruby_prism::BeginNode) -> bool {
-        if let Some(stmts) = node.statements() {
-            let body: Vec<_> = stmts.body().iter().collect();
-            body.len() >= 2
-        } else {
-            false
-        }
     }
 
     fn valid_context_using_only_begin(&self, node: &ruby_prism::BeginNode) -> bool {
@@ -884,19 +886,6 @@ fn expand_with_surrounding_space(source: &str, start: usize, end: usize) -> (usi
     (new_start, new_end)
 }
 
-fn extract_comments_for_restore(between: &str) -> String {
-    let mut result = String::new();
-    for line in between.split('\n') {
-        // Check if this line (trimmed) is a comment or starts with whitespace + #
-        let trimmed = line.trim_start_matches(|c: char| c == ' ' || c == '\t');
-        if trimmed.starts_with('#') {
-            result.push_str(line);
-            result.push('\n');
-        }
-    }
-    result
-}
-
 /// Find byte offset of start of line containing `offset`.
 fn line_start_offset(source: &str, offset: usize) -> usize {
     source[..offset].rfind('\n').map(|p| p + 1).unwrap_or(0)
@@ -918,6 +907,18 @@ fn get_last_word(s: &str) -> &str {
 }
 
 impl Visit<'_> for RedundantBeginVisitor<'_> {
+    fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
+        if let Some(receiver) = node.receiver() {
+            self.mark_call_context_begin(&receiver);
+        }
+        if let Some(arguments) = node.arguments() {
+            for argument in arguments.arguments().iter() {
+                self.mark_call_context_begin(&argument);
+            }
+        }
+        ruby_prism::visit_call_node(self, node);
+    }
+
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
         self.check_def(node);
         ruby_prism::visit_def_node(self, node);

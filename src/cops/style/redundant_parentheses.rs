@@ -185,22 +185,21 @@ impl RedundantParentheses {
             }
         }
 
-        let msg = self.find_offense_message(current, path);
-        if msg == "a logical expression"
-            && matches!(current.inner, Node::AndNode { .. } | Node::OrNode { .. })
-            && matches!(path.parent(), Some(Node::CallNode { .. }))
-        {
-            return;
-        }
-        if msg == "a method call"
-            && matches!(current.inner, Node::CallNode { .. })
-            && !method_call_with_redundant_parentheses(current.inner, path)
-        {
-            return;
-        }
+        let msg = match self.find_offense_message(current, path) {
+            Some(message) => message,
+            None if pred::compound_statements(current.body) => "a method call",
+            None if current.inner.unary_operation() => {
+                if !unary_with_redundant_parentheses(current.inner, path, current.source()) {
+                    return;
+                }
+                "a unary operation"
+            }
+            None if method_call_with_redundant_parentheses(current.inner, path) => "a method call",
+            None => return,
+        };
 
         // `-(1.foo)` keeps parens — without them, `-1.foo` parses as `(-1).foo`.
-        if (msg == "a method call" || msg == "a unary operation")
+        if matches!(msg, "a method call" | "a unary operation")
             && current.inner.call_chain_starts_with_int()
         {
             return;
@@ -219,34 +218,76 @@ impl RedundantParentheses {
         );
     }
 
-    /// RuboCop: `find_offense_message(begin_node, node)`. Never returns
-    /// `None`; AstPath slot-checks stand in for `node.parent`.
-    fn find_offense_message(&self, current: &Parenthesized, path: &AstPath) -> &'static str {
+    /// RuboCop: `find_offense_message(begin_node, node)`.
+    fn find_offense_message(
+        &self,
+        current: &Parenthesized,
+        path: &AstPath,
+    ) -> Option<&'static str> {
         let kind = classify(current.inner);
         let single_range = matches!(current.inner, Node::RangeNode { .. })
             && !pred::compound_statements(current.body);
         match kind {
-            "a keyword" | "a variable" | "a constant" => return kind,
-            "a literal" if !single_range => return kind,
+            "a keyword" | "a variable" | "a constant" => return Some(kind),
+            "a literal" if !single_range => return Some(kind),
             _ => {}
         }
         if path.is_block_body() {
-            return "block body";
+            return Some("block body");
         }
-        if path.is_def_body() {
-            return kind;
+        if kind == "an assignment" && parser_parent_is_root_or_begin(path) {
+            return Some(kind);
         }
-        match kind {
-            "an assignment" | "an expression" | "a one-line pattern matching" => return kind,
-            _ => {}
+        if matches!(kind, "an expression" | "a one-line pattern matching") {
+            return Some(kind);
         }
         if path.is_interpolation() {
-            return "an interpolated expression";
+            return Some("an interpolated expression");
         }
         if path.is_call_arg() {
-            return "a method argument";
+            return Some("a method argument");
         }
-        kind
+        if kind == "a one-line rescue" && path.is_rescue_modifier_restricted_context() {
+            return None;
+        }
+        if kind == "a one-line rescue" {
+            return Some(kind);
+        }
+        if path.is_call_receiver() {
+            return None;
+        }
+        if matches!(current.inner, Node::AndNode { .. } | Node::OrNode { .. }) {
+            if current.inner.keyword_logical(current.source()) && parser_parent_exists(path) {
+                return None;
+            }
+            if current.multiline() && self.allow_in_multiline_conditions {
+                return None;
+            }
+            if matches!(
+                path.parent(),
+                Some(
+                    Node::OrNode { .. }
+                        | Node::CallNode { .. }
+                        | Node::SplatNode { .. }
+                        | Node::AssocSplatNode { .. }
+                )
+            ) {
+                return None;
+            }
+            if matches!(current.inner, Node::OrNode { .. })
+                && matches!(path.parent(), Some(Node::AndNode { .. }))
+            {
+                return None;
+            }
+            if path.is_ternary_branch() || path.is_ternary_condition() {
+                return None;
+            }
+            return Some("a logical expression");
+        }
+        if kind == "a comparison expression" {
+            return parser_parent_is_absent(path).then_some(kind);
+        }
+        None
     }
 
     // ── parens_allowed? predicates (mirror RuboCop's named methods) ─────────
@@ -504,6 +545,57 @@ fn infix_operator_call_with_args(node: &Node) -> bool {
         && call
             .arguments()
             .map_or(false, |args| args.arguments().iter().count() > 0)
+}
+
+fn parser_parent_is_absent(path: &AstPath) -> bool {
+    match path.parent() {
+        None => true,
+        Some(Node::ProgramNode { .. }) => {
+            path.parent()
+                .unwrap()
+                .as_program_node()
+                .unwrap()
+                .statements()
+                .body()
+                .iter()
+                .count()
+                == 1
+        }
+        _ => false,
+    }
+}
+
+fn parser_parent_exists(path: &AstPath) -> bool {
+    !parser_parent_is_absent(path)
+}
+
+fn parser_parent_is_root_or_begin(path: &AstPath) -> bool {
+    matches!(
+        path.parent(),
+        None | Some(Node::ProgramNode { .. } | Node::ParenthesesNode { .. })
+    )
+}
+
+fn unary_with_redundant_parentheses(node: &Node, path: &AstPath, source: &str) -> bool {
+    let Node::CallNode { .. } = node else {
+        return method_call_with_redundant_parentheses(node, path);
+    };
+    let call = node.as_call_node().unwrap();
+    if !pred::unary_operation(&call) {
+        return method_call_with_redundant_parentheses(node, path);
+    }
+    let start = call.location().start_offset();
+    if node_name!(call).as_ref() == "!"
+        && source[start..].starts_with("not")
+        && source
+            .as_bytes()
+            .get(start + 3)
+            .is_none_or(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')
+    {
+        return false;
+    }
+    call.receiver()
+        .is_some_and(|receiver| unary_with_redundant_parentheses(&receiver, path, source))
 }
 
 fn method_call_with_redundant_parentheses(node: &Node, path: &AstPath) -> bool {

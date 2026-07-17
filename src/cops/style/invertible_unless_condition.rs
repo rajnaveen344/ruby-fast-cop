@@ -51,6 +51,11 @@ impl InvertibleUnlessCondition {
             },
             Node::CallNode { .. } => {
                 let call = node.as_call_node().unwrap();
+                // rubocop-ast represents a call with an attached block as a
+                // `block`, not a `send`, so `invertible?` never accepts it.
+                if call.block().is_some() {
+                    return false;
+                }
                 if Self::inheritance_check(&call, source) {
                     return false;
                 }
