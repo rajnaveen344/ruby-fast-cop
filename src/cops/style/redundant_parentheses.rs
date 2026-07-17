@@ -32,6 +32,7 @@ pub struct RedundantParentheses {
     ternary_parentheses_required: bool,
     allow_in_multiline_conditions: bool,
     allow_nested_semantic_logical: bool,
+    legacy_root_only_logical: bool,
 }
 
 impl RedundantParentheses {
@@ -43,11 +44,13 @@ impl RedundantParentheses {
         ternary_parentheses_required: bool,
         allow_in_multiline_conditions: bool,
         allow_nested_semantic_logical: bool,
+        legacy_root_only_logical: bool,
     ) -> Self {
         Self {
             ternary_parentheses_required,
             allow_in_multiline_conditions,
             allow_nested_semantic_logical,
+            legacy_root_only_logical,
         }
     }
 }
@@ -257,6 +260,9 @@ impl RedundantParentheses {
             return None;
         }
         if matches!(current.inner, Node::AndNode { .. } | Node::OrNode { .. }) {
+            if self.legacy_root_only_logical && parser_parent_exists(path) {
+                return None;
+            }
             if current.inner.keyword_logical(current.source()) && parser_parent_exists(path) {
                 return None;
             }
@@ -798,5 +804,6 @@ crate::cop_meta!(RedundantParentheses, "Style/RedundantParentheses", |cfg| {
         ternary_req,
         allow_multiline,
         cfg.rubocop_version_at_most(1, 81),
+        cfg.rubocop_version_before(1, 58, 0),
     )))
 });

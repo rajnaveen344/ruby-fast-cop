@@ -51,7 +51,7 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,251 fixture/regression cases; 28,248 pass and 3 upstream-pending cases are skipped.
+- [x] 28,253 fixture/regression cases; 28,250 pass and 3 upstream-pending cases are skipped.
 - [x] 11,256 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and selected Rails corpus scopes have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
@@ -91,7 +91,7 @@ Original goal baseline, updated as gates close:
 - [ ] Expand Rails beyond the current low-offense selected scope and make supported cops exact.
 - [x] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
 - [x] Add Discourse exact supported-cop parity.
-- [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project.
+- [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll now covers the CLI-gem slot; three additional corpora remain.
 - [ ] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
 - [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
 - [ ] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
@@ -100,7 +100,7 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,248 pass, 3 upstream-pending skip
+fixture suite: 28,250 pass, 3 upstream-pending skip
 correction suite: 11,256/11,256
 panic/crash count: 0
 ```
@@ -559,6 +559,21 @@ Correction parity: 11,256 corrections validated; no correction behavior changed 
 Benchmark delta: Not measured; no performance claim for this correctness tranche.
 Known residual: broader Rails, four additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
 Commit: Recorded by the enclosing Sinatra exact-parity commit.
+```
+
+### Pinned Jekyll exact-set closure
+
+```text
+Scope: Execution-order item 2, Jekyll 7697d249793d6c48c66a7293310a718aec01f660, lib, real project/plugin config, declared RuboCop 1.57.2 contract.
+Behavior changed: pre-1.76 Naming/PredicateName directives suppress canonical Naming/PredicatePrefix while post-rename stale directives remain ineffective; exact upstream release gates preserve pre-1.58 RedundantParentheses, pre-1.67 SafeNavigation, pre-1.70 RedundantLineContinuation, and pre-1.76.2 AmbiguousRange semantics; raw concatenation scans ignore parsed string/heredoc fragments; double-quote conversion honors overlapping backslash escapes.
+RuboCop reference/version: RuboCop 1.57.2 with rubocop-ast 1.50.0, rubocop-minitest 0.34.5, rubocop-performance 1.23.1, rubocop-rake 0.6.0, and rubocop-rspec 3.0.0; behavior thresholds traced to upstream commits/tags.
+Tests added: 2 fixture cases, 1 end-to-end post-rename directive regression, 1 direct alias-boundary unit test, and 1 four-cop old-vs-modern version-boundary integration test.
+Fixture result: cargo test --test tester -- --nocapture => 28,250 non-pending cases passed; 3 upstream-pending skipped.
+Corpus FP/FN: Jekyll lib => effective config reports 0 offenses for both tools, 0 FN, 0 FP, 0 unsupported/custom. Fresh final-source regressions remain exact: Sidekiq 2,632 matched; Rails selected scope 1 matched; Forem 1,915 matched plus 414 unsupported/plugin offenses separated; Discourse effective config 0 offenses; Sinatra 49 matched; GitLab effective config 0 offenses. Bundle-aware crash sweep passes every non-heavy pinned target, including the canonical fetched Jekyll checkout.
+Correction parity: 11,256 corrections validated; no correction behavior changed in this tranche.
+Benchmark delta: Not measured; no performance claim for this correctness tranche.
+Known residual: expanded Rails and three additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
+Commit: Recorded by the enclosing Jekyll exact-parity commit.
 ```
 
 ### Parity cache hygiene

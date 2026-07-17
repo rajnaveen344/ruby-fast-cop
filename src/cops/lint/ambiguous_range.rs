@@ -14,12 +14,14 @@ use ruby_prism::{Node, Visit};
 
 pub struct AmbiguousRange {
     require_parens_for_chains: bool,
+    accept_operator_methods: bool,
 }
 
 impl AmbiguousRange {
-    pub fn new(require_parens_for_chains: bool) -> Self {
+    pub fn new(require_parens_for_chains: bool, accept_operator_methods: bool) -> Self {
         Self {
             require_parens_for_chains,
+            accept_operator_methods,
         }
     }
 }
@@ -39,6 +41,7 @@ impl Cop for AmbiguousRange {
         let mut v = V {
             ctx,
             require_parens_for_chains: self.require_parens_for_chains,
+            accept_operator_methods: self.accept_operator_methods,
             out: vec![],
         };
         v.visit(&result.node());
@@ -49,6 +52,7 @@ impl Cop for AmbiguousRange {
 struct V<'a, 'b> {
     ctx: &'a CheckContext<'b>,
     require_parens_for_chains: bool,
+    accept_operator_methods: bool,
     out: Vec<Offense>,
 }
 
@@ -133,7 +137,7 @@ impl<'a, 'b> V<'a, 'b> {
         }
 
         // Operator method (binary): not acceptable unless it's `[]`.
-        if is_operator_method(&method_name) {
+        if !self.accept_operator_methods && is_operator_method(&method_name) {
             return false;
         }
 
@@ -279,5 +283,8 @@ crate::register_cop!("Lint/AmbiguousRange", |cfg| {
         .and_then(|c| c.raw.get("RequireParenthesesForMethodChains"))
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    Some(Box::new(AmbiguousRange::new(require_chains)))
+    Some(Box::new(AmbiguousRange::new(
+        require_chains,
+        cfg.rubocop_version_before(1, 76, 2),
+    )))
 });

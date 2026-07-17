@@ -177,6 +177,29 @@ fn autocorrect_never_applies_inline_disabled_cops() {
 }
 
 #[test]
+fn legacy_cop_directives_do_not_suppress_after_the_upstream_rename() {
+    let temp = TempDir::new("renamed-directive");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  NewCops: enable\nNaming/PredicateName:\n  ForbiddenPrefixes:\n    - has_\n",
+    );
+    let source = temp.write(
+        "renamed.rb",
+        "# rubocop: disable Naming/PredicateName\ndef has_value?\n  true\nend\n# rubocop: enable Naming/PredicateName\n",
+    );
+
+    let output = run_json(&config, "Naming/PredicatePrefix", None, &[&source]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        json(&output)["files"][0]["offenses"]
+            .as_sequence()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn json_formatter_includes_clean_files_and_rubocop_fields() {
     let temp = TempDir::new("json-schema");
     let config = temp.write(".rubocop.yml", "AllCops:\n  NewCops: enable\n");

@@ -4,6 +4,22 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_javascript_string_concatenation_inside_a_heredoc"
+source = '''
+template = <<~HTML
+  <script>
+    document.write(
+      '<script src="' + location.protocol + '//' +
+      (location.host || 'localhost').split(':')[0] +
+      ':35729/livereload.js?snipver=1" +
+      '></' +
+      'script>');
+  </script>
+HTML
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstylelineendconcatenation_registers_an_offense_for_string_concat_at_line_end"
 source = '''
 top = "test" +

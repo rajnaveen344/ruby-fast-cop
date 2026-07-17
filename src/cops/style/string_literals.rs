@@ -134,14 +134,11 @@ impl StringLiterals {
                 return true;
             }
             if chars[i] == '\\' && i + 1 < chars.len() {
-                match chars[i + 1] {
-                    'n' | 't' | 'r' | 'a' | 'b' | 'e' | 'f' | 's' | 'v' | 'x' | 'u' | 'c' | 'C'
-                    | 'M' | '0' => return true,
-                    '\'' | '\\' => {}
-                    _ => return true,
+                // Match RuboCop's overlapping `\\[^'\\]` source check. In
+                // `'\\s+'`, the second slash still pairs with `s`.
+                if !matches!(chars[i + 1], '\'' | '\\') {
+                    return true;
                 }
-                i += 2;
-                continue;
             }
             i += 1;
         }

@@ -12,6 +12,7 @@ pub struct SafeNavigation {
     convert_code_that_can_start_to_return_nil: bool,
     max_chain_length: usize,
     safe_navigation_chain_enabled: bool,
+    legacy_and_semantics: bool,
 }
 
 impl SafeNavigation {
@@ -27,6 +28,7 @@ impl SafeNavigation {
             convert_code_that_can_start_to_return_nil: false,
             max_chain_length: 2,
             safe_navigation_chain_enabled: true,
+            legacy_and_semantics: false,
         }
     }
 
@@ -40,6 +42,7 @@ impl SafeNavigation {
             convert_code_that_can_start_to_return_nil,
             max_chain_length,
             safe_navigation_chain_enabled: true,
+            legacy_and_semantics: false,
         }
     }
 
@@ -48,12 +51,14 @@ impl SafeNavigation {
         convert_code_that_can_start_to_return_nil: bool,
         max_chain_length: usize,
         safe_navigation_chain_enabled: bool,
+        legacy_and_semantics: bool,
     ) -> Self {
         Self {
             allowed_methods,
             convert_code_that_can_start_to_return_nil,
             max_chain_length,
             safe_navigation_chain_enabled,
+            legacy_and_semantics,
         }
     }
 }
@@ -77,6 +82,7 @@ impl Cop for SafeNavigation {
             convert_nil: self.convert_code_that_can_start_to_return_nil,
             max_chain_length: self.max_chain_length,
             safe_navigation_chain_enabled: self.safe_navigation_chain_enabled,
+            legacy_and_semantics: self.legacy_and_semantics,
             offenses: Vec::new(),
         };
         visitor.visit_statements_node(&node.statements());
@@ -210,6 +216,7 @@ struct SafeNavVisitor<'a> {
     convert_nil: bool,
     max_chain_length: usize,
     safe_navigation_chain_enabled: bool,
+    legacy_and_semantics: bool,
     offenses: Vec<Offense>,
 }
 
@@ -720,6 +727,19 @@ impl<'a> SafeNavVisitor<'a> {
     // ---- AndNode handling ----
 
     fn check_and(&mut self, node: &ruby_prism::AndNode) {
+        if self.legacy_and_semantics {
+            let lhs = node.left();
+            let rhs = node.right();
+            let op = node.operator_loc();
+            self.check_and_pair(
+                &node_span(&lhs),
+                &(op.start_offset(), op.end_offset()),
+                &node_span(&rhs),
+                false,
+            );
+            return;
+        }
+
         let and_node = node.as_node();
         let pairs = self.collect_and_clause_pairs(&and_node);
 
@@ -926,8 +946,10 @@ impl<'a> SafeNavVisitor<'a> {
             return false;
         }
 
+        let chain_length = self.chain_length(&actual_rhs, rhs_src, &checked_var_src)
+            + usize::from(self.legacy_and_semantics);
         if self.is_operator_call(&actual_rhs)
-            || self.chain_length(&actual_rhs, rhs_src, &checked_var_src) > self.max_chain_length
+            || chain_length > self.max_chain_length
             || self.chain_has_dotless_or_dcolon(&actual_rhs, rhs_src, &checked_var_src)
             || self.is_assignment_call(&actual_rhs)
             || self.is_allowed_method(&actual_rhs)
@@ -1419,6 +1441,9 @@ impl<'a> Visit<'_> for SafeNavVisitor<'a> {
 
     fn visit_and_node(&mut self, node: &ruby_prism::AndNode) {
         self.check_and(node);
+        if self.legacy_and_semantics {
+            ruby_prism::visit_and_node(self, node);
+        }
     }
 }
 
@@ -1462,5 +1487,6 @@ crate::register_cop!("Style/SafeNavigation", |cfg| {
         convert_nil,
         max_chain,
         safe_nav_chain_enabled,
+        cfg.rubocop_version_before(1, 67, 0),
     )))
 });

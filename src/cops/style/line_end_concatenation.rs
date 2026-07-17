@@ -4,6 +4,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Offense, Severity};
+use ruby_prism::Visit;
 
 const MSG: &str = "Use `\\` instead of `%op%` to concatenate multiline strings.";
 
@@ -25,13 +26,18 @@ impl Cop for LineEndConcatenation {
         Severity::Convention
     }
 
-    fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        check_source(ctx)
+    fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+        check_source(node, ctx)
     }
 }
 
-fn check_source(ctx: &CheckContext) -> Vec<Offense> {
+fn check_source(node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
     let source = ctx.source;
+    let mut string_ranges = Vec::new();
+    let mut collector = StringRangeCollector {
+        ranges: &mut string_ranges,
+    };
+    collector.visit_program_node(node);
     let lines: Vec<&str> = source.split('\n').collect();
     let mut offenses = Vec::new();
 
@@ -133,6 +139,12 @@ fn check_source(ctx: &CheckContext) -> Vec<Offense> {
         let line_start = line_offsets[i];
         let op_start_offset = line_start + op_col_start;
         let op_end_offset = line_start + op_col_end;
+        if string_ranges
+            .iter()
+            .any(|&(start, end)| start <= op_start_offset && op_start_offset < end)
+        {
+            continue;
+        }
 
         // Correction: replace op + any trailing content (whitespace, optional `\`) with `\`
         // Use the raw line length (without newline) so trailing space after op is consumed.
@@ -155,6 +167,37 @@ fn check_source(ctx: &CheckContext) -> Vec<Offense> {
     }
 
     offenses
+}
+
+struct StringRangeCollector<'a> {
+    ranges: &'a mut Vec<(usize, usize)>,
+}
+
+impl StringRangeCollector<'_> {
+    fn push(&mut self, location: ruby_prism::Location) {
+        self.ranges
+            .push((location.start_offset(), location.end_offset()));
+    }
+}
+
+impl Visit<'_> for StringRangeCollector<'_> {
+    fn visit_string_node(&mut self, node: &ruby_prism::StringNode) {
+        self.push(node.location());
+    }
+
+    fn visit_interpolated_string_node(&mut self, node: &ruby_prism::InterpolatedStringNode) {
+        // Visit literal fragments but not the full interpolated range: Ruby
+        // expressions inside `#{...}` remain eligible for this cop.
+        ruby_prism::visit_interpolated_string_node(self, node);
+    }
+
+    fn visit_x_string_node(&mut self, node: &ruby_prism::XStringNode) {
+        self.push(node.location());
+    }
+
+    fn visit_interpolated_x_string_node(&mut self, node: &ruby_prism::InterpolatedXStringNode) {
+        ruby_prism::visit_interpolated_x_string_node(self, node);
+    }
 }
 
 /// Check if a string literal on the next line is followed by a high-precedence operator

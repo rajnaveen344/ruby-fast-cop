@@ -11,11 +11,19 @@ use ruby_prism::{ProgramNode, Visit};
 const MSG: &str = "Redundant line continuation.";
 
 #[derive(Default)]
-pub struct RedundantLineContinuation;
+pub struct RedundantLineContinuation {
+    legacy_global_argument_suppression: bool,
+}
 
 impl RedundantLineContinuation {
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    pub fn with_legacy_global_argument_suppression(enabled: bool) -> Self {
+        Self {
+            legacy_global_argument_suppression: enabled,
+        }
     }
 }
 
@@ -25,6 +33,13 @@ impl Cop for RedundantLineContinuation {
     }
 
     fn check_program(&self, node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+        // RuboCop < 1.70 accidentally searched the entire token stream for an
+        // unparenthesized method/argument pair. One such call suppressed every
+        // line-continuation offense in the file.
+        if self.legacy_global_argument_suppression && has_command_call_with_argument(node) {
+            return Vec::new();
+        }
+
         let bytes_full = ctx.source.as_bytes();
         // Truncate scanning at `__END__` (start-of-line marker).
         let end_data_pos = find_end_data_marker(bytes_full);
@@ -77,6 +92,41 @@ impl Cop for RedundantLineContinuation {
             i += 1;
         }
         offenses
+    }
+}
+
+fn has_command_call_with_argument(node: &ProgramNode) -> bool {
+    let mut visitor = LegacyCommandCallVisitor { found: false };
+    visitor.visit_program_node(node);
+    visitor.found
+}
+
+struct LegacyCommandCallVisitor {
+    found: bool,
+}
+
+impl Visit<'_> for LegacyCommandCallVisitor {
+    fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
+        if self.found {
+            return;
+        }
+        let name = node.name().as_slice();
+        let identifier = name
+            .first()
+            .is_some_and(|byte| byte.is_ascii_lowercase() || *byte == b'_')
+            && name
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_');
+        if identifier
+            && node.opening_loc().is_none()
+            && node
+                .arguments()
+                .is_some_and(|args| args.arguments().iter().next().is_some())
+        {
+            self.found = true;
+            return;
+        }
+        ruby_prism::visit_call_node(self, node);
     }
 }
 
@@ -326,6 +376,8 @@ impl<'pr> Visit<'pr> for StringCollector<'_> {
     }
 }
 
-crate::register_cop!("Style/RedundantLineContinuation", |_cfg| Some(Box::new(
-    RedundantLineContinuation::new()
+crate::register_cop!("Style/RedundantLineContinuation", |cfg| Some(Box::new(
+    RedundantLineContinuation::with_legacy_global_argument_suppression(
+        cfg.rubocop_version_before(1, 70, 0),
+    )
 )));

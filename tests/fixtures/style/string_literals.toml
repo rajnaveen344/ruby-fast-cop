@@ -4,6 +4,17 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_single_quotes_when_an_overlapping_backslash_escape_requires_them"
+source = '''
+pattern = Regexp.new('\\s+')
+'''
+offenses = []
+
+[tests.config]
+ConsistentQuotesInMultiline = false
+EnforcedStyle = "double_quotes"
+
+[[tests]]
 name = "accepts_quote_fragments_inside_interpolated_regexp"
 source = '''
 key = /"#{key}":\s*"#{value}"/

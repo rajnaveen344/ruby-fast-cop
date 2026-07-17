@@ -1181,6 +1181,11 @@ impl Config {
             })
     }
 
+    pub fn rubocop_version_before(&self, major: u32, minor: u32, patch: u32) -> bool {
+        self.rubocop_version
+            .is_some_and(|actual| actual < (major, minor, patch))
+    }
+
     /// Create a Config with a single cop's configuration from YAML value
     /// This is useful for testing where each test case has its own config.
     /// Also handles cross-cop config: if a key's value is a mapping and the key
@@ -1262,7 +1267,7 @@ impl Config {
     }
 }
 
-fn canonical_cop_name(name: &str) -> &str {
+pub(crate) fn canonical_cop_name(name: &str) -> &str {
     match name {
         "Naming/PredicateName" => "Naming/PredicatePrefix",
         _ => name,

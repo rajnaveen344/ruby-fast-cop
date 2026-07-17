@@ -13,7 +13,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
-| Style      |     175/175 |       91/91 |     32/32 |   14,658 / 14,658 |       7,345 / 7,345 (100%) |
+| Style      |     175/175 |       91/91 |     32/32 |   14,660 / 14,660 |       7,345 / 7,345 (100%) |
 | Lint       |     100/100 |       50/50 |       4/4 |     5,993 / 5,993 |       1,910 / 1,910 (100%) |
 | Layout     |       81/81 |         5/5 |     14/14 |     4,679 / 4,679 |       1,861 / 1,861 (100%) |
 | Metrics    |         9/9 |         1/1 |       0/0 |         282 / 282 |           n/a (0 expected) |
@@ -22,7 +22,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,248/28,248** | **11,256 / 11,256 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,250/28,250** | **11,256 / 11,256 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config
@@ -107,7 +107,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/KeywordParametersOrder           |    10 | Implemented |
 | Style/Lambda                           |    38 | Implemented |
 | Style/LambdaCall                       |    19 | Implemented |
-| Style/LineEndConcatenation             |    19 | Implemented |
+| Style/LineEndConcatenation             |    20 | Implemented |
 | Style/MethodCallWithoutArgsParentheses |    34 | Implemented |
 | Style/MethodDefParentheses             |    49 | Implemented |
 | Style/MinMax                           |    12 | Implemented |
@@ -184,7 +184,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/StabbyLambdaParentheses          |     9 | Implemented |
 | Style/StderrPuts                       |     5 | Implemented |
 | Style/StringConcatenation              |    30 | Implemented |
-| Style/StringLiterals                   |    58 | Implemented |
+| Style/StringLiterals                   |    59 | Implemented |
 | Style/StringLiteralsInInterpolation    |    13 | Implemented |
 | Style/Strip                            |     6 | Implemented |
 | Style/StructInheritance                |    12 | Implemented |

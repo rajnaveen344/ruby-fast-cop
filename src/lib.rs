@@ -438,6 +438,7 @@ fn check_and_correct_source_full_filtered_detailed(
                 Some(config) => filter_disabled_offenses(
                     &current_source,
                     filter_file_scope(config, file_path, raw),
+                    config,
                 ),
                 None => raw,
             }
@@ -515,9 +516,11 @@ fn check_and_correct_source_full_filtered_detailed(
             file_path,
         );
         let raw = match config {
-            Some(config) => {
-                filter_disabled_offenses(&current_source, filter_file_scope(config, file_path, raw))
-            }
+            Some(config) => filter_disabled_offenses(
+                &current_source,
+                filter_file_scope(config, file_path, raw),
+                config,
+            ),
             None => raw,
         };
         filter_by_prior(raw, &prior_ranges)
@@ -622,7 +625,7 @@ fn run_cops_for_file<'a>(
             target_ruby_version,
             file_path,
         );
-        return filter_disabled_offenses(source, filter_file_scope(config, file_path, raw));
+        return filter_disabled_offenses(source, filter_file_scope(config, file_path, raw), config);
     }
 
     let peer_cops: Vec<Box<dyn cops::Cop>> = cops
@@ -680,7 +683,7 @@ fn run_cops_for_file<'a>(
         }
     }
 
-    let mut offenses = filter_disabled_offenses(source, raw_peers.clone());
+    let mut offenses = filter_disabled_offenses(source, raw_peers.clone(), config);
     if let Some(redundant) = cops::registry::build_one("Lint/RedundantCopDisableDirective", config)
     {
         let redundant_offenses = cops::run_cops_with_peers(
@@ -697,6 +700,7 @@ fn run_cops_for_file<'a>(
         offenses.extend(filter_disabled_offenses(
             source,
             filter_file_scope(config, file_path, redundant_offenses),
+            config,
         ));
     }
     offenses
@@ -801,7 +805,7 @@ struct RubocopDirective {
     names: Vec<String>,
 }
 
-fn filter_disabled_offenses(source: &str, offenses: Vec<Offense>) -> Vec<Offense> {
+fn filter_disabled_offenses(source: &str, offenses: Vec<Offense>, config: &Config) -> Vec<Offense> {
     if !source.contains("rubocop") {
         return offenses;
     }
@@ -812,7 +816,12 @@ fn filter_disabled_offenses(source: &str, offenses: Vec<Offense>) -> Vec<Offense
     offenses
         .into_iter()
         .filter(|offense| {
-            !directive_disables_offense(&directives, &offense.cop_name, offense.location.line)
+            !directive_disables_offense(
+                &directives,
+                &offense.cop_name,
+                offense.location.line,
+                config.rubocop_version_before(1, 76, 0),
+            )
         })
         .collect()
 }
@@ -834,7 +843,7 @@ fn synthetic_inline_global_vars_peers(source: &str, filename: &str) -> Vec<Offen
         };
         if !directive.enable
             && directive.inline
-            && directive_matches(&directive, "Style/GlobalVars")
+            && directive_matches(&directive, "Style/GlobalVars", false)
         {
             let col = before_comment.find('$').unwrap_or(0) as u32;
             peers.push(Offense::new(
@@ -849,7 +858,12 @@ fn synthetic_inline_global_vars_peers(source: &str, filename: &str) -> Vec<Offen
     peers
 }
 
-fn directive_disables_offense(directives: &[RubocopDirective], cop_name: &str, line: u32) -> bool {
+fn directive_disables_offense(
+    directives: &[RubocopDirective],
+    cop_name: &str,
+    line: u32,
+    canonicalize_renames: bool,
+) -> bool {
     let mut active: HashSet<String> = HashSet::new();
     let mut all_active = false;
 
@@ -859,7 +873,9 @@ fn directive_disables_offense(directives: &[RubocopDirective], cop_name: &str, l
         }
 
         if directive.inline {
-            if directive.line == line && !directive.enable && directive_matches(directive, cop_name)
+            if directive.line == line
+                && !directive.enable
+                && directive_matches(directive, cop_name, canonicalize_renames)
             {
                 return true;
             }
@@ -887,18 +903,32 @@ fn directive_disables_offense(directives: &[RubocopDirective], cop_name: &str, l
     all_active
         || active
             .iter()
-            .any(|name| directive_name_matches(name, cop_name))
+            .any(|name| directive_name_matches(name, cop_name, canonicalize_renames))
 }
 
-fn directive_matches(directive: &RubocopDirective, cop_name: &str) -> bool {
+fn directive_matches(
+    directive: &RubocopDirective,
+    cop_name: &str,
+    canonicalize_renames: bool,
+) -> bool {
     directive.all
         || directive
             .names
             .iter()
-            .any(|name| directive_name_matches(name, cop_name))
+            .any(|name| directive_name_matches(name, cop_name, canonicalize_renames))
 }
 
-fn directive_name_matches(name: &str, cop_name: &str) -> bool {
+fn directive_name_matches(name: &str, cop_name: &str, canonicalize_renames: bool) -> bool {
+    let name = if canonicalize_renames {
+        config::canonical_cop_name(name)
+    } else {
+        name
+    };
+    let cop_name = if canonicalize_renames {
+        config::canonical_cop_name(cop_name)
+    } else {
+        cop_name
+    };
     name == cop_name
         || (!name.contains('/') && cop_name.starts_with(&format!("{name}/")))
         || name
@@ -1152,4 +1182,23 @@ pub fn find_unsupported_cops(config: &Config) -> Vec<String> {
 
     unsupported.sort();
     unsupported
+}
+
+#[cfg(test)]
+mod directive_compat_tests {
+    use super::directive_name_matches;
+
+    #[test]
+    fn predicate_name_alias_is_only_active_before_the_upstream_rename() {
+        assert!(directive_name_matches(
+            "Naming/PredicateName",
+            "Naming/PredicatePrefix",
+            true,
+        ));
+        assert!(!directive_name_matches(
+            "Naming/PredicateName",
+            "Naming/PredicatePrefix",
+            false,
+        ));
+    }
 }
