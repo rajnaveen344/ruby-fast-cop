@@ -3947,6 +3947,23 @@ offenses = []
 AllCopsActiveSupportExtensionsEnabled = true
 
 [[tests]]
+name = "uses_real_all_cops_active_support_extensions_setting"
+source = '''
+class SomeClass
+  included do
+    private
+    def foo; end
+  end
+  private
+  def bar; end
+end
+'''
+offenses = []
+
+[tests.config.AllCops]
+ActiveSupportExtensionsEnabled = true
+
+[[tests]]
 name = "rubocopcoplintuselessaccessmodifier_when_allcopsactivesupportextensionsenabled_true_when_using_same_access_modifier_inside_and_outside_the_included_block_registers_an_offense_when_using_repeated_access_modifier_insideoutside_the_included_block"
 source = '''
 class SomeClass

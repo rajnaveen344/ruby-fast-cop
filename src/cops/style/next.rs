@@ -12,40 +12,23 @@ const MSG: &str = "Use `next` to skip iteration.";
 /// RuboCop's enumerator_method? check
 const ENUMERATOR_METHODS: &[&str] = &[
     "collect",
-    "collect!",
+    "collect_concat",
     "detect",
     "downto",
     "each",
-    "each_batch",
-    "each_cons",
-    "each_key",
-    "each_object",
-    "each_pair",
-    "each_slice",
-    "each_value",
-    "each_with_index",
-    "each_with_object",
     "find",
     "find_all",
     "find_index",
-    "flat_map",
-    "grep",
-    "grep_v",
     "inject",
     "loop",
     "map",
     "map!",
-    "max_by",
-    "min_by",
-    "minmax_by",
     "reduce",
     "reject",
     "reject!",
     "reverse_each",
     "select",
     "select!",
-    "sort_by",
-    "sum",
     "times",
     "upto",
 ];
@@ -369,7 +352,7 @@ impl<'a> NextVisitor<'a> {
     }
 
     fn is_enumerator_method(name: &str) -> bool {
-        ENUMERATOR_METHODS.contains(&name)
+        ENUMERATOR_METHODS.contains(&name) || name.starts_with("each_")
     }
 
     /// Find the offense node within body and build correction.
@@ -711,19 +694,6 @@ impl<'a> NextVisitor<'a> {
         }
         let _ = region;
         ranges
-    }
-
-    /// Compute re-indent edits for lines in range [from_offset, to_offset).
-    /// Non-blank lines get `delta` leading spaces removed.
-    /// `target_indent` = desired final indentation.
-    fn reindent_lines(
-        &self,
-        src: &str,
-        from_offset: usize,
-        to_offset: usize,
-        target_indent: usize,
-    ) -> Vec<Edit> {
-        self.reindent_lines_with_heredoc(src, from_offset, to_offset, target_indent, &[])
     }
 
     fn reindent_lines_with_heredoc(

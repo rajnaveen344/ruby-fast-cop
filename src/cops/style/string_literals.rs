@@ -384,6 +384,12 @@ impl StringLiteralsVisitor<'_> {
         let loc = node.location();
         let source_text = &self.ctx.source[loc.start_offset()..loc.end_offset()];
 
+        // Prism exposes quote-only StringNode fragments inside interpolated regexps.
+        // They are not complete Ruby string literals.
+        if source_text.len() < 2 {
+            return;
+        }
+
         if source_text.starts_with("<<")
             || source_text.starts_with("%q")
             || source_text.starts_with("%Q")

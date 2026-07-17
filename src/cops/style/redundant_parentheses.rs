@@ -31,6 +31,7 @@ use ruby_prism::Node;
 pub struct RedundantParentheses {
     ternary_parentheses_required: bool,
     allow_in_multiline_conditions: bool,
+    allow_nested_semantic_logical: bool,
 }
 
 impl RedundantParentheses {
@@ -41,10 +42,12 @@ impl RedundantParentheses {
     pub fn with_config(
         ternary_parentheses_required: bool,
         allow_in_multiline_conditions: bool,
+        allow_nested_semantic_logical: bool,
     ) -> Self {
         Self {
             ternary_parentheses_required,
             allow_in_multiline_conditions,
+            allow_nested_semantic_logical,
         }
     }
 }
@@ -379,6 +382,15 @@ impl RedundantParentheses {
             return true;
         }
         let inner_logical = current.inner.logical_operation();
+        if self.allow_nested_semantic_logical
+            && inner_logical
+            && matches!(
+                path.parent(),
+                Some(Node::AndNode { .. } | Node::OrNode { .. })
+            )
+        {
+            return true;
+        }
         let inner_call_name = || node_name!(current.inner.as_call_node().unwrap());
         if pred::arith_op(op) && inner_logical {
             return true;
@@ -505,7 +517,8 @@ fn method_call_with_redundant_parentheses(node: &Node, path: &AstPath) -> bool {
                 return true;
             }
             if infix_operator_call_with_args(node) {
-                return !nontrivial_operator_call_operand(&call);
+                return singular_parenthesized_parent(path)
+                    && !nontrivial_operator_call_operand(&call);
             }
             if singular_parenthesized_parent(path) {
                 return true;
@@ -692,5 +705,6 @@ crate::cop_meta!(RedundantParentheses, "Style/RedundantParentheses", |cfg| {
     Some(Box::new(RedundantParentheses::with_config(
         ternary_req,
         allow_multiline,
+        cfg.rubocop_version_at_most(1, 81),
     )))
 });

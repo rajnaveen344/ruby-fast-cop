@@ -46,15 +46,15 @@ In addition to every 9/10 gate:
 
 Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 
-## Current baseline
+## Current verified baseline
 
-Baseline at goal creation:
+Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,240 imported fixture cases; 28,237 pass and 3 upstream-pending cases are skipped.
-- [x] 11,232/11,232 imported correction cases pass.
+- [x] 28,246 fixture/regression cases; 28,243 pass and 3 upstream-pending cases are skipped.
+- [x] 11,256 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and selected Rails corpus scopes have recorded exact supported-cop parity.
-- [ ] GitLab exact parity: recorded state is 0 false negatives / 28 false positives; rerun from pinned checkout before trusting current number.
+- [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
 - [x] `.rubocop.yml`, ERB, local/remote `inherit_from`, `inherit_gem`, scalar/array Include/Exclude, and important default provenance behavior exist.
 - [x] `--only`, `--except`, emacs output, JSON output, iterative correction, and a Rust library API exist.
 - [ ] No published reproducible benchmark proves the 50–100x aspiration.
@@ -88,7 +88,7 @@ Baseline at goal creation:
 - [x] Make Sidekiq exact on full pinned scope.
 - [x] Make Forem exact for all implemented core cops; keep unsupported/plugin offenses separately reported.
 - [ ] Expand Rails beyond the current low-offense selected scope and make supported cops exact.
-- [ ] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
+- [x] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
 - [ ] Add Discourse exact supported-cop parity.
 - [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project.
 - [ ] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
@@ -99,8 +99,8 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,237 pass, 3 upstream-pending skip
-correction suite: 11,255/11,255
+fixture suite: 28,243 pass, 3 upstream-pending skip
+correction suite: 11,256/11,256
 panic/crash count: 0
 ```
 
@@ -513,6 +513,21 @@ Correction parity: 11,255 corrections validated; no correction behavior changed 
 Benchmark delta: Not measured.
 Known residual: Rails scope remains intentionally narrow; broader Rails, GitLab, Discourse, and additional corpora remain open.
 Commit: Recorded by the enclosing pinned-corpus/config-parity commit.
+```
+
+### Pinned GitLab exact-set closure
+
+```text
+Scope: Execution-order item 2, GitLab c626ef78babc4ee0ae88de21eeaa48e39e84d1d9, app,lib,config, real gitlab-styles config, RuboCop 1.81.7.
+Behavior changed: quote-only Prism StringNode regexp fragments no longer reach string-literal correction; block rescue alignment honors explicitly enabled BeginEndAlignment while accepting selector/dot alignment; RuboCop 1.81 nested logical-parentheses behavior is version-gated; UselessAccessModifier consumes global ActiveSupport state; Style/Next mirrors rubocop-ast's narrow enumerator predicate.
+RuboCop reference/version: RuboCop 1.81.7 with rubocop-ast 1.49.1 and GitLab plugin bundle; RuboCop 1.85.0 fixture behavior retained through version/config boundaries.
+Tests added: 6 focused fixture cases covering regexp fragments, block rescue alignment, real AllCops ActiveSupport propagation, 1.81 parent contexts, and positive/negative enumerator dispatch.
+Fixture result: cargo test --test tester -- --nocapture => 28,243 non-pending cases passed; 3 upstream-pending skipped.
+Corpus FP/FN: GitLab => 0 matched because effective config reports no offenses, 0 FN, 0 FP, 0 unsupported. Fresh regressions: Sidekiq => 2,632 matched, 0 FN/FP; Rails selected scope => 1 matched, 0 FN/FP; Forem => 1,915 matched, 0 FN/FP, 414 unsupported/plugin offenses separated.
+Correction parity: 11,256 corrections validated (+1 regression correction).
+Benchmark delta: Not measured; no performance claim for this correctness tranche.
+Known residual: broader Rails, Discourse, five additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
+Commit: Recorded by the enclosing GitLab exact-parity commit.
 ```
 
 ## RuboCop compatibility references

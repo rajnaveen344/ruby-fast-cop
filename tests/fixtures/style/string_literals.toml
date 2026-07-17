@@ -4,6 +4,17 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_quote_fragments_inside_interpolated_regexp"
+source = '''
+key = /"#{key}":\s*"#{value}"/
+'''
+offenses = []
+
+[tests.config]
+ConsistentQuotesInMultiline = false
+EnforcedStyle = "single_quotes"
+
+[[tests]]
 name = "rubocopcopstylestringliterals_configured_with_single_quotes_preferred_registers_an_offense_for_double_quotes_when_single_quotes_suffice"
 source = '''
 s = "abc"

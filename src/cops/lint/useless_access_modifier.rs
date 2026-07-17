@@ -418,8 +418,6 @@ impl<'a> Checker<'a> {
     }
 
     /// Check if a call node is an `included` block (ActiveSupport).
-    /// In RuboCop, this returns true only when active_support_extensions_enabled?
-    /// We treat `included` as scope-creating when it appears in ContextCreatingMethods config.
     fn is_included_block(&self, node: &Node) -> bool {
         if let Node::CallNode { .. } = node {
             let call = node.as_call_node().unwrap();
@@ -430,13 +428,8 @@ impl<'a> Checker<'a> {
                 return false;
             }
             let method_name = call_method_name(&call);
-            // 'included' is special: only treated as scope-creating when explicitly
-            // in ContextCreatingMethods (simulating active_support_extensions_enabled?)
             if method_name == "included" {
-                return self
-                    .context_creating_methods
-                    .iter()
-                    .any(|m| m == "included");
+                return self.active_support_extensions_enabled;
             }
         }
         false
@@ -753,13 +746,11 @@ struct Cfg {
 
 crate::register_cop!("Lint/UselessAccessModifier", |cfg| {
     let c: Cfg = cfg.typed("Lint/UselessAccessModifier");
-    let mut context_creating = c.context_creating_methods;
-    if c.active_support_extensions_enabled && !context_creating.contains(&"included".to_string()) {
-        context_creating.push("included".to_string());
-    }
+    let active_support_extensions_enabled = c.active_support_extensions_enabled
+        || cfg.all_cops.active_support_extensions_enabled == Some(true);
     Some(Box::new(UselessAccessModifier::with_config(
-        c.active_support_extensions_enabled,
-        context_creating,
+        active_support_extensions_enabled,
+        c.context_creating_methods,
         c.method_creating_methods,
     )))
 });

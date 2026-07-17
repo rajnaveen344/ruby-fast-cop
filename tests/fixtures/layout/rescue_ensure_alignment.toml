@@ -4,6 +4,21 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_block_rescue_aligned_with_first_call_line_under_start_of_line_style"
+source = '''
+parts.map
+     .filter do |part|
+  consume(part)
+rescue StandardError
+  nil
+end
+'''
+offenses = []
+
+[tests.config]
+"Layout/BeginEndAlignment" = { Enabled = true, EnforcedStyleAlignWith = "start_of_line" }
+
+[[tests]]
 name = "rubocopcoplayoutrescueensurealignment_accepts_the_modifier_form"
 source = '''
 test rescue nil

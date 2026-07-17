@@ -7,6 +7,8 @@ use ruby_prism::Visit;
 struct AlignInfo {
     /// 0-indexed column to align against
     col: usize,
+    /// Multiline call selector/dot column accepted before start-of-line alignment.
+    alternate_col: Option<usize>,
     /// Source text for the message (e.g., "begin", "def test", "class C")
     source: String,
     /// 1-indexed line of the alignment target
@@ -15,18 +17,21 @@ struct AlignInfo {
 
 pub struct RescueEnsureAlignment {
     begin_end_alignment_style: Option<String>,
+    begin_end_alignment_style_explicit: bool,
 }
 
 impl RescueEnsureAlignment {
     pub fn new() -> Self {
         Self {
             begin_end_alignment_style: None,
+            begin_end_alignment_style_explicit: false,
         }
     }
 
-    pub fn with_begin_end_style(style: Option<String>) -> Self {
+    pub fn with_begin_end_style(style: Option<String>, explicit: bool) -> Self {
         Self {
             begin_end_alignment_style: style,
+            begin_end_alignment_style_explicit: explicit,
         }
     }
 }
@@ -51,6 +56,7 @@ impl Cop for RescueEnsureAlignment {
             ctx,
             offenses: Vec::new(),
             begin_end_alignment_style: self.begin_end_alignment_style.clone(),
+            begin_end_alignment_style_explicit: self.begin_end_alignment_style_explicit,
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -61,6 +67,7 @@ struct RescueEnsureVisitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
     begin_end_alignment_style: Option<String>,
+    begin_end_alignment_style_explicit: bool,
 }
 
 impl<'a> RescueEnsureVisitor<'a> {
@@ -80,7 +87,7 @@ impl<'a> RescueEnsureVisitor<'a> {
             return;
         }
 
-        if kw_col == align.col {
+        if kw_col == align.col || align.alternate_col == Some(kw_col) {
             return;
         }
 
@@ -120,12 +127,14 @@ impl<'a> RescueEnsureVisitor<'a> {
                 let indent = line_text.len() - trimmed.len();
                 Some(AlignInfo {
                     col: indent,
+                    alternate_col: None,
                     source: trimmed.trim_end().to_string(),
                     line: self.ctx.line_of(begin_off),
                 })
             }
             Some("begin") => Some(AlignInfo {
                 col: self.ctx.col_of(begin_off),
+                alternate_col: None,
                 source: "begin".to_string(),
                 line: self.ctx.line_of(begin_off),
             }),
@@ -133,6 +142,7 @@ impl<'a> RescueEnsureVisitor<'a> {
                 // Default: align with begin keyword
                 Some(AlignInfo {
                     col: self.ctx.col_of(begin_off),
+                    alternate_col: None,
                     source: "begin".to_string(),
                     line: self.ctx.line_of(begin_off),
                 })
@@ -147,6 +157,7 @@ impl<'a> RescueEnsureVisitor<'a> {
         let source = &self.ctx.source[def_off..name_end];
         AlignInfo {
             col: self.ctx.col_of(def_off),
+            alternate_col: None,
             source: source.to_string(),
             line: self.ctx.line_of(def_off),
         }
@@ -157,6 +168,7 @@ impl<'a> RescueEnsureVisitor<'a> {
         let source = &self.ctx.source[kw_off..name_end];
         AlignInfo {
             col: self.ctx.col_of(kw_off),
+            alternate_col: None,
             source: source.to_string(),
             line: self.ctx.line_of(kw_off),
         }
@@ -169,6 +181,7 @@ impl<'a> RescueEnsureVisitor<'a> {
         let source = &self.ctx.source[kw_off..expr_end];
         AlignInfo {
             col: self.ctx.col_of(kw_off),
+            alternate_col: None,
             source: source.to_string(),
             line: self.ctx.line_of(kw_off),
         }
@@ -187,17 +200,21 @@ impl<'a> RescueEnsureVisitor<'a> {
         let call_line = self.ctx.line_of(call_off);
 
         if self.begin_end_alignment_style.as_deref() == Some("start_of_line")
-            && do_line != call_line
-            && call_node
-                .receiver()
-                .is_some_and(|recv| receiver_chain_has_real_block(&recv))
+            && (self.begin_end_alignment_style_explicit
+                || (do_line != call_line
+                    && call_node
+                        .receiver()
+                        .is_some_and(|recv| receiver_chain_has_real_block(&recv))))
         {
-            let line_start = self.ctx.line_start(call_off);
             let line_text = self.ctx.line_text(call_off);
             let trimmed = line_text.trim_start();
             let indent = line_text.len() - trimmed.len();
             return AlignInfo {
                 col: indent,
+                alternate_col: (do_line != call_line).then(|| {
+                    let do_line_text = self.ctx.line_text(do_off);
+                    do_line_text.len() - do_line_text.trim_start().len()
+                }),
                 source: trimmed.trim_end().to_string(),
                 line: call_line,
             };
@@ -226,6 +243,7 @@ impl<'a> RescueEnsureVisitor<'a> {
                 .to_string();
             return AlignInfo {
                 col: do_indent,
+                alternate_col: None,
                 source: source_text,
                 line: do_line,
             };
@@ -242,6 +260,7 @@ impl<'a> RescueEnsureVisitor<'a> {
         let source_text = self.ctx.src(effective_start, do_end).trim_end().to_string();
         AlignInfo {
             col: self.ctx.col_of(effective_start),
+            alternate_col: None,
             source: source_text,
             line: self.ctx.line_of(effective_start),
         }
@@ -310,6 +329,7 @@ impl<'a> RescueEnsureVisitor<'a> {
         let indent = before.len() - before.trim_start().len();
         Some(AlignInfo {
             col: indent,
+            alternate_col: None,
             source: target,
             line: self.ctx.line_of(offset),
         })
@@ -412,6 +432,7 @@ impl Visit<'_> for RescueEnsureVisitor<'_> {
                             let source = self.ctx.src(call_off, name_end).to_string();
                             let align = AlignInfo {
                                 col: self.ctx.col_of(call_off),
+                                alternate_col: None,
                                 source,
                                 line: self.ctx.line_of(call_off),
                             };
@@ -435,6 +456,7 @@ impl Visit<'_> for RescueEnsureVisitor<'_> {
                 let source = self.ctx.src(super_off, do_end).trim_end().to_string();
                 let align = AlignInfo {
                     col: self.ctx.col_of(super_off),
+                    alternate_col: None,
                     source,
                     line: self.ctx.line_of(super_off),
                 };
@@ -599,7 +621,11 @@ crate::register_cop!("Layout/RescueEnsureAlignment", |cfg| {
         }
         None => Some("start_of_line".to_string()),
     };
+    let begin_end_style_explicit = cfg
+        .is_cop_setting_configured("Layout/BeginEndAlignment", "EnforcedStyleAlignWith")
+        || cfg.is_cop_setting_configured("Layout/BeginEndAlignment", "Enabled");
     Some(Box::new(RescueEnsureAlignment::with_begin_end_style(
         begin_end_style,
+        begin_end_style_explicit,
     )))
 });

@@ -4,6 +4,68 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_non_enumerator_enumerable_method"
+source = '''
+items.flat_map do |item|
+  unless valid?(item)
+    fallback(item)
+    another_fallback(item)
+    final_fallback(item)
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+AllowConsecutiveConditionals = false
+EnforcedStyle = "skip_modifier_ifs"
+MinBodyLength = 3
+
+[[tests]]
+name = "registers_each_prefixed_and_collect_concat_enumerators"
+source = '''
+items.each_batch do |item|
+  unless valid?(item)
+    fallback(item)
+  end
+end
+
+items.collect_concat do |item|
+  unless valid?(item)
+    fallback(item)
+  end
+end
+'''
+corrected = '''
+items.each_batch do |item|
+  next if valid?(item)
+  fallback(item)
+end
+
+items.collect_concat do |item|
+  next if valid?(item)
+  fallback(item)
+end
+'''
+
+[[tests.offenses]]
+line = 2
+column_start = 2
+column_end = 21
+message = "Use `next` to skip iteration."
+
+[[tests.offenses]]
+line = 8
+column_start = 2
+column_end = 21
+message = "Use `next` to skip iteration."
+
+[tests.config]
+AllowConsecutiveConditionals = false
+EnforcedStyle = "skip_modifier_ifs"
+MinBodyLength = 1
+
+[[tests]]
 name = "rubocopcopstylenext_keeps_comments_when_autocorrecting"
 source = '''
 loop do

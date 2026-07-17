@@ -21,6 +21,19 @@ source = '''
 offenses = []
 
 [[tests]]
+name = "accepts_operator_grouping_in_branch_and_collection_contexts"
+source = '''
+value = case mode
+        when :remove then (original - target)
+        end
+[MINIMUM, (configured - 1)].min
+if project && (user.bot? || user.service_account?)
+  authorize
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstyleredundantparentheses_registers_an_offense_for_parens_around_a_variable_after_semicolon"
 source = '''
 x = 1; (x)
