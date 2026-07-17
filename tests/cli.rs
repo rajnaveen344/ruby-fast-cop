@@ -297,6 +297,48 @@ fn safe_autocorrect_applies_safe_cops() {
 }
 
 #[test]
+fn corrected_offenses_do_not_hide_residual_exit_failure() {
+    let temp = TempDir::new("corrected-with-residual");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\nStyle/RedundantReturn:\n  Enabled: true\nMetrics/MethodLength:\n  Enabled: true\n  Max: 1\n",
+    );
+    let source = temp.write("mixed.rb", "def answer\n  work\n  return 42\nend\n");
+
+    let output = run_json(
+        &config,
+        "Style/RedundantReturn,Metrics/MethodLength",
+        Some("-a"),
+        &[&source],
+    );
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        fs::read_to_string(&source).unwrap(),
+        "def answer\n  work\n  42\nend\n"
+    );
+    let output_json = json(&output);
+    let offenses = output_json["files"][0]["offenses"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|offense| {
+            (
+                offense["cop_name"].as_str().unwrap(),
+                offense["corrected"].as_bool().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        offenses,
+        vec![
+            ("Metrics/MethodLength", false),
+            ("Style/RedundantReturn", true),
+        ]
+    );
+}
+
+#[test]
 fn repeated_autocorrect_is_idempotent() {
     let temp = TempDir::new("idempotent-autocorrect");
     let config = temp.write(".rubocop.yml", "AllCops:\n  NewCops: enable\n");

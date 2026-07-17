@@ -224,7 +224,7 @@ pub fn check_and_correct_file_with_cops_report(
     let initial_result = parse(source.as_bytes());
 
     if mode == AutocorrectMode::None {
-        let initial_offenses = run_cops_for_file(
+        let mut initial_offenses = run_cops_for_file(
             config,
             cops,
             &initial_result,
@@ -233,6 +233,7 @@ pub fn check_and_correct_file_with_cops_report(
             target_ruby_version,
             Some(path),
         );
+        sort_offenses_like_rubocop(&mut initial_offenses);
         return Ok(FileCorrectionReport {
             reported_offenses: initial_offenses
                 .iter()
@@ -262,6 +263,7 @@ pub fn check_and_correct_file_with_cops_report(
         );
     }
     if !syntax_offenses.is_empty() {
+        sort_offenses_like_rubocop(&mut syntax_offenses);
         return Ok(FileCorrectionReport {
             reported_offenses: syntax_offenses
                 .iter()
@@ -276,7 +278,7 @@ pub fn check_and_correct_file_with_cops_report(
         });
     }
 
-    let run = check_and_correct_source_full_filtered_detailed(
+    let mut run = check_and_correct_source_full_filtered_detailed(
         &source,
         &filename,
         cops,
@@ -285,6 +287,8 @@ pub fn check_and_correct_file_with_cops_report(
         Some(config),
         |offense| mode == AutocorrectMode::All || config.is_safe_autocorrect(&offense.cop_name),
     )?;
+    sort_reported_offenses_like_rubocop(&mut run.reported_offenses);
+    sort_offenses_like_rubocop(&mut run.remaining_offenses);
 
     if run.corrected_source != source {
         atomic_write_corrected_file(path, run.corrected_source.as_bytes())?;
@@ -295,6 +299,41 @@ pub fn check_and_correct_file_with_cops_report(
         remaining_offenses: run.remaining_offenses,
         total_applied: run.total_applied,
     })
+}
+
+fn sort_offenses_like_rubocop(offenses: &mut [Offense]) {
+    offenses.sort_by(compare_offenses_like_rubocop);
+}
+
+fn sort_reported_offenses_like_rubocop(offenses: &mut [ReportedOffense]) {
+    offenses.sort_by(|left, right| compare_offenses_like_rubocop(&left.offense, &right.offense));
+}
+
+fn compare_offenses_like_rubocop(left: &Offense, right: &Offense) -> std::cmp::Ordering {
+    (
+        left.location.line,
+        left.location.column,
+        left.cop_name.as_str(),
+        left.message.as_str(),
+        severity_rank(left.severity),
+    )
+        .cmp(&(
+            right.location.line,
+            right.location.column,
+            right.cop_name.as_str(),
+            right.message.as_str(),
+            severity_rank(right.severity),
+        ))
+}
+
+fn severity_rank(severity: offense::Severity) -> u8 {
+    match severity {
+        offense::Severity::Info => 0,
+        offense::Severity::Convention => 1,
+        offense::Severity::Warning => 2,
+        offense::Severity::Error => 3,
+        offense::Severity::Fatal => 4,
+    }
 }
 
 /// Replace a corrected file atomically while preserving its permissions.

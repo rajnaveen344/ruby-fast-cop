@@ -112,7 +112,7 @@ panic/crash count: 0
 - [x] Model per-cop correction safety metadata.
 - [x] Make `-a` apply only RuboCop-safe corrections.
 - [x] Make `-A` apply safe and unsafe corrections.
-- [ ] Match RuboCop behavior for corrected offenses and exit status.
+- [x] Match RuboCop behavior for corrected offenses and exit status.
 - [x] Match conflict ordering, overlapping edits, incompatible cops, multi-pass convergence, and cycle handling.
 - [ ] Verify repeated correction is idempotent.
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
@@ -677,6 +677,21 @@ Corpus FP/FN: Fresh pinned Sidekiq exact differential => 2,632 matched, 0 FN, 0 
 Benchmark delta: Generated match dispatch avoids runtime registry lookup/allocation; no benchmark claim made.
 Known residual: all-fixture/corpus multi-cop -a/-A byte differential and correction fuzz/property testing remain open under their dedicated checklist items.
 Commit: Recorded by the enclosing correction-collation commit.
+```
+
+### Corrected-offense exit status
+
+```text
+Scope: Execution-order item 1, P0.2 corrected-offense reporting and process status.
+Behavior changed: The existing post-correction residual set already determines process status while corrected offenses remain visible. File reports now sort the combined cross-pass corrected/residual set by RuboCop's line, column, cop name, message, and severity order instead of correction encounter order.
+RuboCop reference/version: RuboCop 1.85.0 Runner#considered_failure?, Runner#do_inspection_loop, ExecuteRunner, and live JSON CLI output.
+Tests added: mixed safe-corrected Style/RedundantReturn plus residual Metrics/MethodLength regression proves corrected=true remains reported, residual corrected=false remains reported, corrected bytes persist, and the process exits 1.
+Fixture result: cargo test --all-targets passed; imported suite totals 28,265 cases with 28,262 runnable passes and 3 upstream-pending skips. CLI integration suite is 15/15.
+Corpus FP/FN: No cop detection behavior changed.
+Correction parity: 11,256/11,256 corrections retained; safe-only and all-correction tests retain the fully corrected exit-0 and withheld-unsafe exit-1 cases.
+Benchmark delta: One final in-file offense sort was added; no benchmark claim made.
+Known residual: --fail-level and display-only fail-level behavior remain open; correction-byte corpus differential remains open.
+Commit: Recorded by the enclosing corrected-offense exit-status commit.
 ```
 
 ## RuboCop compatibility references
