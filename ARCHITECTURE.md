@@ -23,7 +23,8 @@ flowchart TD
     CopRunner --> Offenses["Vec&lt;Offense&gt;"]
 
     Offenses -->|"-a / -A"| Safety["effective SafeAutoCorrect policy"]
-    Safety --> Correct["correction::apply_corrections_detailed<br/>(atomic correction groups, up to 200 passes)"]
+    Safety --> Correct["correction::try_apply_corrections_detailed<br/>(validated atomic groups, up to 200 passes)"]
+    Correct -->|"malformed edit / cycle / cap"| Failure["tool error; original file unchanged"]
     Correct --> Report["FileCorrectionReport<br/>(corrected + residual offenses)"]
     Report --> Atomic["same-directory temp + atomic rename"]
     Atomic --> Lib
@@ -36,9 +37,9 @@ flowchart TD
 Key points:
 - **Single parse per file** — Prism runs once, all cops share the `ParseResult`.
 - **Single AST walk per file** — `CopRunner` implements `ruby_prism::Visit` and fans each node out to every registered cop's relevant `check_*` method. No per-cop traversal.
-- **Autocorrect is a fixpoint loop** — parse → lint → filter corrections by `SafeAutoCorrect` for `-a` → atomically apply non-conflicting correction groups → repeat until stable, cycle-detected, or RuboCop's 200-iteration cap. Unsafe offenses remain reportable/correctable in safe mode.
+- **Autocorrect is a checked fixpoint loop** — parse → lint → filter corrections by `SafeAutoCorrect` for `-a` → validate byte ranges/UTF-8 boundaries → atomically apply non-conflicting correction groups → repeat until stable. Repeated source or RuboCop's 200-iteration cap becomes a tool error; malformed edits never reach string slicing. Unsafe offenses remain reportable/correctable in safe mode.
 - **Correction reporting is distinct from final lint state** — accepted correction-group indices preserve corrected offenses for machine formatters while residual offenses independently determine exit status.
-- **File replacement is transactional** — correction writes a permission-preserving sibling temp file and renames it over the canonical target; symlink paths keep the link itself intact.
+- **File replacement is transactional** — correction finishes successfully in memory before writing a permission-preserving sibling temp file and renaming it over the canonical target; symlink paths keep the link itself intact. Correction errors leave original bytes untouched.
 - **File execution is currently serial** — deterministic bounded parallelism remains a production-readiness goal.
 
 ## Cop implementation architecture

@@ -297,6 +297,27 @@ fn safe_autocorrect_applies_safe_cops() {
 }
 
 #[test]
+fn repeated_autocorrect_is_idempotent() {
+    let temp = TempDir::new("idempotent-autocorrect");
+    let config = temp.write(".rubocop.yml", "AllCops:\n  NewCops: enable\n");
+    let source = temp.write("idempotent.rb", "def answer\n  return 42\nend\n");
+
+    let first = run_json(&config, "Style/RedundantReturn", Some("-A"), &[&source]);
+    assert_eq!(first.status.code(), Some(0));
+    let corrected = fs::read(&source).unwrap();
+
+    let second = run_json(&config, "Style/RedundantReturn", Some("-A"), &[&source]);
+    assert_eq!(second.status.code(), Some(0));
+    assert_eq!(fs::read(&source).unwrap(), corrected);
+    assert!(
+        json(&second)["files"][0]["offenses"]
+            .as_sequence()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn autocorrect_never_applies_inline_disabled_cops() {
     let temp = TempDir::new("disabled-autocorrect");
     let config = temp.write(".rubocop.yml", "AllCops:\n  NewCops: enable\n");

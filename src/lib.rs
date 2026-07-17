@@ -21,7 +21,10 @@ pub mod helpers;
 pub mod offense;
 
 pub use config::Config;
-pub use correction::{CorrectionResult, apply_corrections, apply_corrections_detailed};
+pub use correction::{
+    CorrectionError, CorrectionResult, apply_corrections, apply_corrections_detailed,
+    try_apply_corrections_detailed,
+};
 pub use offense::{Correction, Edit, Location, Offense, Severity};
 
 use ruby_prism::parse;
@@ -36,6 +39,18 @@ use thiserror::Error;
 pub enum Error {
     #[error("Failed to read file: {0}")]
     Io(#[from] std::io::Error),
+    #[error("Invalid correction: {0}")]
+    Correction(#[from] CorrectionError),
+    #[error("Infinite correction loop detected in {filename}; caused by {cop_names}")]
+    InfiniteCorrectionLoop { filename: String, cop_names: String },
+    #[error(
+        "Infinite correction loop detected in {filename}: exceeded {iterations} iterations; caused by {cop_names}"
+    )]
+    CorrectionIterationLimit {
+        filename: String,
+        iterations: usize,
+        cop_names: String,
+    },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -142,7 +157,7 @@ struct CorrectionRunResult {
     total_applied: usize,
 }
 
-/// Hash source code for cycle detection during iterative correction.
+/// Hash source code for bounded-memory cycle detection during iterative correction.
 fn hash_source(source: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     source.hash(&mut hasher);
@@ -151,7 +166,7 @@ fn hash_source(source: &str) -> u64 {
 
 /// Check a file and optionally autocorrect. Returns (offenses, corrected_count).
 /// When `autocorrect` is true, iteratively applies corrections (up to 200 passes)
-/// until no more fixes are available or a cycle is detected. Writes the file once at end.
+/// until no more fixes are available. Cycles fail without changing the file.
 pub fn check_and_correct_file(
     path: &Path,
     config: &Config,
@@ -268,7 +283,7 @@ pub fn check_and_correct_file_with_cops_report(
         Some(path),
         Some(config),
         |offense| mode == AutocorrectMode::All || config.is_safe_autocorrect(&offense.cop_name),
-    );
+    )?;
 
     if run.corrected_source != source {
         atomic_write_corrected_file(path, run.corrected_source.as_bytes())?;
@@ -344,7 +359,9 @@ fn atomic_write_corrected_file(path: &Path, contents: &[u8]) -> Result<()> {
 /// - No corrections are available
 /// - No edits were actually applied (all overlapped)
 /// - Source didn't change (edits were no-ops)
-/// - A cycle is detected (source seen before)
+///
+/// For explicit correction failure reporting, use
+/// [`check_and_correct_source_checked`].
 pub fn check_and_correct_source(
     source: &str,
     filename: &str,
@@ -352,6 +369,21 @@ pub fn check_and_correct_source(
     target_ruby_version: f64,
 ) -> (String, Vec<Offense>, usize) {
     check_and_correct_source_full(source, filename, cops, target_ruby_version, None)
+}
+
+/// Checked variant of [`check_and_correct_source`].
+///
+/// # Errors
+///
+/// Returns a correction error when a cop emits an invalid edit or correction
+/// fails to converge.
+pub fn check_and_correct_source_checked(
+    source: &str,
+    filename: &str,
+    cops: &[Box<dyn cops::Cop>],
+    target_ruby_version: f64,
+) -> Result<(String, Vec<Offense>, usize)> {
+    check_and_correct_source_full_checked(source, filename, cops, target_ruby_version, None)
 }
 
 /// Like `check_and_correct_source` but accepts an optional real filesystem path
@@ -363,6 +395,34 @@ pub fn check_and_correct_source_full(
     target_ruby_version: f64,
     file_path: Option<&Path>,
 ) -> (String, Vec<Offense>, usize) {
+    check_and_correct_source_full_checked(source, filename, cops, target_ruby_version, file_path)
+        .unwrap_or_else(|_| {
+            let result = parse(source.as_bytes());
+            let offenses = cops::run_cops_full(
+                cops,
+                &result,
+                source,
+                filename,
+                target_ruby_version,
+                file_path,
+            );
+            (source.to_string(), offenses, 0)
+        })
+}
+
+/// Checked variant of [`check_and_correct_source_full`].
+///
+/// # Errors
+///
+/// Returns a correction error when a cop emits an invalid edit or correction
+/// fails to converge.
+pub fn check_and_correct_source_full_checked(
+    source: &str,
+    filename: &str,
+    cops: &[Box<dyn cops::Cop>],
+    target_ruby_version: f64,
+    file_path: Option<&Path>,
+) -> Result<(String, Vec<Offense>, usize)> {
     check_and_correct_source_full_filtered(
         source,
         filename,
@@ -380,7 +440,7 @@ fn check_and_correct_source_full_filtered(
     target_ruby_version: f64,
     file_path: Option<&Path>,
     correction_allowed: impl Fn(&Offense) -> bool,
-) -> (String, Vec<Offense>, usize) {
+) -> Result<(String, Vec<Offense>, usize)> {
     let result = check_and_correct_source_full_filtered_detailed(
         source,
         filename,
@@ -389,12 +449,12 @@ fn check_and_correct_source_full_filtered(
         file_path,
         None,
         correction_allowed,
-    );
-    (
+    )?;
+    Ok((
         result.corrected_source,
         result.remaining_offenses,
         result.total_applied,
-    )
+    ))
 }
 
 fn check_and_correct_source_full_filtered_detailed(
@@ -405,7 +465,7 @@ fn check_and_correct_source_full_filtered_detailed(
     file_path: Option<&Path>,
     config: Option<&Config>,
     correction_allowed: impl Fn(&Offense) -> bool,
-) -> CorrectionRunResult {
+) -> Result<CorrectionRunResult> {
     use std::collections::HashMap;
 
     let mut current_source = source.to_string();
@@ -483,23 +543,24 @@ fn check_and_correct_source_full_filtered_detailed(
         let has_corrections = correctable_offenses.iter().any(|o| o.correction.is_some());
         if !has_corrections {
             append_residual_offenses(&mut reported_offenses, &offenses);
-            return CorrectionRunResult {
+            return Ok(CorrectionRunResult {
                 corrected_source: current_source,
                 reported_offenses,
                 remaining_offenses: offenses,
                 total_applied,
-            };
+            });
         }
 
-        let cr = correction::apply_corrections_detailed(&current_source, &correctable_offenses);
+        let cr =
+            correction::try_apply_corrections_detailed(&current_source, &correctable_offenses)?;
         if cr.applied_count == 0 || cr.output == current_source {
             append_residual_offenses(&mut reported_offenses, &offenses);
-            return CorrectionRunResult {
+            return Ok(CorrectionRunResult {
                 corrected_source: current_source,
                 reported_offenses,
                 remaining_offenses: offenses,
                 total_applied,
-            };
+            });
         }
 
         for index in &cr.applied_offense_indices {
@@ -519,15 +580,14 @@ fn check_and_correct_source_full_filtered_detailed(
 
         total_applied += cr.applied_count;
 
-        let h = hash_source(&cr.output);
-        if !seen_hashes.insert(h) {
-            append_residual_offenses(&mut reported_offenses, &offenses);
-            return CorrectionRunResult {
-                corrected_source: cr.output,
-                reported_offenses,
-                remaining_offenses: offenses,
-                total_applied,
-            };
+        if !seen_hashes.insert(hash_source(&cr.output)) {
+            return Err(Error::InfiniteCorrectionLoop {
+                filename: filename.to_string(),
+                cop_names: correction_cop_names(
+                    &correctable_offenses,
+                    cr.applied_offense_indices.iter().copied(),
+                ),
+            });
         }
 
         current_source = cr.output;
@@ -554,11 +614,44 @@ fn check_and_correct_source_full_filtered_detailed(
         filter_by_prior(raw, &prior_ranges)
     };
     append_residual_offenses(&mut reported_offenses, &offenses);
-    CorrectionRunResult {
-        corrected_source: current_source,
-        reported_offenses,
-        remaining_offenses: offenses,
-        total_applied,
+    let mut correctable_offenses = offenses.clone();
+    for offense in &mut correctable_offenses {
+        if !correction_allowed(offense) {
+            offense.correction = None;
+        }
+    }
+    if !correctable_offenses
+        .iter()
+        .any(|offense| offense.correction.is_some())
+    {
+        return Ok(CorrectionRunResult {
+            corrected_source: current_source,
+            reported_offenses,
+            remaining_offenses: offenses,
+            total_applied,
+        });
+    }
+    Err(Error::CorrectionIterationLimit {
+        filename: filename.to_string(),
+        iterations: MAX_CORRECTION_ITERATIONS,
+        cop_names: correction_cop_names(&correctable_offenses, 0..correctable_offenses.len()),
+    })
+}
+
+fn correction_cop_names(offenses: &[Offense], indices: impl IntoIterator<Item = usize>) -> String {
+    let mut names = Vec::new();
+    for index in indices {
+        let Some(offense) = offenses.get(index) else {
+            continue;
+        };
+        if offense.correction.is_some() && !names.contains(&offense.cop_name.as_str()) {
+            names.push(offense.cop_name.as_str());
+        }
+    }
+    if names.is_empty() {
+        "unknown cop".to_string()
+    } else {
+        names.join(", ")
     }
 }
 
@@ -1234,5 +1327,155 @@ mod directive_compat_tests {
             "Naming/PredicatePrefix",
             false,
         ));
+    }
+}
+
+#[cfg(test)]
+mod correction_failure_tests {
+    use super::*;
+    use crate::cops::{CheckContext, Cop};
+    use ruby_prism::ProgramNode;
+
+    struct MalformedCorrectionCop;
+
+    impl Cop for MalformedCorrectionCop {
+        fn name(&self) -> &'static str {
+            "Test/MalformedCorrection"
+        }
+
+        fn check_program(&self, _node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+            vec![
+                Offense::new(
+                    self.name(),
+                    "malformed correction",
+                    Severity::Convention,
+                    Location::new(1, 0, 1, 1),
+                    ctx.filename,
+                )
+                .with_correction(Correction::replace(0, ctx.source.len() + 1, "x")),
+            ]
+        }
+    }
+
+    struct TogglingCorrectionCop;
+
+    impl Cop for TogglingCorrectionCop {
+        fn name(&self) -> &'static str {
+            "Test/TogglingCorrection"
+        }
+
+        fn check_program(&self, _node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+            let replacement = match ctx.source {
+                "a" => "b",
+                "b" => "a",
+                _ => return Vec::new(),
+            };
+            vec![
+                Offense::new(
+                    self.name(),
+                    "toggling correction",
+                    Severity::Convention,
+                    // Degenerate range keeps this synthetic offense outside the
+                    // IgnoredNode compatibility filter on the next pass.
+                    Location::new(1, 0, 1, 1),
+                    ctx.filename,
+                )
+                .with_correction(Correction::replace(0, 1, replacement)),
+            ]
+        }
+    }
+
+    struct GrowingCorrectionCop;
+
+    impl Cop for GrowingCorrectionCop {
+        fn name(&self) -> &'static str {
+            "Test/GrowingCorrection"
+        }
+
+        fn check_program(&self, _node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+            vec![
+                Offense::new(
+                    self.name(),
+                    "growing correction",
+                    Severity::Convention,
+                    Location::new(1, 0, 1, 1),
+                    ctx.filename,
+                )
+                .with_correction(Correction::insert(ctx.source.len(), "x")),
+            ]
+        }
+    }
+
+    #[test]
+    fn checked_source_api_reports_malformed_correction_and_preserves_input() {
+        let cops: Vec<Box<dyn Cop>> = vec![Box::new(MalformedCorrectionCop)];
+
+        let error = check_and_correct_source_checked("x", "test.rb", &cops, 3.3).unwrap_err();
+
+        assert!(matches!(
+            error,
+            Error::Correction(CorrectionError::InvalidRange {
+                start: 0,
+                end: 2,
+                source_len: 1,
+                ..
+            })
+        ));
+        let legacy = check_and_correct_source("x", "test.rb", &cops, 3.3);
+        assert_eq!(legacy.0, "x");
+        assert_eq!(legacy.2, 0);
+    }
+
+    #[test]
+    fn checked_source_api_reports_infinite_correction_loop() {
+        let cops: Vec<Box<dyn Cop>> = vec![Box::new(TogglingCorrectionCop)];
+
+        let error = check_and_correct_source_checked("a", "test.rb", &cops, 3.3).unwrap_err();
+
+        assert!(matches!(
+            error,
+            Error::InfiniteCorrectionLoop {
+                filename,
+                cop_names,
+            } if filename == "test.rb" && cop_names == "Test/TogglingCorrection"
+        ));
+    }
+
+    #[test]
+    fn checked_source_api_reports_correction_iteration_limit() {
+        let cops: Vec<Box<dyn Cop>> = vec![Box::new(GrowingCorrectionCop)];
+
+        let error = check_and_correct_source_checked("a", "test.rb", &cops, 3.3).unwrap_err();
+
+        assert!(matches!(
+            error,
+            Error::CorrectionIterationLimit {
+                filename,
+                iterations: MAX_CORRECTION_ITERATIONS,
+                cop_names,
+            } if filename == "test.rb" && cop_names == "Test/GrowingCorrection"
+        ));
+    }
+
+    #[test]
+    fn file_api_leaves_original_bytes_unchanged_after_correction_failure() {
+        let sequence = NEXT_CORRECTION_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "ruby-fast-cop-malformed-correction-{}-{sequence}.rb",
+            std::process::id()
+        ));
+        std::fs::write(&path, "x").unwrap();
+        let cops: Vec<Box<dyn Cop>> = vec![Box::new(MalformedCorrectionCop)];
+
+        let result = check_and_correct_file_with_cops_report(
+            &path,
+            &Config::default(),
+            &cops,
+            AutocorrectMode::All,
+        );
+
+        assert!(matches!(result, Err(Error::Correction(_))));
+        assert_eq!(std::fs::read(&path).unwrap(), b"x");
+        std::fs::remove_file(path).unwrap();
     }
 }

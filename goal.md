@@ -135,7 +135,7 @@ failed correction leaves original file unchanged
 - [x] Centralize result/error handling; never merely print an error and continue to success.
 - [ ] Exit 0 only when no offense at/above fail level remains.
 - [x] Exit 1 for qualifying offenses.
-- [ ] Exit 2 for bad CLI, invalid config, unreadable input, parse/internal/cop error, or failed correction.
+- [x] Exit 2 for bad CLI, invalid config, unreadable input, or failed correction; internal panic containment remains tracked separately below.
 - [ ] Distinguish Ruby syntax offenses from tool failures exactly like RuboCop.
 - [ ] Catch and report panics at file boundaries in release builds while preserving a debug backtrace mode.
 - [ ] Add `--raise-cop-error` equivalent for development/CI.
@@ -647,6 +647,21 @@ Correction parity: 11,256/11,256 retained; changed corrections remain byte-valid
 Benchmark delta: Not measured; changed files lost net code and wrapper/string copies, but no performance claim is made.
 Known residual: installed stable-aarch64 toolchain has no Miri component; dependency-level Miri-compatible testing, sanitizers, and parser/correction fuzzers remain open.
 Commit: Recorded by the enclosing unsafe-elimination commit.
+```
+
+### Checked correction failure boundary
+
+```text
+Scope: Execution-order item 1, P0.2/P0.3 malformed-edit safety, cycle handling, and repeat-run regression coverage.
+Behavior changed: production correction validates start/end ordering, source bounds, and UTF-8 character boundaries before applying any group; invalid cop edits, repeated source checksums, and the RuboCop-compatible 200-pass cap return typed tool errors before file replacement. New checked source APIs expose failures without breaking legacy tuple APIs, which preserve the original source on failure. Same-cop intra-group overlap ordering remains compatible with imported HeredocArgumentClosingParenthesis and SoleNestedConditional corrections.
+RuboCop reference/version: RuboCop 1.85.0 Runner::InfiniteCorrectionLoop, MAX_ITERATIONS = 200, Team corrector merge behavior, and Parser::TreeRewriter clobber handling.
+Tests added: focused malformed-range, UTF-8-boundary, equal-offset insertion, checked-API input-preservation, toggling-cycle, 200-pass-cap, and failed-file-write tests; CLI repeat-run idempotence regression for a stable correction.
+Fixture result: cargo test --test tester -- --nocapture => 28,262 runnable fixture/regression cases passed, 3 upstream-pending skipped.
+Correction parity: 11,256/11,256 corrections retained. Fixture-wide fresh-invocation idempotence is intentionally not asserted: RuboCop cops such as Style/UnlessElse defer nested corrections to a later invocation.
+Corpus FP/FN: Fresh pinned Sidekiq exact differential => 2,632 matched, 0 FN, 0 FP, 0 unsupported/custom.
+Benchmark delta: Cycle detection retains at most 201 fixed-size source hashes; no hot-path benchmark claim made.
+Known residual: cross-cop conflict priority, incompatible-cop behavior, all-fixture/corpus -a/-A byte differential, correction fuzzing, and panic containment remain open.
+Commit: Recorded by the enclosing correction-hardening commit.
 ```
 
 ## RuboCop compatibility references
