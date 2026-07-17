@@ -16,6 +16,7 @@ pub mod config;
 pub mod cop_defaults;
 pub mod cops;
 pub mod correction;
+mod correction_metadata;
 pub mod corrector;
 pub mod helpers;
 pub mod offense;
@@ -23,7 +24,7 @@ pub mod offense;
 pub use config::Config;
 pub use correction::{
     CorrectionError, CorrectionResult, apply_corrections, apply_corrections_detailed,
-    try_apply_corrections_detailed,
+    try_apply_corrections_detailed, try_apply_corrections_detailed_for_version,
 };
 pub use offense::{Correction, Edit, Location, Offense, Severity};
 
@@ -551,8 +552,13 @@ fn check_and_correct_source_full_filtered_detailed(
             });
         }
 
-        let cr =
-            correction::try_apply_corrections_detailed(&current_source, &correctable_offenses)?;
+        let cr = correction::try_apply_corrections_detailed_for_version(
+            &current_source,
+            &correctable_offenses,
+            config
+                .and_then(|config| config.rubocop_version)
+                .unwrap_or((1, 85, 0)),
+        )?;
         if cr.applied_count == 0 || cr.output == current_source {
             append_residual_offenses(&mut reported_offenses, &offenses);
             return Ok(CorrectionRunResult {

@@ -113,7 +113,7 @@ panic/crash count: 0
 - [x] Make `-a` apply only RuboCop-safe corrections.
 - [x] Make `-A` apply safe and unsafe corrections.
 - [ ] Match RuboCop behavior for corrected offenses and exit status.
-- [ ] Match conflict ordering, overlapping edits, incompatible cops, multi-pass convergence, and cycle handling.
+- [x] Match conflict ordering, overlapping edits, incompatible cops, multi-pass convergence, and cycle handling.
 - [ ] Verify repeated correction is idempotent.
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
@@ -662,6 +662,21 @@ Corpus FP/FN: Fresh pinned Sidekiq exact differential => 2,632 matched, 0 FN, 0 
 Benchmark delta: Cycle detection retains at most 201 fixed-size source hashes; no hot-path benchmark claim made.
 Known residual: cross-cop conflict priority, incompatible-cop behavior, all-fixture/corpus -a/-A byte differential, correction fuzzing, and panic containment remain open.
 Commit: Recorded by the enclosing correction-hardening commit.
+```
+
+### RuboCop-compatible cross-cop correction collation
+
+```text
+Scope: Execution-order item 1, P0.2 conflict priority, overlapping edits, incompatible cops, and transactional cop merge.
+Behavior changed: correction candidates now collate by RuboCop 1.85 runtime registry order instead of source offset. Each cop retains the port's established flattened/source-ordered edit semantics; its effective corrector then merges atomically against prior cops. A cross-cop clobber rejects every edit from the later cop, crossing deletions fuse, an outer replacement swallows nested deletions, and an accepted cop directionally suppresses its declared incompatible later cops. Configured file runs select pinned RuboCop 1.57, 1.85, or 1.88 incompatibility behavior.
+RuboCop reference/version: RuboCop 1.85.0 Cop::Team#each_corrector/#collate_corrections, Commissioner::InvestigationReport, Cop::Base.autocorrect_incompatible_with, RuboCop::Cop::Corrector policies, and parser 3.3.12 TreeRewriter::Action; incompatibility deltas compared against RuboCop 1.57.2, 1.81.7, and 1.88.2.
+Tests added: registry-order winner, cop-atomic clobber rejection, directional incompatibility, crossing-deletion fusion, nested-deletion swallowing in both merge orders, metadata completeness/reproducibility, first-seen custom-cop ordering, 1.57/1.85/1.88 boundary, and real CLI IfUnlessModifier/SoleNestedConditional golden.
+Fixture result: cargo test --test tester -- --nocapture => 28,262 runnable fixture/regression cases passed, 3 upstream-pending skipped.
+Correction parity: 11,256/11,256 corrections retained. Style/Next nested correction specifically guards the cop-local flattened-vs-cross-cop TreeRewriter boundary.
+Corpus FP/FN: Fresh pinned Sidekiq exact differential => 2,632 matched, 0 FN, 0 FP, 0 unsupported/custom.
+Benchmark delta: Generated match dispatch avoids runtime registry lookup/allocation; no benchmark claim made.
+Known residual: all-fixture/corpus multi-cop -a/-A byte differential and correction fuzz/property testing remain open under their dedicated checklist items.
+Commit: Recorded by the enclosing correction-collation commit.
 ```
 
 ## RuboCop compatibility references

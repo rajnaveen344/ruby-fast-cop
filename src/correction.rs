@@ -4,6 +4,7 @@
 //! walk forward with a cursor, copy unchanged gaps, apply replacements, skip overlaps.
 
 use crate::offense::Offense;
+use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 
 /// A malformed correction emitted by a cop.
@@ -56,6 +57,15 @@ pub fn try_apply_corrections_detailed(
     source: &str,
     offenses: &[Offense],
 ) -> Result<CorrectionResult, CorrectionError> {
+    try_apply_corrections_detailed_for_version(source, offenses, (1, 85, 0))
+}
+
+/// Version-aware correction application used by configured file runs.
+pub fn try_apply_corrections_detailed_for_version(
+    source: &str,
+    offenses: &[Offense],
+    rubocop_version: (u32, u32, u32),
+) -> Result<CorrectionResult, CorrectionError> {
     // Group edits per Correction so we can accept/reject atomically. A Correction
     // is only applied if ALL its edits are non-overlapping with already-accepted
     // edits — otherwise the whole Correction is deferred (multi-pass will retry
@@ -67,23 +77,20 @@ pub fn try_apply_corrections_detailed(
         .iter()
         .enumerate()
         .filter_map(|(index, offense)| {
-            offense.correction.as_ref().map(|correction| {
-                (
-                    index,
-                    offense.cop_name.as_str(),
-                    correction
-                        .edits
-                        .iter()
-                        .map(|edit| {
-                            (
-                                edit.start_offset,
-                                edit.end_offset,
-                                edit.replacement.as_str(),
-                            )
-                        })
-                        .collect(),
-                )
-            })
+            let correction = offense.correction.as_ref()?;
+            let edits: Vec<_> = correction
+                .edits
+                .iter()
+                .filter(|edit| edit.start_offset != edit.end_offset || !edit.replacement.is_empty())
+                .map(|edit| {
+                    (
+                        edit.start_offset,
+                        edit.end_offset,
+                        edit.replacement.as_str(),
+                    )
+                })
+                .collect();
+            (!edits.is_empty()).then_some((index, offense.cop_name.as_str(), edits))
         })
         .collect();
 
@@ -120,57 +127,84 @@ pub fn try_apply_corrections_detailed(
         g.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
     }
 
-    // Order groups by their leftmost edit start so we can stream through source.
-    sorted_groups.sort_by_key(|(_, _, g)| g.first().map(|e| e.0).unwrap_or(usize::MAX));
+    // RuboCop merges one atomic corrector per cop in runtime registry order.
+    // Rust corrections are already flattened edit groups, so retain the
+    // existing source-order priority within each cop.
+    let mut unknown_cop_order = HashMap::new();
+    for (_, cop_name, _) in &sorted_groups {
+        if crate::correction_metadata::cop_order(cop_name) == usize::MAX {
+            let next_order = unknown_cop_order.len();
+            unknown_cop_order.entry(*cop_name).or_insert(next_order);
+        }
+    }
+    sorted_groups.sort_by_key(|(offense_index, cop_name, edits)| {
+        let core_order = crate::correction_metadata::cop_order(cop_name);
+        (
+            core_order == usize::MAX,
+            if core_order == usize::MAX {
+                unknown_cop_order[cop_name]
+            } else {
+                core_order
+            },
+            edits.first().map(|edit| edit.0).unwrap_or(usize::MAX),
+            *offense_index,
+        )
+    });
 
     let mut accepted: Vec<(usize, usize, &str)> = Vec::new();
     let mut applied_offense_indices = Vec::new();
     let mut skipped_count = 0usize;
-    for (offense_index, _, g) in &sorted_groups {
-        // Conflict if any edit in g overlaps any already-accepted edit, EXCEPT
-        // exact duplicates (same range + same replacement) — those re-emit
-        // when multiple offenses share a teardown edit (e.g. a block-params
-        // strip emitted once per usage by Style/ItBlockParameter). Treat them
-        // as a no-op so the rest of the group can still apply.
-        let mut conflicts = false;
-        for (s, e, r) in g {
-            for (as_, ae, ar) in &accepted {
-                // Disjoint (touching counts as disjoint).
-                if *e <= *as_ || *ae <= *s {
-                    continue;
-                }
-                // Exact duplicate non-zero-width replacement (same range, same
-                // text) — re-emission of a shared teardown edit (e.g.
-                // Style/ItBlockParameter strips |arg| once per usage). Treat
-                // as no-op overlap, not conflict.
-                if *s == *as_ && *e == *ae && *r == *ar && *s != *e {
-                    continue;
-                }
-                conflicts = true;
-                break;
-            }
-            if conflicts {
-                break;
-            }
+    let mut skipped_cops: HashSet<&str> = HashSet::new();
+    let mut group_index = 0usize;
+    while group_index < sorted_groups.len() {
+        let cop_name = sorted_groups[group_index].1;
+        let cop_start = group_index;
+        while group_index < sorted_groups.len() && sorted_groups[group_index].1 == cop_name {
+            group_index += 1;
         }
-        if conflicts {
-            skipped_count += g.len();
+        let cop_groups = &sorted_groups[cop_start..group_index];
+
+        if skipped_cops.contains(cop_name) {
+            skipped_count += cop_groups
+                .iter()
+                .map(|(_, _, edits)| edits.len())
+                .sum::<usize>();
             continue;
         }
-        applied_offense_indices.push(*offense_index);
-        for edit in g {
-            // Drop exact-duplicate non-zero-width edits — already in `accepted`.
-            // Zero-width inserts at the same offset are distinct operations
-            // (e.g. nested paren wraps in Lint/AmbiguousOperatorPrecedence).
-            if edit.0 != edit.1
-                && accepted
-                    .iter()
-                    .any(|a| a.0 == edit.0 && a.1 == edit.1 && a.2 == edit.2)
-            {
+
+        // Build the cop-local corrector first. A clobber inside one cop drops
+        // the later offense group but retains earlier registered edits.
+        let mut cop_edits = Vec::new();
+        let mut cop_offense_indices = Vec::new();
+        let mut cop_edit_count = 0usize;
+        for (offense_index, _, edits) in cop_groups {
+            if flattened_groups_conflict(edits, &cop_edits) {
+                skipped_count += edits.len();
                 continue;
             }
-            accepted.push(*edit);
+            cop_offense_indices.push(*offense_index);
+            cop_edit_count += edits.len();
+            append_raw_unique_edits(&mut cop_edits, edits);
         }
+
+        if cop_edits.is_empty() {
+            continue;
+        }
+
+        // TreeRewriter#merge! is transactional: one clobber rejects the later
+        // cop's entire corrector, including its otherwise-disjoint edits.
+        if correction_conflicts(&cop_edits, &accepted) {
+            skipped_count += cop_edit_count;
+            continue;
+        }
+
+        applied_offense_indices.extend(cop_offense_indices);
+        merge_cop_edits(&mut accepted, &cop_edits);
+        skipped_cops.extend(
+            autocorrect_incompatible_with(cop_name, rubocop_version)
+                .iter()
+                .copied(),
+        );
     }
 
     accepted.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
@@ -205,6 +239,157 @@ pub fn try_apply_corrections_detailed(
     })
 }
 
+fn autocorrect_incompatible_with(
+    cop_name: &str,
+    rubocop_version: (u32, u32, u32),
+) -> &'static [&'static str] {
+    if rubocop_version <= (1, 57, u32::MAX) {
+        return match cop_name {
+            "Naming/BlockForwarding" => &["Lint/AmbiguousOperator"],
+            "Layout/LineContinuationLeadingSpace"
+            | "Layout/SingleLineBlockChain"
+            | "Layout/SpaceInsideBlockBraces"
+            | "Style/ArgumentsForwarding"
+            | "Style/BlockDelimiters"
+            | "Style/MapToHash"
+            | "Style/RedundantBegin" => &[],
+            _ => crate::correction_metadata::autocorrect_incompatible_with(cop_name),
+        };
+    }
+
+    if rubocop_version >= (1, 88, 0) {
+        return match cop_name {
+            "Style/ArgumentsForwarding" => {
+                &["Naming/BlockForwarding", "Style/MethodDefParentheses"]
+            }
+            "Style/IfUnlessModifier" => &["Style/Next", "Style/SoleNestedConditional"],
+            "Style/MethodDefParentheses" => &["Style/ArgumentsForwarding"],
+            _ => crate::correction_metadata::autocorrect_incompatible_with(cop_name),
+        };
+    }
+
+    crate::correction_metadata::autocorrect_incompatible_with(cop_name)
+}
+
+fn flattened_groups_conflict(
+    candidate: &[(usize, usize, &str)],
+    accepted: &[(usize, usize, &str)],
+) -> bool {
+    candidate.iter().any(|(start, end, replacement)| {
+        accepted
+            .iter()
+            .any(|(accepted_start, accepted_end, accepted_replacement)| {
+                if *end <= *accepted_start || *accepted_end <= *start {
+                    return false;
+                }
+                !(*start == *accepted_start
+                    && *end == *accepted_end
+                    && *replacement == *accepted_replacement
+                    && *start != *end)
+            })
+    })
+}
+
+fn correction_conflicts(
+    candidate: &[(usize, usize, &str)],
+    accepted: &[(usize, usize, &str)],
+) -> bool {
+    candidate.iter().any(|candidate_edit| {
+        accepted
+            .iter()
+            .any(|edit| edits_conflict(candidate_edit, edit))
+    })
+}
+
+fn edits_conflict(left: &(usize, usize, &str), right: &(usize, usize, &str)) -> bool {
+    if left.1 <= right.0 || right.1 <= left.0 {
+        return false;
+    }
+    if is_deletion(left) && is_deletion(right) {
+        return false;
+    }
+    if left.0 == right.0 && left.1 == right.1 && left.2 == right.2 && left.0 != left.1 {
+        return false;
+    }
+
+    match (is_deletion(left), is_deletion(right)) {
+        (true, false) => !range_contains(right, left),
+        (false, true) => !range_contains(left, right),
+        (false, false) => true,
+        (true, true) => false,
+    }
+}
+
+fn is_deletion(edit: &(usize, usize, &str)) -> bool {
+    edit.0 != edit.1 && edit.2.is_empty()
+}
+
+fn range_contains(outer: &(usize, usize, &str), inner: &(usize, usize, &str)) -> bool {
+    outer.0 <= inner.0 && outer.1 >= inner.1
+}
+
+fn merge_cop_edits<'a>(
+    target: &mut Vec<(usize, usize, &'a str)>,
+    edits: &[(usize, usize, &'a str)],
+) {
+    let mut newly_accepted = Vec::new();
+    for edit in edits {
+        // Exact duplicate non-zero-width edits are already represented.
+        // Same-position zero-width inserts remain distinct operations.
+        if edit.0 != edit.1
+            && target
+                .iter()
+                .any(|item| item.0 == edit.0 && item.1 == edit.1 && item.2 == edit.2)
+        {
+            continue;
+        }
+
+        if is_deletion(edit) {
+            if target
+                .iter()
+                .any(|accepted| !is_deletion(accepted) && range_contains(accepted, edit))
+            {
+                // A deletion nested inside a replacement has no additional
+                // output effect but is accepted by TreeRewriter.
+                continue;
+            }
+            let mut fused = *edit;
+            target.retain(|accepted| {
+                if is_deletion(accepted) && accepted.0 < fused.1 && fused.0 < accepted.1 {
+                    fused.0 = fused.0.min(accepted.0);
+                    fused.1 = fused.1.max(accepted.1);
+                    false
+                } else {
+                    true
+                }
+            });
+            newly_accepted.push(fused);
+            continue;
+        }
+
+        // A replacement that contains earlier deletions swallows them.
+        target.retain(|accepted| !(is_deletion(accepted) && range_contains(edit, accepted)));
+        newly_accepted.push(*edit);
+    }
+    target.extend(newly_accepted);
+}
+
+fn append_raw_unique_edits<'a>(
+    target: &mut Vec<(usize, usize, &'a str)>,
+    edits: &[(usize, usize, &'a str)],
+) {
+    for edit in edits {
+        if edit.0 != edit.1
+            && target
+                .iter()
+                .any(|item| item.0 == edit.0 && item.1 == edit.1 && item.2 == edit.2)
+        {
+            continue;
+        }
+        target.push(*edit);
+    }
+}
+
 /// Apply corrections without panicking on malformed cop output.
 ///
 /// Invalid correction groups leave the source unchanged. Production callers
@@ -235,8 +420,12 @@ mod tests {
     use crate::offense::{Correction, Location, Severity};
 
     fn make_offense(correction: Correction) -> Offense {
+        make_named_offense("Test/Cop", correction)
+    }
+
+    fn make_named_offense(cop_name: &str, correction: Correction) -> Offense {
         Offense::new(
-            "Test/Cop",
+            cop_name,
             "test message",
             Severity::Convention,
             Location::new(1, 0, 1, 1),
@@ -399,5 +588,176 @@ mod tests {
 
         assert_eq!(result.output, "([x");
         assert_eq!(result.applied_offense_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn rubocop_registry_order_wins_cross_cop_conflicts() {
+        let source = "abcdefghij";
+        let offenses = vec![
+            make_named_offense(
+                "Style/ZeroLengthPredicate",
+                Correction::replace(2, 7, "style"),
+            ),
+            make_named_offense(
+                "Layout/AccessModifierIndentation",
+                Correction::replace(2, 7, "layout"),
+            ),
+        ];
+
+        let result = try_apply_corrections_detailed(source, &offenses).unwrap();
+
+        assert_eq!(result.output, "ablayouthij");
+        assert_eq!(result.applied_offense_indices, vec![1]);
+    }
+
+    #[test]
+    fn cross_cop_merge_rejects_later_cop_atomically() {
+        let source = "abcdefghij";
+        let offenses = vec![
+            make_named_offense(
+                "Layout/AccessModifierIndentation",
+                Correction::replace(2, 5, "layout"),
+            ),
+            make_named_offense(
+                "Style/ZeroLengthPredicate",
+                Correction::replace(3, 6, "conflict"),
+            ),
+            make_named_offense(
+                "Style/ZeroLengthPredicate",
+                Correction::replace(8, 10, "otherwise-disjoint"),
+            ),
+        ];
+
+        let result = try_apply_corrections_detailed(source, &offenses).unwrap();
+
+        assert_eq!(result.output, "ablayoutfghij");
+        assert_eq!(result.applied_offense_indices, vec![0]);
+    }
+
+    #[test]
+    fn crossing_deletions_fuse_like_rubocop_tree_rewriter() {
+        let source = "abcdefghij";
+        let offenses = vec![
+            make_named_offense("Layout/AccessModifierIndentation", Correction::delete(2, 6)),
+            make_named_offense("Style/ZeroLengthPredicate", Correction::delete(4, 8)),
+        ];
+
+        let result = try_apply_corrections_detailed(source, &offenses).unwrap();
+
+        assert_eq!(result.output, "abij");
+        assert_eq!(result.applied_offense_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn outer_replacement_swallows_nested_deletion_in_either_order() {
+        let source = "abcdefghij";
+        let replacement_first = vec![
+            make_named_offense(
+                "Layout/AccessModifierIndentation",
+                Correction::replace(2, 8, "outer"),
+            ),
+            make_named_offense("Style/ZeroLengthPredicate", Correction::delete(4, 6)),
+        ];
+        let deletion_first = vec![
+            make_named_offense("Layout/AccessModifierIndentation", Correction::delete(4, 6)),
+            make_named_offense(
+                "Style/ZeroLengthPredicate",
+                Correction::replace(2, 8, "outer"),
+            ),
+        ];
+
+        let first = try_apply_corrections_detailed(source, &replacement_first).unwrap();
+        let second = try_apply_corrections_detailed(source, &deletion_first).unwrap();
+
+        assert_eq!(first.output, "abouterij");
+        assert_eq!(second.output, "abouterij");
+        assert_eq!(first.applied_offense_indices, vec![0, 1]);
+        assert_eq!(second.applied_offense_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn accepted_cop_suppresses_directional_incompatibilities() {
+        let source = "abcdefghij";
+        let offenses = vec![
+            make_named_offense(
+                "Style/TrailingCommaInArguments",
+                Correction::replace(8, 10, "style"),
+            ),
+            make_named_offense(
+                "Layout/HeredocArgumentClosingParenthesis",
+                Correction::replace(0, 2, "layout"),
+            ),
+        ];
+
+        let result = try_apply_corrections_detailed(source, &offenses).unwrap();
+
+        assert_eq!(result.output, "layoutcdefghij");
+        assert_eq!(result.applied_offense_indices, vec![1]);
+    }
+
+    #[test]
+    fn incompatibility_metadata_tracks_supported_rubocop_versions() {
+        let source = "abcdefghij";
+        let forwarding = vec![
+            make_named_offense(
+                "Naming/BlockForwarding",
+                Correction::replace(0, 2, "naming"),
+            ),
+            make_named_offense(
+                "Style/ArgumentsForwarding",
+                Correction::replace(8, 10, "style"),
+            ),
+        ];
+
+        let old =
+            try_apply_corrections_detailed_for_version(source, &forwarding, (1, 57, 2)).unwrap();
+        let current =
+            try_apply_corrections_detailed_for_version(source, &forwarding, (1, 85, 0)).unwrap();
+
+        assert_eq!(old.output, "namingcdefghstyle");
+        assert_eq!(current.output, "namingcdefghij");
+
+        let modifier_next = vec![
+            make_named_offense(
+                "Style/IfUnlessModifier",
+                Correction::replace(0, 2, "modifier"),
+            ),
+            make_named_offense("Style/Next", Correction::replace(8, 10, "next")),
+        ];
+        let current =
+            try_apply_corrections_detailed_for_version(source, &modifier_next, (1, 85, 0)).unwrap();
+        let future =
+            try_apply_corrections_detailed_for_version(source, &modifier_next, (1, 88, 2)).unwrap();
+
+        assert_eq!(current.output, "modifiercdefghnext");
+        assert_eq!(future.output, "modifiercdefghij");
+    }
+
+    #[test]
+    fn correction_metadata_covers_every_registered_cop_once() {
+        let mut orders = HashSet::new();
+        for cop_name in crate::cops::registry::registered_names() {
+            let order = crate::correction_metadata::cop_order(cop_name);
+            assert_ne!(order, usize::MAX, "missing correction order for {cop_name}");
+            assert!(
+                orders.insert(order),
+                "duplicate correction order for {cop_name}"
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_cops_remain_atomic_in_first_seen_order() {
+        let source = "abcdefghij";
+        let offenses = vec![
+            make_named_offense("Plugin/First", Correction::replace(0, 1, "A")),
+            make_named_offense("Plugin/Second", Correction::replace(3, 4, "D")),
+            make_named_offense("Plugin/First", Correction::replace(6, 7, "G")),
+        ];
+
+        let result = try_apply_corrections_detailed(source, &offenses).unwrap();
+
+        assert_eq!(result.output, "AbcDefGhij");
+        assert_eq!(result.applied_offense_indices, vec![0, 2, 1]);
     }
 }

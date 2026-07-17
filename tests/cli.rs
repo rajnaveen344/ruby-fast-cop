@@ -318,6 +318,32 @@ fn repeated_autocorrect_is_idempotent() {
 }
 
 #[test]
+fn incompatible_cops_follow_rubocop_correction_order() {
+    let temp = TempDir::new("incompatible-autocorrect");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  NewCops: disable\nStyle/IfUnlessModifier:\n  Enabled: true\nStyle/SoleNestedConditional:\n  Enabled: true\n",
+    );
+    let source = temp.write(
+        "incompatible.rb",
+        "if foo\n  if bar\n    do_something\n  end\nend\n",
+    );
+
+    let output = run_json(
+        &config,
+        "Style/IfUnlessModifier,Style/SoleNestedConditional",
+        Some("-A"),
+        &[&source],
+    );
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(source).unwrap(),
+        "do_something if foo && bar\n"
+    );
+}
+
+#[test]
 fn autocorrect_never_applies_inline_disabled_cops() {
     let temp = TempDir::new("disabled-autocorrect");
     let config = temp.write(".rubocop.yml", "AllCops:\n  NewCops: enable\n");
