@@ -112,28 +112,10 @@ impl<'a> DuplicateMethodsVisitor<'a> {
         } else {
             method_display.to_string()
         };
+        let inferred_scope = self.current_rescue_ensure_scope.clone();
+        let rescue_ensure_scope = rescue_ensure_scope.or(inferred_scope.as_deref());
 
         if let Some(existing) = self.definitions.get(&key) {
-            if self.lines_between_contain_exception_boundary(existing.line, line) {
-                if let Some(scope_id) = rescue_ensure_scope {
-                    let seen = self
-                        .rescue_ensure_seen_keys
-                        .entry(scope_id.to_string())
-                        .or_default();
-                    if !seen.contains(&key) {
-                        seen.push(key.clone());
-                    }
-                }
-                self.definitions.insert(
-                    key,
-                    MethodDef {
-                        line,
-                        filename: self.ctx.filename.to_string(),
-                    },
-                );
-                return;
-            }
-
             if let Some(scope_id) = rescue_ensure_scope {
                 let seen = self
                     .rescue_ensure_seen_keys
@@ -172,24 +154,6 @@ impl<'a> DuplicateMethodsVisitor<'a> {
                 },
             );
         }
-    }
-
-    fn lines_between_contain_exception_boundary(&self, earlier: u32, later: u32) -> bool {
-        if later <= earlier + 1 {
-            return false;
-        }
-        self.ctx
-            .source
-            .lines()
-            .enumerate()
-            .skip(earlier as usize)
-            .take((later - earlier - 1) as usize)
-            .any(|(_, line)| {
-                matches!(line.trim_start(), "rescue" | "ensure") || {
-                    let trimmed = line.trim_start();
-                    trimmed.starts_with("rescue ") || trimmed.starts_with("ensure ")
-                }
-            })
     }
 
     fn found_instance_method(
@@ -815,18 +779,44 @@ impl Visit<'_> for DuplicateMethodsVisitor<'_> {
         self.inside_if = prev;
     }
 
+    fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode) {
+        let previous = self.current_rescue_ensure_scope.clone();
+        self.current_rescue_ensure_scope = if node.rescue_clause().is_some() {
+            Some("rescue".to_string())
+        } else if node.ensure_clause().is_some() {
+            Some("ensure".to_string())
+        } else {
+            previous.clone()
+        };
+
+        if let Some(statements) = node.statements() {
+            self.visit_statements_node(&statements);
+        }
+        if let Some(rescue) = node.rescue_clause() {
+            self.visit_rescue_node(&rescue);
+        }
+        if let Some(else_clause) = node.else_clause() {
+            self.visit_else_node(&else_clause);
+        }
+
+        self.current_rescue_ensure_scope = previous.clone();
+        if let Some(ensure) = node.ensure_clause() {
+            self.current_rescue_ensure_scope = Some("ensure".to_string());
+            self.visit_ensure_node(&ensure);
+        }
+        self.current_rescue_ensure_scope = previous;
+    }
+
     fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode) {
         let prev = self.current_rescue_ensure_scope.clone();
-        self.current_rescue_ensure_scope =
-            Some(format!("rescue_{}", node.location().start_offset()));
+        self.current_rescue_ensure_scope = Some("rescue".to_string());
         ruby_prism::visit_rescue_node(self, node);
         self.current_rescue_ensure_scope = prev;
     }
 
     fn visit_ensure_node(&mut self, node: &ruby_prism::EnsureNode) {
         let prev = self.current_rescue_ensure_scope.clone();
-        self.current_rescue_ensure_scope =
-            Some(format!("ensure_{}", node.location().start_offset()));
+        self.current_rescue_ensure_scope = Some("ensure".to_string());
         ruby_prism::visit_ensure_node(self, node);
         self.current_rescue_ensure_scope = prev;
     }

@@ -1110,10 +1110,8 @@ impl Default for Cfg {
 
 crate::register_cop!("Lint/RedundantSafeNavigation", |cfg| {
     let mut c: Cfg = cfg.typed("Lint/RedundantSafeNavigation");
-    let explicit_allowed_methods = cfg
-        .get_cop_config("Lint/RedundantSafeNavigation")
-        .and_then(|cop_cfg| cop_cfg.raw.get("AllowedMethods"))
-        .is_some();
+    let explicit_allowed_methods =
+        cfg.is_cop_setting_configured("Lint/RedundantSafeNavigation", "AllowedMethods");
     if !explicit_allowed_methods && cfg.all_cops.active_support_extensions_enabled == Some(true) {
         for method in RAILS_ALLOWED_METHODS {
             if !c.allowed_methods.iter().any(|allowed| allowed == method) {

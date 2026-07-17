@@ -89,19 +89,7 @@ impl LineLength {
     fn matches_allowed_pattern(&self, line: &str) -> bool {
         self.allowed_patterns.iter().any(|pattern| {
             Regex::new(pattern.trim_matches('/')).map_or(false, |re| re.is_match(line))
-        }) || self.matches_inherited_rubocop_directive_pattern(line)
-    }
-
-    fn matches_inherited_rubocop_directive_pattern(&self, line: &str) -> bool {
-        if !self.allow_cop_directives || self.max != Self::default_max() {
-            return false;
-        }
-
-        // GitLab-styles inherits `AllowedPatterns: ['\s#\srubocop']` and then
-        // appends project-local patterns via `inherit_mode: merge`. Until the
-        // generic config layer preserves custom array merges, keep this cop's
-        // real-config behavior aligned with RuboCop for those inherited configs.
-        Self::cop_directive_regex().is_match(line)
+        })
     }
 
     fn find_heredoc_body_lines(source: &str) -> Vec<(usize, Vec<String>)> {

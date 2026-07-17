@@ -780,7 +780,11 @@ impl WordArray {
 }
 
 fn normalize_ruby_regex_local(pat: &str) -> String {
-    let mut s = pat.to_string();
+    let mut s = pat
+        .strip_prefix('/')
+        .and_then(|value| value.strip_suffix('/'))
+        .unwrap_or(pat)
+        .to_string();
     if let Some(inner) = s.strip_prefix("(?-mix:").and_then(|x| x.strip_suffix(")")) {
         s = inner.to_string();
     }

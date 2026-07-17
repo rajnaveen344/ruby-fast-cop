@@ -83,10 +83,10 @@ Baseline at goal creation:
 
 ### P0.1 Core fixture and corpus parity
 
-- [ ] Keep all 606 fixture files green on every change.
-- [ ] Preserve exactly 3 skips, each demonstrably pending upstream; no local-defect skips.
-- [ ] Make Sidekiq exact on full pinned scope.
-- [ ] Make Forem exact for all implemented core cops; keep unsupported/plugin offenses separately reported.
+- [x] Keep all 606 fixture files green on every change.
+- [x] Preserve exactly 3 skips, each demonstrably pending upstream; no local-defect skips.
+- [x] Make Sidekiq exact on full pinned scope.
+- [x] Make Forem exact for all implemented core cops; keep unsupported/plugin offenses separately reported.
 - [ ] Expand Rails beyond the current low-offense selected scope and make supported cops exact.
 - [ ] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
 - [ ] Add Discourse exact supported-cop parity.
@@ -100,7 +100,7 @@ Acceptance:
 ```text
 required core corpora: false_negatives=0, false_positives=0
 fixture suite: 28,237 pass, 3 upstream-pending skip
-correction suite: 11,232/11,232
+correction suite: 11,255/11,255
 panic/crash count: 0
 ```
 
@@ -498,6 +498,21 @@ Correction parity: No correction behavior changed in this tranche.
 Benchmark delta: Not measured.
 Known residual: remaining required corpora and wider target-version provenance differential matrix remain open.
 Commit: Recorded by the enclosing Sidekiq exact-parity commit.
+```
+
+### Pinned Rails and Forem exact-set restoration
+
+```text
+Scope: Execution-order item 2, Rails 985e510 selected core-library scope and Forem 5ee6b7 app,lib, both against RuboCop 1.85.0.
+Behavior changed: bundled-default raw settings retain values without pretending the project configured them; Rails ActiveSupport AllowedMethods extension applies correctly; inherit_mode merges arbitrary array settings such as AllowedPatterns; Ruby regexp YAML delimiters normalize for WordArray; DuplicateMethods tracks Prism Begin/Rescue/Ensure ownership structurally; LineLength evaluates code before inline directives without a GitLab-only shortcut.
+RuboCop reference/version: RuboCop 1.85.0 default config and source for Layout/LineLength, Lint/DuplicateMethods, Lint/RedundantSafeNavigation, and Style/WordArray; parity bundles now resolve pinned registry gems instead of a machine-local /tmp checkout.
+Tests added: config setting-provenance and generic custom-array inheritance unit tests; effective merged LineLength fixture updated to include its inherited directive pattern.
+Fixture result: cargo test --all-targets => 60 library tests, 12 AST CLI tests, 8 CLI tests, and all 28,237 non-pending imported cases passed; 3 upstream-pending skipped.
+Corpus FP/FN: Rails selected scope => 1 matched, 0 FN, 0 FP, 0 unsupported/custom. Forem app,lib => 1,915 matched, 0 FN, 0 FP, 414 unsupported/plugin offenses separated.
+Correction parity: 11,255 corrections validated; no correction behavior changed in this tranche.
+Benchmark delta: Not measured.
+Known residual: Rails scope remains intentionally narrow; broader Rails, GitLab, Discourse, and additional corpora remain open.
+Commit: Recorded by the enclosing pinned-corpus/config-parity commit.
 ```
 
 ## RuboCop compatibility references

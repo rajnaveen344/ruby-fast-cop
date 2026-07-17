@@ -135,6 +135,8 @@ pub struct CopConfig {
     pub count_comments: Option<bool>,
     /// All raw options for custom processing
     pub raw: HashMap<String, serde_yaml::Value>,
+    /// Settings originating in user/inherited config rather than RuboCop defaults.
+    configured_keys: HashSet<String>,
     /// Per-cop inheritance mode for array settings.
     inherit_mode: Option<InheritMode>,
 }
@@ -412,6 +414,7 @@ impl Config {
         let mut config = Self::load_from_file_without_bundled_default(&default_config).ok()?;
         for cop_config in config.cops.values_mut() {
             cop_config.enabled_configured = false;
+            cop_config.configured_keys.clear();
         }
         config.rubocop_version = rubocop_version_from_gem_dir(&rubocop_dir);
         Some(config)
@@ -567,32 +570,8 @@ impl Config {
                 .entry(name)
                 .and_modify(|existing| {
                     // Child config takes precedence, but inherit unset values from parent
-                    if cop_config.enabled.is_some() {
-                        existing.enabled = cop_config.enabled;
-                    }
                     let mode = cop_config.inherit_mode.as_ref().unwrap_or(&inherit_mode);
-                    merge_vec_setting(&mut existing.exclude, &cop_config.exclude, mode, "Exclude");
-                    merge_vec_setting(&mut existing.include, &cop_config.include, mode, "Include");
-                    if cop_config.severity.is_some() {
-                        existing.severity = cop_config.severity.clone();
-                    }
-                    if cop_config.enforced_style.is_some() {
-                        existing.enforced_style = cop_config.enforced_style.clone();
-                    }
-                    if cop_config.max.is_some() {
-                        existing.max = cop_config.max;
-                    }
-                    if cop_config.allow_safe_assignment.is_some() {
-                        existing.allow_safe_assignment = cop_config.allow_safe_assignment;
-                    }
-                    if cop_config.count_comments.is_some() {
-                        existing.count_comments = cop_config.count_comments;
-                    }
-                    for (key, value) in &cop_config.raw {
-                        existing.raw.insert(key.clone(), value.clone());
-                    }
-                    set_raw_vec(&mut existing.raw, "Exclude", &existing.exclude);
-                    set_raw_vec(&mut existing.raw, "Include", &existing.include);
+                    existing.merge(&cop_config, mode);
                 })
                 .or_insert(cop_config);
         }
@@ -885,6 +864,7 @@ impl Config {
                     }
                     // Store all raw values for custom processing
                     config.raw.insert(key_str.clone(), val.clone());
+                    config.configured_keys.insert(key_str.clone());
                 }
             }
         }
@@ -1185,6 +1165,13 @@ impl Config {
     /// Get list of configured but unsupported cops
     pub fn get_unsupported_cops(&self) -> Vec<&String> {
         self.unsupported_cops.iter().collect()
+    }
+
+    /// Whether a setting came from project/inherited config instead of bundled defaults.
+    pub fn is_cop_setting_configured(&self, cop_name: &str, setting: &str) -> bool {
+        self.cops
+            .get(cop_name)
+            .is_some_and(|config| config.configured_keys.contains(setting))
     }
 
     pub fn rubocop_version_at_most(&self, major: u32, minor: u32) -> bool {
@@ -1564,8 +1551,20 @@ impl CopConfig {
             self.count_comments = other.count_comments;
         }
         for (key, value) in &other.raw {
+            if should_merge(inherit_mode, key) {
+                if let (
+                    Some(serde_yaml::Value::Sequence(existing)),
+                    serde_yaml::Value::Sequence(incoming),
+                ) = (self.raw.get_mut(key), value)
+                {
+                    existing.extend(incoming.iter().cloned());
+                    continue;
+                }
+            }
             self.raw.insert(key.clone(), value.clone());
         }
+        self.configured_keys
+            .extend(other.configured_keys.iter().cloned());
         set_raw_vec(&mut self.raw, "Exclude", &self.exclude);
         set_raw_vec(&mut self.raw, "Include", &self.include);
     }
@@ -2367,6 +2366,76 @@ Metrics/BlockLength:
         assert_eq!(block_length.exclude, vec!["spec/**/*", "test/**/*"]);
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_inherit_mode_merges_custom_array_settings() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_inherit_custom_array_merge");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join("parent.yml"),
+            r#"
+Layout/LineLength:
+  AllowedPatterns:
+    - '\s#\srubocop'
+"#,
+        )
+        .unwrap();
+
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from: parent.yml
+inherit_mode:
+  merge:
+    - AllowedPatterns
+
+Layout/LineLength:
+  AllowedPatterns:
+    - '^RSpec\.describe'
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir);
+        let patterns = config
+            .get_cop_config("Layout/LineLength")
+            .unwrap()
+            .raw
+            .get("AllowedPatterns")
+            .unwrap()
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(serde_yaml::Value::as_str)
+            .collect::<Vec<_>>();
+        assert_eq!(patterns, vec![r"\s#\srubocop", r"^RSpec\.describe"]);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_cop_setting_provenance_distinguishes_bundled_defaults() {
+        let yaml = r#"
+Lint/RedundantSafeNavigation:
+  AllowedMethods:
+    - custom_nil_safe?
+"#;
+        let mut config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+        assert!(config.is_cop_setting_configured("Lint/RedundantSafeNavigation", "AllowedMethods"));
+
+        config
+            .cops
+            .get_mut("Lint/RedundantSafeNavigation")
+            .unwrap()
+            .configured_keys
+            .clear();
+        assert!(
+            !config.is_cop_setting_configured("Lint/RedundantSafeNavigation", "AllowedMethods")
+        );
     }
 
     #[test]
