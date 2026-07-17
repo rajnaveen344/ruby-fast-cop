@@ -118,7 +118,7 @@ panic/crash count: 0
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7 files), and Jekyll (89 files) are byte/mode exact in both modes; remaining corpora stay open.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), and Discourse (1,918) are byte/mode exact in both modes; remaining corpora stay open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -731,6 +731,18 @@ Scope: P0.2 old-version/config correction gate, pinned Jekyll 7697d249793d6c48c6
 RuboCop reference/version: Declared RuboCop 1.57.2 contract, analyzing as Ruby 2.7, with project plugins/defaults.
 Fixture result: Existing 11,256 correction fixture gate retained by the preceding code tranche.
 Correction parity: Safe and all modes => 89 Ruby files byte-identical with identical modes; both tools changed zero files.
+Corpus FP/FN: Existing effective-config detection gate remains 0 FN / 0 FP.
+Benchmark delta: Not measured.
+Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
+Commit: Documentation-only acceptance record.
+```
+
+### Discourse safe/all autocorrect no-op parity
+
+```text
+Scope: P0.2 plugin-heavy correction isolation gate, pinned Discourse 87f9d907abbb395159da6e1a780b200b03d8e6aa app,lib.
+RuboCop reference/version: RuboCop 1.85.0 plus rubocop-discourse 3.18.0, analyzing as Ruby 3.3.
+Correction parity: Safe and all modes => 1,918 Ruby files byte-identical with identical modes; both tools changed zero files and no unsupported/plugin cop was corrected.
 Corpus FP/FN: Existing effective-config detection gate remains 0 FN / 0 FP.
 Benchmark delta: Not measured.
 Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.

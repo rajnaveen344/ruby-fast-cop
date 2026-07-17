@@ -94,6 +94,8 @@ Phase 0 closed (11,256 validated corrections, 28,262 fixtures green + 3 upstream
 
 **Jekyll autocorrect corpus gate closed:** pinned Jekyll `lib`, declared RuboCop 1.57.2 / Ruby 2.7: byte-identical `-a` and `-A` output and file modes across all 89 Ruby files; both tools correctly make zero changes under the effective project/plugin config.
 
+**Discourse autocorrect corpus gate closed:** pinned Discourse `app,lib`, RuboCop 1.85.0 plus `rubocop-discourse`: byte-identical `-a` and `-A` output and file modes across all 1,918 Ruby files; both tools correctly make zero changes and the harness finds no unsupported/plugin correction contamination.
+
 **Phase 1 algorithmic insights to keep:**
 
 - **Correction iterations must replay the full file pipeline** (`src/lib.rs`) — calling `run_cops_full` and filtering afterward is not equivalent to lint: inline directives, Include/Exclude, mandatory syntax handling, and `Lint/RedundantCopDisableDirective` peer-cop reconstruction all affect which edits exist. Every configured correction pass must call `run_cops_for_file`; otherwise an earlier edit can make RedundantCopDisable delete a still-required directive. Reject only syntax errors introduced from an initially syntax-clean source, because imported low-level fixtures intentionally use context-invalid fragments.
