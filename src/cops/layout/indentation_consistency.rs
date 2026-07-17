@@ -374,6 +374,18 @@ impl<'a> Visit<'_> for Visitor<'a> {
         self.check_statements(children, parent_col);
         ruby_prism::visit_begin_node(self, node);
     }
+
+    fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode) {
+        // RuboCop's parser exposes a rescue body as its own `begin` node, so
+        // IndentationConsistency compares rescue-body siblings independently
+        // from the protected body. Prism stores those statements directly on
+        // RescueNode and needs an explicit equivalent check.
+        let parent_col =
+            Some(col_at_offset(self.ctx.source, node.keyword_loc().start_offset()) as usize);
+        let children = stmts_from_sts(node.statements());
+        self.check_statements(children, parent_col);
+        ruby_prism::visit_rescue_node(self, node);
+    }
 }
 
 #[derive(serde::Deserialize)]

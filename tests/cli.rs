@@ -103,6 +103,37 @@ fn cli_failures_exit_two() {
 }
 
 #[test]
+fn excepted_external_cop_directive_is_removed_as_redundant() {
+    let temp = TempDir::new("excepted-external-directive");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Lint/RedundantCopDisableDirective:\n  Enabled: true\n\
+         Rails/PluckId:\n  Enabled: true\n",
+    );
+    let source = temp.write(
+        "sample.rb",
+        "value = records.pluck(:id) # rubocop:disable Rails/PluckId\n",
+    );
+
+    let output = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--except",
+        "Rails/PluckId",
+        "-A",
+        source.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(source).unwrap(),
+        "value = records.pluck(:id)\n"
+    );
+}
+
+#[test]
 fn syntax_diagnostic_recovery_matches_rubocop_goldens() {
     let cases = [
         (

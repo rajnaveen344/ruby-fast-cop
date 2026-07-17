@@ -65,6 +65,10 @@ struct MultilineVisitor<'a> {
 impl<'a> MultilineVisitor<'a> {
     fn statement_indentation(&self, offset: usize) -> usize {
         let mut ls = self.ctx.line_start(offset);
+        let before = &self.ctx.source[ls..offset];
+        if before.contains(':') || before.contains("=>") {
+            return self.ctx.indentation_of(ls);
+        }
         loop {
             if ls == 0 {
                 return self.ctx.indentation_of(ls);
@@ -145,6 +149,7 @@ impl<'a> MultilineVisitor<'a> {
 
         let lhs_off = walk_up_chain(&receiver);
         let pair_ancestor = find_pair_ancestor(node, self);
+        let rhs_col = self.ctx.col_of(rhs_off);
 
         if pair_ancestor.is_some() && self.style == Style::Aligned {
             if is_base_hash(&receiver) {
@@ -165,8 +170,6 @@ impl<'a> MultilineVisitor<'a> {
         if pair_ancestor.is_none() && self.not_for_this_cop(node) {
             return;
         }
-
-        let rhs_col = self.ctx.col_of(rhs_off);
 
         match self.style {
             Style::Aligned => {

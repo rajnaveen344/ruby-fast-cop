@@ -128,14 +128,12 @@ impl<'a> EmptyElseVisitor<'a> {
         let else_loc = else_node.else_keyword_loc();
         let else_start = else_loc.start_offset();
         let else_end = else_loc.end_offset();
+        let else_node_end = else_node.location().end_offset();
+        let has_comment = EmptyElse::has_comment_in_range(self.ctx.source, else_end, else_node_end);
 
         // Check AllowComments: if enabled, check for comments in the else region
-        if self.cop.allow_comments {
-            // Check from after 'else' keyword to end of the else node
-            let else_node_end = else_node.location().end_offset();
-            if EmptyElse::has_comment_in_range(self.ctx.source, else_end, else_node_end) {
-                return;
-            }
+        if self.cop.allow_comments && has_comment {
+            return;
         }
 
         let stmts = else_node.statements();
@@ -151,8 +149,12 @@ impl<'a> EmptyElseVisitor<'a> {
                     else_end,
                 );
                 // Correction: remove from else keyword to end keyword
-                let correction = Correction::delete(else_start, _node_end_offset);
-                self.offenses.push(offense.with_correction(correction));
+                if has_comment {
+                    self.offenses.push(offense);
+                } else {
+                    let correction = Correction::delete(else_start, _node_end_offset);
+                    self.offenses.push(offense.with_correction(correction));
+                }
                 return;
             }
         }
@@ -170,8 +172,12 @@ impl<'a> EmptyElseVisitor<'a> {
                         else_end,
                     );
                     // Correction: remove from else keyword to end keyword
-                    let correction = Correction::delete(else_start, _node_end_offset);
-                    self.offenses.push(offense.with_correction(correction));
+                    if has_comment {
+                        self.offenses.push(offense);
+                    } else {
+                        let correction = Correction::delete(else_start, _node_end_offset);
+                        self.offenses.push(offense.with_correction(correction));
+                    }
                 }
             }
         }

@@ -1,5 +1,5 @@
 use crate::cops::{CheckContext, Cop};
-use crate::offense::{Offense, Severity};
+use crate::offense::{Correction, Offense, Severity};
 use ruby_prism::Visit;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,13 +92,27 @@ impl<'a> BeginEndAlignmentVisitor<'a> {
 
         let location =
             crate::offense::Location::from_offsets(self.ctx.source, end_off, end_loc.end_offset());
-        self.offenses.push(Offense::new(
-            "Layout/BeginEndAlignment",
-            message,
-            Severity::Convention,
-            location,
-            self.ctx.filename,
-        ));
+        let line_start = self.ctx.line_start(end_off);
+        let before_end = &self.ctx.source[line_start..end_off];
+        let correction = if before_end.trim().is_empty() {
+            Correction::replace(line_start, end_off, " ".repeat(expected_col))
+        } else {
+            Correction::replace(
+                end_off,
+                end_loc.end_offset(),
+                format!("\n{}end", " ".repeat(expected_col)),
+            )
+        };
+        self.offenses.push(
+            Offense::new(
+                "Layout/BeginEndAlignment",
+                message,
+                Severity::Convention,
+                location,
+                self.ctx.filename,
+            )
+            .with_correction(correction),
+        );
     }
 }
 

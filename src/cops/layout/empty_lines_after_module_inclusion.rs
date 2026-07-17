@@ -176,7 +176,7 @@ impl Cop for EmptyLinesAfterModuleInclusion {
 
             let insert_line = next_line_for_insert(&lines, last_line);
             if let Some(end_off) = line_end_byte_offset(ctx.source, insert_line) {
-                offense = offense.with_correction(Correction::insert(end_off + 1, "\n"));
+                offense = offense.with_correction(Correction::insert(end_off, "\n"));
             }
             offenses.push(offense);
         }

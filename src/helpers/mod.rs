@@ -9,6 +9,7 @@ pub mod guard_clause;
 pub mod hash_subset;
 pub mod hash_transform_method;
 pub mod interpolation;
+pub mod literal;
 pub mod method_complexity;
 pub mod multiline_element_indentation;
 pub mod multiline_element_line_breaks;

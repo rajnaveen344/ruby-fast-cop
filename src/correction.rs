@@ -243,6 +243,16 @@ fn autocorrect_incompatible_with(
     cop_name: &str,
     rubocop_version: (u32, u32, u32),
 ) -> &'static [&'static str] {
+    // ClassStructure removes the offending node through its line end.
+    // TreeRewriter swallows insert-after edits at that boundary, so both the
+    // empty-line and mutable-constant correctors are deferred to the next pass.
+    if cop_name == "Layout/ClassStructure" {
+        return &[
+            "Layout/EmptyLinesAfterModuleInclusion",
+            "Style/MutableConstant",
+        ];
+    }
+
     if rubocop_version <= (1, 57, u32::MAX) {
         return match cop_name {
             "Naming/BlockForwarding" => &["Lint/AmbiguousOperator"],
@@ -693,6 +703,23 @@ mod tests {
 
         assert_eq!(result.output, "layoutcdefghij");
         assert_eq!(result.applied_offense_indices, vec![1]);
+    }
+
+    #[test]
+    fn class_structure_defers_empty_line_after_moved_inclusion() {
+        let source = "include Foo\nCONST = 1\n";
+        let offenses = vec![
+            make_named_offense("Layout/ClassStructure", Correction::replace(0, 12, "moved")),
+            make_named_offense(
+                "Layout/EmptyLinesAfterModuleInclusion",
+                Correction::insert(11, "\n"),
+            ),
+        ];
+
+        let result = try_apply_corrections_detailed(source, &offenses).unwrap();
+
+        assert_eq!(result.output, "movedCONST = 1\n");
+        assert_eq!(result.applied_offense_indices, vec![0]);
     }
 
     #[test]

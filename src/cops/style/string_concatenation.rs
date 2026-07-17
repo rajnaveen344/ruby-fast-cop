@@ -283,6 +283,7 @@ struct PartInfo {
     start: usize,
     end: usize,
     kind: PartKind,
+    contains_block: bool,
     // For dstr: child range info
     dstr_children: Vec<DstrChild>,
 }
@@ -427,6 +428,7 @@ fn collect_parts_inner(node: &Node, src: &str, parts: &mut Vec<PartInfo>) {
     let start = node.location().start_offset();
     let end = node.location().end_offset();
     let node_src = &src[start..end];
+    let contains_block = node_contains_block(node);
     match node {
         Node::StringNode { .. } => {
             let str_node = node.as_string_node().unwrap();
@@ -441,6 +443,7 @@ fn collect_parts_inner(node: &Node, src: &str, parts: &mut Vec<PartInfo>) {
                     is_single_quoted,
                     value,
                 },
+                contains_block,
                 dstr_children: vec![],
             });
         }
@@ -451,6 +454,7 @@ fn collect_parts_inner(node: &Node, src: &str, parts: &mut Vec<PartInfo>) {
                 start,
                 end,
                 kind: PartKind::Dstr,
+                contains_block,
                 dstr_children: children,
             });
         }
@@ -466,10 +470,26 @@ fn collect_parts_inner(node: &Node, src: &str, parts: &mut Vec<PartInfo>) {
                     inner_corrections,
                     is_parens,
                 },
+                contains_block,
                 dstr_children: vec![],
             });
         }
     }
+}
+
+fn node_contains_block(node: &Node) -> bool {
+    struct BlockFinder {
+        found: bool,
+    }
+    impl<'pr> Visit<'pr> for BlockFinder {
+        fn visit_block_node(&mut self, _node: &ruby_prism::BlockNode<'pr>) {
+            self.found = true;
+        }
+    }
+
+    let mut finder = BlockFinder { found: false };
+    finder.visit(node);
+    finder.found
 }
 
 /// Part is uncorrectable if: multiline or heredoc.
@@ -479,6 +499,11 @@ fn is_uncorrectable(p: &PartInfo, src: &str) -> bool {
         return true;
     }
     if node_src.starts_with("<<") {
+        return true;
+    }
+    // RuboCop refuses to rewrite any concatenation part containing a block.
+    // Interpolating it can change binding/precedence even when it is one line.
+    if p.contains_block {
         return true;
     }
     false

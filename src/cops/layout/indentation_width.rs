@@ -1162,7 +1162,24 @@ impl<'a> IndentationWidthVisitor<'a> {
                     let begin = b.as_begin_node().unwrap();
                     if let Some(stmts) = begin.statements() {
                         if let Some(first_off) = Self::first_statement_offset(&stmts) {
-                            self.check_indentation(def_kw_off, first_off, None);
+                            // Parser represents an implicit def/rescue body as a
+                            // `rescue` expression whose range runs from the first
+                            // protected statement through the last rescue/ensure
+                            // body. Prism's implicit BeginNode instead spans the
+                            // entire def, including `def` and `end`. Bound the
+                            // correction before `end` to mirror the parser range:
+                            // later correction passes realign rescue/ensure
+                            // keywords after the whole body moves.
+                            let body_end = node
+                                .end_keyword_loc()
+                                .map(|loc| line_start_offset(self.ctx.source, loc.start_offset()))
+                                .unwrap_or_else(|| begin.location().end_offset());
+                            self.check_indentation_full(
+                                def_kw_off,
+                                first_off,
+                                Some(body_end),
+                                None,
+                            );
                         }
                     }
                     self.check_rescue_ensure_bodies(&begin);

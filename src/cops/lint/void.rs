@@ -412,7 +412,10 @@ impl<'a> VoidVisitor<'a> {
         while remove_start > 0 && matches!(source[remove_start - 1], b' ' | b'\t') {
             remove_start -= 1;
         }
-        if remove_start > 0 && source[remove_start - 1] == b'\n' {
+        // RangeHelp#range_with_surrounding_space(side: :left) consumes
+        // horizontal whitespace, then every immediately preceding newline.
+        // This also removes an empty separator line before the void expression.
+        while remove_start > 0 && source[remove_start - 1] == b'\n' {
             remove_start -= 1;
             if remove_start > 0 && source[remove_start - 1] == b'\r' {
                 remove_start -= 1;

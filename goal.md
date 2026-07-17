@@ -51,8 +51,8 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,265 fixture/regression cases; 28,262 pass and 3 upstream-pending cases are skipped.
-- [x] 11,256 non-pending correction cases pass.
+- [x] 28,267 fixture/regression cases; 28,264 pass and 3 upstream-pending cases are skipped.
+- [x] 11,261 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and all 12 pinned Rails framework `lib` trees have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
 - [x] Sinatra library corpus: pinned `0c88089` `lib` scope has 49 exact supported-core matches and 0 false negatives / 0 false positives.
@@ -66,6 +66,7 @@ Original goal baseline, updated as gates close:
 - [ ] Runtime is serial; architecture documentation incorrectly claims Rayon parallelism.
 - [ ] Lint-result cache is absent even though `AllCops/UseCache` is parsed.
 - [x] `-a` and `-A` use distinct safe/all correction paths.
+- [x] Forem `app,lib` correction parity: all 1,247 Ruby files are byte-exact in both safe and all modes after symmetric plugin exclusions.
 - [x] Bad CLI/config/path/UTF-8 input forces exit 2; Ruby parser diagnostics are fatal `Lint/Syntax` offenses with exit 1, and correction never runs on the recovery AST.
 - [x] Project-owned unsafe Rust is eliminated and forbidden package-wide; `UNSAFE.md` records the audit.
 - [x] JSON matches RuboCop’s public machine schema for the covered contract.
@@ -102,8 +103,8 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,262 pass, 3 upstream-pending skip
-correction suite: 11,256/11,256
+fixture suite: 28,264 pass, 3 upstream-pending skip
+correction suite: 11,261/11,261
 panic/crash count: 0
 ```
 
@@ -114,11 +115,11 @@ panic/crash count: 0
 - [x] Make `-A` apply safe and unsafe corrections.
 - [x] Match RuboCop behavior for corrected offenses and exit status.
 - [x] Match conflict ordering, overlapping edits, incompatible cops, multi-pass convergence, and cycle handling.
-- [ ] Verify repeated correction is idempotent.
+- [x] Verify repeated correction is idempotent.
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), and expanded Rails (1,433) are byte/mode exact in both modes; remaining corpora stay open.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), and Forem (1,247) are byte/mode exact in both modes; remaining corpora stay open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -759,6 +760,21 @@ Corpus FP/FN: Existing detection gate remains 1 matched, 0 FN, 0 FP.
 Benchmark delta: Not measured.
 Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
 Commit: Documentation-only acceptance record.
+```
+
+### Forem safe/all autocorrect parity
+
+```text
+Scope: P0.2 plugin-heavy production Rails correction gate, pinned Forem 5ee6b7bd31b25d536213bb3f6a3f5f583716eaf9 app,lib.
+Behavior changed: Rescue/implicit-begin alignment, multiline indentation, comment-preserving condition rewrites, block-aware string-concatenation safety, exact ClassStructure nearest-sibling moves, recursive-literal classification, TreeRewriter boundary collation, and CLI-excluded plugin directive handling now match RuboCop. The correction harness passes equivalent plugin exclusions to both binaries and records both argument sets.
+RuboCop reference/version: RuboCop 1.85.0 plus Forem's project plugins/config, analyzing as Ruby 3.3.
+Tests added: BeginEndAlignment same-line correction, CaseLikeIf inline-comment preservation, CLI external-cop --except directive correction, and ClassStructure correction-collation regression.
+Fixture result: 28,264 runnable fixture/regression cases passed, 3 upstream-pending skipped, 11,261 corrections validated. CLI integration suite is 17/17; correction-engine suite is 21/21.
+Correction parity: Safe and all modes => 1,247 Ruby files byte-identical after symmetric exclusion of plugin cops corrected by RuboCop but not implemented natively.
+Corpus FP/FN: Existing Forem detection gate remains 1,915 implemented matches, 0 FN, 0 FP; unsupported/custom cops remain separated.
+Benchmark delta: Not measured.
+Known residual: GitLab and Mastodon correction differentials, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
+Commit: Recorded by the enclosing Forem autocorrect parity commit.
 ```
 
 ## RuboCop compatibility references

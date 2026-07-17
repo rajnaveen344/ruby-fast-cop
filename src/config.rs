@@ -85,6 +85,9 @@ pub struct Config {
     pub unsupported_cops: HashSet<String>,
     /// RuboCop gem version from the active bundle, when available.
     pub rubocop_version: Option<(u32, u32, u32)>,
+    /// CLI `--except` selectors for the current run. Runtime-only: never loaded
+    /// from or written to RuboCop configuration.
+    runtime_except: HashSet<String>,
     /// Base directory for resolving relative paths
     base_dir: PathBuf,
 }
@@ -361,6 +364,14 @@ where
 }
 
 impl Config {
+    pub fn set_runtime_except(&mut self, selectors: &[String]) {
+        self.runtime_except = selectors.iter().cloned().collect();
+    }
+
+    pub fn runtime_except_selectors(&self) -> &HashSet<String> {
+        &self.runtime_except
+    }
+
     /// Load configuration from .rubocop.yml in the given directory
     pub fn load(dir: &Path) -> Self {
         let config_path = dir.join(".rubocop.yml");

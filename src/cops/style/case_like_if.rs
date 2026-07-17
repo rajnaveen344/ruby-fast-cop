@@ -170,7 +170,13 @@ fn build_case_correction(
 fn stmts_with_leading_indent<'a>(source: &str, stmts: &Node<'a>) -> String {
     let loc = stmts.location();
     let stmts_start = loc.start_offset();
-    let stmts_end = loc.end_offset();
+    // Parser AST ranges end at the final expression and exclude an inline
+    // comment attached to that line. RuboCop rewrites only the conditional
+    // keywords, leaving branch bodies (and their comments) intact.
+    let stmts_end = source[loc.end_offset()..]
+        .find('\n')
+        .map(|relative| loc.end_offset() + relative)
+        .unwrap_or(source.len());
     // Find start of the line containing stmts_start
     let line_start = source[..stmts_start]
         .rfind('\n')

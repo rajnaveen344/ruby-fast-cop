@@ -3,6 +3,7 @@
 //! Ported from: https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/layout/class_structure.rb
 
 use crate::cops::{CheckContext, Cop};
+use crate::helpers::literal::is_recursive_basic_literal;
 use crate::node_name;
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
@@ -170,8 +171,8 @@ impl ClassStructure {
     }
 
     /// `begin_pos_with_comment`: start of the first preceding whole-line comment (or node's line start).
-    /// Returns the byte offset of the first character of the node's line, walking backwards
-    /// through any preceding comment-only lines.
+    /// Returns the byte offset of the newline before the node's first line,
+    /// walking backwards through any preceding comment-only lines.
     fn begin_pos_with_comment(source: &str, node_start: usize) -> usize {
         let bytes = source.as_bytes();
         // Find start of node's line
@@ -198,7 +199,7 @@ impl ClassStructure {
                 break;
             }
         }
-        result
+        result.saturating_sub(1)
     }
 
     /// `end_position_for`: end of node's last line (past newline), handles heredoc
@@ -217,12 +218,10 @@ impl ClassStructure {
         if node_end > 0 && node_end <= bytes.len() && bytes[node_end.saturating_sub(1)] == b'\n' {
             return node_end;
         }
-        // Find end of current line
+        // Find end of current line. RuboCop's normal source range includes
+        // the preceding newline, not this trailing newline.
         let mut end = node_end;
         while end < bytes.len() && bytes[end] != b'\n' {
-            end += 1;
-        }
-        if end < bytes.len() && bytes[end] == b'\n' {
             end += 1;
         }
         end
@@ -294,103 +293,13 @@ impl ClassStructure {
                 if method == b"freeze" {
                     // Check if receiver is a basic literal recursively
                     if let Some(recv) = call.receiver() {
-                        return !Self::is_recursive_basic_literal(&recv);
+                        return !is_recursive_basic_literal(&recv);
                     }
                 }
                 true // any other send = dynamic
             }
             _ => false,
         }
-    }
-
-    fn is_recursive_basic_literal(node: &Node) -> bool {
-        match node {
-            Node::IntegerNode { .. }
-            | Node::FloatNode { .. }
-            | Node::StringNode { .. }
-            | Node::SymbolNode { .. }
-            | Node::NilNode { .. }
-            | Node::TrueNode { .. }
-            | Node::FalseNode { .. } => true,
-            Node::ArrayNode { .. } => {
-                let arr = node.as_array_node().unwrap();
-                arr.elements()
-                    .iter()
-                    .all(|e| Self::is_recursive_basic_literal(&e))
-            }
-            Node::HashNode { .. } => {
-                let hash = node.as_hash_node().unwrap();
-                hash.elements().iter().all(|e| {
-                    if let Some(assoc) = e.as_assoc_node() {
-                        let key_ok = Self::is_recursive_basic_literal(&assoc.key());
-                        let val_ok = Self::is_recursive_basic_literal(&assoc.value());
-                        key_ok && val_ok
-                    } else {
-                        false
-                    }
-                })
-            }
-            Node::CallNode { .. } => {
-                let call = node.as_call_node().unwrap();
-                if call.name().as_slice() == b"freeze" {
-                    if let Some(recv) = call.receiver() {
-                        return Self::is_recursive_basic_literal(&recv);
-                    }
-                }
-                false
-            }
-            _ => false,
-        }
-    }
-
-    /// `ignore_for_autocorrect?`: should we skip this sibling when looking for "previous"?
-    fn ignore_for_autocorrect<'a>(
-        &self,
-        current: &Node,
-        sibling: &Node,
-        visibility: Visibility,
-        private_constants: &std::collections::HashSet<String>,
-        private_named: &std::collections::HashSet<String>,
-        protected_named: &std::collections::HashSet<String>,
-    ) -> bool {
-        // If sibling is not classified / not in expected order → ignore
-        let sibling_cat = match self.classify(
-            sibling,
-            visibility,
-            private_constants,
-            private_named,
-            protected_named,
-        ) {
-            Some(c) => c,
-            None => return true,
-        };
-        if self
-            .expected_order
-            .iter()
-            .position(|e| e == &sibling_cat)
-            .is_none()
-        {
-            return true;
-        }
-        // If same category as current → ignore
-        let current_cat = match self.classify(
-            current,
-            visibility,
-            private_constants,
-            private_named,
-            protected_named,
-        ) {
-            Some(c) => c,
-            None => return true,
-        };
-        if sibling_cat == current_cat {
-            return true;
-        }
-        // If current is a dynamic constant → ignore (don't autocorrect)
-        if Self::is_dynamic_constant(current) {
-            return true;
-        }
-        false
     }
 
     fn check_body_children<'a>(
@@ -504,22 +413,14 @@ impl ClassStructure {
 
                 // Build correction: find previous classified sibling that we shouldn't ignore
                 let correction = if !Self::is_dynamic_constant(child) {
-                    // Find "previous" = first classified child (in left-sibling order) that's not ignored
-                    // Use "first forward" (not "last reverse") so that single-pass correction
-                    // reproduces RuboCop's multi-pass final stable state.
+                    // RuboCop searches left siblings in reverse source order
+                    // and moves only the offending node before the nearest
+                    // classified sibling of a different category. Repeated
+                    // correction passes converge the complete class ordering.
                     let previous = classified_children
                         .iter()
-                        .find(|(pi, _, _)| {
-                            let prev_node = &children[*pi];
-                            !self.ignore_for_autocorrect(
-                                child,
-                                prev_node,
-                                visibility,
-                                &private_constants,
-                                &private_named,
-                                &protected_named,
-                            )
-                        })
+                        .rev()
+                        .find(|(_, previous_category, _)| previous_category != &category)
                         .map(|(pi, _, _)| &children[*pi]);
 
                     if let Some(prev_node) = previous {
@@ -529,86 +430,9 @@ impl ClassStructure {
                             ctx.source,
                             child.location().start_offset(),
                         );
-                        let mut group_end = Self::end_position_for(ctx.source, child);
+                        let group_end = Self::end_position_for(ctx.source, child);
 
-                        // Scan forward from ci+1 for contiguous same-category non-dynamic siblings.
-                        // We only extend the group while the next classified node is same-category.
-                        // Stop at a different-category classified node (but skip unclassified/visibility markers).
-                        let mut j = ci + 1;
-                        let mut local_vis = visibility;
-                        while j < children.len() {
-                            let next = &children[j];
-                            // Handle visibility marker (unclassified)
-                            if let Some(call) = next.as_call_node() {
-                                if call.receiver().is_none() {
-                                    let nm = node_name!(call);
-                                    let ac = call
-                                        .arguments()
-                                        .map(|a| a.arguments().iter().count())
-                                        .unwrap_or(0);
-                                    if ac == 0
-                                        && matches!(nm.as_ref(), "private" | "protected" | "public")
-                                    {
-                                        local_vis = match nm.as_ref() {
-                                            "private" => Visibility::Private,
-                                            "protected" => Visibility::Protected,
-                                            _ => Visibility::Public,
-                                        };
-                                        j += 1;
-                                        continue;
-                                    }
-                                }
-                            }
-
-                            // Classify this node
-                            let next_cat = self.classify(
-                                next,
-                                local_vis,
-                                &private_constants,
-                                &private_named,
-                                &protected_named,
-                            );
-                            match next_cat {
-                                Some(ref nc)
-                                    if nc == &category && !Self::is_dynamic_constant(next) =>
-                                {
-                                    // Same category, non-dynamic → extend group to include this sibling
-                                    group_end = Self::end_position_for(ctx.source, next);
-                                    j += 1;
-                                }
-                                None => {
-                                    // Unclassified (e.g. private_constant) → skip
-                                    j += 1;
-                                }
-                                _ => {
-                                    // Different classified category → stop grouping
-                                    break;
-                                }
-                            }
-                        }
-
-                        // Special case: if child is a heredoc constant and there's a blank line
-                        // immediately before current_start, include it in the deletion and move it
-                        // to after the heredoc in the destination (so RuboCop's blank-line placement
-                        // is reproduced correctly in a single pass).
-                        let is_heredoc = Self::find_heredoc_end(ctx.source, child).is_some();
-                        let has_preceding_blank = is_heredoc
-                            && current_start >= 2
-                            && ctx.source.as_bytes()[current_start - 1] == b'\n'
-                            && ctx.source.as_bytes()[current_start - 2] == b'\n';
-
-                        let (actual_delete_start, group_text) = if has_preceding_blank {
-                            // Include the blank line (\n at current_start - 1) in the delete range.
-                            // Move the blank to end of group_text so it follows the heredoc at destination.
-                            let raw = &ctx.source[current_start..group_end];
-                            let text = raw.to_string() + "\n";
-                            (current_start - 1, text)
-                        } else {
-                            (
-                                current_start,
-                                ctx.source[current_start..group_end].to_string(),
-                            )
-                        };
+                        let group_text = ctx.source[current_start..group_end].to_string();
 
                         let edits = vec![
                             // Insert group text before prev_node's line start
@@ -619,7 +443,7 @@ impl ClassStructure {
                             },
                             // Delete the original range (contiguous, adjusted for blank line)
                             Edit {
-                                start_offset: actual_delete_start,
+                                start_offset: current_start,
                                 end_offset: group_end,
                                 replacement: String::new(),
                             },

@@ -49,6 +49,8 @@ pub struct RedundantCopDisableDirective {
     known_cops: HashSet<String>,
     /// Third-party cops RuboCop may run but ruby-fast-cop cannot verify.
     external_cops: HashSet<String>,
+    /// Targets explicitly excluded from this CLI run.
+    runtime_except: HashSet<String>,
 }
 
 impl RedundantCopDisableDirective {
@@ -57,12 +59,14 @@ impl RedundantCopDisableDirective {
         disabled_depts_in_config: HashSet<String>,
         known_cops: HashSet<String>,
         external_cops: HashSet<String>,
+        runtime_except: HashSet<String>,
     ) -> Self {
         Self {
             disabled_in_config,
             disabled_depts_in_config,
             known_cops,
             external_cops,
+            runtime_except,
         }
     }
 }
@@ -716,6 +720,15 @@ impl RedundantCopDisableDirective {
     }
 
     fn external_cop_or_dept(&self, raw: &str) -> bool {
+        if self.runtime_except.iter().any(|selector| {
+            selector == raw
+                || raw
+                    .strip_prefix(selector)
+                    .is_some_and(|suffix| suffix.starts_with('/'))
+        }) {
+            return false;
+        }
+
         if self.external_cops.contains(raw) {
             return true;
         }
@@ -1061,5 +1074,6 @@ crate::register_cop!("Lint/RedundantCopDisableDirective", |cfg| {
         disabled_depts,
         known,
         external,
+        cfg.runtime_except_selectors().clone(),
     )))
 });

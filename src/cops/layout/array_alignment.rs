@@ -71,6 +71,33 @@ struct Visitor<'a> {
 }
 
 impl<'a> Visit<'_> for Visitor<'a> {
+    fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode<'_>) {
+        // parser represents a comma-separated rescue exception list as an
+        // implicit array, so ArrayAlignment receives it. Prism exposes the
+        // same values directly through RescueNode::exceptions().
+        let items: Vec<(usize, usize)> = node
+            .exceptions()
+            .iter()
+            .map(|exception| {
+                (
+                    exception.location().start_offset(),
+                    exception.location().end_offset(),
+                )
+            })
+            .collect();
+        if items.len() > 1 {
+            let base_column = match self.style {
+                AAStyle::WithFirstElement => display_col_of(self.ctx, items[0].0),
+                AAStyle::WithFixedIndentation => {
+                    display_indent_of(self.ctx, node.keyword_loc().start_offset())
+                        + self.indentation_width
+                }
+            };
+            self.check_items(&items, base_column);
+        }
+        ruby_prism::visit_rescue_node(self, node);
+    }
+
     fn visit_multi_write_node(&mut self, node: &ruby_prism::MultiWriteNode<'_>) {
         let prev_masgn = self.parent_is_masgn;
         let prev_off = self.parent_offset;
@@ -159,12 +186,16 @@ impl<'a> Visitor<'a> {
             }
         };
 
+        self.check_items(&items, base_column);
+    }
+
+    fn check_items(&mut self, items: &[(usize, usize)], base_column: usize) {
         let msg = match self.style {
             AAStyle::WithFirstElement => ALIGN_MSG,
             AAStyle::WithFixedIndentation => FIXED_MSG,
         };
 
-        for m in each_bad_alignment(self.ctx, &items, base_column) {
+        for m in each_bad_alignment(self.ctx, items, base_column) {
             let off = self.ctx.offense_with_range(
                 self.cop_name,
                 msg,

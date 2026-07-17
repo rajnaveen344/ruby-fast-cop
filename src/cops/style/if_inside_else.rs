@@ -392,6 +392,16 @@ impl<'a> IfInsideElseVisitor<'a> {
         let if_line_start = source[..if_start].rfind('\n').map(|p| p + 1).unwrap_or(0);
         let if_line_indent_str = &source[if_line_start..if_start];
         let if_indent = if_line_indent_str.len() - if_line_indent_str.trim_start().len();
+        let after_else_line = source[else_kw_loc.end_offset()..]
+            .find('\n')
+            .map(|p| else_kw_loc.end_offset() + p + 1)
+            .unwrap_or(else_kw_loc.end_offset());
+        let leading_comments = if after_else_line < if_line_start {
+            let text = &source[after_else_line..if_line_start];
+            text.contains('#').then_some(text)
+        } else {
+            None
+        };
 
         // Extract if-branch body including leading comments.
         // RuboCop inserts body at position of `if` keyword (if_indent spaces).
@@ -436,6 +446,9 @@ impl<'a> IfInsideElseVisitor<'a> {
         };
 
         let mut replacement = format!("elsif {}\n", cond_src);
+        if let Some(comments) = leading_comments {
+            replacement.push_str(comments);
+        }
         if !if_body.is_empty() {
             replacement.push_str(&if_body);
             replacement.push('\n');

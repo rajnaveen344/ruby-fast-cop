@@ -137,7 +137,7 @@ fn main() {
     }
 
     // Load configuration
-    let config = if let Some(ref path) = config_path {
+    let mut config = if let Some(ref path) = config_path {
         match Config::load_from_file(path) {
             Ok(cfg) => cfg,
             Err(e) => {
@@ -161,6 +161,8 @@ fn main() {
             }
         }
     };
+
+    config.set_runtime_except(&except);
 
     // Check for unsupported cops and warn
     if show_warnings {

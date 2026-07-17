@@ -283,9 +283,6 @@ enum BreakKind {
     Newline {
         offset: usize,
     },
-    MultiNewline {
-        offsets: Vec<usize>,
-    },
     BlockBreak {
         start: usize,
         end: usize,
@@ -767,7 +764,18 @@ impl<'a> BreakableRangeFinder<'a> {
 impl Visit<'_> for BreakableRangeFinder<'_> {
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         let start = node.location().start_offset();
-        let end = node.location().end_offset();
+        // Prism stores a literal block as a child of the call, while
+        // parser/rubocop-ast stores the send as the block's child. LineLength
+        // must inspect the call expression without the multiline block body.
+        let end = if let Some(block) = node.block() {
+            if matches!(&block, ruby_prism::Node::BlockNode { .. }) {
+                block.location().start_offset()
+            } else {
+                node.location().end_offset()
+            }
+        } else {
+            node.location().end_offset()
+        };
         let line_idx = self.line_of(start);
         let child_lines = self.call_child_lines(node);
         let breakable = child_lines.len() >= 2;
@@ -812,7 +820,7 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
                         .chain(params.posts().iter())
                         .map(|p| (p.location().start_offset(), p.location().end_offset()))
                         .collect();
-                    if !param_list.is_empty() {
+                    if param_list.len() >= 2 {
                         if let Some(offset) = self.find_break_in_elements(&param_list) {
                             self.register(line_idx, BreakKind::Newline { offset });
                         }
@@ -821,6 +829,28 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
             }
         }
         ruby_prism::visit_def_node(self, node);
+    }
+
+    fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode) {
+        let exceptions: Vec<_> = node.exceptions().iter().collect();
+        if exceptions.len() >= 2 {
+            let elements: Vec<_> = exceptions
+                .iter()
+                .map(|exception| {
+                    (
+                        exception.location().start_offset(),
+                        exception.location().end_offset(),
+                    )
+                })
+                .collect();
+            let start = elements.first().unwrap().0;
+            let end = elements.last().unwrap().1;
+            let line_idx = self.line_of(start);
+            if !self.ranges.contains_key(&line_idx) {
+                self.process_collection_elements(start, end, &elements, None, line_idx);
+            }
+        }
+        ruby_prism::visit_rescue_node(self, node);
     }
 
     fn visit_hash_node(&mut self, node: &ruby_prism::HashNode) {
@@ -948,59 +978,6 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
             );
         }
         ruby_prism::visit_lambda_node(self, node);
-    }
-
-    fn visit_local_variable_write_node(&mut self, node: &ruby_prism::LocalVariableWriteNode) {
-        let start = node.location().start_offset();
-        let end = node.location().end_offset();
-        let line_idx = self.line_of(start);
-
-        if !self.ranges.contains_key(&line_idx) && self.is_single_line(start, end) {
-            let value = node.value();
-            let value_start = value.location().start_offset();
-            let value_end = value.location().end_offset();
-            let value_text = &self.source[value_start..value_end];
-            if value_text.contains(',') {
-                let mut offsets = vec![value_start];
-
-                let mut byte_pos = 0usize;
-                let mut char_pos = 0usize;
-                let mut last_comma_break: Option<usize> = None;
-                let value_bytes = value_text.as_bytes();
-                while byte_pos < value_bytes.len() {
-                    let ch = value_text[byte_pos..].chars().next().unwrap();
-                    let ch_len = ch.len_utf8();
-                    if ch == ',' && byte_pos + 1 < value_bytes.len() {
-                        let ws = value_text[byte_pos + 1..]
-                            .bytes()
-                            .take_while(|&b| b == b' ')
-                            .count();
-                        let break_offset = value_start + byte_pos + 1 + ws;
-                        if char_pos + 1 + ws <= self.max {
-                            last_comma_break = Some(break_offset);
-                        }
-                    }
-                    char_pos += 1;
-                    byte_pos += ch_len;
-                }
-
-                if let Some(comma_break) = last_comma_break {
-                    offsets.push(comma_break);
-                }
-
-                if offsets.len() == 1 {
-                    self.register(
-                        line_idx,
-                        BreakKind::Newline {
-                            offset: value_start,
-                        },
-                    );
-                } else {
-                    self.register(line_idx, BreakKind::MultiNewline { offsets });
-                }
-            }
-        }
-        ruby_prism::visit_local_variable_write_node(self, node);
     }
 }
 
@@ -1569,16 +1546,6 @@ impl LineLength {
         use crate::offense::Edit;
         match br {
             BreakKind::Newline { offset } => Correction::replace(*offset, *offset, "\n"),
-            BreakKind::MultiNewline { offsets } => Correction {
-                edits: offsets
-                    .iter()
-                    .map(|&off| Edit {
-                        start_offset: off,
-                        end_offset: off,
-                        replacement: "\n".to_string(),
-                    })
-                    .collect(),
-            },
             BreakKind::BlockBreak { start, end } => {
                 if start == end {
                     Correction::replace(*start, *end, "\n")

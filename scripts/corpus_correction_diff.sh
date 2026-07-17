@@ -21,6 +21,8 @@ PATHS="$3"
 BUNDLE_GEMFILE="$4"
 MODE="$5"
 COP_SELECTORS="${COP_SELECTORS:-}"
+RUBOCOP_EXTRA_ARGS="${RUBOCOP_EXTRA_ARGS:-}"
+FASTCOP_EXTRA_ARGS="${FASTCOP_EXTRA_ARGS:-}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUBY_BIN="${RUBY_BIN:-$(dirname "$(command -v ruby)")}"
 OUT_DIR="${OUT_DIR:-$REPO_ROOT/scripts/parity_results/correction}"
@@ -37,6 +39,14 @@ esac
 SELECTION_ARGS=()
 if [[ -n "$COP_SELECTORS" ]]; then
   SELECTION_ARGS=(--only "$COP_SELECTORS")
+fi
+RUBOCOP_EXTRA_ARGV=()
+if [[ -n "$RUBOCOP_EXTRA_ARGS" ]]; then
+  read -r -a RUBOCOP_EXTRA_ARGV <<< "$RUBOCOP_EXTRA_ARGS"
+fi
+FASTCOP_EXTRA_ARGV=()
+if [[ -n "$FASTCOP_EXTRA_ARGS" ]]; then
+  read -r -a FASTCOP_EXTRA_ARGV <<< "$FASTCOP_EXTRA_ARGS"
 fi
 
 [[ -d "$CORPUS/.git" || -f "$CORPUS/.git" ]] || {
@@ -111,7 +121,8 @@ set +e
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
     bundle exec rubocop --cache-root "$RUBOCOP_CACHE" --cache false --no-color \
       --format json "$CORRECTION_FLAG" \
-      ${SELECTION_ARGS[@]+"${SELECTION_ARGS[@]}"} "${RUN_PATHS[@]}" \
+      ${SELECTION_ARGS[@]+"${SELECTION_ARGS[@]}"} \
+      ${RUBOCOP_EXTRA_ARGV[@]+"${RUBOCOP_EXTRA_ARGV[@]}"} "${RUN_PATHS[@]}" \
       > "$RUBOCOP_JSON" 2> "$RUBOCOP_ERR"
 )
 RUBOCOP_STATUS=$?
@@ -146,7 +157,8 @@ set +e
   cd "$FASTCOP_TREE"
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
     "$FASTCOP" --no-warnings --format json "$CORRECTION_FLAG" \
-      ${SELECTION_ARGS[@]+"${SELECTION_ARGS[@]}"} "${RUN_PATHS[@]}" \
+      ${SELECTION_ARGS[@]+"${SELECTION_ARGS[@]}"} \
+      ${FASTCOP_EXTRA_ARGV[@]+"${FASTCOP_EXTRA_ARGV[@]}"} "${RUN_PATHS[@]}" \
       > "$FASTCOP_JSON" 2> "$FASTCOP_ERR"
 )
 FASTCOP_STATUS=$?
@@ -179,7 +191,7 @@ for path in "${RUN_PATHS[@]}"; do
 done
 
 RUBOCOP_VERSION="$(
-  cd "$RUBOCOP_TREE"
+  cd "$REPO_ROOT"
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" bundle exec rubocop -V
 )"
 {
@@ -190,6 +202,8 @@ RUBOCOP_VERSION="$(
   echo "target_ruby: $TARGET_RUBY"
   echo "mode: $MODE"
   echo "cop_selectors: ${COP_SELECTORS:-effective config}"
+  echo "rubocop_extra_args: ${RUBOCOP_EXTRA_ARGS:-none}"
+  echo "ruby_fast_cop_extra_args: ${FASTCOP_EXTRA_ARGS:-none}"
   echo "target_ruby_file_count: $TARGET_FILE_COUNT"
   echo "ruby_fast_cop_version: $("$FASTCOP" --version)"
   echo "ruby_fast_cop_git_sha: $(git -C "$REPO_ROOT" rev-parse HEAD)"

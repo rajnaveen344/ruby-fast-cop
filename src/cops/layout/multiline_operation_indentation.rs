@@ -79,7 +79,9 @@ struct OpVisitor<'a> {
 }
 
 impl<'a> OpVisitor<'a> {
-    fn check_operation(&mut self, lhs: &Node, rhs_off: usize, rhs_end: usize) {
+    fn check_operation(&mut self, lhs: &Node, rhs: &Node) {
+        let rhs_off = rhs.location().start_offset();
+        let rhs_end = rhs.location().end_offset();
         // Only check if RHS begins its own line
         if !self.ctx.begins_its_line(rhs_off) {
             return;
@@ -110,7 +112,7 @@ impl<'a> OpVisitor<'a> {
 
             let what = self.operation_description(&kw_ancestor, &assign_ancestor);
             let msg = format!("Align the operands of {} spanning multiple lines.", what);
-            self.offense(rhs_off, rhs_end, &msg, delta);
+            self.offense(rhs, rhs_off, rhs_end, &msg, delta);
         } else {
             let correct_col = if let Some(ref kw) = kw_ancestor {
                 if !kw.is_modifier {
@@ -143,7 +145,7 @@ impl<'a> OpVisitor<'a> {
                     self.indentation_width, used, what,
                 )
             };
-            self.offense(rhs_off, rhs_end, &msg, delta);
+            self.offense(rhs, rhs_off, rhs_end, &msg, delta);
         }
     }
 
@@ -263,7 +265,7 @@ impl<'a> OpVisitor<'a> {
         None
     }
 
-    fn offense(&mut self, rhs_off: usize, rhs_end: usize, msg: &str, delta: isize) {
+    fn offense(&mut self, rhs: &Node, rhs_off: usize, rhs_end: usize, msg: &str, delta: isize) {
         let off = self.ctx.offense_with_range(
             "Layout/MultilineOperationIndentation",
             msg,
@@ -274,11 +276,53 @@ impl<'a> OpVisitor<'a> {
         let ls = self.ctx.line_start(rhs_off);
         let cur = rhs_off - ls;
         let new = (cur as isize + delta).max(0) as usize;
-        let edits = vec![Edit {
+        let mut edits = vec![Edit {
             start_offset: ls,
             end_offset: rhs_off,
             replacement: " ".repeat(new),
         }];
+
+        // RuboCop passes the complete RHS node to AlignmentCorrector, which
+        // shifts every source line in that expression. Moving only the first
+        // line leaves nested operands at their old alignment after parentheses
+        // or an outer logical operation is corrected.
+        let mut string_ranges = Vec::new();
+        crate::ast::walk(rhs, |node, _ancestors| match node {
+            Node::StringNode { .. }
+            | Node::InterpolatedStringNode { .. }
+            | Node::XStringNode { .. }
+            | Node::InterpolatedXStringNode { .. } => {
+                let loc = node.location();
+                string_ranges.push((loc.start_offset(), loc.end_offset()));
+            }
+            _ => {}
+        });
+        let bytes = self.ctx.bytes();
+        let mut line_start = self.ctx.source[rhs_off..]
+            .find('\n')
+            .map(|p| rhs_off + p + 1)
+            .unwrap_or(rhs_end);
+        while line_start < rhs_end {
+            let mut ws_end = line_start;
+            while ws_end < rhs_end && matches!(bytes[ws_end], b' ' | b'\t') {
+                ws_end += 1;
+            }
+            if !string_ranges
+                .iter()
+                .any(|&(start, end)| start <= ws_end && ws_end < end)
+            {
+                let shifted = ((ws_end - line_start) as isize + delta).max(0) as usize;
+                edits.push(Edit {
+                    start_offset: line_start,
+                    end_offset: ws_end,
+                    replacement: " ".repeat(shifted),
+                });
+            }
+            line_start = self.ctx.source[ws_end..]
+                .find('\n')
+                .map(|p| ws_end + p + 1)
+                .unwrap_or(rhs_end);
+        }
         self.offenses
             .push(off.with_correction(Correction { edits }));
     }
@@ -328,9 +372,7 @@ impl<'a> OpVisitor<'a> {
             None => return,
         };
 
-        let rhs_off = rhs.location().start_offset();
-        let rhs_end = rhs.location().end_offset();
-        self.check_operation(&receiver, rhs_off, rhs_end);
+        self.check_operation(&receiver, &rhs);
     }
 
     /// Visit a call node's arguments with appropriate ancestor context.
@@ -467,21 +509,13 @@ fn is_modifier_form(ctx: &CheckContext, kw_off: usize) -> bool {
 impl<'a> Visit<'_> for OpVisitor<'a> {
     fn visit_and_node(&mut self, node: &ruby_prism::AndNode) {
         let rhs = node.right();
-        self.check_operation(
-            &node.left(),
-            rhs.location().start_offset(),
-            rhs.location().end_offset(),
-        );
+        self.check_operation(&node.left(), &rhs);
         ruby_prism::visit_and_node(self, node);
     }
 
     fn visit_or_node(&mut self, node: &ruby_prism::OrNode) {
         let rhs = node.right();
-        self.check_operation(
-            &node.left(),
-            rhs.location().start_offset(),
-            rhs.location().end_offset(),
-        );
+        self.check_operation(&node.left(), &rhs);
         ruby_prism::visit_or_node(self, node);
     }
 

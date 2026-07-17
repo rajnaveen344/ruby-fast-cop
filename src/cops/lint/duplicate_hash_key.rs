@@ -3,6 +3,7 @@
 //! Ported from https://github.com/rubocop/rubocop/blob/master/lib/rubocop/cop/lint/duplicate_hash_key.rb
 
 use crate::cops::{CheckContext, Cop};
+use crate::helpers::literal::is_recursive_basic_literal;
 use crate::offense::{Offense, Severity};
 use ruby_prism::Node;
 
@@ -83,119 +84,6 @@ fn check_elements_for_duplicates(elements: Vec<Node>, ctx: &CheckContext) -> Vec
         }
     }
     offenses
-}
-
-/// Mirror RuboCop's `recursive_basic_literal?` — treats nodes as literal when
-/// they recursively evaluate to a constant expression (literals, arrays/hashes
-/// of literals, operator calls on literals, etc.).
-fn is_recursive_basic_literal(node: &Node) -> bool {
-    match node {
-        Node::NilNode { .. }
-        | Node::TrueNode { .. }
-        | Node::FalseNode { .. }
-        | Node::IntegerNode { .. }
-        | Node::FloatNode { .. }
-        | Node::RationalNode { .. }
-        | Node::ImaginaryNode { .. }
-        | Node::SymbolNode { .. }
-        | Node::SourceFileNode { .. }
-        | Node::SourceLineNode { .. }
-        | Node::SourceEncodingNode { .. } => true,
-
-        Node::StringNode { .. } => true,
-        Node::RegularExpressionNode { .. } => true,
-
-        Node::InterpolatedStringNode { .. } => node
-            .as_interpolated_string_node()
-            .unwrap()
-            .parts()
-            .iter()
-            .all(|p| is_recursive_basic_literal(&p)),
-        Node::InterpolatedSymbolNode { .. } => node
-            .as_interpolated_symbol_node()
-            .unwrap()
-            .parts()
-            .iter()
-            .all(|p| is_recursive_basic_literal(&p)),
-        Node::InterpolatedRegularExpressionNode { .. } => node
-            .as_interpolated_regular_expression_node()
-            .unwrap()
-            .parts()
-            .iter()
-            .all(|p| is_recursive_basic_literal(&p)),
-        Node::EmbeddedStatementsNode { .. } => {
-            let esn = node.as_embedded_statements_node().unwrap();
-            match esn.statements() {
-                Some(stmts) => stmts.body().iter().all(|s| is_recursive_basic_literal(&s)),
-                None => true,
-            }
-        }
-        Node::StatementsNode { .. } => node
-            .as_statements_node()
-            .unwrap()
-            .body()
-            .iter()
-            .all(|s| is_recursive_basic_literal(&s)),
-
-        Node::ArrayNode { .. } => node
-            .as_array_node()
-            .unwrap()
-            .elements()
-            .iter()
-            .all(|e| is_recursive_basic_literal(&e)),
-        Node::HashNode { .. } => node.as_hash_node().unwrap().elements().iter().all(|e| {
-            if let Some(a) = e.as_assoc_node() {
-                is_recursive_basic_literal(&a.key()) && is_recursive_basic_literal(&a.value())
-            } else {
-                false
-            }
-        }),
-        Node::RangeNode { .. } => {
-            let r = node.as_range_node().unwrap();
-            r.left().as_ref().map_or(true, is_recursive_basic_literal)
-                && r.right().as_ref().map_or(true, is_recursive_basic_literal)
-        }
-
-        Node::AndNode { .. } => {
-            let a = node.as_and_node().unwrap();
-            is_recursive_basic_literal(&a.left()) && is_recursive_basic_literal(&a.right())
-        }
-        Node::OrNode { .. } => {
-            let o = node.as_or_node().unwrap();
-            is_recursive_basic_literal(&o.left()) && is_recursive_basic_literal(&o.right())
-        }
-
-        Node::CallNode { .. } => {
-            // Method call is literal iff receiver literal AND all args literal.
-            let call = node.as_call_node().unwrap();
-            let recv_ok = match call.receiver() {
-                Some(r) => is_recursive_basic_literal(&r),
-                None => false,
-            };
-            if !recv_ok {
-                return false;
-            }
-            match call.arguments() {
-                Some(args) => args
-                    .arguments()
-                    .iter()
-                    .all(|a| is_recursive_basic_literal(&a)),
-                None => true,
-            }
-        }
-
-        Node::ParenthesesNode { .. } => {
-            let p = node.as_parentheses_node().unwrap();
-            match p.body() {
-                Some(b) => is_recursive_basic_literal(&b),
-                None => true,
-            }
-        }
-
-        Node::ConstantReadNode { .. } | Node::ConstantPathNode { .. } => true,
-
-        _ => false,
-    }
 }
 
 fn is_constant_ref(node: &Node) -> bool {

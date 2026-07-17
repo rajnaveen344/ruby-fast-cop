@@ -21,6 +21,10 @@ source = '''
 begin
   end
 '''
+corrected = '''
+begin
+end
+'''
 
 [[tests.offenses]]
 line = 2
@@ -62,6 +66,10 @@ source = '''
 begin
   end
 '''
+corrected = '''
+begin
+end
+'''
 
 [[tests.offenses]]
 line = 2
@@ -79,12 +87,34 @@ source = '''
 var << begin
        end
 '''
+corrected = '''
+var << begin
+end
+'''
 
 [[tests.offenses]]
 line = 2
 column_start = 7
 column_end = 10
 message = "`end` at 2, 7 is not aligned with `var << begin` at 1, 0."
+
+[tests.config]
+EnforcedStyleAlignWith = "start_of_line"
+SupportedStylesAlignWith = ["start_of_line", "begin"]
+
+[[tests]]
+name = "forem_moves_a_same_line_end_to_its_aligned_line"
+source = '''
+begin
+rescue; end
+'''
+corrected = "begin\nrescue; \nend\n"
+
+[[tests.offenses]]
+line = 2
+column_start = 8
+column_end = 11
+message = "`end` at 2, 8 is not aligned with `begin` at 1, 0."
 
 [tests.config]
 EnforcedStyleAlignWith = "start_of_line"

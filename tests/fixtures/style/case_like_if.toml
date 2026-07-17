@@ -660,3 +660,34 @@ offenses = []
 
 [tests.config]
 MinBranchesCount = 3
+
+[[tests]]
+name = "preserves_inline_comments_on_branch_bodies_during_correction"
+source = '''
+if error == "a"
+  expected = true
+elsif error == "b"
+  expected = true # remote provider failure
+elsif error == "c"
+  expected = false
+end
+'''
+corrected = '''
+case error
+when "a"
+  expected = true
+when "b"
+  expected = true # remote provider failure
+when "c"
+  expected = false
+end
+'''
+
+[[tests.offenses]]
+line = 1
+column_start = 0
+column_end = 15
+message = "Convert `if-elsif` to `case-when`."
+
+[tests.config]
+MinBranchesCount = 3
