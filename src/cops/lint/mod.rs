@@ -246,6 +246,7 @@ pub use struct_new_override::StructNewOverride;
 pub use suppressed_exception::SuppressedException;
 pub use symbol_conversion::SymbolConversion;
 pub use syntax::Syntax;
+pub(crate) use syntax::parse_error_offenses;
 pub use to_json::ToJSON;
 pub use top_level_return_with_argument::TopLevelReturnWithArgument;
 pub use trailing_comma_in_attribute_declaration::TrailingCommaInAttributeDeclaration;

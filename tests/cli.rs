@@ -72,6 +72,12 @@ fn cli_failures_exit_two() {
     assert_eq!(unknown.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("Unknown option"));
 
+    let no_syntax = run(&["--except", "Lint/Syntax"]);
+    assert_eq!(no_syntax.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&no_syntax.stderr).contains("Syntax checking cannot be turned off")
+    );
+
     let missing = run(&["/definitely/missing/ruby-fast-cop.rb"]);
     assert_eq!(missing.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&missing.stderr).contains("No such file or directory"));
@@ -94,6 +100,139 @@ fn cli_failures_exit_two() {
     ]);
     assert_eq!(unreadable.status.code(), Some(2));
     assert_eq!(fs::read(&invalid_source).unwrap(), original);
+}
+
+#[test]
+fn syntax_diagnostic_recovery_matches_rubocop_goldens() {
+    let cases = [
+        (
+            "missing-end.rb",
+            "def x\n  1\n",
+            vec![
+                (
+                    "expected an `end` to close the `def` statement",
+                    (1, 1, 1, 3),
+                ),
+                (
+                    "unexpected end-of-input, assuming it is closing the parent top level context",
+                    (2, 4, 3, 1),
+                ),
+            ],
+        ),
+        (
+            "open-array.rb",
+            "x = [1,\n",
+            vec![
+                ("expected an expression for the array element", (1, 7, 1, 7)),
+                (
+                    "unexpected end-of-input, assuming it is closing the parent top level context",
+                    (1, 8, 2, 1),
+                ),
+            ],
+        ),
+        (
+            "bad-close.rb",
+            "foo]\n",
+            vec![("unexpected ']', expecting end-of-input", (1, 4, 1, 4))],
+        ),
+        (
+            "unterminated-string.rb",
+            "x = \"abc\n",
+            vec![("unterminated string meets end of file", (1, 9, 1, 8))],
+        ),
+    ];
+
+    for (filename, source_text, expected) in cases {
+        let temp = TempDir::new(filename);
+        let config = temp.write(
+            ".rubocop.yml",
+            "AllCops:\n  NewCops: enable\n  TargetRubyVersion: 3.3\n",
+        );
+        let source = temp.write(filename, source_text);
+        let output = run_json(&config, "Style/RedundantReturn", None, &[&source]);
+        assert_eq!(output.status.code(), Some(1), "{filename}");
+
+        let output_json = json(&output);
+        let offenses = output_json["files"][0]["offenses"].as_sequence().unwrap();
+        assert_eq!(offenses.len(), expected.len(), "{filename}");
+        for (offense, (message, (start_line, start_column, last_line, last_column))) in
+            offenses.iter().zip(expected)
+        {
+            assert_eq!(offense["cop_name"], "Lint/Syntax", "{filename}");
+            assert_eq!(offense["severity"], "fatal", "{filename}");
+            assert_eq!(
+                offense["message"].as_str().unwrap().lines().next().unwrap(),
+                message,
+                "{filename}"
+            );
+            assert_eq!(offense["location"]["start_line"], start_line, "{filename}");
+            assert_eq!(
+                offense["location"]["start_column"], start_column,
+                "{filename}"
+            );
+            assert_eq!(offense["location"]["last_line"], last_line, "{filename}");
+            assert_eq!(
+                offense["location"]["last_column"], last_column,
+                "{filename}"
+            );
+        }
+    }
+}
+
+#[test]
+fn prism_semantic_context_diagnostics_do_not_become_syntax_offenses() {
+    let temp = TempDir::new("template-yield");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  NewCops: enable\n  TargetRubyVersion: 3.2\n",
+    );
+    let source = temp.write("feed.builder", "xml.feed do\n  xml << yield\nend\n");
+
+    let output = run_json(&config, "Lint/Syntax", None, &[&source]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(
+        json(&output)["files"][0]["offenses"]
+            .as_sequence()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn ruby_syntax_errors_are_fatal_offenses_not_tool_failures() {
+    let temp = TempDir::new("syntax-error");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  NewCops: enable\n  TargetRubyVersion: 3.3\n",
+    );
+    let original = "def broken(\n";
+    let source = temp.write("broken.rb", original);
+
+    // RuboCop reports parser diagnostics regardless of the selected regular cop.
+    let output = run_json(&config, "Style/RedundantReturn", Some("-A"), &[&source]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    assert_eq!(fs::read_to_string(&source).unwrap(), original);
+
+    let output_json = json(&output);
+    let offenses = output_json["files"][0]["offenses"].as_sequence().unwrap();
+    assert_eq!(offenses.len(), 2);
+    assert_eq!(offenses[0]["cop_name"], "Lint/Syntax");
+    assert_eq!(offenses[0]["severity"], "fatal");
+    assert_eq!(
+        offenses[0]["message"],
+        "expected an `end` to close the `def` statement\n(Using Ruby 3.3 parser; configure using `TargetRubyVersion` parameter, under `AllCops`)"
+    );
+    assert_eq!(offenses[0]["location"]["start_line"], 1);
+    assert_eq!(offenses[0]["location"]["start_column"], 1);
+    assert_eq!(offenses[0]["location"]["last_column"], 3);
+    assert_eq!(
+        offenses[1]["message"],
+        "unexpected end-of-input; expected a `)` to close the parameters\n(Using Ruby 3.3 parser; configure using `TargetRubyVersion` parameter, under `AllCops`)"
+    );
+    assert_eq!(offenses[1]["location"]["start_column"], 12);
+    assert_eq!(offenses[1]["location"]["last_line"], 2);
+    assert_eq!(offenses[1]["location"]["last_column"], 1);
 }
 
 #[test]

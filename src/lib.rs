@@ -205,21 +205,20 @@ pub fn check_and_correct_file_with_cops_report(
     let source = std::fs::read_to_string(path)?;
     let filename = path.to_string_lossy();
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
+    let initial_result = parse(source.as_bytes());
 
     if mode == AutocorrectMode::None {
-        // Non-autocorrect path: single parse + lint (unchanged)
-        let result = parse(source.as_bytes());
-        let offenses = run_cops_for_file(
+        let initial_offenses = run_cops_for_file(
             config,
             cops,
-            &result,
+            &initial_result,
             &source,
             &filename,
             target_ruby_version,
             Some(path),
         );
         return Ok(FileCorrectionReport {
-            reported_offenses: offenses
+            reported_offenses: initial_offenses
                 .iter()
                 .cloned()
                 .map(|offense| ReportedOffense {
@@ -227,7 +226,36 @@ pub fn check_and_correct_file_with_cops_report(
                     corrected: false,
                 })
                 .collect(),
-            remaining_offenses: offenses,
+            remaining_offenses: initial_offenses,
+            total_applied: 0,
+        });
+    }
+
+    // RuboCop never runs corrections against a parser recovery AST.
+    let mut syntax_offenses =
+        cops::lint::parse_error_offenses(&initial_result, &source, &filename, target_ruby_version);
+    if syntax_offenses.is_empty() {
+        let syntax_cops: Vec<Box<dyn cops::Cop>> = vec![Box::new(cops::lint::Syntax::new())];
+        syntax_offenses = cops::run_cops_full(
+            &syntax_cops,
+            &initial_result,
+            &source,
+            &filename,
+            target_ruby_version,
+            Some(path),
+        );
+    }
+    if !syntax_offenses.is_empty() {
+        return Ok(FileCorrectionReport {
+            reported_offenses: syntax_offenses
+                .iter()
+                .cloned()
+                .map(|offense| ReportedOffense {
+                    offense,
+                    corrected: false,
+                })
+                .collect(),
+            remaining_offenses: syntax_offenses,
             total_applied: 0,
         });
     }
@@ -612,6 +640,12 @@ fn run_cops_for_file<'a>(
     target_ruby_version: f64,
     file_path: Option<&'a Path>,
 ) -> Vec<Offense> {
+    let syntax_errors =
+        cops::lint::parse_error_offenses(result, source, filename, target_ruby_version);
+    if !syntax_errors.is_empty() {
+        return syntax_errors;
+    }
+
     let has_redundant = cops
         .iter()
         .any(|cop| cop.name() == "Lint/RedundantCopDisableDirective");

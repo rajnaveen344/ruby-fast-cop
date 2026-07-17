@@ -66,7 +66,7 @@ Original goal baseline, updated as gates close:
 - [ ] Runtime is serial; architecture documentation incorrectly claims Rayon parallelism.
 - [ ] Lint-result cache is absent even though `AllCops/UseCache` is parsed.
 - [x] `-a` and `-A` use distinct safe/all correction paths.
-- [ ] File read/parse/correction errors can be printed without forcing abnormal exit status 2.
+- [x] Bad CLI/config/path/UTF-8 input forces exit 2; Ruby parser diagnostics are fatal `Lint/Syntax` offenses with exit 1, and correction never runs on the recovery AST.
 - [x] JSON matches RuboCop’s public machine schema for the covered contract.
 - [ ] Executable custom cops, plugin cops, and custom formatters are not executed.
 
@@ -616,6 +616,21 @@ Correction parity: 11,256 corrections validated; no correction output changed in
 Benchmark delta: Not measured; no performance claim for this correctness tranche.
 Known residual: two additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
 Commit: Recorded by the enclosing Mastodon exact-parity commit.
+```
+
+### Mandatory Ruby syntax diagnostics and exit boundary
+
+```text
+Scope: Execution-order item 1, P0.3 syntax-vs-tool failures and correction safety.
+Behavior changed: Prism parse failures become mandatory fatal Lint/Syntax offenses even when --only selects another cop; malformed Ruby exits 1, --except Lint/Syntax exits 2, and -a/-A never edit a parser recovery AST. Prism recovery-only diagnostics and ranges are normalized to RuboCop 1.85 parser output. The gate lives at file lint/correction boundaries so low-level imported cop-spec fragments remain testable.
+RuboCop reference/version: RuboCop 1.85.0 with parser 3.3 and ruby-prism 1.9.0 diagnostics; differential goldens cover missing end, open call/array, unmatched closer/hash tokens, bare instance-variable marker, and unterminated string.
+Tests added: CLI tool-failure coverage extended for disabling Lint/Syntax; mandatory syntax/autocorrect, four-case recovery-diagnostic golden, and top-level template-yield semantic-context regressions.
+Fixture result: cargo test --test tester => all 28,262 non-pending fixture/regression cases passed; 3 upstream-pending skipped. cargo test --test cli => 12/12 passed.
+Corpus FP/FN: Full release crash sweep, including heavy GitLab, passed all eight pinned targets. Exact differentials remain clean: Sidekiq 2,632 matched / 0 FN / 0 FP; GitLab 0 FN / 0 FP. GitLab's real Builder template proved top-level yield must remain accepted.
+Correction parity: 11,256 prior correction cases retained; malformed-source test proves zero file mutation.
+Benchmark delta: Not measured; syntax-error paths are exceptional, and valid-source traversal remains single-pass.
+Known residual: target-version syntax emulation beyond existing Ruby 3.1 hash omission remains incomplete; invalid encoding/BOM/CRLF/huge-file matrix and internal/cop panic containment remain open.
+Commit: Recorded by the enclosing syntax/error-boundary commit.
 ```
 
 ## RuboCop compatibility references

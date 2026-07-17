@@ -124,6 +124,12 @@ fn main() {
     if only.is_some() && !except.is_empty() {
         cli_error("Error: --only and --except cannot be combined");
     }
+    if except
+        .iter()
+        .any(|selector| selector == "Lint/Syntax" || selector == "Syntax")
+    {
+        cli_error("Error: Syntax checking cannot be turned off.");
+    }
 
     // Default path if none specified
     if paths.is_empty() {
