@@ -118,7 +118,7 @@ panic/crash count: 0
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files) and Sinatra (7 files) are byte/mode exact in both modes; remaining corpora stay open.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7 files), and Jekyll (89 files) are byte/mode exact in both modes; remaining corpora stay open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -722,6 +722,19 @@ Corpus FP/FN: Detection gate remains 49 matched, 0 FN, 0 FP.
 Benchmark delta: Not measured.
 Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
 Commit: Recorded by the enclosing Sinatra autocorrect parity commit.
+```
+
+### Jekyll safe/all autocorrect no-op parity
+
+```text
+Scope: P0.2 old-version/config correction gate, pinned Jekyll 7697d249793d6c48c66a7293310a718aec01f660 lib.
+RuboCop reference/version: Declared RuboCop 1.57.2 contract, analyzing as Ruby 2.7, with project plugins/defaults.
+Fixture result: Existing 11,256 correction fixture gate retained by the preceding code tranche.
+Correction parity: Safe and all modes => 89 Ruby files byte-identical with identical modes; both tools changed zero files.
+Corpus FP/FN: Existing effective-config detection gate remains 0 FN / 0 FP.
+Benchmark delta: Not measured.
+Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
+Commit: Documentation-only acceptance record.
 ```
 
 ## RuboCop compatibility references
