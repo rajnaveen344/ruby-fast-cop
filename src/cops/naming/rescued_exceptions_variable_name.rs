@@ -189,6 +189,8 @@ struct RescuedVarVisitor<'a> {
     offenses: Vec<Offense>,
     /// True when we are inside the BODY of a rescue (for nested rescue detection)
     inside_rescue_body: bool,
+    inside_explicit_begin: bool,
+    pending_explicit_rescues: Vec<(usize, String, String)>,
 }
 
 impl<'a> RescuedVarVisitor<'a> {
@@ -249,111 +251,56 @@ impl<'a> RescuedVarVisitor<'a> {
             edits.extend(body_edits);
         }
 
-        // Rename in siblings after the rescue (the `kwbegin` right siblings pattern)
-        // This handles variables referenced after the begin/end block
-        // We scan siblings of the rescue's parent begin node
-        // For simplicity: scan from the end of this rescue's body to the end of the
-        // parent begin node for reads of the old variable.
-        // The rescue's node ends at node.location().end_offset().
-        // We need to find where the outer scope continues after the entire begin..end.
-        // RuboCop does: kwbegin_node.right_siblings.each { correct_node }
-        // This is tricky without parent tracking. For now, we skip post-rescue sibling renaming.
-        // The correction tests that need post-rescue renaming:
-        // - "when_the_variable_is_referenced_after_rescue_statement_handles_it" — foo(e1) after end
-
-        // To handle the post-rescue case, we scan source from the rescue's end
-        // We look for the parent begin node's end and scan any siblings after it.
-        // Approximation: scan from rescue body end to end of source for this variable.
-        // But we must stop at subsequent rescue clauses.
-        let subsequent_start = node
-            .subsequent()
-            .map(|s| s.location().start_offset())
-            .unwrap_or(usize::MAX);
-
-        let body_end = node
-            .statements()
-            .map(|s| s.location().end_offset())
-            .unwrap_or(node.location().end_offset());
-
-        // Post-rescue reads: from body_end to source end, stopping before subsequent rescue
-        // Use the same AST-based approach but with a simpler source scan for post-rescue refs
-        // since we don't have parent tracking.
-        // For now, use source scanning for post-rescue references.
-        let post_edits = collect_post_rescue_renames(
-            self.ctx.source,
-            &actual_name,
-            &expected,
-            body_end,
-            subsequent_start,
-        );
-        edits.extend(post_edits);
-
         // Sort edits descending by offset (for correct application order)
         edits.sort_by(|a, b| b.start_offset.cmp(&a.start_offset));
         edits.dedup_by_key(|e| e.start_offset);
 
         let correction = Correction { edits };
         self.offenses.push(offense.with_correction(correction));
+        if self.inside_explicit_begin {
+            self.pending_explicit_rescues
+                .push((self.offenses.len() - 1, actual_name, expected));
+        }
     }
 }
 
-/// Source-level scan for post-rescue references of `old_name`.
-/// Scans from `from` to `min(to, subsequent_start)` and collects word-boundary occurrences.
-fn collect_post_rescue_renames(
-    source: &str,
-    old_name: &str,
-    new_name: &str,
-    from: usize,
-    stop_before: usize,
-) -> Vec<Edit> {
-    let end = stop_before.min(source.len());
-    if from >= end {
-        return vec![];
-    }
-    let src = &source[from..end];
-    let name_bytes = old_name.as_bytes();
-    let src_bytes = src.as_bytes();
-    let mut edits = Vec::new();
-    let mut i = 0;
-    while i + name_bytes.len() <= src_bytes.len() {
-        if &src_bytes[i..i + name_bytes.len()] == name_bytes {
-            let before_ok = i == 0 || !is_ident_char(src_bytes[i - 1]);
-            let after_pos = i + name_bytes.len();
-            let after_ok = after_pos >= src_bytes.len() || !is_ident_char(src_bytes[after_pos]);
-            if before_ok && after_ok {
-                // Skip if it looks like a write LHS (`name =` not `==`)
-                let rest = &src_bytes[after_pos..];
-                let j = rest
-                    .iter()
-                    .position(|&b| b != b' ' && b != b'\t')
-                    .unwrap_or(rest.len());
-                let is_write = j < rest.len()
-                    && rest[j] == b'='
-                    && (j + 1 >= rest.len() || rest[j + 1] != b'=');
-                if !is_write {
-                    let abs_start = from + i;
-                    let abs_end = abs_start + name_bytes.len();
-                    edits.push(Edit {
-                        start_offset: abs_start,
-                        end_offset: abs_end,
-                        replacement: new_name.to_string(),
-                    });
+impl<'a> Visit<'a> for RescuedVarVisitor<'a> {
+    fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode<'a>) {
+        let children: Vec<Node<'a>> = node.body().iter().collect();
+        for (index, child) in children.iter().enumerate() {
+            let explicit_begin = child
+                .as_begin_node()
+                .is_some_and(|begin| begin.begin_keyword_loc().is_some());
+            let previous = self.inside_explicit_begin;
+            let pending_start = self.pending_explicit_rescues.len();
+            self.inside_explicit_begin = explicit_begin;
+            self.visit(child);
+            self.inside_explicit_begin = previous;
+
+            if explicit_begin {
+                let pending: Vec<_> = self.pending_explicit_rescues[pending_start..].to_vec();
+                for (offense_index, old_name, new_name) in pending {
+                    let Some(correction) = self.offenses[offense_index].correction.as_mut() else {
+                        continue;
+                    };
+                    for sibling in &children[index + 1..] {
+                        correction.edits.extend(build_body_edits(
+                            self.ctx.source,
+                            sibling,
+                            &old_name,
+                            &new_name,
+                        ));
+                    }
+                    correction
+                        .edits
+                        .sort_by(|a, b| b.start_offset.cmp(&a.start_offset));
+                    correction.edits.dedup_by_key(|edit| edit.start_offset);
                 }
-                i += name_bytes.len();
-                continue;
             }
         }
-        i += 1;
     }
-    edits
-}
 
-fn is_ident_char(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_'
-}
-
-impl Visit<'_> for RescuedVarVisitor<'_> {
-    fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode) {
+    fn visit_rescue_node(&mut self, node: &ruby_prism::RescueNode<'a>) {
         self.check_rescue(node);
 
         // Visit rescue body with inside_rescue_body = true (to skip nested rescues)
@@ -387,6 +334,8 @@ impl Cop for RescuedExceptionsVariableName {
             cop: self,
             offenses: Vec::new(),
             inside_rescue_body: false,
+            inside_explicit_begin: false,
+            pending_explicit_rescues: Vec::new(),
         };
         visitor.visit_program_node(node);
         visitor.offenses

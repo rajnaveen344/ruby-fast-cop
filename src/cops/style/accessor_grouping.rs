@@ -20,11 +20,22 @@ pub enum EnforcedStyle {
 
 pub struct AccessorGrouping {
     style: EnforcedStyle,
+    collapse_preceding_section_gap: bool,
 }
 
 impl AccessorGrouping {
     pub fn new(style: EnforcedStyle) -> Self {
-        Self { style }
+        Self {
+            style,
+            collapse_preceding_section_gap: false,
+        }
+    }
+
+    pub fn with_real_config(style: EnforcedStyle, collapse_preceding_section_gap: bool) -> Self {
+        Self {
+            style,
+            collapse_preceding_section_gap,
+        }
     }
 }
 
@@ -61,18 +72,8 @@ struct AccessorGroupingVisitor<'a> {
 }
 
 impl<'a> AccessorGroupingVisitor<'a> {
-    fn node_src(&self, node: &Node) -> &str {
-        let s = node.location().start_offset();
-        let e = node.location().end_offset();
-        &self.ctx.source[s..e]
-    }
-
     fn is_accessor_method(name: &[u8]) -> bool {
         ACCESSOR_METHODS.contains(&name)
-    }
-
-    fn get_call_method_name<'b>(node: &'b Node) -> Option<&'b [u8]> {
-        node.as_call_node().map(|c| c.name().as_slice())
     }
 
     fn is_comment_line(&self, line_idx: usize) -> bool {
@@ -202,26 +203,6 @@ impl<'a> AccessorGroupingVisitor<'a> {
         start_line > end_line + 1
     }
 
-    fn is_constant_between(&self, siblings: &[Node], from_idx: usize, to_idx: usize) -> bool {
-        for i in (from_idx + 1)..to_idx {
-            if matches!(
-                siblings[i],
-                Node::ConstantWriteNode { .. } | Node::ConstantPathWriteNode { .. }
-            ) {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn is_accessor_call(node: &Node) -> bool {
-        if let Some(call) = node.as_call_node() {
-            Self::is_accessor_method(call.name().as_slice())
-        } else {
-            false
-        }
-    }
-
     fn accessor_call_method_name(node: &Node) -> Option<Vec<u8>> {
         let call = node.as_call_node()?;
         let name = call.name().as_slice();
@@ -263,23 +244,6 @@ impl<'a> AccessorGroupingVisitor<'a> {
             }
         }
         indent
-    }
-
-    /// Returns the range covering the whole line including trailing newline
-    fn whole_line_range(source: &str, node_start: usize, node_end: usize) -> (usize, usize) {
-        let bytes = source.as_bytes();
-        let mut line_start = node_start;
-        while line_start > 0 && bytes[line_start - 1] != b'\n' {
-            line_start -= 1;
-        }
-        let mut line_end = node_end;
-        while line_end < bytes.len() && bytes[line_end] != b'\n' {
-            line_end += 1;
-        }
-        if line_end < bytes.len() && bytes[line_end] == b'\n' {
-            line_end += 1;
-        }
-        (line_start, line_end)
     }
 
     /// Returns range covering the whole line plus any preceding blank lines
@@ -480,6 +444,27 @@ impl<'a> AccessorGroupingVisitor<'a> {
             } else {
                 node_end
             };
+            let follows_module_inclusion = idx > 0
+                && stmts[idx - 1].as_call_node().is_some_and(|call| {
+                    matches!(call.name().as_slice(), b"include" | b"prepend" | b"extend")
+                })
+                && (idx < 2
+                    || !stmts[idx - 2].as_call_node().is_some_and(|call| {
+                        matches!(call.name().as_slice(), b"include" | b"prepend" | b"extend")
+                    }));
+            if self.cop.collapse_preceding_section_gap && follows_module_inclusion {
+                let (expanded_start, _) =
+                    Self::whole_line_with_preceding_blank(source, node_start, node_end);
+                let line_start = source[..node_start].rfind('\n').map_or(0, |pos| pos + 1);
+                if expanded_start < line_start {
+                    let indent = Self::get_indent_of(source, node_start);
+                    return Some(Correction::replace(
+                        expanded_start,
+                        replace_end,
+                        format!("{indent}{replacement}"),
+                    ));
+                }
+            }
             return Some(Correction::replace(node_start, replace_end, replacement));
         }
 
@@ -911,5 +896,5 @@ crate::register_cop!("Style/AccessorGrouping", |cfg| {
         "separated" => EnforcedStyle::Separated,
         _ => EnforcedStyle::Grouped,
     };
-    Some(Box::new(AccessorGrouping::new(style)))
+    Some(Box::new(AccessorGrouping::with_real_config(style, true)))
 });

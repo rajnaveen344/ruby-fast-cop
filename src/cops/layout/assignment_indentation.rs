@@ -173,6 +173,23 @@ fn char_display_width(ch: char) -> u32 {
 }
 
 impl<'a> Visit<'a> for Visitor<'a> {
+    fn visit_call_node(&mut self, node: &ruby_prism::CallNode<'a>) {
+        if node.is_attribute_write() {
+            if let Some(arguments) = node.arguments() {
+                if let Some(rhs) = arguments.arguments().iter().last() {
+                    let rhs_offset = rhs.location().start_offset();
+                    let node_start = node.location().start_offset();
+                    if let Some(relative) = self.ctx.source[node_start..rhs_offset].rfind('=') {
+                        let operator_offset = node_start + relative;
+                        let base_col = display_col_at_offset(self.ctx.source, node_start);
+                        self.check_assignment(operator_offset, rhs_offset, base_col);
+                    }
+                }
+            }
+        }
+        ruby_prism::visit_call_node(self, node);
+    }
+
     fn visit_local_variable_write_node(&mut self, node: &ruby_prism::LocalVariableWriteNode<'a>) {
         let source = self.ctx.source;
         let op_loc = node.operator_loc();

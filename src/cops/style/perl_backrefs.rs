@@ -47,44 +47,6 @@ impl PerlBackrefs {
         };
         format!("{}.last_match({})", prefix, n)
     }
-
-    /// Check if source has a local `class Regexp` or `module Regexp` definition.
-    fn has_local_regexp(source: &str) -> bool {
-        // Simple heuristic: scan for `class Regexp` not at top level
-        let result = ruby_prism::parse(source.as_bytes());
-        let mut checker = RegexpScopeChecker {
-            depth: 0,
-            found: false,
-        };
-        ruby_prism::visit_program_node(&mut checker, &result.node().as_program_node().unwrap());
-        checker.found
-    }
-}
-
-struct RegexpScopeChecker {
-    depth: usize,
-    found: bool,
-}
-
-impl Visit<'_> for RegexpScopeChecker {
-    fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
-        if self.depth > 0 {
-            // Check if class name is Regexp
-            let name_src = node.name().as_slice();
-            if name_src == b"Regexp" {
-                self.found = true;
-            }
-        }
-        self.depth += 1;
-        ruby_prism::visit_class_node(self, node);
-        self.depth -= 1;
-    }
-
-    fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
-        self.depth += 1;
-        ruby_prism::visit_module_node(self, node);
-        self.depth -= 1;
-    }
 }
 
 impl Cop for PerlBackrefs {
@@ -97,13 +59,12 @@ impl Cop for PerlBackrefs {
     }
 
     fn check_program(&self, _node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        let has_regexp_scope = Self::has_local_regexp(ctx.source);
         let result = ruby_prism::parse(ctx.source.as_bytes());
         let mut visitor = PerlBackrefsVisitor {
             cop: self,
             ctx,
             offenses: Vec::new(),
-            has_regexp_scope,
+            scope_depth: 0,
             inside_embedded_var: false,
         };
         ruby_prism::visit_program_node(&mut visitor, &result.node().as_program_node().unwrap());
@@ -115,13 +76,12 @@ struct PerlBackrefsVisitor<'a> {
     cop: &'a PerlBackrefs,
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
-    has_regexp_scope: bool,
+    scope_depth: usize,
     inside_embedded_var: bool,
 }
 
 impl PerlBackrefsVisitor<'_> {
     fn emit_offense(&mut self, start: usize, end: usize, name_display: &str, replacement: String) {
-        let old_src = &self.ctx.source[start..end];
         let msg = format!("Prefer `{}` over `{}`.", replacement, name_display);
         let correction = Correction::replace(start, end, replacement);
         self.offenses.push(
@@ -133,12 +93,24 @@ impl PerlBackrefsVisitor<'_> {
 }
 
 impl Visit<'_> for PerlBackrefsVisitor<'_> {
+    fn visit_class_node(&mut self, node: &ruby_prism::ClassNode) {
+        self.scope_depth += 1;
+        ruby_prism::visit_class_node(self, node);
+        self.scope_depth -= 1;
+    }
+
+    fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode) {
+        self.scope_depth += 1;
+        ruby_prism::visit_module_node(self, node);
+        self.scope_depth -= 1;
+    }
+
     fn visit_back_reference_read_node(&mut self, node: &ruby_prism::BackReferenceReadNode) {
         if !self.inside_embedded_var {
             let loc = node.location();
             let name = &self.ctx.source[loc.start_offset()..loc.end_offset()];
             if let Some((_label, replacement)) =
-                PerlBackrefs::map_backref(name, self.has_regexp_scope)
+                PerlBackrefs::map_backref(name, self.scope_depth > 0)
             {
                 self.emit_offense(loc.start_offset(), loc.end_offset(), name, replacement);
             }
@@ -151,7 +123,7 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
             let n = node.number();
             let loc = node.location();
             let name = &self.ctx.source[loc.start_offset()..loc.end_offset()];
-            let replacement = PerlBackrefs::map_numbered(n, self.has_regexp_scope);
+            let replacement = PerlBackrefs::map_numbered(n, self.scope_depth > 0);
             self.emit_offense(loc.start_offset(), loc.end_offset(), name, replacement);
         }
         ruby_prism::visit_numbered_reference_read_node(self, node);
@@ -166,7 +138,7 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
                 Err(_) => return,
             };
             if let Some((_label, replacement)) =
-                PerlBackrefs::map_backref(name, self.has_regexp_scope)
+                PerlBackrefs::map_backref(name, self.scope_depth > 0)
             {
                 self.emit_offense(loc.start_offset(), loc.end_offset(), name, replacement);
             }
@@ -184,14 +156,15 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
                 let n = nr.number();
                 let var_loc = var.location();
                 let name = &self.ctx.source[var_loc.start_offset()..var_loc.end_offset()];
-                let replacement = format!("{{Regexp.last_match({})}}", n);
-                // Replace just the var portion (not the #)
-                let msg = format!("Prefer `Regexp.last_match({})` over `{}`.", n, name);
-                let correction = Correction::replace(
-                    var_loc.start_offset(),
-                    var_loc.end_offset(),
-                    format!("{{Regexp.last_match({})}}", n),
+                let replacement = format!(
+                    "{{{}}}",
+                    PerlBackrefs::map_numbered(n, self.scope_depth > 0)
                 );
+                // Replace just the var portion (not the #)
+                let preferred = PerlBackrefs::map_numbered(n, self.scope_depth > 0);
+                let msg = format!("Prefer `{}` over `{}`.", preferred, name);
+                let correction =
+                    Correction::replace(var_loc.start_offset(), var_loc.end_offset(), replacement);
                 self.offenses.push(
                     self.ctx
                         .offense_with_range(
@@ -208,7 +181,7 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
                 let br = var.as_back_reference_read_node().unwrap();
                 let var_loc = var.location();
                 let name = &self.ctx.source[var_loc.start_offset()..var_loc.end_offset()];
-                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.has_regexp_scope)
+                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.scope_depth > 0)
                 {
                     let msg = format!("Prefer `{}` over `{}`.", repl, name);
                     let correction = Correction::replace(
@@ -238,7 +211,7 @@ impl Visit<'_> for PerlBackrefsVisitor<'_> {
                     Err(_) => return,
                 };
                 let src_text = &self.ctx.source[var_loc.start_offset()..var_loc.end_offset()];
-                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.has_regexp_scope)
+                if let Some((_label, repl)) = PerlBackrefs::map_backref(name, self.scope_depth > 0)
                 {
                     let msg = format!("Prefer `{}` over `{}`.", repl, src_text);
                     let correction = Correction::replace(

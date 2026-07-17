@@ -22,7 +22,8 @@ VERSION="${RUBOCOP_VERSION:-$(grep -m1 '^# version:' "$DEFAULT_YML" 2>/dev/null 
 DISABLED_TMP="$(mktemp)"
 PENDING_TMP="$(mktemp)"
 UNSAFE_AUTOCORRECT_TMP="$(mktemp)"
-trap 'rm -f "$DISABLED_TMP" "$PENDING_TMP" "$UNSAFE_AUTOCORRECT_TMP"' EXIT
+UNSAFE_TMP="$(mktemp)"
+trap 'rm -f "$DISABLED_TMP" "$PENDING_TMP" "$UNSAFE_AUTOCORRECT_TMP" "$UNSAFE_TMP"' EXIT
 
 awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
      /^  Enabled: false$/ { print cop }' "$DEFAULT_YML" | sort -u > "$DISABLED_TMP"
@@ -30,6 +31,8 @@ awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
      /^  Enabled: pending$/ { print cop }' "$DEFAULT_YML" | sort -u > "$PENDING_TMP"
 awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
      /^  SafeAutoCorrect: false$/ { print cop }' "$DEFAULT_YML" | sort -u > "$UNSAFE_AUTOCORRECT_TMP"
+awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
+     /^  Safe: false$/ { print cop }' "$DEFAULT_YML" | sort -u > "$UNSAFE_TMP"
 
 {
   echo "//! Auto-generated default-enablement tables for RuboCop cops."
@@ -55,9 +58,16 @@ awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
   echo "pub const UNSAFE_AUTOCORRECT: &[&str] = &["
   awk '{ printf "    \"%s\",\n", $1 }' "$UNSAFE_AUTOCORRECT_TMP"
   echo "];"
+  echo ""
+  echo "/// Cops marked \`Safe: false\` in RuboCop's default.yml."
+  echo "/// Their corrections run with \`-A\`, but not safe \`-a\`."
+  echo "pub const UNSAFE: &[&str] = &["
+  awk '{ printf "    \"%s\",\n", $1 }' "$UNSAFE_TMP"
+  echo "];"
 } > "$OUT"
 
 echo "Wrote $OUT"
 echo "  disabled-by-default: $(wc -l < "$DISABLED_TMP" | tr -d ' ')"
 echo "  pending-by-default:  $(wc -l < "$PENDING_TMP" | tr -d ' ')"
 echo "  unsafe-autocorrect:   $(wc -l < "$UNSAFE_AUTOCORRECT_TMP" | tr -d ' ')"
+echo "  unsafe:               $(wc -l < "$UNSAFE_TMP" | tr -d ' ')"

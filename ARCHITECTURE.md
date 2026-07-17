@@ -22,7 +22,7 @@ flowchart TD
     Cops --> CopRunner
     CopRunner --> Offenses["Vec&lt;Offense&gt;"]
 
-    Offenses -->|"-a / -A"| Safety["effective SafeAutoCorrect policy"]
+    Offenses -->|"-a / -A"| Safety["effective Safe + SafeAutoCorrect policy"]
     Safety --> Correct["correction::try_apply_corrections_detailed<br/>(registry-ordered, cop-atomic merge; up to 200 passes)"]
     Correct -->|"malformed edit / cycle / cap"| Failure["tool error; original file unchanged"]
     Correct --> Report["FileCorrectionReport<br/>(corrected + residual offenses)"]
@@ -37,9 +37,9 @@ flowchart TD
 Key points:
 - **Single parse per file** — Prism runs once, all cops share the `ParseResult`.
 - **Single AST walk per file** — `CopRunner` implements `ruby_prism::Visit` and fans each node out to every registered cop's relevant `check_*` method. No per-cop traversal.
-- **Autocorrect is a checked fixpoint loop** — parse → lint → filter corrections by `SafeAutoCorrect` for `-a` → validate byte ranges/UTF-8 boundaries → collate one flattened corrector per cop in RuboCop registry order → transactionally merge cops with TreeRewriter-compatible overlap/incompatibility policy → repeat until stable. Repeated source or RuboCop's 200-iteration cap becomes a tool error; malformed edits never reach string slicing. Unsafe offenses remain reportable/correctable in safe mode.
+- **Autocorrect is a checked fixpoint loop** — parse → run the full configured file pipeline (syntax gate, path filters, directives, peer-aware cops) → filter corrections by effective `Safe` + `SafeAutoCorrect` for `-a` → validate byte ranges/UTF-8 boundaries → collate one flattened corrector per cop in RuboCop registry order → transactionally merge cops with TreeRewriter-compatible overlap/incompatibility policy → reject syntax newly introduced into an initially clean file → repeat until stable. Repeated source or RuboCop's 200-iteration cap becomes a tool error; malformed edits never reach string slicing. Unsafe offenses remain reportable/correctable in safe mode.
 - **Correction reporting is distinct from final lint state** — accepted correction-group indices preserve corrected offenses for machine formatters while residual offenses independently determine exit status.
-- **File replacement is transactional** — correction finishes successfully in memory before writing a permission-preserving sibling temp file and renaming it over the canonical target; symlink paths keep the link itself intact. Correction errors leave original bytes untouched.
+- **File replacement is transactional** — correction finishes successfully in memory before writing a permission-preserving sibling temp file and renaming it over the canonical target; symlink paths keep the link itself intact. `Lint/ScriptPermission` adds executable bits to the referent as a filesystem correction. Correction errors leave original bytes untouched.
 - **File execution is currently serial** — deterministic bounded parallelism remains a production-readiness goal.
 
 ## Cop implementation architecture

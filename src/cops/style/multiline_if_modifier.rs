@@ -28,10 +28,6 @@ impl MultilineIfModifier {
         source[start..end].contains('\n')
     }
 
-    fn cond_is_multiline(start: usize, end: usize, source: &str) -> bool {
-        source[start..end].contains('\n')
-    }
-
     /// Convert a modifier if/unless node to block form, recursively expanding nested modifiers.
     /// Returns the expanded source text (including leading indent — edit starts at line_start).
     fn to_normal_form(body_src: &str, cond_src: &str, keyword: &str, col: usize) -> String {
@@ -134,16 +130,6 @@ impl Cop for MultilineIfModifier {
         let body_start = stmts.location().start_offset();
         let body_end = stmts.location().end_offset();
 
-        // Allow if condition is multiline
-        let cond = node.predicate();
-        if Self::cond_is_multiline(
-            cond.location().start_offset(),
-            cond.location().end_offset(),
-            ctx.source,
-        ) {
-            return vec![];
-        }
-
         if !Self::body_is_multiline(body_start, body_end, ctx.source) {
             return vec![];
         }
@@ -199,15 +185,6 @@ impl Cop for MultilineIfModifier {
 
         let body_start = stmts.location().start_offset();
         let body_end = stmts.location().end_offset();
-
-        let cond = node.predicate();
-        if Self::cond_is_multiline(
-            cond.location().start_offset(),
-            cond.location().end_offset(),
-            ctx.source,
-        ) {
-            return vec![];
-        }
 
         if !Self::body_is_multiline(body_start, body_end, ctx.source) {
             return vec![];

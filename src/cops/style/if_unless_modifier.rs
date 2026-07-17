@@ -538,6 +538,11 @@ impl<'a> Visitor<'a> {
         if has_elsif_or_else {
             return false;
         }
+        if self.ctx.source[predicate.location().start_offset()..predicate.location().end_offset()]
+            .contains('\n')
+        {
+            return false;
+        }
 
         // Chained: `.method`, `&.method`, `[`, or binary operator after `end`
         if self.is_chained_or_binary_after(node_end) {

@@ -29,7 +29,7 @@ pub use correction::{
 pub use offense::{Correction, Edit, Location, Offense, Severity};
 
 use ruby_prism::parse;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::io::Write;
 use std::path::Path;
@@ -52,6 +52,8 @@ pub enum Error {
         iterations: usize,
         cop_names: String,
     },
+    #[error("Autocorrection introduced invalid Ruby syntax in {filename}: {message}")]
+    IntroducedSyntaxError { filename: String, message: String },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -290,8 +292,28 @@ pub fn check_and_correct_file_with_cops_report(
     sort_reported_offenses_like_rubocop(&mut run.reported_offenses);
     sort_offenses_like_rubocop(&mut run.remaining_offenses);
 
+    let correct_script_permission = cfg!(unix)
+        && run
+            .remaining_offenses
+            .iter()
+            .any(|offense| offense.cop_name == "Lint/ScriptPermission")
+        && (mode == AutocorrectMode::All || config.is_safe_autocorrect("Lint/ScriptPermission"));
+
     if run.corrected_source != source {
-        atomic_write_corrected_file(path, run.corrected_source.as_bytes())?;
+        atomic_write_corrected_file(
+            path,
+            run.corrected_source.as_bytes(),
+            correct_script_permission,
+        )?;
+    } else if correct_script_permission {
+        add_execute_permission(path)?;
+    }
+
+    if correct_script_permission {
+        run.reported_offenses
+            .retain(|reported| reported.offense.cop_name != "Lint/ScriptPermission");
+        run.remaining_offenses
+            .retain(|offense| offense.cop_name != "Lint/ScriptPermission");
     }
 
     Ok(FileCorrectionReport {
@@ -341,7 +363,11 @@ fn severity_rank(severity: offense::Severity) -> u8 {
 /// Symlinks remain symlinks: correction targets the canonical referent rather
 /// than replacing the link itself. The temporary file lives beside the target,
 /// making the final rename atomic on supported local filesystems.
-fn atomic_write_corrected_file(path: &Path, contents: &[u8]) -> Result<()> {
+fn atomic_write_corrected_file(
+    path: &Path,
+    contents: &[u8],
+    add_execute_permission: bool,
+) -> Result<()> {
     let metadata = std::fs::symlink_metadata(path)?;
     let target = if metadata.file_type().is_symlink() {
         std::fs::canonicalize(path)?
@@ -349,6 +375,8 @@ fn atomic_write_corrected_file(path: &Path, contents: &[u8]) -> Result<()> {
         path.to_path_buf()
     };
     let target_metadata = std::fs::metadata(&target)?;
+    let target_permissions =
+        permissions_with_execute(target_metadata.permissions(), add_execute_permission);
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     let filename = target
         .file_name()
@@ -373,7 +401,7 @@ fn atomic_write_corrected_file(path: &Path, contents: &[u8]) -> Result<()> {
 
         let write_result = (|| -> std::io::Result<()> {
             temp.write_all(contents)?;
-            temp.set_permissions(target_metadata.permissions())?;
+            temp.set_permissions(target_permissions)?;
             temp.sync_all()?;
             drop(temp);
             std::fs::rename(&temp_path, &target)
@@ -390,6 +418,38 @@ fn atomic_write_corrected_file(path: &Path, contents: &[u8]) -> Result<()> {
         "could not allocate correction temporary file",
     )
     .into())
+}
+
+fn add_execute_permission(path: &Path) -> Result<()> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    let target = if metadata.file_type().is_symlink() {
+        std::fs::canonicalize(path)?
+    } else {
+        path.to_path_buf()
+    };
+    let permissions = permissions_with_execute(std::fs::metadata(&target)?.permissions(), true);
+    std::fs::set_permissions(target, permissions)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn permissions_with_execute(
+    mut permissions: std::fs::Permissions,
+    add_execute: bool,
+) -> std::fs::Permissions {
+    use std::os::unix::fs::PermissionsExt;
+    if add_execute {
+        permissions.set_mode(permissions.mode() | 0o111);
+    }
+    permissions
+}
+
+#[cfg(not(unix))]
+fn permissions_with_execute(
+    permissions: std::fs::Permissions,
+    _add_execute: bool,
+) -> std::fs::Permissions {
+    permissions
 }
 
 /// Check source code and iteratively apply corrections in memory.
@@ -506,72 +566,37 @@ fn check_and_correct_source_full_filtered_detailed(
     config: Option<&Config>,
     correction_allowed: impl Fn(&Offense) -> bool,
 ) -> Result<CorrectionRunResult> {
-    use std::collections::HashMap;
-
     let mut current_source = source.to_string();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
     seen_hashes.insert(hash_source(&current_source));
     let mut total_applied = 0usize;
     let mut reported_offenses = Vec::new();
-
-    // Mirror of RuboCop's persistent `@ignored_nodes` state across iterations.
-    // RuboCop's `IgnoredNode#part_of_ignored_node?` checks whether a new node's
-    // byte range falls within any previously-flagged node's byte range. Those
-    // pass-1 ranges are reused verbatim against pass-2 source (different
-    // coordinate system), but it works in practice because most autocorrect
-    // edits are small and local — outer-flagged ranges still positionally
-    // contain re-parsed inner nodes. We filter post-emission per cop.
-    // Byte ranges (start, end). Mirrors RuboCop's `IgnoredNode#part_of_ignored_node?`
-    // which uses byte positions — robust to corrections that shift line numbers
-    // but leave byte offsets aligned (e.g. `;` → `\n`, 1-byte-for-1-byte).
-    type LocRange = (usize, usize);
-    let mut prior_ranges: HashMap<String, Vec<LocRange>> = HashMap::new();
-
-    let loc_of = |o: &Offense| -> LocRange { (o.location.start_byte, o.location.end_byte) };
-    let contains = |outer: &LocRange, inner: &LocRange| -> bool {
-        // Skip degenerate (0, 0) — legacy `Location::new` callers without offsets.
-        if outer.0 == 0 && outer.1 == 0 {
-            return false;
-        }
-        outer.0 <= inner.0 && outer.1 >= inner.1
-    };
-
-    let filter_by_prior =
-        |offenses: Vec<Offense>, prior: &HashMap<String, Vec<LocRange>>| -> Vec<Offense> {
-            offenses
-                .into_iter()
-                .filter(|o| {
-                    let ranges = match prior.get(&o.cop_name) {
-                        Some(r) => r,
-                        None => return true,
-                    };
-                    let r = loc_of(o);
-                    !ranges.iter().any(|pr| contains(pr, &r))
-                })
-                .collect()
-        };
+    let mut prior_ignored_ranges: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
 
     for _ in 0..MAX_CORRECTION_ITERATIONS {
         let raw_offenses = {
             let result = parse(current_source.as_bytes());
-            let raw = cops::run_cops_full(
-                cops,
-                &result,
-                &current_source,
-                filename,
-                target_ruby_version,
-                file_path,
-            );
             match config {
-                Some(config) => filter_disabled_offenses(
-                    &current_source,
-                    filter_file_scope(config, file_path, raw),
+                Some(config) => run_cops_for_file(
                     config,
+                    cops,
+                    &result,
+                    &current_source,
+                    filename,
+                    target_ruby_version,
+                    file_path,
                 ),
-                None => raw,
+                None => cops::run_cops_full(
+                    cops,
+                    &result,
+                    &current_source,
+                    filename,
+                    target_ruby_version,
+                    file_path,
+                ),
             }
         };
-        let offenses = filter_by_prior(raw_offenses, &prior_ranges);
+        let offenses = filter_persistent_ignored_node_offenses(raw_offenses, &prior_ignored_ranges);
 
         let mut correctable_offenses = offenses.clone();
         for offense in &mut correctable_offenses {
@@ -612,15 +637,31 @@ fn check_and_correct_source_full_filtered_detailed(
             append_reported_offense(&mut reported_offenses, offenses[*index].clone(), true);
         }
 
-        // Only accepted correction groups become ignored ranges. Conflicting
-        // groups must be re-emitted on the next pass so they can retry against
-        // freshly parsed offsets and remain residual if they never apply.
         for index in &cr.applied_offense_indices {
-            let o = &correctable_offenses[*index];
-            prior_ranges
-                .entry(o.cop_name.clone())
-                .or_default()
-                .push(loc_of(o));
+            let offense = &correctable_offenses[*index];
+            if uses_persistent_ignored_node_ranges(&offense.cop_name) {
+                prior_ignored_ranges
+                    .entry(offense.cop_name.clone())
+                    .or_default()
+                    .push((offense.location.start_byte, offense.location.end_byte));
+            }
+        }
+
+        let current_syntax_valid = parse(current_source.as_bytes()).errors().next().is_none();
+        let syntax_error = {
+            let corrected_parse = parse(cr.output.as_bytes());
+            corrected_parse
+                .errors()
+                .next()
+                .map(|error| error.message().to_string())
+        };
+        if current_syntax_valid {
+            if let Some(message) = syntax_error {
+                return Err(Error::IntroducedSyntaxError {
+                    filename: filename.to_string(),
+                    message,
+                });
+            }
         }
 
         total_applied += cr.applied_count;
@@ -640,23 +681,26 @@ fn check_and_correct_source_full_filtered_detailed(
 
     let offenses = {
         let result = parse(current_source.as_bytes());
-        let raw = cops::run_cops_full(
-            cops,
-            &result,
-            &current_source,
-            filename,
-            target_ruby_version,
-            file_path,
-        );
         let raw = match config {
-            Some(config) => filter_disabled_offenses(
-                &current_source,
-                filter_file_scope(config, file_path, raw),
+            Some(config) => run_cops_for_file(
                 config,
+                cops,
+                &result,
+                &current_source,
+                filename,
+                target_ruby_version,
+                file_path,
             ),
-            None => raw,
+            None => cops::run_cops_full(
+                cops,
+                &result,
+                &current_source,
+                filename,
+                target_ruby_version,
+                file_path,
+            ),
         };
-        filter_by_prior(raw, &prior_ranges)
+        filter_persistent_ignored_node_offenses(raw, &prior_ignored_ranges)
     };
     append_residual_offenses(&mut reported_offenses, &offenses);
     let mut correctable_offenses = offenses.clone();
@@ -681,6 +725,41 @@ fn check_and_correct_source_full_filtered_detailed(
         iterations: MAX_CORRECTION_ITERATIONS,
         cop_names: correction_cop_names(&correctable_offenses, 0..correctable_offenses.len()),
     })
+}
+
+fn filter_persistent_ignored_node_offenses(
+    offenses: Vec<Offense>,
+    prior: &HashMap<String, Vec<(usize, usize)>>,
+) -> Vec<Offense> {
+    offenses
+        .into_iter()
+        .filter(|offense| {
+            let Some(ranges) = prior.get(&offense.cop_name) else {
+                return true;
+            };
+            let current = (offense.location.start_byte, offense.location.end_byte);
+            if current == (0, 0) {
+                return true;
+            }
+            !ranges
+                .iter()
+                .any(|range| range.0 <= current.0 && range.1 >= current.1)
+        })
+        .collect()
+}
+
+fn uses_persistent_ignored_node_ranges(cop_name: &str) -> bool {
+    matches!(
+        cop_name,
+        "Lint/NumberConversion"
+            | "Style/HashConversion"
+            | "Style/IfWithSemicolon"
+            | "Style/OneLineConditional"
+            | "Style/ParallelAssignment"
+            | "Style/SingleArgumentDig"
+            | "Style/TrailingCommaInArguments"
+            | "Style/UnlessElse"
+    )
 }
 
 fn correction_cop_names(offenses: &[Offense], indices: impl IntoIterator<Item = usize>) -> String {
@@ -1451,6 +1530,34 @@ mod correction_failure_tests {
         }
     }
 
+    struct SyntaxBreakingCorrectionCop;
+
+    impl Cop for SyntaxBreakingCorrectionCop {
+        fn name(&self) -> &'static str {
+            "Test/SyntaxBreakingCorrection"
+        }
+
+        fn check_program(&self, _node: &ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+            if ctx.source != "value = 1" {
+                return Vec::new();
+            }
+            vec![
+                Offense::new(
+                    self.name(),
+                    "syntax-breaking correction",
+                    Severity::Convention,
+                    Location::new(1, 0, 1, 5),
+                    ctx.filename,
+                )
+                .with_correction(Correction::replace(
+                    0,
+                    ctx.source.len(),
+                    "value =",
+                )),
+            ]
+        }
+    }
+
     #[test]
     fn checked_source_api_reports_malformed_correction_and_preserves_input() {
         let cops: Vec<Box<dyn Cop>> = vec![Box::new(MalformedCorrectionCop)];
@@ -1499,6 +1606,19 @@ mod correction_failure_tests {
                 iterations: MAX_CORRECTION_ITERATIONS,
                 cop_names,
             } if filename == "test.rb" && cop_names == "Test/GrowingCorrection"
+        ));
+    }
+
+    #[test]
+    fn checked_source_api_rejects_correction_that_breaks_syntax() {
+        let cops: Vec<Box<dyn Cop>> = vec![Box::new(SyntaxBreakingCorrectionCop)];
+
+        let error =
+            check_and_correct_source_checked("value = 1", "test.rb", &cops, 3.3).unwrap_err();
+
+        assert!(matches!(
+            error,
+            Error::IntroducedSyntaxError { filename, .. } if filename == "test.rb"
         ));
     }
 

@@ -309,8 +309,13 @@ struct BreakableRangeFinder<'a> {
     max: usize,
     split_strings: bool,
     ranges: HashMap<usize, BreakKind>,
-    depth: usize,
+    ancestors: Vec<BreakableAncestor>,
     line_starts: Vec<usize>,
+}
+
+struct BreakableAncestor {
+    first_line: usize,
+    child_lines: Vec<(usize, usize)>,
 }
 
 impl<'a> BreakableRangeFinder<'a> {
@@ -326,7 +331,7 @@ impl<'a> BreakableRangeFinder<'a> {
             max,
             split_strings,
             ranges: HashMap::new(),
-            depth: 0,
+            ancestors: Vec::new(),
             line_starts,
         }
     }
@@ -353,42 +358,78 @@ impl<'a> BreakableRangeFinder<'a> {
         self.ranges.entry(line_idx).or_insert(kind);
     }
 
-    fn find_break_in_elements(
-        &self,
-        elements: &[(usize, usize)],
-        open_paren_offset: Option<usize>,
-    ) -> Option<usize> {
+    fn should_ignore_nested_collection(&self, first_line: usize) -> bool {
+        for ancestor in self.ancestors.iter().rev() {
+            if ancestor.first_line != first_line {
+                break;
+            }
+            return true;
+        }
+
+        self.ancestors.iter().rev().any(|ancestor| {
+            let Some(first) = ancestor.child_lines.first() else {
+                return false;
+            };
+            let Some(last) = ancestor.child_lines.last() else {
+                return false;
+            };
+            if first.0 == last.1 {
+                return false;
+            }
+
+            let mut last_end = None;
+            ancestor.child_lines.iter().any(|&(start, end)| {
+                let overlaps = last_end.is_some_and(|previous| previous >= start);
+                last_end = Some(end);
+                overlaps
+            })
+        })
+    }
+
+    fn node_lines(&self, node: &ruby_prism::Node) -> (usize, usize) {
+        let location = node.location();
+        (
+            self.line_of(location.start_offset()),
+            self.line_of(location.end_offset().saturating_sub(1)),
+        )
+    }
+
+    fn call_child_lines(&self, node: &ruby_prism::CallNode) -> Vec<(usize, usize)> {
+        let Some(arguments) = node.arguments() else {
+            return Vec::new();
+        };
+        let mut children = Vec::new();
+        for argument in arguments.arguments().iter() {
+            if let ruby_prism::Node::KeywordHashNode { .. } = argument {
+                children.extend(
+                    argument
+                        .as_keyword_hash_node()
+                        .unwrap()
+                        .elements()
+                        .iter()
+                        .map(|element| self.node_lines(&element)),
+                );
+            } else {
+                children.push(self.node_lines(&argument));
+            }
+        }
+        children
+    }
+
+    fn find_break_in_elements(&self, elements: &[(usize, usize)]) -> Option<usize> {
         if elements.is_empty() {
             return None;
         }
 
-        let mut last_fitting_idx: Option<usize> = None;
-        for (i, &(_start, end)) in elements.iter().enumerate() {
-            let fits = if i + 1 < elements.len() {
-                self.col_of(elements[i + 1].0) <= self.max
-            } else {
-                self.col_of(end) <= self.max
-            };
-            if fits {
-                last_fitting_idx = Some(i);
-            } else {
-                break;
-            }
+        // RuboCop chooses from element *start columns*: advance through every
+        // element beginning within Max, then break before the last such
+        // element. This intentionally breaks before a long final argument
+        // even when that argument starts well before Max.
+        let mut index = 0usize;
+        while index < elements.len() && self.col_of(elements[index].0) <= self.max {
+            index += 1;
         }
-
-        match last_fitting_idx {
-            Some(idx) if idx + 1 < elements.len() => Some(elements[idx + 1].0),
-            Some(_) => None,
-            None => {
-                if open_paren_offset.is_some() && !elements.is_empty() {
-                    Some(elements[0].0)
-                } else if elements.len() >= 2 {
-                    Some(elements[1].0)
-                } else {
-                    None
-                }
-            }
-        }
+        Some(elements[index.saturating_sub(1)].0)
     }
 
     /// Check if a node's opening location starts with `<<` (heredoc).
@@ -461,10 +502,7 @@ impl<'a> BreakableRangeFinder<'a> {
                 .iter()
                 .any(|&(_, end)| self.col_of(end) > self.max);
             if needs_inner_break {
-                if let Some(offset) = self.find_break_in_elements(
-                    &non_heredoc,
-                    opening_loc.as_ref().map(|l| l.start_offset()),
-                ) {
+                if let Some(offset) = self.find_break_in_elements(&non_heredoc) {
                     self.register(line_idx, BreakKind::Newline { offset });
                     return;
                 }
@@ -490,9 +528,7 @@ impl<'a> BreakableRangeFinder<'a> {
                     .map(|e| (e.location().start_offset(), e.location().end_offset()))
                     .collect();
                 if elems.len() >= 2 {
-                    if let Some(offset) =
-                        self.find_break_in_elements(&elems, Some(hash.opening_loc().start_offset()))
-                    {
+                    if let Some(offset) = self.find_break_in_elements(&elems) {
                         self.register(line_idx, BreakKind::Newline { offset });
                     }
                     return;
@@ -512,13 +548,18 @@ impl<'a> BreakableRangeFinder<'a> {
             }
         }
 
-        if !is_parenthesized && elements.len() == 1 {
+        if elements.len() < 2 {
             return;
         }
 
-        if let Some(offset) =
-            self.find_break_in_elements(&elements, opening_loc.as_ref().map(|l| l.start_offset()))
-        {
+        // Moving the first argument of a command-style call can change
+        // parsing, so RuboCop drops it from the candidate list.
+        let candidates = if is_parenthesized {
+            elements.as_slice()
+        } else {
+            &elements[1..]
+        };
+        if let Some(offset) = self.find_break_in_elements(candidates) {
             self.register(line_idx, BreakKind::Newline { offset });
         }
     }
@@ -528,13 +569,13 @@ impl<'a> BreakableRangeFinder<'a> {
         node_start: usize,
         node_end: usize,
         elements: &[(usize, usize)],
-        open_offset: Option<usize>,
+        _open_offset: Option<usize>,
         line_idx: usize,
     ) {
         if elements.is_empty() || !self.is_single_line(node_start, node_end) {
             return;
         }
-        if let Some(offset) = self.find_break_in_elements(elements, open_offset) {
+        if let Some(offset) = self.find_break_in_elements(elements) {
             self.register(line_idx, BreakKind::Newline { offset });
         }
     }
@@ -592,7 +633,9 @@ impl<'a> BreakableRangeFinder<'a> {
         let body_offset = break_after + skip_ws;
 
         if has_body || body_offset < node_end {
-            self.register(
+            // RuboCop's block callback overwrites an earlier candidate on the
+            // same line, so the last/innermost block wins.
+            self.ranges.insert(
                 line_idx,
                 BreakKind::BlockBreak {
                     start: break_after,
@@ -627,7 +670,9 @@ impl<'a> BreakableRangeFinder<'a> {
                 continue;
             }
             if let Some(semi_break) = self.find_semicolon_in_line(line, byte_offset) {
-                self.ranges.entry(line_idx).or_insert(semi_break);
+                // RuboCop scans semicolons in `on_new_investigation`, before
+                // AST callbacks can register collection candidates.
+                self.ranges.insert(line_idx, semi_break);
             }
             byte_offset += line.len() + 1;
         }
@@ -724,9 +769,10 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
         let start = node.location().start_offset();
         let end = node.location().end_offset();
         let line_idx = self.line_of(start);
+        let child_lines = self.call_child_lines(node);
+        let breakable = child_lines.len() >= 2;
 
-        self.depth += 1;
-        if self.depth == 1
+        if !self.should_ignore_nested_collection(line_idx)
             && self.is_single_line(start, end)
             && !self.ranges.contains_key(&line_idx)
         {
@@ -738,8 +784,16 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
                 line_idx,
             );
         }
+        if breakable {
+            self.ancestors.push(BreakableAncestor {
+                first_line: line_idx,
+                child_lines,
+            });
+        }
         ruby_prism::visit_call_node(self, node);
-        self.depth -= 1;
+        if breakable {
+            self.ancestors.pop();
+        }
     }
 
     fn visit_def_node(&mut self, node: &ruby_prism::DefNode) {
@@ -759,10 +813,7 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
                         .map(|p| (p.location().start_offset(), p.location().end_offset()))
                         .collect();
                     if !param_list.is_empty() {
-                        if let Some(offset) = self.find_break_in_elements(
-                            &param_list,
-                            node.lparen_loc().map(|l| l.start_offset()),
-                        ) {
+                        if let Some(offset) = self.find_break_in_elements(&param_list) {
                             self.register(line_idx, BreakKind::Newline { offset });
                         }
                     }
@@ -777,14 +828,18 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
         let end = node.location().end_offset();
         let line_idx = self.line_of(start);
 
-        self.depth += 1;
         // Allow nested hashes to register a break candidate when no outer
         // container has claimed the line yet — covers the
         // "hash inside multi-line method call" case where the outer call
         // bailed on `is_single_line`.
-        if self.is_single_line(start, end) && !self.ranges.contains_key(&line_idx) {
-            let elements: Vec<_> = node
-                .elements()
+        let nodes: Vec<_> = node.elements().iter().collect();
+        let child_lines: Vec<_> = nodes.iter().map(|node| self.node_lines(node)).collect();
+        let breakable = node.opening_loc().as_slice() == b"{" && child_lines.len() >= 2;
+        if !self.should_ignore_nested_collection(line_idx)
+            && self.is_single_line(start, end)
+            && !self.ranges.contains_key(&line_idx)
+        {
+            let elements: Vec<_> = nodes
                 .iter()
                 .map(|e| (e.location().start_offset(), e.location().end_offset()))
                 .collect();
@@ -798,8 +853,16 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
                 );
             }
         }
+        if breakable {
+            self.ancestors.push(BreakableAncestor {
+                first_line: line_idx,
+                child_lines,
+            });
+        }
         ruby_prism::visit_hash_node(self, node);
-        self.depth -= 1;
+        if breakable {
+            self.ancestors.pop();
+        }
     }
 
     fn visit_array_node(&mut self, node: &ruby_prism::ArrayNode) {
@@ -807,14 +870,15 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
         let end = node.location().end_offset();
         let line_idx = self.line_of(start);
 
-        self.depth += 1;
-        if self.depth == 1
+        let nodes: Vec<_> = node.elements().iter().collect();
+        let child_lines: Vec<_> = nodes.iter().map(|node| self.node_lines(node)).collect();
+        let breakable = child_lines.len() >= 2;
+        if !self.should_ignore_nested_collection(line_idx)
             && self.is_single_line(start, end)
             && !self.ranges.contains_key(&line_idx)
         {
             if !node.elements().iter().any(|e| self.is_heredoc_node(&e)) {
-                let elements: Vec<_> = node
-                    .elements()
+                let elements: Vec<_> = nodes
                     .iter()
                     .map(|e| (e.location().start_offset(), e.location().end_offset()))
                     .collect();
@@ -829,8 +893,16 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
                 }
             }
         }
+        if breakable {
+            self.ancestors.push(BreakableAncestor {
+                first_line: line_idx,
+                child_lines,
+            });
+        }
         ruby_prism::visit_array_node(self, node);
-        self.depth -= 1;
+        if breakable {
+            self.ancestors.pop();
+        }
     }
 
     fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
@@ -838,7 +910,7 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
         let end = node.location().end_offset();
         let line_idx = self.line_of(start);
 
-        if !self.ranges.contains_key(&line_idx) && self.is_single_line(start, end) {
+        if self.is_single_line(start, end) {
             let params_end = node.parameters().and_then(|p| {
                 if p.location().start_offset() == start {
                     None
@@ -864,7 +936,7 @@ impl Visit<'_> for BreakableRangeFinder<'_> {
         let end = node.location().end_offset();
         let line_idx = self.line_of(start);
 
-        if !self.ranges.contains_key(&line_idx) && self.is_single_line(start, end) {
+        if self.is_single_line(start, end) {
             self.process_block(
                 start,
                 end,

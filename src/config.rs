@@ -1025,14 +1025,19 @@ impl Config {
 
     /// Whether RuboCop considers this cop's autocorrection safe for `-a`.
     ///
-    /// Explicit/effective cop config wins; generated v1.85 defaults cover
-    /// core cops when no bundled default config was loaded.
+    /// RuboCop requires both `Safe` and `SafeAutoCorrect`; explicit/effective
+    /// cop config wins, with generated v1.85 defaults as the fallback.
     pub fn is_safe_autocorrect(&self, cop_name: &str) -> bool {
-        self.cops
-            .get(cop_name)
+        let cop_config = self.cops.get(cop_name);
+        let safe = cop_config
+            .and_then(|cop| cop.raw.get("Safe"))
+            .and_then(serde_yaml::Value::as_bool)
+            .unwrap_or_else(|| !crate::cop_defaults::UNSAFE.contains(&cop_name));
+        let safe_autocorrect = cop_config
             .and_then(|cop| cop.raw.get("SafeAutoCorrect"))
             .and_then(serde_yaml::Value::as_bool)
-            .unwrap_or_else(|| !crate::cop_defaults::UNSAFE_AUTOCORRECT.contains(&cop_name))
+            .unwrap_or_else(|| !crate::cop_defaults::UNSAFE_AUTOCORRECT.contains(&cop_name));
+        safe && safe_autocorrect
     }
 
     /// Get cop configuration
@@ -1923,6 +1928,7 @@ Metrics/BlockLength:
     fn test_safe_autocorrect_uses_rubocop_default_and_effective_override() {
         let default_config = Config::default();
         assert!(!default_config.is_safe_autocorrect("Lint/AssignmentInCondition"));
+        assert!(!default_config.is_safe_autocorrect("Naming/MemoizedInstanceVariableName"));
         assert!(default_config.is_safe_autocorrect("Style/RedundantReturn"));
 
         let yaml = r#"
@@ -1930,11 +1936,15 @@ Lint/AssignmentInCondition:
   SafeAutoCorrect: true
 
 Style/RedundantReturn:
-  SafeAutoCorrect: false
+  Safe: false
+
+Naming/MemoizedInstanceVariableName:
+  Safe: true
 "#;
         let overridden = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
         assert!(overridden.is_safe_autocorrect("Lint/AssignmentInCondition"));
         assert!(!overridden.is_safe_autocorrect("Style/RedundantReturn"));
+        assert!(overridden.is_safe_autocorrect("Naming/MemoizedInstanceVariableName"));
     }
 
     #[test]

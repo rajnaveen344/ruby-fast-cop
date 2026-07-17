@@ -42,6 +42,7 @@ impl Cop for BlockAlignment {
             style: self.style,
             offenses: Vec::new(),
             stack: Vec::new(),
+            ancestors: Vec::new(),
         };
         v.visit_program_node(node);
         v.offenses
@@ -91,6 +92,7 @@ struct BlockVisitor<'a> {
     style: BlockAlignmentStyle,
     offenses: Vec<Offense>,
     stack: Vec<StackFrame>,
+    ancestors: Vec<(usize, usize, usize)>,
 }
 
 impl<'a> BlockVisitor<'a> {
@@ -185,6 +187,11 @@ impl<'a> BlockVisitor<'a> {
         anchor_line: usize,
         fallback: usize,
     ) -> usize {
+        for &(start, end, first_line) in &self.ancestors {
+            if start <= block_start_off && block_start_off <= end && first_line == anchor_line {
+                return start;
+            }
+        }
         for f in &self.stack {
             if f.start_off > block_start_off || f.end_off < block_start_off {
                 continue;
@@ -352,6 +359,19 @@ fn call_lhs_range(node: &ruby_prism::CallNode) -> (usize, usize) {
 // ---------- Visit impls ------------------------------------------------------
 
 impl Visit<'_> for BlockVisitor<'_> {
+    fn visit_branch_node_enter(&mut self, node: ruby_prism::Node<'_>) {
+        let location = node.location();
+        self.ancestors.push((
+            location.start_offset(),
+            location.end_offset(),
+            self.ctx.line_of(location.start_offset()),
+        ));
+    }
+
+    fn visit_branch_node_leave(&mut self) {
+        self.ancestors.pop();
+    }
+
     fn visit_block_node(&mut self, node: &ruby_prism::BlockNode) {
         // The CallNode enclosing this block is the most recent frame on the stack.
         // Its (start_off, end_off) covers the call-with-block; its start is the

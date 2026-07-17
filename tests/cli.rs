@@ -545,3 +545,28 @@ fn autocorrect_atomically_preserves_symlink_permissions_and_line_endings() {
             .contains(".tmp")
     }));
 }
+
+#[cfg(unix)]
+#[test]
+fn script_permission_autocorrect_matches_rubocop_filesystem_action() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = TempDir::new("script-permission-correction");
+    let config = temp.write(".rubocop.yml", "AllCops:\n  NewCops: enable\n");
+    let source = temp.write("script.rb", "#!/usr/bin/env ruby\nputs 'ok'\n");
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let output = run_json(&config, "Lint/ScriptPermission", Some("-a"), &[&source]);
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        fs::metadata(&source).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    assert!(
+        json(&output)["files"][0]["offenses"]
+            .as_sequence()
+            .unwrap()
+            .is_empty()
+    );
+}

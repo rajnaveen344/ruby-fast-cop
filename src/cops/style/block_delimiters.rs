@@ -6,7 +6,7 @@
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Correction, Edit, Offense, Severity};
 use ruby_prism::{Node, Visit};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,7 +30,7 @@ pub struct BlockDelimiters {
     // iterations so adjacent-curly cases (outer `{...}` containing an inner `{...}`)
     // converge to the partial conversion that matches RuboCop's `expect_correction`
     // (which reuses the same cop instance across loop iterations).
-    ignored_ranges: Mutex<Vec<(usize, usize)>>,
+    ignored_ranges: Mutex<HashMap<String, Vec<(usize, usize)>>>,
 }
 
 impl BlockDelimiters {
@@ -47,7 +47,7 @@ impl BlockDelimiters {
                 "it".to_string(),
             ]),
             allowed_patterns: Vec::new(),
-            ignored_ranges: Mutex::new(Vec::new()),
+            ignored_ranges: Mutex::new(HashMap::new()),
         }
     }
 
@@ -68,7 +68,7 @@ impl BlockDelimiters {
             procedural_methods: procedural_methods.into_iter().collect(),
             allowed_methods: allowed_methods.into_iter().collect(),
             allowed_patterns,
-            ignored_ranges: Mutex::new(Vec::new()),
+            ignored_ranges: Mutex::new(HashMap::new()),
         }
     }
 }
@@ -147,7 +147,9 @@ impl<'a> BlockVisitor<'a> {
             .ignored_ranges
             .lock()
             .unwrap()
-            .iter()
+            .get(self.ctx.filename)
+            .into_iter()
+            .flatten()
             .any(|&(rs, re)| rs <= start && end <= re)
     }
 
@@ -602,6 +604,8 @@ impl<'a> BlockVisitor<'a> {
             .ignored_ranges
             .lock()
             .unwrap()
+            .entry(self.ctx.filename.to_string())
+            .or_default()
             .push((block_start, block_end));
     }
 
@@ -865,18 +869,24 @@ impl Visit<'_> for BlockVisitor<'_> {
         // Phase 1: Collect ignored blocks (arguments to unparenthesized calls)
         self.collect_ignored_from_call(node);
 
-        // Phase 2: Check blocks attached to this call
+        // RuboCop's traversal dispatches the receiver's block before the
+        // enclosing chained call. Prism's default visitor is parent-first, so
+        // visit children before checking this call to preserve that ordering.
         if let Some(receiver) = node.receiver() {
             self.collect_receiver_block_in_chained_block_call(&receiver, node);
+            self.visit(&receiver);
         }
+        if let Some(arguments) = node.arguments() {
+            ruby_prism::visit_arguments_node(self, &arguments);
+        }
+
+        // Phase 2: Check block attached to this call.
         if let Some(block_node) = node.block() {
             if let Some(block) = block_node.as_block_node() {
                 self.check_block(node, &block);
             }
+            self.visit(&block_node);
         }
-
-        // Continue traversal (visits children including block body)
-        ruby_prism::visit_call_node(self, node);
     }
 }
 
@@ -895,6 +905,9 @@ impl BlockVisitor<'_> {
         let Some(block) = block_node.as_block_node() else {
             return;
         };
+        if self.is_chained(call, &block) {
+            return;
+        }
         if !self.is_multiline(
             block.opening_loc().start_offset(),
             block.closing_loc().end_offset(),

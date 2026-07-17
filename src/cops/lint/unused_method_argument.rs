@@ -105,7 +105,9 @@ impl<'a> UnusedMethodArgumentHook<'a> {
         }
 
         let message = self.build_message(variable, scope);
-        let correction = if variable.is_block_arg_type {
+        let correction = if variable.is_keyword_argument {
+            None
+        } else if variable.is_block_arg_type {
             // Remove the trailing `&block` param including preceding `, &`
             // declaration_start = start of name (e.g. "block"), `&` is at start-1
             // scan backwards past `&` and `,` and spaces to find the deletion start
@@ -130,22 +132,22 @@ impl<'a> UnusedMethodArgumentHook<'a> {
                 del_start -= 1;
             }
             // del_start now points to the last char of the previous param; +1 = deletion start
-            Correction::delete(del_start + 1, variable.declaration_end)
+            Some(Correction::delete(del_start + 1, variable.declaration_end))
         } else {
-            Correction::insert(variable.declaration_start, "_")
+            Some(Correction::insert(variable.declaration_start, "_"))
         };
 
-        self.offenses.push(
-            self.ctx
-                .offense_with_range(
-                    "Lint/UnusedMethodArgument",
-                    &message,
-                    Severity::Warning,
-                    variable.declaration_start,
-                    variable.declaration_end,
-                )
-                .with_correction(correction),
+        let offense = self.ctx.offense_with_range(
+            "Lint/UnusedMethodArgument",
+            &message,
+            Severity::Warning,
+            variable.declaration_start,
+            variable.declaration_end,
         );
+        self.offenses.push(match correction {
+            Some(correction) => offense.with_correction(correction),
+            None => offense,
+        });
     }
 
     fn is_ignored_method(&self, scope: &Scope) -> bool {

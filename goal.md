@@ -118,7 +118,7 @@ panic/crash count: 0
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq `-a` is byte/mode exact across 69 Ruby files; `-A` and remaining corpora stay open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -692,6 +692,21 @@ Correction parity: 11,256/11,256 corrections retained; safe-only and all-correct
 Benchmark delta: One final in-file offense sort was added; no benchmark claim made.
 Known residual: --fail-level and display-only fail-level behavior remain open; correction-byte corpus differential remains open.
 Commit: Recorded by the enclosing corrected-offense exit-status commit.
+```
+
+### Sidekiq safe-autocorrect byte parity
+
+```text
+Scope: Execution-order item 1, P0.2 real-project safe-autocorrect differential and filesystem semantics.
+Behavior changed: Generated RuboCop defaults now model both Safe and SafeAutoCorrect; configured correction iterations replay the full file lint pipeline; correction rejects newly introduced parser errors without rejecting context-invalid imported snippets; ScriptPermission performs RuboCop's executable-bit correction; persistent ignored-node state is scoped to the RuboCop cops that use it. Layout, block delimiter, accessor grouping, argument, rescue-variable, modifier, and regexp-scope corrections were aligned from exact byte diffs.
+RuboCop reference/version: RuboCop 1.85.0 safe correction over pinned Sidekiq a6782d60200d45eb4b98a99016f6fa2c399b293c, lib.
+Tests added: Sidekiq detached-worktree correction differential; ScriptPermission mode/symlink regression; introduced-syntax failure regression; imported AccessorGrouping correction update. The harness records metadata/JSON/stderr/changed files, rejects unsupported correction contamination, and cleans only stale RuboCop caches.
+Fixture result: cargo test --test tester -- --nocapture => 28,262 runnable fixture/regression cases passed, 3 upstream-pending skipped, 11,256 corrections validated. cargo test --test cli => 16/16 passed. correction_failure_tests => 5/5 passed.
+Correction parity: Sidekiq safe mode => 69 Ruby files byte-identical with identical modes.
+Corpus FP/FN: Detection unchanged; pinned Sidekiq offense-set gate remains 2,632 matched, 0 FN, 0 FP.
+Benchmark delta: Not measured; detached-worktree harness builds once per run. No performance claim.
+Known residual: Sidekiq -A, remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
+Commit: Recorded by the enclosing Sidekiq safe-autocorrect parity commit.
 ```
 
 ## RuboCop compatibility references

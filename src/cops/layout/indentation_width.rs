@@ -300,8 +300,13 @@ fn find_heredoc_opener(line: &str) -> Option<usize> {
 }
 
 fn parse_heredoc_delim(s: &str) -> Option<String> {
-    let rest = s.get(2..)?;
-    let rest = rest.trim_start_matches(['-', '~']);
+    let rest = s.get(2..)?.trim_start_matches(['-', '~']);
+    // Ruby heredoc identifiers are adjacent to `<<`/`<<-`/`<<~`. Allowing
+    // whitespace here misclassifies ordinary append expressions such as
+    // `results << Entry.new` and can hide every later line from autocorrect.
+    if rest.chars().next().is_some_and(char::is_whitespace) {
+        return None;
+    }
     let inner = if rest.starts_with('"') || rest.starts_with('\'') || rest.starts_with('`') {
         let q = &rest[..1];
         rest[1..].split(q).next().unwrap_or("")
@@ -551,6 +556,22 @@ impl<'a> IndentationWidthVisitor<'a> {
             .map(|n| n.location().start_offset())
     }
 
+    fn check_first_statement_indentation(
+        &mut self,
+        base_off: usize,
+        stmts: &ruby_prism::StatementsNode,
+        qualifier: Option<&str>,
+    ) {
+        if let Some(first) = stmts.body().iter().next() {
+            self.check_indentation_full(
+                base_off,
+                first.location().start_offset(),
+                Some(first.location().end_offset()),
+                qualifier,
+            );
+        }
+    }
+
     /// Core indentation check. `base_off` is the byte offset of the base keyword/location.
     /// `body_off` is the byte offset of the first body statement.
     fn check_indentation(&mut self, base_off: usize, body_off: usize, qualifier: Option<&str>) {
@@ -782,9 +803,7 @@ impl<'a> IndentationWidthVisitor<'a> {
 
             // Check body
             if let Some(stmts) = node.statements() {
-                if let Some(first_off) = Self::first_statement_offset(&stmts) {
-                    self.check_indentation(base_off, first_off, None);
-                }
+                self.check_first_statement_indentation(base_off, &stmts, None);
             }
 
             // Check elsif/else chains
