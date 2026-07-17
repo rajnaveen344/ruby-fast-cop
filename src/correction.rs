@@ -14,6 +14,12 @@ pub struct CorrectionResult {
     pub applied_count: usize,
     /// Number of edits skipped due to overlap.
     pub skipped_count: usize,
+    /// Offense indices whose correction groups were accepted.
+    ///
+    /// A correction can contain multiple edits, so this differs from
+    /// `applied_count`. Exact-duplicate groups are included because their
+    /// shared edit still corrects each associated offense.
+    pub applied_offense_indices: Vec<usize>,
 }
 
 /// Apply corrections using a forward-walk algorithm (Ruff-style).
@@ -30,20 +36,26 @@ pub fn apply_corrections_detailed(source: &str, offenses: &[Offense]) -> Correct
     // multi-edit correction loses its dedent step due to a sibling cop's outer
     // edit, leaving a half-corrected output that no later pass repairs.
     let source_bytes = source.as_bytes();
-    let groups: Vec<Vec<(usize, usize, &str)>> = offenses
+    let groups: Vec<(usize, Vec<(usize, usize, &str)>)> = offenses
         .iter()
-        .filter_map(|o| o.correction.as_ref())
-        .map(|c| {
-            c.edits
-                .iter()
-                .map(|e| {
-                    (
-                        e.start_offset.min(source_bytes.len()),
-                        e.end_offset.min(source_bytes.len()),
-                        e.replacement.as_str(),
-                    )
-                })
-                .collect()
+        .enumerate()
+        .filter_map(|(index, offense)| {
+            offense.correction.as_ref().map(|correction| {
+                (
+                    index,
+                    correction
+                        .edits
+                        .iter()
+                        .map(|edit| {
+                            (
+                                edit.start_offset.min(source_bytes.len()),
+                                edit.end_offset.min(source_bytes.len()),
+                                edit.replacement.as_str(),
+                            )
+                        })
+                        .collect(),
+                )
+            })
         })
         .collect();
 
@@ -52,21 +64,23 @@ pub fn apply_corrections_detailed(source: &str, offenses: &[Offense]) -> Correct
             output: source.to_string(),
             applied_count: 0,
             skipped_count: 0,
+            applied_offense_indices: Vec::new(),
         };
     }
 
     // Sort each group's edits ascending by start.
-    let mut sorted_groups: Vec<Vec<(usize, usize, &str)>> = groups;
-    for g in &mut sorted_groups {
+    let mut sorted_groups = groups;
+    for (_, g) in &mut sorted_groups {
         g.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
     }
 
     // Order groups by their leftmost edit start so we can stream through source.
-    sorted_groups.sort_by_key(|g| g.first().map(|e| e.0).unwrap_or(usize::MAX));
+    sorted_groups.sort_by_key(|(_, g)| g.first().map(|e| e.0).unwrap_or(usize::MAX));
 
     let mut accepted: Vec<(usize, usize, &str)> = Vec::new();
+    let mut applied_offense_indices = Vec::new();
     let mut skipped_count = 0usize;
-    for g in &sorted_groups {
+    for (offense_index, g) in &sorted_groups {
         // Conflict if any edit in g overlaps any already-accepted edit, EXCEPT
         // exact duplicates (same range + same replacement) — those re-emit
         // when multiple offenses share a teardown edit (e.g. a block-params
@@ -97,6 +111,7 @@ pub fn apply_corrections_detailed(source: &str, offenses: &[Offense]) -> Correct
             skipped_count += g.len();
             continue;
         }
+        applied_offense_indices.push(*offense_index);
         for edit in g {
             // Drop exact-duplicate non-zero-width edits — already in `accepted`.
             // Zero-width inserts at the same offset are distinct operations
@@ -140,6 +155,7 @@ pub fn apply_corrections_detailed(source: &str, offenses: &[Offense]) -> Correct
         output,
         applied_count,
         skipped_count,
+        applied_offense_indices,
     }
 }
 
@@ -173,6 +189,7 @@ mod tests {
         assert_eq!(result.output, "hello world");
         assert_eq!(result.applied_count, 0);
         assert_eq!(result.skipped_count, 0);
+        assert!(result.applied_offense_indices.is_empty());
     }
 
     #[test]
@@ -183,6 +200,7 @@ mod tests {
         assert_eq!(result.output, "foo qux baz");
         assert_eq!(result.applied_count, 1);
         assert_eq!(result.skipped_count, 0);
+        assert_eq!(result.applied_offense_indices, vec![0]);
     }
 
     #[test]
@@ -213,6 +231,7 @@ mod tests {
         assert_eq!(result.output, "abXXghij");
         assert_eq!(result.applied_count, 1);
         assert_eq!(result.skipped_count, 1);
+        assert_eq!(result.applied_offense_indices, vec![0]);
     }
 
     #[test]

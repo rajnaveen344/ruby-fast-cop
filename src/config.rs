@@ -1005,6 +1005,18 @@ impl Config {
         true
     }
 
+    /// Whether RuboCop considers this cop's autocorrection safe for `-a`.
+    ///
+    /// Explicit/effective cop config wins; generated v1.85 defaults cover
+    /// core cops when no bundled default config was loaded.
+    pub fn is_safe_autocorrect(&self, cop_name: &str) -> bool {
+        self.cops
+            .get(cop_name)
+            .and_then(|cop| cop.raw.get("SafeAutoCorrect"))
+            .and_then(serde_yaml::Value::as_bool)
+            .unwrap_or_else(|| !crate::cop_defaults::UNSAFE_AUTOCORRECT.contains(&cop_name))
+    }
+
     /// Get cop configuration
     pub fn get_cop_config(&self, cop_name: &str) -> Option<&CopConfig> {
         self.cops.get(canonical_cop_name(cop_name))
@@ -1846,6 +1858,24 @@ Metrics/BlockLength:
         let block_length = config.cops.get("Metrics/BlockLength").unwrap();
         assert_eq!(block_length.include, vec!["app/**/*.rb"]);
         assert_eq!(block_length.exclude, vec!["spec/**/*"]);
+    }
+
+    #[test]
+    fn test_safe_autocorrect_uses_rubocop_default_and_effective_override() {
+        let default_config = Config::default();
+        assert!(!default_config.is_safe_autocorrect("Lint/AssignmentInCondition"));
+        assert!(default_config.is_safe_autocorrect("Style/RedundantReturn"));
+
+        let yaml = r#"
+Lint/AssignmentInCondition:
+  SafeAutoCorrect: true
+
+Style/RedundantReturn:
+  SafeAutoCorrect: false
+"#;
+        let overridden = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+        assert!(overridden.is_safe_autocorrect("Lint/AssignmentInCondition"));
+        assert!(!overridden.is_safe_autocorrect("Style/RedundantReturn"));
     }
 
     #[test]

@@ -27,7 +27,9 @@ pub use offense::{Correction, Edit, Location, Offense, Severity};
 use ruby_prism::parse;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
+use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -101,6 +103,44 @@ pub fn check_file_with_config_and_cops(
 /// this cap matching RuboCop so that `expect_correction(loop: true)` semantics
 /// converge identically.
 const MAX_CORRECTION_ITERATIONS: usize = 200;
+static NEXT_CORRECTION_TEMP_FILE: AtomicUsize = AtomicUsize::new(0);
+
+/// Correction policy matching RuboCop's CLI modes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutocorrectMode {
+    /// Lint without modifying source.
+    None,
+    /// Apply only cops whose effective `SafeAutoCorrect` is true (`-a`).
+    Safe,
+    /// Apply every available correction (`-A`).
+    All,
+}
+
+/// Offense as presented by autocorrect-aware formatters.
+#[derive(Debug, Clone)]
+pub struct ReportedOffense {
+    pub offense: Offense,
+    pub corrected: bool,
+}
+
+/// Detailed result needed by RuboCop-compatible CLI formatters and exit logic.
+#[derive(Debug)]
+pub struct FileCorrectionReport {
+    /// Corrected and residual offenses, preserving their original locations.
+    pub reported_offenses: Vec<ReportedOffense>,
+    /// Offenses still present after correction; these determine exit status.
+    pub remaining_offenses: Vec<Offense>,
+    /// Number of text edits applied across all correction passes.
+    pub total_applied: usize,
+}
+
+#[derive(Debug)]
+struct CorrectionRunResult {
+    corrected_source: String,
+    reported_offenses: Vec<ReportedOffense>,
+    remaining_offenses: Vec<Offense>,
+    total_applied: usize,
+}
 
 /// Hash source code for cycle detection during iterative correction.
 fn hash_source(source: &str) -> u64 {
@@ -110,7 +150,7 @@ fn hash_source(source: &str) -> u64 {
 }
 
 /// Check a file and optionally autocorrect. Returns (offenses, corrected_count).
-/// When `autocorrect` is true, iteratively applies corrections (up to 10 passes)
+/// When `autocorrect` is true, iteratively applies corrections (up to 200 passes)
 /// until no more fixes are available or a cycle is detected. Writes the file once at end.
 pub fn check_and_correct_file(
     path: &Path,
@@ -128,15 +168,45 @@ pub fn check_and_correct_file_with_cops(
     cops: &[Box<dyn cops::Cop>],
     autocorrect: bool,
 ) -> Result<(Vec<Offense>, usize)> {
+    let mode = if autocorrect {
+        AutocorrectMode::All
+    } else {
+        AutocorrectMode::None
+    };
+    check_and_correct_file_with_cops_mode(path, config, cops, mode)
+}
+
+/// Check/correct a file using explicit RuboCop-compatible correction policy.
+pub fn check_and_correct_file_with_cops_mode(
+    path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    mode: AutocorrectMode,
+) -> Result<(Vec<Offense>, usize)> {
+    let report = check_and_correct_file_with_cops_report(path, config, cops, mode)?;
+    Ok((report.remaining_offenses, report.total_applied))
+}
+
+/// Check/correct one file and retain corrected offenses for formatter output.
+pub fn check_and_correct_file_with_cops_report(
+    path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    mode: AutocorrectMode,
+) -> Result<FileCorrectionReport> {
     if config.is_excluded(path) {
-        return Ok((vec![], 0));
+        return Ok(FileCorrectionReport {
+            reported_offenses: Vec::new(),
+            remaining_offenses: Vec::new(),
+            total_applied: 0,
+        });
     }
 
     let source = std::fs::read_to_string(path)?;
     let filename = path.to_string_lossy();
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
 
-    if !autocorrect {
+    if mode == AutocorrectMode::None {
         // Non-autocorrect path: single parse + lint (unchanged)
         let result = parse(source.as_bytes());
         let offenses = run_cops_for_file(
@@ -148,19 +218,95 @@ pub fn check_and_correct_file_with_cops(
             target_ruby_version,
             Some(path),
         );
-        return Ok((offenses, 0));
+        return Ok(FileCorrectionReport {
+            reported_offenses: offenses
+                .iter()
+                .cloned()
+                .map(|offense| ReportedOffense {
+                    offense,
+                    corrected: false,
+                })
+                .collect(),
+            remaining_offenses: offenses,
+            total_applied: 0,
+        });
     }
 
-    let (corrected, offenses, total_applied) =
-        check_and_correct_source_full(&source, &filename, cops, target_ruby_version, Some(path));
+    let run = check_and_correct_source_full_filtered_detailed(
+        &source,
+        &filename,
+        cops,
+        target_ruby_version,
+        Some(path),
+        Some(config),
+        |offense| mode == AutocorrectMode::All || config.is_safe_autocorrect(&offense.cop_name),
+    );
 
-    let offenses = filter_file_scope(config, Some(path), offenses);
-
-    if corrected != source {
-        std::fs::write(path, &corrected)?;
+    if run.corrected_source != source {
+        atomic_write_corrected_file(path, run.corrected_source.as_bytes())?;
     }
 
-    Ok((offenses, total_applied))
+    Ok(FileCorrectionReport {
+        reported_offenses: run.reported_offenses,
+        remaining_offenses: run.remaining_offenses,
+        total_applied: run.total_applied,
+    })
+}
+
+/// Replace a corrected file atomically while preserving its permissions.
+///
+/// Symlinks remain symlinks: correction targets the canonical referent rather
+/// than replacing the link itself. The temporary file lives beside the target,
+/// making the final rename atomic on supported local filesystems.
+fn atomic_write_corrected_file(path: &Path, contents: &[u8]) -> Result<()> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    let target = if metadata.file_type().is_symlink() {
+        std::fs::canonicalize(path)?
+    } else {
+        path.to_path_buf()
+    };
+    let target_metadata = std::fs::metadata(&target)?;
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    let filename = target
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("source");
+
+    for _ in 0..100 {
+        let sequence = NEXT_CORRECTION_TEMP_FILE.fetch_add(1, Ordering::Relaxed);
+        let temp_path = parent.join(format!(
+            ".{filename}.ruby-fast-cop-{}-{sequence}.tmp",
+            std::process::id()
+        ));
+        let mut temp = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.into()),
+        };
+
+        let write_result = (|| -> std::io::Result<()> {
+            temp.write_all(contents)?;
+            temp.set_permissions(target_metadata.permissions())?;
+            temp.sync_all()?;
+            drop(temp);
+            std::fs::rename(&temp_path, &target)
+        })();
+        if let Err(error) = write_result {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(error.into());
+        }
+        return Ok(());
+    }
+
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not allocate correction temporary file",
+    )
+    .into())
 }
 
 /// Check source code and iteratively apply corrections in memory.
@@ -189,12 +335,56 @@ pub fn check_and_correct_source_full(
     target_ruby_version: f64,
     file_path: Option<&Path>,
 ) -> (String, Vec<Offense>, usize) {
+    check_and_correct_source_full_filtered(
+        source,
+        filename,
+        cops,
+        target_ruby_version,
+        file_path,
+        |_| true,
+    )
+}
+
+fn check_and_correct_source_full_filtered(
+    source: &str,
+    filename: &str,
+    cops: &[Box<dyn cops::Cop>],
+    target_ruby_version: f64,
+    file_path: Option<&Path>,
+    correction_allowed: impl Fn(&Offense) -> bool,
+) -> (String, Vec<Offense>, usize) {
+    let result = check_and_correct_source_full_filtered_detailed(
+        source,
+        filename,
+        cops,
+        target_ruby_version,
+        file_path,
+        None,
+        correction_allowed,
+    );
+    (
+        result.corrected_source,
+        result.remaining_offenses,
+        result.total_applied,
+    )
+}
+
+fn check_and_correct_source_full_filtered_detailed(
+    source: &str,
+    filename: &str,
+    cops: &[Box<dyn cops::Cop>],
+    target_ruby_version: f64,
+    file_path: Option<&Path>,
+    config: Option<&Config>,
+    correction_allowed: impl Fn(&Offense) -> bool,
+) -> CorrectionRunResult {
     use std::collections::HashMap;
 
     let mut current_source = source.to_string();
     let mut seen_hashes: HashSet<u64> = HashSet::new();
     seen_hashes.insert(hash_source(&current_source));
     let mut total_applied = 0usize;
+    let mut reported_offenses = Vec::new();
 
     // Mirror of RuboCop's persistent `@ignored_nodes` state across iterations.
     // RuboCop's `IgnoredNode#part_of_ignored_node?` checks whether a new node's
@@ -236,29 +426,62 @@ pub fn check_and_correct_source_full(
     for _ in 0..MAX_CORRECTION_ITERATIONS {
         let raw_offenses = {
             let result = parse(current_source.as_bytes());
-            cops::run_cops_full(
+            let raw = cops::run_cops_full(
                 cops,
                 &result,
                 &current_source,
                 filename,
                 target_ruby_version,
                 file_path,
-            )
+            );
+            match config {
+                Some(config) => filter_disabled_offenses(
+                    &current_source,
+                    filter_file_scope(config, file_path, raw),
+                ),
+                None => raw,
+            }
         };
         let offenses = filter_by_prior(raw_offenses, &prior_ranges);
 
-        let has_corrections = offenses.iter().any(|o| o.correction.is_some());
+        let mut correctable_offenses = offenses.clone();
+        for offense in &mut correctable_offenses {
+            if !correction_allowed(offense) {
+                offense.correction = None;
+            }
+        }
+
+        let has_corrections = correctable_offenses.iter().any(|o| o.correction.is_some());
         if !has_corrections {
-            return (current_source, offenses, total_applied);
+            append_residual_offenses(&mut reported_offenses, &offenses);
+            return CorrectionRunResult {
+                corrected_source: current_source,
+                reported_offenses,
+                remaining_offenses: offenses,
+                total_applied,
+            };
         }
 
-        let cr = correction::apply_corrections_detailed(&current_source, &offenses);
+        let cr = correction::apply_corrections_detailed(&current_source, &correctable_offenses);
         if cr.applied_count == 0 || cr.output == current_source {
-            return (current_source, offenses, total_applied);
+            append_residual_offenses(&mut reported_offenses, &offenses);
+            return CorrectionRunResult {
+                corrected_source: current_source,
+                reported_offenses,
+                remaining_offenses: offenses,
+                total_applied,
+            };
         }
 
-        // Stash this iteration's emitted ranges per cop for next-iteration filtering.
-        for o in &offenses {
+        for index in &cr.applied_offense_indices {
+            append_reported_offense(&mut reported_offenses, offenses[*index].clone(), true);
+        }
+
+        // Only accepted correction groups become ignored ranges. Conflicting
+        // groups must be re-emitted on the next pass so they can retry against
+        // freshly parsed offsets and remain residual if they never apply.
+        for index in &cr.applied_offense_indices {
+            let o = &correctable_offenses[*index];
             prior_ranges
                 .entry(o.cop_name.clone())
                 .or_default()
@@ -269,7 +492,13 @@ pub fn check_and_correct_source_full(
 
         let h = hash_source(&cr.output);
         if !seen_hashes.insert(h) {
-            return (cr.output, offenses, total_applied);
+            append_residual_offenses(&mut reported_offenses, &offenses);
+            return CorrectionRunResult {
+                corrected_source: cr.output,
+                reported_offenses,
+                remaining_offenses: offenses,
+                total_applied,
+            };
         }
 
         current_source = cr.output;
@@ -285,9 +514,59 @@ pub fn check_and_correct_source_full(
             target_ruby_version,
             file_path,
         );
+        let raw = match config {
+            Some(config) => {
+                filter_disabled_offenses(&current_source, filter_file_scope(config, file_path, raw))
+            }
+            None => raw,
+        };
         filter_by_prior(raw, &prior_ranges)
     };
-    (current_source, offenses, total_applied)
+    append_residual_offenses(&mut reported_offenses, &offenses);
+    CorrectionRunResult {
+        corrected_source: current_source,
+        reported_offenses,
+        remaining_offenses: offenses,
+        total_applied,
+    }
+}
+
+fn append_residual_offenses(reported: &mut Vec<ReportedOffense>, offenses: &[Offense]) {
+    for offense in offenses {
+        if let Some(existing) = find_reported_offense_mut(reported, offense) {
+            existing.corrected = false;
+        } else {
+            reported.push(ReportedOffense {
+                offense: offense.clone(),
+                corrected: false,
+            });
+        }
+    }
+}
+
+fn append_reported_offense(reported: &mut Vec<ReportedOffense>, offense: Offense, corrected: bool) {
+    if let Some(existing) = find_reported_offense_mut(reported, &offense) {
+        existing.corrected |= corrected;
+        return;
+    }
+    reported.push(ReportedOffense { offense, corrected });
+}
+
+fn find_reported_offense_mut<'a>(
+    reported: &'a mut [ReportedOffense],
+    offense: &Offense,
+) -> Option<&'a mut ReportedOffense> {
+    reported.iter_mut().find(|existing| {
+        existing.offense.cop_name == offense.cop_name
+            && existing.offense.message == offense.message
+            && existing.offense.filename == offense.filename
+            && existing.offense.location.line == offense.location.line
+            && existing.offense.location.column == offense.location.column
+            && existing.offense.location.last_line == offense.location.last_line
+            && existing.offense.location.last_column == offense.location.last_column
+            && existing.offense.location.start_byte == offense.location.start_byte
+            && existing.offense.location.end_byte == offense.location.end_byte
+    })
 }
 
 /// Normalize Ruby regex syntax to Rust `regex` crate syntax.

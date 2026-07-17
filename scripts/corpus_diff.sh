@@ -115,7 +115,7 @@ normalize_records() {
 }
 
 normalize_records "$RUBOCOP_OUT" "$TMP_DIR/rubocop.records" -1
-normalize_records "$FASTCOP_OUT" "$TMP_DIR/fastcop.records" 0
+normalize_records "$FASTCOP_OUT" "$TMP_DIR/fastcop.records" -1
 
 cut -f1-4 "$TMP_DIR/rubocop.records" | sort -u > "$TMP_DIR/rubocop.keys"
 cut -f1-4 "$TMP_DIR/fastcop.records" | sort -u > "$TMP_DIR/fastcop.keys"

@@ -16,22 +16,25 @@ if [[ ! -f "$DEFAULT_YML" ]]; then
   exit 1
 fi
 
-VERSION="$(grep -m1 '^# version:' "$DEFAULT_YML" 2>/dev/null | sed 's/^# version: *//' || true)"
+VERSION="${RUBOCOP_VERSION:-$(grep -m1 '^# version:' "$DEFAULT_YML" 2>/dev/null | sed 's/^# version: *//' || true)}"
 [[ -z "$VERSION" ]] && VERSION="(unknown)"
 
 DISABLED_TMP="$(mktemp)"
 PENDING_TMP="$(mktemp)"
-trap 'rm -f "$DISABLED_TMP" "$PENDING_TMP"' EXIT
+UNSAFE_AUTOCORRECT_TMP="$(mktemp)"
+trap 'rm -f "$DISABLED_TMP" "$PENDING_TMP" "$UNSAFE_AUTOCORRECT_TMP"' EXIT
 
 awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
      /^  Enabled: false$/ { print cop }' "$DEFAULT_YML" | sort -u > "$DISABLED_TMP"
 awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
      /^  Enabled: pending$/ { print cop }' "$DEFAULT_YML" | sort -u > "$PENDING_TMP"
+awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
+     /^  SafeAutoCorrect: false$/ { print cop }' "$DEFAULT_YML" | sort -u > "$UNSAFE_AUTOCORRECT_TMP"
 
 {
   echo "//! Auto-generated default-enablement tables for RuboCop cops."
   echo "//!"
-  echo "//! Source: \`$DEFAULT_YML\` (RuboCop $VERSION)."
+  echo "//! Source: RuboCop $VERSION \`config/default.yml\`."
   echo "//! Cops not in either list are enabled by default."
   echo "//!"
   echo "//! Regenerate with \`scripts/regenerate_cop_defaults.sh\`."
@@ -46,8 +49,15 @@ awk '/^[A-Z][a-zA-Z]+\/[A-Z][a-zA-Z]+:$/ { cop = $1; sub(/:$/, "", cop) }
   echo "pub const PENDING_BY_DEFAULT: &[&str] = &["
   awk '{ printf "    \"%s\",\n", $1 }' "$PENDING_TMP"
   echo "];"
+  echo ""
+  echo "/// Cops marked \`SafeAutoCorrect: false\` in RuboCop's default.yml."
+  echo "/// Their corrections run with \`-A\`, but not safe \`-a\`."
+  echo "pub const UNSAFE_AUTOCORRECT: &[&str] = &["
+  awk '{ printf "    \"%s\",\n", $1 }' "$UNSAFE_AUTOCORRECT_TMP"
+  echo "];"
 } > "$OUT"
 
 echo "Wrote $OUT"
 echo "  disabled-by-default: $(wc -l < "$DISABLED_TMP" | tr -d ' ')"
 echo "  pending-by-default:  $(wc -l < "$PENDING_TMP" | tr -d ' ')"
+echo "  unsafe-autocorrect:   $(wc -l < "$UNSAFE_AUTOCORRECT_TMP" | tr -d ' ')"

@@ -1,6 +1,7 @@
 use ruby_fast_cop::{
-    Config, Offense, build_cops_from_config_filtered, check_and_correct_file_with_cops,
-    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
+    AutocorrectMode, Config, ReportedOffense, build_cops_from_config_filtered,
+    check_and_correct_file_with_cops_report, check_file_with_config_and_cops,
+    find_unsupported_cops, registered_cop_names,
 };
 use std::path::PathBuf;
 
@@ -23,9 +24,15 @@ impl OutputFormat {
 #[derive(Default)]
 struct RunStats {
     total_offenses: usize,
-    total_corrected: usize,
+    remaining_offenses: usize,
+    target_files: usize,
     files_inspected: usize,
-    offenses: Vec<Offense>,
+    files: Vec<FileReport>,
+}
+
+struct FileReport {
+    path: PathBuf,
+    offenses: Vec<ReportedOffense>,
 }
 
 fn main() {
@@ -35,7 +42,7 @@ fn main() {
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut config_path: Option<PathBuf> = None;
     let mut show_warnings = true;
-    let mut autocorrect = false;
+    let mut autocorrect_mode = AutocorrectMode::None;
     let mut format = OutputFormat::Emacs;
     let mut only: Option<Vec<String>> = None;
     let mut except: Vec<String> = Vec::new();
@@ -48,23 +55,18 @@ fn main() {
                     config_path = Some(PathBuf::from(&args[i + 1]));
                     i += 2;
                 } else {
-                    eprintln!("Error: --config requires a path argument");
-                    std::process::exit(1);
+                    cli_error("Error: --config requires a path argument");
                 }
             }
             "-f" | "--format" => {
                 if i + 1 < args.len() {
                     format = match OutputFormat::parse(&args[i + 1]) {
                         Some(format) => format,
-                        None => {
-                            eprintln!("Unknown formatter: {}", args[i + 1]);
-                            std::process::exit(1);
-                        }
+                        None => cli_error(format!("Unknown formatter: {}", args[i + 1])),
                     };
                     i += 2;
                 } else {
-                    eprintln!("Error: --format requires a formatter argument");
-                    std::process::exit(1);
+                    cli_error("Error: --format requires a formatter argument");
                 }
             }
             "--only" => {
@@ -72,8 +74,7 @@ fn main() {
                     only = Some(parse_cop_list(&args[i + 1]));
                     i += 2;
                 } else {
-                    eprintln!("Error: --only requires a cop list");
-                    std::process::exit(1);
+                    cli_error("Error: --only requires a cop list");
                 }
             }
             "--except" => {
@@ -81,16 +82,15 @@ fn main() {
                     except.extend(parse_cop_list(&args[i + 1]));
                     i += 2;
                 } else {
-                    eprintln!("Error: --except requires a cop list");
-                    std::process::exit(1);
+                    cli_error("Error: --except requires a cop list");
                 }
             }
             "-a" | "--autocorrect" | "--auto-correct" => {
-                autocorrect = true;
+                autocorrect_mode = AutocorrectMode::Safe;
                 i += 1;
             }
             "-A" | "--autocorrect-all" | "--auto-correct-all" => {
-                autocorrect = true;
+                autocorrect_mode = AutocorrectMode::All;
                 i += 1;
             }
             "--no-warnings" => {
@@ -112,8 +112,7 @@ fn main() {
                 return;
             }
             arg if arg.starts_with('-') => {
-                eprintln!("Unknown option: {}", arg);
-                std::process::exit(1);
+                cli_error(format!("Unknown option: {}", arg));
             }
             _ => {
                 paths.push(PathBuf::from(&args[i]));
@@ -123,8 +122,7 @@ fn main() {
     }
 
     if only.is_some() && !except.is_empty() {
-        eprintln!("Error: --only and --except cannot be combined");
-        std::process::exit(1);
+        cli_error("Error: --only and --except cannot be combined");
     }
 
     // Default path if none specified
@@ -138,7 +136,7 @@ fn main() {
             Ok(cfg) => cfg,
             Err(e) => {
                 eprintln!("Error loading config: {}", e);
-                std::process::exit(1);
+                std::process::exit(2);
             }
         }
     } else {
@@ -148,7 +146,7 @@ fn main() {
                 Ok(cfg) => cfg,
                 Err(e) => {
                     eprintln!("Error loading config: {}", e);
-                    std::process::exit(1);
+                    std::process::exit(2);
                 }
             },
             None => Config::default(),
@@ -169,23 +167,43 @@ fn main() {
 
     let cops = build_cops_from_config_filtered(&config, only.as_deref(), &except);
     let mut stats = RunStats::default();
+    let mut had_errors = false;
 
     for path in paths {
         if path.is_file() && config.should_inspect_file(&path) {
-            process_file(&path, &config, &cops, autocorrect, &mut stats);
+            if let Err(error) = process_file(&path, &config, &cops, autocorrect_mode, &mut stats) {
+                eprintln!("Error processing {}: {}", path.display(), error);
+                had_errors = true;
+            }
         } else if path.is_dir() {
-            // Walk directory for .rb files
-            for entry in walkdir(&path) {
-                if config.should_inspect_file(&entry) {
-                    process_file(&entry, &config, &cops, autocorrect, &mut stats);
+            match walkdir(&path) {
+                Ok(entries) => {
+                    for entry in entries {
+                        if config.should_inspect_file(&entry)
+                            && let Err(error) =
+                                process_file(&entry, &config, &cops, autocorrect_mode, &mut stats)
+                        {
+                            eprintln!("Error processing {}: {}", entry.display(), error);
+                            had_errors = true;
+                        }
+                    }
+                }
+                Err(error) => {
+                    eprintln!("Error reading {}: {}", path.display(), error);
+                    had_errors = true;
                 }
             }
+        } else if !path.exists() {
+            eprintln!("Error: No such file or directory: {}", path.display());
+            had_errors = true;
         }
     }
 
-    print_results(format, autocorrect, &stats);
+    print_results(format, &stats);
 
-    if stats.total_offenses > 0 {
+    if had_errors {
+        std::process::exit(2);
+    } else if stats.remaining_offenses > 0 {
         std::process::exit(1);
     }
 }
@@ -194,38 +212,46 @@ fn process_file(
     path: &PathBuf,
     config: &Config,
     cops: &[Box<dyn ruby_fast_cop::cops::Cop>],
-    autocorrect: bool,
+    autocorrect_mode: AutocorrectMode,
     stats: &mut RunStats,
-) {
+) -> ruby_fast_cop::Result<()> {
     // Skip if globally excluded
     if config.is_excluded(path) {
-        return;
+        return Ok(());
     }
+    stats.target_files += 1;
 
-    if autocorrect {
-        match check_and_correct_file_with_cops(path, config, cops, true) {
-            Ok((offenses, corrected)) => {
-                stats.files_inspected += 1;
-                stats.total_offenses += offenses.len();
-                stats.total_corrected += corrected;
-                stats.offenses.extend(offenses);
-            }
-            Err(e) => {
-                eprintln!("Error processing {}: {}", path.display(), e);
-            }
-        }
+    if autocorrect_mode != AutocorrectMode::None {
+        let report = check_and_correct_file_with_cops_report(path, config, cops, autocorrect_mode)?;
+        stats.files_inspected += 1;
+        stats.total_offenses += report.reported_offenses.len();
+        stats.remaining_offenses += report.remaining_offenses.len();
+        stats.files.push(FileReport {
+            path: path.clone(),
+            offenses: report.reported_offenses,
+        });
     } else {
-        match check_file_with_config_and_cops(path, config, cops) {
-            Ok(offenses) => {
-                stats.files_inspected += 1;
-                stats.total_offenses += offenses.len();
-                stats.offenses.extend(offenses);
-            }
-            Err(e) => {
-                eprintln!("Error reading {}: {}", path.display(), e);
-            }
-        }
+        let offenses = check_file_with_config_and_cops(path, config, cops)?;
+        stats.files_inspected += 1;
+        stats.total_offenses += offenses.len();
+        stats.remaining_offenses += offenses.len();
+        stats.files.push(FileReport {
+            path: path.clone(),
+            offenses: offenses
+                .into_iter()
+                .map(|offense| ReportedOffense {
+                    offense,
+                    corrected: false,
+                })
+                .collect(),
+        });
     }
+    Ok(())
+}
+
+fn cli_error(message: impl std::fmt::Display) -> ! {
+    eprintln!("{message}");
+    std::process::exit(2);
 }
 
 fn parse_cop_list(value: &str) -> Vec<String> {
@@ -237,71 +263,96 @@ fn parse_cop_list(value: &str) -> Vec<String> {
         .collect()
 }
 
-fn print_results(format: OutputFormat, autocorrect: bool, stats: &RunStats) {
+fn print_results(format: OutputFormat, stats: &RunStats) {
     match format {
         OutputFormat::Emacs => {
-            for offense in &stats.offenses {
-                let marker = if autocorrect && offense.correction.is_some() {
-                    "[Corrected] "
-                } else {
-                    ""
-                };
-                println!("{}{}", marker, offense);
-            }
-            println!();
-            if autocorrect && stats.total_corrected > 0 {
-                println!(
-                    "{} files inspected, {} offenses detected, {} offenses corrected",
-                    stats.files_inspected, stats.total_offenses, stats.total_corrected
-                );
-            } else {
-                println!(
-                    "{} files inspected, {} offenses detected",
-                    stats.files_inspected, stats.total_offenses
-                );
+            for file in &stats.files {
+                for reported in &file.offenses {
+                    let offense = &reported.offense;
+                    let marker = if reported.corrected {
+                        "[Corrected] "
+                    } else if offense.correction.is_some() {
+                        "[Correctable] "
+                    } else {
+                        ""
+                    };
+                    println!(
+                        "{}:{}:{}: {}: {}{}: {}",
+                        offense.filename,
+                        offense.location.line,
+                        offense.location.column + 1,
+                        offense.severity,
+                        marker,
+                        offense.cop_name,
+                        offense.message.replace('\n', " ")
+                    );
+                }
             }
         }
-        OutputFormat::Json => print_json_results(autocorrect, stats),
+        OutputFormat::Json => print_json_results(stats),
     }
 }
 
-fn print_json_results(autocorrect: bool, stats: &RunStats) {
+fn print_json_results(stats: &RunStats) {
     print!(
-        "{{\"metadata\":{{\"files_inspected\":{},\"offense_count\":{},\"corrected_count\":{}}},\"files\":[",
-        stats.files_inspected, stats.total_offenses, stats.total_corrected
+        "{{\"metadata\":{{\"rubocop_version\":\"1.85.0\",\"ruby_engine\":\"ruby-fast-cop\",\"ruby_version\":\"unknown\",\"ruby_patchlevel\":\"0\",\"ruby_platform\":\"{}-{}\"}},\"files\":[",
+        json_escape(std::env::consts::ARCH),
+        json_escape(std::env::consts::OS)
     );
     let mut first_file = true;
-    let mut idx = 0;
-    while idx < stats.offenses.len() {
-        let filename = &stats.offenses[idx].filename;
+    for file in &stats.files {
         if !first_file {
             print!(",");
         }
         first_file = false;
-        print!("{{\"path\":\"{}\",\"offenses\":[", json_escape(filename));
+        print!(
+            "{{\"path\":\"{}\",\"offenses\":[",
+            json_escape(&smart_path(&file.path))
+        );
         let mut first_offense = true;
-        while idx < stats.offenses.len() && stats.offenses[idx].filename == *filename {
-            let offense = &stats.offenses[idx];
+        for reported in &file.offenses {
+            let offense = &reported.offense;
             if !first_offense {
                 print!(",");
             }
             first_offense = false;
             print!(
-                "{{\"severity\":\"{}\",\"message\":\"{}\",\"cop_name\":\"{}\",\"corrected\":{},\"location\":{{\"start_line\":{},\"start_column\":{},\"last_line\":{},\"last_column\":{}}}}}",
-                offense.severity,
+                "{{\"severity\":\"{}\",\"message\":\"{}\",\"cop_name\":\"{}\",\"corrected\":{},\"correctable\":{},\"location\":{{\"start_line\":{},\"start_column\":{},\"last_line\":{},\"last_column\":{},\"length\":{},\"line\":{},\"column\":{}}}}}",
+                offense.severity.name(),
                 json_escape(&offense.message),
                 json_escape(&offense.cop_name),
-                autocorrect && offense.correction.is_some(),
+                reported.corrected,
+                offense.correction.is_some(),
                 offense.location.line,
                 offense.location.column + 1,
                 offense.location.last_line,
-                offense.location.last_column + 1
+                offense.location.last_column.max(1),
+                offense
+                    .location
+                    .end_byte
+                    .saturating_sub(offense.location.start_byte),
+                offense.location.line,
+                offense.location.column + 1
             );
-            idx += 1;
         }
         print!("]}}");
     }
-    println!("]}}");
+    print!(
+        "],\"summary\":{{\"offense_count\":{},\"target_file_count\":{},\"inspected_file_count\":{}}}}}",
+        stats.total_offenses, stats.target_files, stats.files_inspected
+    );
+}
+
+fn smart_path(path: &std::path::Path) -> String {
+    if let Ok(cwd) = std::env::current_dir()
+        && let Ok(relative) = path.strip_prefix(cwd)
+    {
+        return relative.to_string_lossy().into_owned();
+    }
+    path.strip_prefix(".")
+        .unwrap_or(path)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn json_escape(value: &str) -> String {
@@ -386,25 +437,23 @@ Unsupported cops in your config will be listed as warnings.
 }
 
 /// Simple recursive directory walker
-fn walkdir(path: &std::path::Path) -> Vec<PathBuf> {
+fn walkdir(path: &std::path::Path) -> std::io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
 
-    if let Ok(entries) = std::fs::read_dir(path) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                // Skip hidden directories and common exclude patterns
-                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                    if name.starts_with('.') || name == "node_modules" || name == "vendor" {
-                        continue;
-                    }
+    for entry in std::fs::read_dir(path)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            // Skip hidden directories and common exclude patterns
+            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                if name.starts_with('.') || name == "node_modules" || name == "vendor" {
+                    continue;
                 }
-                files.extend(walkdir(&path));
-            } else {
-                files.push(path);
             }
+            files.extend(walkdir(&path)?);
+        } else {
+            files.push(path);
         }
     }
 
-    files
+    Ok(files)
 }

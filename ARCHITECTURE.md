@@ -1,6 +1,6 @@
 # Architecture
 
-High-level map of how `ruby-fast-cop` is wired. Complements `CLAUDE.md` (which covers conventions) and `COPS.md` (status).
+High-level map of how `ruby-fast-cop` is wired. Complements `AGENTS.md` (conventions and current focus) and `COPS.md` (cop status).
 
 ## System overview
 
@@ -8,7 +8,7 @@ End-to-end flow from a file on disk to offenses (optionally autocorrected) on st
 
 ```mermaid
 flowchart TD
-    CLI["main.rs (CLI)"] --> Runner["runner — parallel file walk (rayon)"]
+    CLI["main.rs (CLI)"] --> Runner["runner — deterministic serial file walk"]
     Config[".rubocop.yml"] --> CfgParser["config::Config (serde_yaml)"]
     CfgParser --> Runner
 
@@ -22,18 +22,24 @@ flowchart TD
     Cops --> CopRunner
     CopRunner --> Offenses["Vec&lt;Offense&gt;"]
 
-    Offenses -->|"-a / -A"| Correct["correction::apply_corrections_detailed<br/>(iterative, up to 10 passes)"]
-    Correct --> Lib
+    Offenses -->|"-a / -A"| Safety["effective SafeAutoCorrect policy"]
+    Safety --> Correct["correction::apply_corrections_detailed<br/>(atomic correction groups, up to 200 passes)"]
+    Correct --> Report["FileCorrectionReport<br/>(corrected + residual offenses)"]
+    Report --> Atomic["same-directory temp + atomic rename"]
+    Atomic --> Lib
 
-    Offenses --> Fmt["formatters (progress / json / emacs)"]
+    Offenses --> Fmt["formatters (json / emacs)"]
+    Report --> Fmt
     Fmt --> Stdout["stdout / --out file"]
 ```
 
 Key points:
 - **Single parse per file** — Prism runs once, all cops share the `ParseResult`.
 - **Single AST walk per file** — `CopRunner` implements `ruby_prism::Visit` and fans each node out to every registered cop's relevant `check_*` method. No per-cop traversal.
-- **Autocorrect is a fixpoint loop** — parse → lint → apply → repeat until stable, cycle-detected, or 10 iterations (Ruff model, not RuboCop's 200).
-- **Parallelism is at file granularity** — rayon splits files across threads; a single file is checked serially.
+- **Autocorrect is a fixpoint loop** — parse → lint → filter corrections by `SafeAutoCorrect` for `-a` → atomically apply non-conflicting correction groups → repeat until stable, cycle-detected, or RuboCop's 200-iteration cap. Unsafe offenses remain reportable/correctable in safe mode.
+- **Correction reporting is distinct from final lint state** — accepted correction-group indices preserve corrected offenses for machine formatters while residual offenses independently determine exit status.
+- **File replacement is transactional** — correction writes a permission-preserving sibling temp file and renames it over the canonical target; symlink paths keep the link itself intact.
+- **File execution is currently serial** — deterministic bounded parallelism remains a production-readiness goal.
 
 ## Cop implementation architecture
 
@@ -111,7 +117,7 @@ flowchart TD
 
     subgraph Core["src/"]
         Offense["offense.rs<br/>Offense / Location / Edit / Correction"]
-        Correction["correction.rs<br/>apply_corrections (end-to-start, skip overlaps)"]
+        Correction["correction.rs<br/>atomic correction groups, forward walk, skip overlaps"]
         Config["config/<br/>Config, CopConfig, inheritance"]
     end
 

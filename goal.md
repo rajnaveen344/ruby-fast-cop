@@ -1,0 +1,496 @@
+# Production Goal: ruby-fast-cop as a RuboCop Replacement
+
+This file is the execution contract for taking `ruby-fast-cop` from a strong compatibility prototype to a production-ready RuboCop replacement.
+
+Do not declare this goal complete because all core cops exist or imported fixtures pass. Completion requires real-project correctness, safe autocorrection, CLI/config compatibility, measured performance, operational reliability, distribution, and ecosystem integration.
+
+## Outcome
+
+Ship a binary that Ruby teams can substitute for `rubocop` with no source/config changes and receive:
+
+- the same core offenses, locations, severities, messages, enablement, and exit status;
+- byte-identical safe and unsafe corrections where RuboCop corrects;
+- materially lower latency and resource use;
+- stable editor and CI integration;
+- predictable behavior for plugins and custom cops;
+- signed, reproducible binaries on supported platforms.
+
+Product naming can remain `ruby-fast-cop`, but true drop-in validation must also test invocation through a `rubocop`-compatible shim or alias.
+
+## Rating gates
+
+### 9/10: production-ready core replacement
+
+All gates below must pass:
+
+- Core RuboCop compatibility is exact on the pinned fixture suite and all required corpora.
+- No panic, crash, silent skip, corrupt correction, or wrong success exit on malformed/unsupported input.
+- Essential RuboCop CLI, formatter, config, stdin, cache, and parallel contracts work.
+- Safe and unsafe autocorrection are distinct and parity-tested.
+- Benchmarks prove the performance targets in this file on CI-controlled hardware.
+- Editor/CI workflows, release artifacts, docs, and upgrade process work end to end.
+- Officially supported scope is explicit: core RuboCop is drop-in; unsupported executable Ruby extensions either use a reliable fallback or cause a clear nonzero compatibility error.
+
+At 9/10, marketing may say: “drop-in replacement for core RuboCop.” It must not claim universal RuboCop replacement.
+
+### 10/10: unqualified RuboCop replacement
+
+In addition to every 9/10 gate:
+
+- Plugin/custom-cop workloads work through native ports, a stable plugin SDK, or a transparent RuboCop fallback bridge.
+- Official RuboCop plugins used by target corpora are compatibility-tested.
+- Full common CLI/formatter surface, LSP, server/daemon, and MCP entrypoints are compatible.
+- A rolling RuboCop upgrade pipeline keeps supported versions current.
+- Ten or more diverse production corpora are exact for supported cops and correction output.
+- Public releases have multi-platform adoption evidence and no open P0/P1 correctness defects.
+
+Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
+
+## Current baseline
+
+Baseline at goal creation:
+
+- [x] 606/606 RuboCop v1.85.0 core cops registered.
+- [x] 28,240 imported fixture cases; 28,237 pass and 3 upstream-pending cases are skipped.
+- [x] 11,232/11,232 imported correction cases pass.
+- [x] Sidekiq, Forem, and selected Rails corpus scopes have recorded exact supported-cop parity.
+- [ ] GitLab exact parity: recorded state is 0 false negatives / 28 false positives; rerun from pinned checkout before trusting current number.
+- [x] `.rubocop.yml`, ERB, local/remote `inherit_from`, `inherit_gem`, scalar/array Include/Exclude, and important default provenance behavior exist.
+- [x] `--only`, `--except`, emacs output, JSON output, iterative correction, and a Rust library API exist.
+- [ ] No published reproducible benchmark proves the 50–100x aspiration.
+- [ ] No repository CI/release workflow is present.
+- [ ] Cargo release metadata is not publishable (`repository` is still an example URL).
+- [ ] Build emits hundreds of warnings.
+- [ ] Runtime is serial; architecture documentation incorrectly claims Rayon parallelism.
+- [ ] Lint-result cache is absent even though `AllCops/UseCache` is parsed.
+- [ ] `-a` and `-A` currently select the same correction path.
+- [ ] File read/parse/correction errors can be printed without forcing abnormal exit status 2.
+- [ ] Current JSON is not RuboCop’s public JSON schema.
+- [ ] Executable custom cops, plugin cops, and custom formatters are not executed.
+
+## Non-negotiable acceptance principles
+
+1. Exact offense-set parity beats count parity. Compare path, line, column, cop, severity, message, correctable/safe metadata, and correction.
+2. Never hide a core mismatch by classifying the cop as unsupported or marking a fixture pending.
+3. Never sacrifice correctness for benchmark numbers. Benchmark the exact same files/config/cops.
+4. No silent fallback. Every fallback is visible in debug/metadata output and tested.
+5. No unqualified “drop-in” claim until the corresponding rating gate passes.
+6. Every fixed real-corpus bug gets a minimal regression fixture.
+7. Production code must not rely on unchecked AST pointer copying or `unsafe` without a documented invariant and focused safety test.
+8. Generated parity/benchmark results record tool versions, git SHAs, configs, corpus SHAs, commands, OS, CPU, and timestamps.
+
+## P0 — correctness and safety
+
+### P0.1 Core fixture and corpus parity
+
+- [ ] Keep all 606 fixture files green on every change.
+- [ ] Preserve exactly 3 skips, each demonstrably pending upstream; no local-defect skips.
+- [ ] Make Sidekiq exact on full pinned scope.
+- [ ] Make Forem exact for all implemented core cops; keep unsupported/plugin offenses separately reported.
+- [ ] Expand Rails beyond the current low-offense selected scope and make supported cops exact.
+- [ ] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
+- [ ] Add Discourse exact supported-cop parity.
+- [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project.
+- [ ] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
+- [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
+- [ ] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
+
+Acceptance:
+
+```text
+required core corpora: false_negatives=0, false_positives=0
+fixture suite: 28,237 pass, 3 upstream-pending skip
+correction suite: 11,232/11,232
+panic/crash count: 0
+```
+
+### P0.2 Autocorrection semantics
+
+- [x] Model per-cop correction safety metadata.
+- [x] Make `-a` apply only RuboCop-safe corrections.
+- [x] Make `-A` apply safe and unsafe corrections.
+- [ ] Match RuboCop behavior for corrected offenses and exit status.
+- [ ] Match conflict ordering, overlapping edits, incompatible cops, multi-pass convergence, and cycle handling.
+- [ ] Verify repeated correction is idempotent.
+- [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
+- [x] Never partially write a file after parse/check/correction failure.
+- [ ] Add crash recovery tests and property/fuzz tests around edit application.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora.
+- [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
+- [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
+
+Acceptance:
+
+```text
+RuboCop corrected bytes == ruby-fast-cop corrected bytes
+second correction pass changes 0 bytes
+failed correction leaves original file unchanged
+```
+
+### P0.3 Errors, diagnostics, and exit codes
+
+- [x] Centralize result/error handling; never merely print an error and continue to success.
+- [ ] Exit 0 only when no offense at/above fail level remains.
+- [x] Exit 1 for qualifying offenses.
+- [ ] Exit 2 for bad CLI, invalid config, unreadable input, parse/internal/cop error, or failed correction.
+- [ ] Distinguish Ruby syntax offenses from tool failures exactly like RuboCop.
+- [ ] Catch and report panics at file boundaries in release builds while preserving a debug backtrace mode.
+- [ ] Add `--raise-cop-error` equivalent for development/CI.
+- [ ] Make all diagnostics deterministic across serial/parallel runs.
+- [ ] Validate UTF-8 byte offsets vs character/display columns, including emoji and combining characters.
+- [ ] Define stdout/stderr contracts for every formatter and for `--stderr`.
+
+### P0.4 Unsafe Rust audit
+
+- [ ] Inventory every `unsafe`, raw pointer read, transmute, and lifetime extension.
+- [ ] Remove avoidable unsafe AST duplication by restructuring ownership/visitors.
+- [ ] Document proof obligations for unavoidable unsafe code.
+- [ ] Add Miri-compatible focused tests where dependency support permits.
+- [ ] Run sanitizers/fuzzers for parser-to-cop traversal and correction paths.
+- [ ] Deny new undocumented unsafe code in CI.
+
+## P0 — configuration compatibility
+
+### P0.5 Config loading and precedence
+
+- [ ] Differential-test bundled defaults, user config, department config, and per-cop config across every registered option.
+- [ ] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots.
+- [ ] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
+- [ ] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
+- [ ] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
+- [ ] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
+- [ ] Match `TargetRubyVersion` detection from config, `.ruby-version`, Gemfile.lock, gemspec, and defaults.
+- [ ] Test supported target Ruby syntax versions in a documented matrix.
+- [ ] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
+- [ ] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
+- [ ] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
+- [ ] Implement `--ignore-disable-comments`.
+- [ ] Implement `--ignore-unrecognized-cops` with clear strict default.
+- [ ] Make `--show-cops` output effective config and `--show-docs-url` work.
+- [ ] Generate/config-test core defaults from pinned RuboCop sources; eliminate hand-maintained drift.
+
+## P1 — essential CLI drop-in surface
+
+Use RuboCop v1.85 CLI behavior as initial contract, then maintain a documented compatibility matrix for newer versions.
+
+### P1.1 Invocation and selection
+
+- [ ] Replace ad hoc argument parsing with a tested CLI parser and snapshot the help contract.
+- [ ] Support aliases and option precedence used by RuboCop.
+- [ ] Implement `-l/--lint`, `--safe`, pending-cop enable/disable flags, and department/wildcard selection.
+- [ ] Implement `-L/--list-target-files`.
+- [ ] Implement `--init`.
+- [ ] Implement `--fail-level` and display-only fail-level filtering.
+- [ ] Implement `-F/--fail-fast` with deterministic ordering.
+- [ ] Implement `--display-time`, `-d/--debug`, `-V/--verbose-version`, color controls, cop-name controls, extra details, style-guide/docs URLs.
+- [ ] Accept repeated formatter/output pairs and correct `-o/--out` association.
+- [ ] Accept default options from `.rubocop` and `RUBOCOP_OPTS`.
+- [ ] Add a `rubocop` shim/package entrypoint and run compatibility tests through that name.
+
+### P1.2 Stdin and editor mode
+
+- [ ] Implement `-s/--stdin PATH`; source comes from stdin while PATH controls config, Include/Exclude, and filename cops.
+- [ ] Implement `--stderr` behavior for autocorrected source pipelines.
+- [ ] Implement `--editor-mode` behavior and latency budgets.
+- [ ] Test unsaved/invalid source, partial syntax, cancellation, and rapid repeated runs.
+
+### P1.3 Output formatters
+
+Exact machine-readable formats are compatibility APIs.
+
+- [x] Make JSON schema byte/field compatible: metadata, files including clean files, offense fields, corrected/correctable flags, location fields, and summary.
+- [x] Make emacs output compatible, including 1-based columns and correctable markers.
+- [ ] Add progress/default, clang, simple, quiet, files, offenses, and worst formatters.
+- [ ] Add GitHub Actions annotations.
+- [ ] Add JUnit XML.
+- [ ] Add TAP.
+- [ ] Add HTML and Markdown reports if targeting full CLI parity.
+- [ ] Support multiple simultaneous formatters and `--out` targets.
+- [ ] Add formatter golden tests against RuboCop.
+- [ ] Define a native custom formatter API or route custom Ruby formatters through fallback.
+
+### P1.4 Auto-generated configuration
+
+- [ ] Implement `--auto-gen-config` and `.rubocop_todo.yml` generation.
+- [ ] Implement exclude limits, no-exclude-limit, only-exclude, timestamp, offense counts, and regeneration.
+- [ ] Match Max/Exclude/Enabled decisions and deterministic YAML formatting.
+- [ ] Differential-test generated TODO files on all corpora.
+
+## P1 — performance
+
+### P1.5 Parallel execution
+
+- [ ] Add file-level parallelism with bounded worker count.
+- [ ] Honor `--parallel`, `--no-parallel`, and `PARALLEL_PROCESSOR_COUNT` compatibility.
+- [ ] Keep output order deterministic independent of completion order.
+- [ ] Prevent oversubscription and bound memory on huge repositories.
+- [ ] Benchmark 1/2/4/8-core scaling; achieve at least 70% parallel efficiency through 8 cores on large corpora.
+- [ ] Update `ARCHITECTURE.md` only after implementation; until then remove false Rayon claims.
+
+### P1.6 Persistent lint cache
+
+- [ ] Implement content/config/version-aware result caching.
+- [ ] Honor `AllCops/UseCache`, `-C/--cache`, and explicit cache disable.
+- [ ] Include binary version, cop/config digest, target Ruby, file content, plugin set, and relevant environment in keys.
+- [ ] Use atomic, corruption-tolerant writes and bounded eviction.
+- [ ] Ensure cache never changes offense/correction output.
+- [ ] Add cache hit/miss/debug metrics and invalidation tests.
+- [ ] Benchmark cold, warm, one-file-changed, config-changed, and binary-upgraded runs.
+
+### P1.7 Benchmark contract
+
+Create a committed benchmark harness; do not publish anecdotal timings.
+
+- [ ] Pin corpora, SHAs, RuboCop versions, configs, Ruby versions, commands, and hardware metadata.
+- [ ] Measure parse-only, lint-only, lint+safe-correct, lint+all-correct.
+- [ ] Measure cold process, warm process, warm cache, single file, 100 files, full repo.
+- [ ] Record wall time, CPU time, peak RSS, files/sec, lines/sec, and binary size.
+- [ ] Validate exact output before accepting each timing sample.
+- [ ] Use enough warmups/runs; publish median, p95, variance, and raw results.
+- [ ] Add regression budgets to CI on stable benchmark hardware.
+
+9/10 minimum targets against the pinned RuboCop baseline:
+
+```text
+whole-repo cold lint:       >=20x faster median
+whole-repo warm/cache lint: >=50x faster median
+single-file cold CLI:       >=10x faster median
+editor/server request:      <=50 ms p95 for typical changed file
+peak RSS:                   <=50% of RuboCop on full corpus
+performance regression:     fail CI at >10% on stable benchmark jobs
+correctness before timing:  exact supported-cop output required
+```
+
+Stretch/10/10 target: sustain 50–100x whole-repo wins without losing parity.
+
+### P1.8 Hot-path engineering
+
+- [ ] Profile before optimizing; retain flamegraphs for representative corpora.
+- [ ] Avoid repeated source scans and per-offense allocation where measurable.
+- [ ] Share token/comment/string-range indexes across cops.
+- [ ] Reuse parsed config/cop instances safely across files.
+- [ ] Investigate incremental parsing only after whole-file correctness is locked.
+- [ ] Add large-file/large-repo memory stress tests.
+
+## P1 — plugins and extension strategy
+
+Choose and document one production strategy; silent ignore is forbidden.
+
+### Required 9/10 behavior
+
+- [ ] Detect configured plugin/custom cops and custom formatters before linting.
+- [ ] In strict mode, fail with exit 2 and actionable names/install guidance when execution is impossible.
+- [ ] Provide explicit core-only mode that reports skipped extension scope in machine-readable metadata.
+- [ ] Load extension default configs accurately even when their cops are unsupported.
+- [ ] Keep unsupported/plugin offenses separate in parity reports.
+
+### Required 10/10 behavior
+
+Implement at least one:
+
+- [ ] Transparent hybrid bridge: run native core cops, invoke bundled RuboCop only for unsupported Ruby cops/formatters, merge deterministic output and corrections; or
+- [ ] Stable native plugin ABI/SDK plus ports of official plugins and a documented migration tool.
+
+Then:
+
+- [ ] Support `plugins`, `--plugin`, `require`, and `--require` semantics.
+- [ ] Cover official plugins: Rails, Performance, RSpec, Minitest, Rake, Capybara, FactoryBot, RSpecRails, Packaging, ThreadSafety, Sequel, I18n.
+- [ ] Test plugin defaults, departments, directives, autocorrect conflicts, formatters, and version compatibility.
+- [ ] Ensure hybrid fallback does not double-report core offenses or overwrite native corrections.
+- [ ] Report native vs fallback time separately.
+
+## P1 — robustness and quality
+
+- [ ] Reduce compiler warnings to zero and enable `-D warnings` in CI.
+- [ ] Run `cargo fmt --check`, Clippy with agreed denies, all tests, docs tests, and release build in CI.
+- [ ] Add unit, integration, CLI golden, config differential, corpus differential, property, fuzz, and stress tests.
+- [ ] Fuzz config parsing, directive parsing, source scanners, formatter escaping, and correction application.
+- [ ] Test files concurrently modified/deleted during lint.
+- [ ] Test permissions, symlinks, network-unavailable remote config, full disk, read-only FS, and interrupted correction.
+- [ ] Make output/repro deterministic across OS, locale, timezone, paths, and thread count.
+- [ ] Add structured debug logs without leaking source/secrets.
+- [ ] Add a security policy and dependency/license audit.
+- [ ] Automate dependency updates with compatibility CI.
+- [ ] Remove stale architecture/docs claims as implementation evolves.
+
+## P2 — editor, daemon, and protocol integration
+
+### P2.1 LSP
+
+- [ ] Implement `--lsp` or ship a first-party LSP adapter.
+- [ ] Support diagnostics, formatting, code actions, safe/all correction commands, workspace config changes, cancellation, and document versions.
+- [ ] Test VS Code, Neovim, Zed/Helix, Emacs, and Ruby LSP integration paths.
+- [ ] Meet the <=50 ms p95 changed-file target after warmup.
+- [ ] Never publish stale diagnostics after cancellation/new document version.
+
+### P2.2 Server/daemon
+
+- [ ] Decide whether native cold startup is sufficient; retain measurements.
+- [ ] If useful, implement RuboCop-compatible `--server`, start/stop/restart/status, foreground mode, host/port, config/version invalidation, and project isolation.
+- [ ] Test stale server cleanup, concurrent clients, crashes, upgrades, and config changes.
+
+### P2.3 MCP
+
+- [ ] For 10/10 compatibility, implement RuboCop-compatible MCP entrypoint/tools or document a supported adapter.
+- [ ] Add protocol conformance and permission/sandbox tests.
+
+## P2 — public library/API
+
+- [ ] Define stable public types for config, diagnostics, corrections, run options, cancellation, and results.
+- [ ] Separate public API from cop internals with `pub(crate)` boundaries.
+- [ ] Guarantee semver and document thread-safety/ownership.
+- [ ] Add API examples and rustdoc.
+- [ ] Expose safe/all correction distinction and virtual-file checking.
+- [ ] Provide deterministic batch API without CLI parsing.
+- [ ] Add C ABI/WASM only if backed by a concrete integration need.
+
+## P2 — packaging and release
+
+- [ ] Replace placeholder repository/homepage metadata and complete Cargo package fields.
+- [ ] Publish crate and binary with locked MSRV policy.
+- [ ] Build/test release artifacts for macOS arm64/x86_64, Linux x86_64/arm64 (glibc and musl where practical), and Windows x86_64.
+- [ ] Publish checksums, signatures/attestations, SBOM, provenance, and changelog.
+- [ ] Make builds reproducible or document remaining variance.
+- [ ] Add Homebrew formula/tap.
+- [ ] Add npm wrapper/prebuilt binary packages if needed for editor distribution.
+- [ ] Add GitHub Release automation and rollback/yank procedure.
+- [ ] Add pre-commit hook metadata and CI examples.
+- [ ] Test install/upgrade/uninstall on clean machines.
+- [ ] Keep binary startup independent of Ruby for core-only workloads.
+
+## P2 — documentation and adoption
+
+- [ ] Rewrite README around verified current capability and measured benchmarks.
+- [ ] Publish compatibility matrix: RuboCop versions, Ruby target versions, platforms, core cops, plugins, CLI flags, formatters.
+- [ ] Publish migration guide using alias/shim, CI, editors, cache, and fallback behavior.
+- [ ] Publish known differences; every difference has owner/status.
+- [ ] Publish per-cop docs/config/default/safety data generated from source of truth.
+- [ ] Add troubleshooting for config, Bundler, remote inheritance, plugins, encodings, and cache.
+- [ ] Add benchmark methodology/raw artifacts.
+- [ ] Add contributor guide for importing a new RuboCop release and resolving corpus drift.
+- [ ] Add security disclosure, support policy, and deprecation policy.
+
+## P2 — RuboCop upgrade pipeline
+
+- [ ] Define supported RuboCop compatibility versions; start with 1.85 and current latest.
+- [ ] Automate fetching default config, cop metadata, docs URLs, safety flags, and RSpec fixtures.
+- [ ] Diff new/removed/renamed cops and config keys.
+- [ ] Run full fixture/corpus differential matrix before version support is claimed.
+- [ ] Version-gate intentional upstream behavior changes without breaking older configured corpora.
+- [ ] Publish compatibility data per release.
+- [ ] Set update SLA: assess new RuboCop release within 7 days; compatible release within 30 days.
+
+## CI required before 9/10
+
+Every PR:
+
+- [ ] format check;
+- [ ] Clippy / zero warnings;
+- [ ] debug and release build;
+- [ ] unit + all-target tests;
+- [ ] 606-cop fixture suite;
+- [ ] CLI/config/formatter golden tests;
+- [ ] correction idempotence and safety split;
+- [ ] Sidekiq exact parity smoke;
+- [ ] license/dependency/security checks.
+
+Nightly:
+
+- [ ] full corpus exact-parity matrix;
+- [ ] fuzz smoke suite;
+- [ ] sanitizer/Miri-compatible suite;
+- [ ] performance regression suite;
+- [ ] cross-platform artifact smoke tests.
+
+Release candidate:
+
+- [ ] every required corpus exact;
+- [ ] cold/warm benchmark targets met;
+- [ ] installation matrix passed;
+- [ ] signed artifacts verified;
+- [ ] changelog/migration/known-differences reviewed;
+- [ ] no open P0 defects and no unaccepted P1 correctness defects.
+
+## Definition of done: 9/10
+
+- [ ] All P0 items complete.
+- [ ] Essential P1 CLI/config/formatter/cache/parallel items complete.
+- [ ] Required core corpora exact and nightly-gated.
+- [ ] Safe/all correction semantics exact and idempotent.
+- [ ] Performance minimums met with published reproducible data.
+- [ ] LSP/editor or documented low-latency stdin integration proven end to end.
+- [ ] Multi-platform signed releases install cleanly.
+- [ ] Plugin/custom-cop limitation fails clearly or uses explicit fallback; never silent.
+- [ ] Zero compiler warnings, no unexplained unsafe, no known crash/corruption bug.
+- [ ] Documentation truthfully says “core RuboCop replacement,” with known differences.
+
+## Definition of done: 10/10
+
+- [ ] Every 9/10 item complete.
+- [ ] Plugin/custom-cop/custom-formatter strategy works end to end.
+- [ ] Common RuboCop CLI, machine formatter, LSP, server, and MCP contracts compatible.
+- [ ] Ten-plus corpora exact for supported/native+fallback combined output.
+- [ ] Current RuboCop release supported through automated upgrade pipeline.
+- [ ] 50–100x stretch performance demonstrated where workload permits, with no correctness exclusions.
+- [ ] Stable public API, release channels, support/security policies, and real external adoption.
+- [ ] No qualification needed when calling the binary a drop-in RuboCop replacement.
+
+## Execution order
+
+Work in this order; do not skip ahead for visible features while P0 remains:
+
+1. Fix `-a` vs `-A`, exit/error semantics, JSON contract, and unsafe/correction safety.
+2. Re-establish exact pinned corpora, especially GitLab; add Discourse and broader Rails scope.
+3. Lock config/CLI differential tests and stdin behavior.
+4. Add deterministic parallel runner and content/config-aware cache.
+5. Build/publish reproducible benchmark harness; meet 9/10 budgets.
+6. Add essential formatters, TODO generation, CI, warnings cleanup, and robustness tests.
+7. Ship LSP/editor integration and multi-platform signed releases.
+8. Implement plugin/custom-cop fallback or SDK for 10/10.
+9. Add server/MCP/full CLI parity and rolling RuboCop upgrade automation.
+
+## Progress reporting format
+
+For each completed tranche, update this file and report:
+
+```text
+Scope:
+Behavior changed:
+RuboCop reference/version:
+Tests added:
+Fixture result:
+Corpus FP/FN:
+Correction parity:
+Benchmark delta:
+Known residual:
+Commit:
+```
+
+Numbers must come from commands/artifacts, never memory. Preserve detailed algorithmic insights in `AGENTS.md`; keep this file focused on outcomes and gates.
+
+## Progress log
+
+### Autocorrect safety, CLI exits, and machine output
+
+```text
+Scope: Execution-order item 1 foundation: safe/all correction selection, correction reporting, file replacement, abnormal exits, JSON/emacs machine contracts.
+Behavior changed: -a withholds 53 RuboCop-unsafe correction families while retaining correctable offenses; -A applies them; accepted correction groups retain corrected status; residual offenses determine exit 1; CLI/config/I/O failures determine exit 2; corrections use permission-preserving atomic replacement without replacing symlinks; JSON now emits RuboCop 1.85 metadata/files/offense/location/summary shape including clean files; emacs columns are 1-based with corrected/correctable markers.
+RuboCop reference/version: RuboCop 1.85.0 default.yml, JSONFormatter, EmacsStyleFormatter, and live CLI differential samples.
+Tests added: 7 CLI integration cases plus correction-group index and effective SafeAutoCorrect unit coverage.
+Fixture result: cargo test --all-targets -- --nocapture => 28,237/28,237 non-pending fixture cases passed; 3 upstream-pending skipped.
+Correction parity: 11,255 corrections validated; representative safe, unsafe, corrected, disabled-directive, CRLF, symlink, permission, and failure-no-write cases passed.
+Corpus FP/FN: fresh pinned Sidekiq a6782d6 with RuboCop 1.85.0 => 2,629 matched, 3 FN, 27 FP; residual is 25 Lint/Syntax FP plus Style/MutableConstant 3 FN/2 FP and is execution-order item 2.
+Benchmark delta: Not measured; no performance claim for this correctness tranche.
+Known residual: full all-fixture/corpus -a/-A byte differential, non-UTF-8 Ruby source support, fail-level/panic contracts, broader formatter suite, and Sidekiq exact-set drift remain open.
+Commit: Recorded by the enclosing autocorrect-safety commit.
+```
+
+## RuboCop compatibility references
+
+- CLI contract: <https://docs.rubocop.org/rubocop/1.85/usage/cli_reference.html>
+- Formatters and public machine formats: <https://docs.rubocop.org/rubocop/latest/formatters.html>
+- Config auto-generation: <https://docs.rubocop.org/rubocop/latest/usage/auto_gen_config.html>
+- Plugins/custom cops: <https://docs.rubocop.org/rubocop/latest/plugins.html>
+- Cache behavior: <https://docs.rubocop.org/rubocop/latest/usage/caching.html>
+- Server mode: <https://docs.rubocop.org/rubocop/latest/usage/server.html>
+- Editor/LSP integration: <https://docs.rubocop.org/rubocop/latest/integration_with_other_tools.html>
