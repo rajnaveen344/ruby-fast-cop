@@ -485,6 +485,21 @@ Known residual: full all-fixture/corpus -a/-A byte differential, non-UTF-8 Ruby 
 Commit: Recorded by the enclosing autocorrect-safety commit.
 ```
 
+### Pinned Sidekiq exact-set restoration
+
+```text
+Scope: Execution-order item 2, pinned Sidekiq a6782d60200d45eb4b98a99016f6fa2c399b293c, lib, RuboCop 1.85.0.
+Behavior changed: when no .rubocop.yml exists, CLI now loads config from cwd instead of constructing a bare default, preserving upward TargetRubyVersion discovery from .tool-versions, .ruby-version, Gemfile.lock, and gemspec.
+RuboCop reference/version: RuboCop 1.85.0 analyzing Sidekiq as Ruby 3.2 from sidekiq.gemspec.
+Tests added: configless CLI/gemspec target-version regression using Ruby 3.1 hash-value omission syntax.
+Fixture result: cargo test --all-targets passed, including 28,237 non-pending imported cases and 3 upstream-pending skips.
+Corpus FP/FN: 2,632 matched, 0 FN, 0 FP, 0 unsupported/custom; raw counts 2,632 vs 2,632.
+Correction parity: No correction behavior changed in this tranche.
+Benchmark delta: Not measured.
+Known residual: remaining required corpora and wider target-version provenance differential matrix remain open.
+Commit: Recorded by the enclosing Sidekiq exact-parity commit.
+```
+
 ## RuboCop compatibility references
 
 - CLI contract: <https://docs.rubocop.org/rubocop/1.85/usage/cli_reference.html>

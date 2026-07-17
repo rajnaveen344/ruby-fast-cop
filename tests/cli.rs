@@ -233,6 +233,31 @@ fn emacs_formatter_uses_rubocop_columns_and_correctable_marker() {
     );
 }
 
+#[test]
+fn configless_cli_detects_target_ruby_version_from_gemspec() {
+    let temp = TempDir::new("gemspec-target-ruby");
+    temp.write(
+        "example.gemspec",
+        "Gem::Specification.new do |spec|\n  spec.required_ruby_version = \">= 3.2.0\"\nend\n",
+    );
+    let source = temp.write("modern.rb", "def value(key:)\n  { key: }\nend\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+        .current_dir(&temp.path)
+        .args(["--no-warnings", "--format", "json", "--only", "Lint/Syntax"])
+        .arg(&source)
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(0));
+    let output_json = json(&output);
+    assert!(
+        output_json["files"][0]["offenses"]
+            .as_sequence()
+            .unwrap()
+            .is_empty()
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn autocorrect_atomically_preserves_symlink_permissions_and_line_endings() {

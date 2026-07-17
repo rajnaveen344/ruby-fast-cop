@@ -149,7 +149,10 @@ fn main() {
                     std::process::exit(2);
                 }
             },
-            None => Config::default(),
+            None => {
+                let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+                Config::load(&cwd)
+            }
         }
     };
 
