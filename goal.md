@@ -51,10 +51,11 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,249 fixture/regression cases; 28,246 pass and 3 upstream-pending cases are skipped.
+- [x] 28,251 fixture/regression cases; 28,248 pass and 3 upstream-pending cases are skipped.
 - [x] 11,256 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and selected Rails corpus scopes have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
+- [x] Sinatra library corpus: pinned `0c88089` `lib` scope has 49 exact supported-core matches and 0 false negatives / 0 false positives.
 - [x] `.rubocop.yml`, ERB, local/remote `inherit_from`, `inherit_gem`, scalar/array Include/Exclude, and important default provenance behavior exist.
 - [x] `--only`, `--except`, emacs output, JSON output, iterative correction, and a Rust library API exist.
 - [ ] No published reproducible benchmark proves the 50–100x aspiration.
@@ -99,7 +100,7 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,246 pass, 3 upstream-pending skip
+fixture suite: 28,248 pass, 3 upstream-pending skip
 correction suite: 11,256/11,256
 panic/crash count: 0
 ```
@@ -541,8 +542,23 @@ Fixture result: cargo test --test tester -- --nocapture => 28,246 non-pending ca
 Corpus FP/FN: Discourse app,lib => effective config reports 0 offenses for both tools, 0 FN, 0 FP, 0 unsupported/custom. Bundle-aware crash sweep exits 0 with no panic/error. Fresh regressions remain exact: Sidekiq 2,632 matched; Rails selected scope 1 matched; Forem 1,915 matched plus 414 unsupported/plugin offenses separated; GitLab effective config 0 offenses. Every implemented-cop gate has 0 FN/FP.
 Correction parity: 11,256 corrections validated; no correction behavior changed in this tranche.
 Benchmark delta: Not measured; no performance claim for this correctness tranche.
-Known residual: broader Rails, five additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
+Known residual: broader Rails, four additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
 Commit: Recorded by the enclosing Discourse exact-parity commit.
+```
+
+### Pinned Sinatra exact-set closure
+
+```text
+Scope: Execution-order item 2, Sinatra 0c88089be7668326ec5ed52671732f8565a16353, lib, real project config, RuboCop 1.85.0.
+Behavior changed: shared guard-clause detection no longer treats `throw` as a rubocop-ast guard terminator; Lint/UselessRuby2Keywords resolves direct method definitions through nested StatementsNode ancestry, including singleton-class bodies, and no longer stores Prism wrappers through unsafe ptr::read lifetime extensions. Sinatra is pinned with its own locked RuboCop bundle and crash-sweep target.
+RuboCop reference/version: RuboCop 1.85.0, rubocop-ast 1.50.0, and upstream Layout/EmptyLineAfterGuardClause plus Lint/UselessRuby2Keywords sources.
+Tests added: 2 focused fixture cases covering a `throw` modifier and conditional ruby2_keywords for an allowed singleton-class splat method.
+Fixture result: cargo test --test tester -- --nocapture => 28,248 non-pending cases passed; 3 upstream-pending skipped.
+Corpus FP/FN: Sinatra lib => 49 matched, 0 FN, 0 FP, 0 unsupported/custom; bundle-aware crash sweep exits 1 only for those expected offenses with no panic/error. Fresh regressions remain exact: Sidekiq 2,632 matched; Rails selected scope 1 matched; Forem 1,915 matched plus 414 unsupported/plugin offenses separated; Discourse effective config 0 offenses; GitLab effective config 0 offenses.
+Correction parity: 11,256 corrections validated; no correction behavior changed in this tranche.
+Benchmark delta: Not measured; no performance claim for this correctness tranche.
+Known residual: broader Rails, four additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
+Commit: Recorded by the enclosing Sinatra exact-parity commit.
 ```
 
 ## RuboCop compatibility references

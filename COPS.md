@@ -14,15 +14,15 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
 | Style      |     175/175 |       91/91 |     32/32 |   14,658 / 14,658 |       7,345 / 7,345 (100%) |
-| Lint       |     100/100 |       50/50 |       4/4 |     5,992 / 5,992 |       1,910 / 1,910 (100%) |
-| Layout     |       81/81 |         5/5 |     14/14 |     4,678 / 4,678 |       1,861 / 1,861 (100%) |
+| Lint       |     100/100 |       50/50 |       4/4 |     5,993 / 5,993 |       1,910 / 1,910 (100%) |
+| Layout     |       81/81 |         5/5 |     14/14 |     4,679 / 4,679 |       1,861 / 1,861 (100%) |
 | Metrics    |         9/9 |         1/1 |       0/0 |         282 / 282 |           n/a (0 expected) |
 | Naming     |       16/16 |         2/2 |       1/1 |     2,232 / 2,232 |             86 / 86 (100%) |
 | Gemspec    |         4/4 |         5/5 |       1/1 |         193 / 193 |             24 / 24 (100%) |
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,246/28,246** | **11,256 / 11,256 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,248/28,248** | **11,256 / 11,256 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config
@@ -344,7 +344,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/UnlessLogicalOperators               |    28 | Implemented |
 | Style/YodaExpression                       |    10 | Implemented |
 
-## Lint (154/154 implemented, 5,992 tests)
+## Lint (154/154 implemented, 5,993 tests)
 
 ### Enabled by Default (100 cops, 3,859 tests)
 
@@ -451,7 +451,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/UselessTimes                        |    25 | Implemented |
 | Lint/Void                                |   270 | Implemented |
 
-### Pending by Default (50 cops, 2,007 tests)
+### Pending by Default (50 cops, 2,008 tests)
 
 | Cop                                         | Tests | Status      |
 | ------------------------------------------- | ----: | ----------- |
@@ -504,7 +504,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/UselessNumericOperation                |    13 | Implemented |
 | Lint/UselessOr                              |   127 | Implemented |
 | Lint/UselessRescue                          |    12 | Implemented |
-| Lint/UselessRuby2Keywords                   |    23 | Implemented |
+| Lint/UselessRuby2Keywords                   |    24 | Implemented |
 
 ### Disabled by Default (4 cops, 95 tests)
 
@@ -537,7 +537,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Layout/DotPosition                               |    39 | Implemented |
 | Layout/ElseAlignment                             |    52 | Implemented |
 | Layout/EmptyComment                              |    14 | Implemented |
-| Layout/EmptyLineAfterGuardClause                 |    47 | Implemented |
+| Layout/EmptyLineAfterGuardClause                 |    48 | Implemented |
 | Layout/EmptyLineAfterMagicComment                |    21 | Implemented |
 | Layout/EmptyLineBetweenDefs                      |    45 | Implemented |
 | Layout/EmptyLines                                |     5 | Implemented |

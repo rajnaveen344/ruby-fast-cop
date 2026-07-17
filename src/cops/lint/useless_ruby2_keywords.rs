@@ -3,7 +3,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
-use ruby_prism::{CallNode, Node, Visit};
+use ruby_prism::{CallNode, Visit};
 
 #[derive(Default)]
 pub struct UselessRuby2Keywords;
@@ -26,7 +26,7 @@ impl Cop for UselessRuby2Keywords {
         let mut visitor = StackedVisitor {
             ctx,
             offenses: Vec::new(),
-            frames: Vec::new(),
+            definitions: Vec::new(),
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -34,25 +34,7 @@ impl Cop for UselessRuby2Keywords {
 }
 
 fn parameters_allowed(p: &ruby_prism::ParametersNode) -> bool {
-    let has_restarg = p.rest().is_some();
-    let any_required = p.requireds().iter().next().is_some();
-    let any_optional = p.optionals().iter().next().is_some();
-    let any_post = p.posts().iter().next().is_some();
-    let any_keywords = p.keywords().iter().next().is_some();
-    let has_kwrest = p.keyword_rest().is_some();
-
-    // Empty arguments → not allowed (offense)
-    if !has_restarg
-        && !any_required
-        && !any_optional
-        && !any_post
-        && !any_keywords
-        && !has_kwrest
-        && p.block().is_none()
-    {
-        return false;
-    }
-    has_restarg && !any_keywords && !has_kwrest
+    p.rest().is_some() && p.keywords().is_empty() && p.keyword_rest().is_none()
 }
 
 fn def_arguments_allowed(def: &ruby_prism::DefNode) -> bool {
@@ -78,81 +60,65 @@ fn block_arguments_allowed(block: &ruby_prism::BlockNode) -> bool {
     }
 }
 
-fn matches_define_method<'a>(
-    call: &CallNode<'a>,
-    method_name: &str,
-) -> Option<ruby_prism::BlockNode<'a>> {
-    let cname = String::from_utf8_lossy(call.name().as_slice());
-    if cname != "define_method" {
+fn dynamic_method_definition(call: &CallNode<'_>) -> Option<MethodDefinition> {
+    if call.name().as_slice() != b"define_method" {
         return None;
     }
     let args = call.arguments()?;
     let first = args.arguments().iter().next()?;
     let sym = first.as_symbol_node()?;
     let val = sym.unescaped();
-    let val_str = String::from_utf8_lossy(val);
-    if val_str != method_name {
-        return None;
-    }
+    let name = String::from_utf8_lossy(val).into_owned();
     let block = call.block()?;
-    block.as_block_node()
+    let block = block.as_block_node()?;
+    Some(MethodDefinition {
+        name,
+        allowed: block_arguments_allowed(&block),
+    })
 }
 
-enum DefOrBlock<'a> {
-    Def(ruby_prism::DefNode<'a>),
-    Block(ruby_prism::BlockNode<'a>),
+struct MethodDefinition {
+    name: String,
+    allowed: bool,
 }
 
-fn find_def_with_name<'a>(
-    siblings_stack: &[Vec<Node<'a>>],
-    method_name: &str,
-) -> Option<DefOrBlock<'a>> {
-    for siblings in siblings_stack.iter().rev() {
-        for s in siblings.iter() {
-            if let Some(d) = s.as_def_node() {
-                let dname = String::from_utf8_lossy(d.name().as_slice()).to_string();
-                if dname == method_name {
-                    return Some(DefOrBlock::Def(d));
-                }
-            }
-            if let Some(c) = s.as_call_node() {
-                if let Some(b) = matches_define_method(&c, method_name) {
-                    return Some(DefOrBlock::Block(b));
-                }
+fn direct_method_definitions(statements: &ruby_prism::StatementsNode<'_>) -> Vec<MethodDefinition> {
+    let mut definitions = Vec::new();
+    for node in statements.body().iter() {
+        if let Some(def) = node.as_def_node() {
+            definitions.push(MethodDefinition {
+                name: String::from_utf8_lossy(def.name().as_slice()).into_owned(),
+                allowed: def_arguments_allowed(&def),
+            });
+        } else if let Some(call) = node.as_call_node() {
+            if let Some(definition) = dynamic_method_definition(&call) {
+                definitions.push(definition);
             }
         }
     }
-    None
+    definitions
 }
 
-enum ScopeFrame<'src> {
-    Stmts(ruby_prism::StatementsNode<'src>),
-    Program(ruby_prism::ProgramNode<'src>),
-}
-
-struct StackedVisitor<'a, 'src> {
+struct StackedVisitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
-    frames: Vec<ScopeFrame<'src>>,
+    definitions: Vec<Vec<MethodDefinition>>,
 }
 
-impl<'a, 'src> StackedVisitor<'a, 'src> {
-    fn collect_siblings(&self) -> Vec<Vec<Node<'src>>> {
-        self.frames
+impl StackedVisitor<'_> {
+    fn find_method(&self, method_name: &str) -> Option<&MethodDefinition> {
+        self.definitions
             .iter()
-            .map(|f| match f {
-                ScopeFrame::Stmts(s) => s.body().iter().collect(),
-                ScopeFrame::Program(p) => p.statements().body().iter().collect(),
-            })
-            .collect()
+            .rev()
+            .flat_map(|definitions| definitions.iter())
+            .find(|definition| definition.name == method_name)
     }
 
-    fn check_call(&mut self, call: &CallNode<'src>) {
+    fn check_call(&mut self, call: &CallNode<'_>) {
         if call.receiver().is_some() {
             return;
         }
-        let cname = String::from_utf8_lossy(call.name().as_slice());
-        if cname != "ruby2_keywords" {
+        if call.name().as_slice() != b"ruby2_keywords" {
             return;
         }
         let args = match call.arguments() {
@@ -183,15 +149,10 @@ impl<'a, 'src> StackedVisitor<'a, 'src> {
             }
         } else if let Some(sym) = first.as_symbol_node() {
             let method_name_bytes = sym.unescaped();
-            let method_name = String::from_utf8_lossy(method_name_bytes).to_string();
-            let stack = self.collect_siblings();
-            let target = match find_def_with_name(&stack, &method_name) {
-                Some(t) => t,
+            let method_name = String::from_utf8_lossy(method_name_bytes).into_owned();
+            let allowed = match self.find_method(&method_name) {
+                Some(definition) => definition.allowed,
                 None => return,
-            };
-            let allowed = match &target {
-                DefOrBlock::Def(d) => def_arguments_allowed(d),
-                DefOrBlock::Block(b) => block_arguments_allowed(b),
             };
             if allowed {
                 return;
@@ -211,74 +172,14 @@ impl<'a, 'src> StackedVisitor<'a, 'src> {
     }
 }
 
-/// SAFETY: ruby-prism nodes are pointer wrappers; ptr::read is safe while parser lives.
-fn reborrow_program<'src>(p: &ruby_prism::ProgramNode<'src>) -> ruby_prism::ProgramNode<'src> {
-    unsafe { std::ptr::read(p) }
-}
-fn reborrow_stmts<'src>(p: &ruby_prism::StatementsNode<'src>) -> ruby_prism::StatementsNode<'src> {
-    unsafe { std::ptr::read(p) }
-}
-
-impl<'a, 'src> Visit<'src> for StackedVisitor<'a, 'src> {
-    fn visit_program_node(&mut self, node: &ruby_prism::ProgramNode<'src>) {
-        self.frames
-            .push(ScopeFrame::Program(reborrow_program(node)));
-        ruby_prism::visit_program_node(self, node);
-        self.frames.pop();
+impl<'pr> Visit<'pr> for StackedVisitor<'_> {
+    fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode<'pr>) {
+        self.definitions.push(direct_method_definitions(node));
+        ruby_prism::visit_statements_node(self, node);
+        self.definitions.pop();
     }
 
-    fn visit_class_node(&mut self, node: &ruby_prism::ClassNode<'src>) {
-        let pushed = if let Some(body) = node.body() {
-            if let Some(stmts) = body.as_statements_node() {
-                self.frames.push(ScopeFrame::Stmts(reborrow_stmts(&stmts)));
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        };
-        ruby_prism::visit_class_node(self, node);
-        if pushed {
-            self.frames.pop();
-        }
-    }
-
-    fn visit_module_node(&mut self, node: &ruby_prism::ModuleNode<'src>) {
-        let pushed = if let Some(body) = node.body() {
-            if let Some(stmts) = body.as_statements_node() {
-                self.frames.push(ScopeFrame::Stmts(reborrow_stmts(&stmts)));
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        };
-        ruby_prism::visit_module_node(self, node);
-        if pushed {
-            self.frames.pop();
-        }
-    }
-
-    fn visit_def_node(&mut self, node: &ruby_prism::DefNode<'src>) {
-        let pushed = if let Some(body) = node.body() {
-            if let Some(stmts) = body.as_statements_node() {
-                self.frames.push(ScopeFrame::Stmts(reborrow_stmts(&stmts)));
-                true
-            } else {
-                false
-            }
-        } else {
-            false
-        };
-        ruby_prism::visit_def_node(self, node);
-        if pushed {
-            self.frames.pop();
-        }
-    }
-
-    fn visit_call_node(&mut self, node: &ruby_prism::CallNode<'src>) {
+    fn visit_call_node(&mut self, node: &ruby_prism::CallNode<'pr>) {
         self.check_call(node);
         ruby_prism::visit_call_node(self, node);
     }

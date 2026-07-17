@@ -4,6 +4,20 @@ severity = "warning"
 implemented = true
 
 [[tests]]
+name = "accepts_allowed_method_in_singleton_class_before_conditional_ruby2_keywords"
+source = '''
+class Example
+  class << self
+    def new(*args, &block)
+      build(*args, &block)
+    end
+    ruby2_keywords :new if respond_to?(:ruby2_keywords, true)
+  end
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintuselessruby2keywords_when_ruby2_keywords_is_given_a_def_node_registers_an_offense_for_a_method_without_arguments"
 source = '''
 ruby2_keywords def foo

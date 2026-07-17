@@ -16,7 +16,7 @@
 use ruby_prism::Node;
 
 /// Returns `true` if `node` is considered a guard clause: either it's a terminating
-/// expression (`raise`/`fail`/`throw` bare call, `return`, `break`, `next`), or an
+/// expression (`raise`/`fail` bare call, `return`, `break`, `next`), or an
 /// `and`/`or` whose rhs is such an expression. Must be single-line.
 pub fn is_guard_clause(node: &Node, source: &str) -> bool {
     // Must be single-line
@@ -41,7 +41,7 @@ pub fn is_guard_clause(node: &Node, source: &str) -> bool {
     }
 }
 
-/// Returns true if the node is a bare `raise`/`fail`/`throw` call or a
+/// Returns true if the node is a bare `raise`/`fail` call or a
 /// `return`/`break`/`next` node (without checking and/or wrapping).
 pub fn match_terminator(node: &Node) -> bool {
     match node {
@@ -52,7 +52,7 @@ pub fn match_terminator(node: &Node) -> bool {
                 return false;
             }
             let name = String::from_utf8_lossy(call.name().as_slice());
-            matches!(name.as_ref(), "raise" | "fail" | "throw")
+            matches!(name.as_ref(), "raise" | "fail")
         }
         _ => false,
     }
