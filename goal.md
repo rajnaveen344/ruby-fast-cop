@@ -118,7 +118,7 @@ panic/crash count: 0
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), and Discourse (1,918) are byte/mode exact in both modes; remaining corpora stay open.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), and expanded Rails (1,433) are byte/mode exact in both modes; remaining corpora stay open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -744,6 +744,18 @@ Scope: P0.2 plugin-heavy correction isolation gate, pinned Discourse 87f9d907abb
 RuboCop reference/version: RuboCop 1.85.0 plus rubocop-discourse 3.18.0, analyzing as Ruby 3.3.
 Correction parity: Safe and all modes => 1,918 Ruby files byte-identical with identical modes; both tools changed zero files and no unsupported/plugin cop was corrected.
 Corpus FP/FN: Existing effective-config detection gate remains 0 FN / 0 FP.
+Benchmark delta: Not measured.
+Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
+Commit: Documentation-only acceptance record.
+```
+
+### Expanded Rails safe/all autocorrect parity
+
+```text
+Scope: P0.2 broad framework correction gate, pinned Rails 985e510db4331798e5bf43b892cef9ede7dca43f across all 12 framework lib trees.
+RuboCop reference/version: Project bundle/config, analyzing as Ruby 3.3.
+Correction parity: Safe and all modes => 1,433 Ruby files byte-identical with identical modes.
+Corpus FP/FN: Existing detection gate remains 1 matched, 0 FN, 0 FP.
 Benchmark delta: Not measured.
 Known residual: Remaining pinned corpora, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
 Commit: Documentation-only acceptance record.
