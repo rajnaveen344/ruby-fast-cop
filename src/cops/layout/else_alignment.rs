@@ -43,6 +43,7 @@ impl Cop for ElseAlignment {
             ctx,
             end_align_style: self.end_align_style.as_str(),
             offenses: Vec::new(),
+            ignored_if_offsets: Vec::new(),
         };
         v.visit_program_node(node);
         v.offenses
@@ -64,6 +65,8 @@ struct ElseVisitor<'a> {
     ctx: &'a CheckContext<'a>,
     end_align_style: &'a str,
     offenses: Vec<Offense>,
+    /// IfNodes already checked through RuboCop's CheckAssignment#on_send path.
+    ignored_if_offsets: Vec<usize>,
 }
 
 impl<'a> ElseVisitor<'a> {
@@ -189,7 +192,7 @@ impl Visit<'_> for ElseVisitor<'_> {
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
         if let Some(kw_loc) = node.if_keyword_loc() {
             let kw_text = std::str::from_utf8(kw_loc.as_slice()).unwrap_or("if");
-            if kw_text == "if" {
+            if kw_text == "if" && !self.ignored_if_offsets.contains(&kw_loc.start_offset()) {
                 // Top-level if (not an elsif)
                 let base = self.base_from_keyword(kw_loc.start_offset(), "if".to_string());
                 self.process_if_chain(node, &base);
@@ -296,6 +299,38 @@ impl Visit<'_> for ElseVisitor<'_> {
     }
 
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
+        // RuboCop's CheckAssignment mixin invokes check_assignment for every
+        // send with a last argument. Conditional arguments align to the call
+        // when EndAlignment uses variable/start-of-line alignment.
+        if let Some(args) = node.arguments() {
+            if let Some(last_arg) = args.arguments().last() {
+                if let Some(if_node) = first_if_in_call_chain(&last_arg) {
+                    if let Some(if_kw) = if_node.if_keyword_loc() {
+                        let same_line = self
+                            .ctx
+                            .same_line(node.location().start_offset(), if_kw.start_offset());
+                        let base = if self.end_align_style != "keyword" && same_line {
+                            let start = node.location().start_offset();
+                            let text = self.ctx.source[start..node.location().end_offset()]
+                                .split_whitespace()
+                                .next()
+                                .unwrap_or("call")
+                                .to_string();
+                            Base {
+                                col: col_at_offset(self.ctx.source, start) as usize,
+                                text,
+                                lhs: None,
+                            }
+                        } else {
+                            self.base_from_keyword(if_kw.start_offset(), "if".to_string())
+                        };
+                        self.process_if_chain(&if_node, &base);
+                        self.ignored_if_offsets.push(if_kw.start_offset());
+                    }
+                }
+            }
+        }
+
         // Handle "private def foo\n...\nelse\n..." — base = "private" keyword on caller line.
         if node.receiver().is_none() {
             let call_name = String::from_utf8_lossy(node.name().as_slice());
@@ -348,6 +383,15 @@ impl Visit<'_> for ElseVisitor<'_> {
 
         ruby_prism::visit_call_node(self, node);
     }
+}
+
+fn first_if_in_call_chain<'pr>(node: &Node<'pr>) -> Option<ruby_prism::IfNode<'pr>> {
+    if let Some(if_node) = node.as_if_node() {
+        return Some(if_node);
+    }
+    let call = node.as_call_node()?;
+    let receiver = call.receiver()?;
+    first_if_in_call_chain(&receiver)
 }
 
 /// Extract the LHS text for an assignment ending at `before.len()`.

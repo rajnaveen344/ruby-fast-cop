@@ -51,9 +51,9 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,253 fixture/regression cases; 28,250 pass and 3 upstream-pending cases are skipped.
+- [x] 28,256 fixture/regression cases; 28,253 pass and 3 upstream-pending cases are skipped.
 - [x] 11,256 non-pending correction cases pass.
-- [x] Sidekiq, Forem, and selected Rails corpus scopes have recorded exact supported-cop parity.
+- [x] Sidekiq, Forem, and all 12 pinned Rails framework `lib` trees have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
 - [x] Sinatra library corpus: pinned `0c88089` `lib` scope has 49 exact supported-core matches and 0 false negatives / 0 false positives.
 - [x] `.rubocop.yml`, ERB, local/remote `inherit_from`, `inherit_gem`, scalar/array Include/Exclude, and important default provenance behavior exist.
@@ -64,9 +64,9 @@ Original goal baseline, updated as gates close:
 - [ ] Build emits hundreds of warnings.
 - [ ] Runtime is serial; architecture documentation incorrectly claims Rayon parallelism.
 - [ ] Lint-result cache is absent even though `AllCops/UseCache` is parsed.
-- [ ] `-a` and `-A` currently select the same correction path.
+- [x] `-a` and `-A` use distinct safe/all correction paths.
 - [ ] File read/parse/correction errors can be printed without forcing abnormal exit status 2.
-- [ ] Current JSON is not RuboCop’s public JSON schema.
+- [x] JSON matches RuboCop’s public machine schema for the covered contract.
 - [ ] Executable custom cops, plugin cops, and custom formatters are not executed.
 
 ## Non-negotiable acceptance principles
@@ -88,7 +88,7 @@ Original goal baseline, updated as gates close:
 - [x] Preserve exactly 3 skips, each demonstrably pending upstream; no local-defect skips.
 - [x] Make Sidekiq exact on full pinned scope.
 - [x] Make Forem exact for all implemented core cops; keep unsupported/plugin offenses separately reported.
-- [ ] Expand Rails beyond the current low-offense selected scope and make supported cops exact.
+- [x] Expand Rails beyond the original four-library scope: all 12 framework `lib` trees are exact.
 - [x] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
 - [x] Add Discourse exact supported-cop parity.
 - [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll now covers the CLI-gem slot; three additional corpora remain.
@@ -100,7 +100,7 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,250 pass, 3 upstream-pending skip
+fixture suite: 28,253 pass, 3 upstream-pending skip
 correction suite: 11,256/11,256
 panic/crash count: 0
 ```
@@ -585,6 +585,21 @@ Safety boundary: only directories named rubocop_cache below parity results and /
 Validation: shell syntax checks passed; a live cleanup removed 6 stale cache directories (4 KiB), and the immediate follow-up dry run found 0 eligible directories.
 Known residual: this maintenance cache is separate from the still-unimplemented production lint-result cache in P1.6.
 Commit: Recorded by the enclosing cache-hygiene commit.
+```
+
+### Expanded pinned Rails exact-set closure
+
+```text
+Scope: Execution-order item 2, Rails 985e510db4331798e5bf43b892cef9ede7dca43f, expanded from four selected libraries to all 12 framework lib trees.
+Behavior changed: Lint/InterpolationCheck treats an unmatched single-quoted `#{` marker as ordinary content instead of constructing an inverted slice and panicking; Layout/IndentationWidth and Layout/ElseAlignment now mirror RuboCop CheckAssignment#on_send by checking the last argument of every call, including operator calls such as `@buffer << if ... end`, while suppressing duplicate ordinary IfNode dispatch.
+RuboCop reference/version: RuboCop 1.85.0 with rubocop-ast 1.49.1; upstream Lint/InterpolationCheck, Layout/IndentationWidth, Layout/ElseAlignment, CheckAssignment, and EndKeywordAlignment sources.
+Tests added: 3 focused fixture cases covering the unmatched interpolation marker crash and variable-style body/else alignment for a conditional operator-call argument.
+Fixture result: cargo test --all-targets => 61 library tests, 12 AST CLI tests, 9 CLI tests, 1 version-boundary integration test, and 28,253 non-pending fixture/regression cases passed; 3 upstream-pending skipped.
+Corpus FP/FN: Expanded Rails => 1 matched, 0 FN, 0 FP, 0 unsupported/custom. Fresh final-source regressions remain exact: Sidekiq 2,632 matched; Forem 1,915 matched plus 414 unsupported/plugin offenses separated; Discourse 0; Sinatra 49; Jekyll 0; GitLab 0. Bundle-aware crash sweep passes every non-heavy pinned target with the expanded Rails scope.
+Correction parity: 11,256 corrections validated; no correction output changed in this tranche.
+Benchmark delta: Not measured; no performance claim for this correctness tranche.
+Known residual: three additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
+Commit: Recorded by the enclosing expanded-Rails parity commit.
 ```
 
 ## RuboCop compatibility references

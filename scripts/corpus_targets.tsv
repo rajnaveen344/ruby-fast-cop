@@ -8,7 +8,7 @@
 #   crash  = fast-cop must not panic/exit >1; parity drift triaged later
 #   heavy  = manual stress target, skipped unless --include-heavy is passed
 sidekiq	https://github.com/sidekiq/sidekiq.git	main	a6782d60200d45eb4b98a99016f6fa2c399b293c	3.2	lib	exact	locked baseline corpus; exact offense-set gate	scripts/parity_bundles/sidekiq.gemfile
-rails	https://github.com/rails/rails.git	main	985e510db4331798e5bf43b892cef9ede7dca43f	3.3	activesupport/lib,actionpack/lib,activerecord/lib,railties/lib	exact	selected core framework scope; exact offense-set gate	scripts/parity_bundles/rails.gemfile
+rails	https://github.com/rails/rails.git	main	985e510db4331798e5bf43b892cef9ede7dca43f	3.3	actioncable/lib,actionmailbox/lib,actionmailer/lib,actionpack/lib,actiontext/lib,actionview/lib,activejob/lib,activemodel/lib,activerecord/lib,activestorage/lib,activesupport/lib,railties/lib	exact	all 12 framework library trees; exact offense-set gate	scripts/parity_bundles/rails.gemfile
 forem	https://github.com/forem/forem.git	main	5ee6b7bd31b25d536213bb3f6a3f5f583716eaf9	3.3	app,lib	exact	real Rails app; exact for supported core cops, plugin cops separated	scripts/parity_bundles/forem.gemfile
 gitlab	https://gitlab.com/gitlab-org/gitlab.git	master	c626ef78babc4ee0ae88de21eeaa48e39e84d1d9	3.2	app,lib,config	heavy	very large/plugin-heavy exact gate; opt in with --include-heavy	scripts/parity_bundles/gitlab.gemfile
 discourse	https://github.com/discourse/discourse.git	main	87f9d907abbb395159da6e1a780b200b03d8e6aa	3.3	app,lib	exact	stree-compatible core scope; exact offense-set gate	scripts/parity_bundles/discourse.gemfile

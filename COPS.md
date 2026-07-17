@@ -14,15 +14,15 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
 | Style      |     175/175 |       91/91 |     32/32 |   14,660 / 14,660 |       7,345 / 7,345 (100%) |
-| Lint       |     100/100 |       50/50 |       4/4 |     5,993 / 5,993 |       1,910 / 1,910 (100%) |
-| Layout     |       81/81 |         5/5 |     14/14 |     4,679 / 4,679 |       1,861 / 1,861 (100%) |
+| Lint       |     100/100 |       50/50 |       4/4 |     5,994 / 5,994 |       1,910 / 1,910 (100%) |
+| Layout     |       81/81 |         5/5 |     14/14 |     4,681 / 4,681 |       1,861 / 1,861 (100%) |
 | Metrics    |         9/9 |         1/1 |       0/0 |         282 / 282 |           n/a (0 expected) |
 | Naming     |       16/16 |         2/2 |       1/1 |     2,232 / 2,232 |             86 / 86 (100%) |
 | Gemspec    |         4/4 |         5/5 |       1/1 |         193 / 193 |             24 / 24 (100%) |
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,250/28,250** | **11,256 / 11,256 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,253/28,253** | **11,256 / 11,256 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config
@@ -388,7 +388,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/ImplicitStringConcatenation         |    12 | Implemented |
 | Lint/IneffectiveAccessModifier           |     8 | Implemented |
 | Lint/InheritException                    |    13 | Implemented |
-| Lint/InterpolationCheck                  |    15 | Implemented |
+| Lint/InterpolationCheck                  |    16 | Implemented |
 | Lint/LiteralAsCondition                  |   229 | Implemented |
 | Lint/LiteralInInterpolation              |   378 | Implemented |
 | Lint/Loop                                |     4 | Implemented |
@@ -535,7 +535,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Layout/ConditionPosition                         |    14 | Implemented |
 | Layout/DefEndAlignment                           |    18 | Implemented |
 | Layout/DotPosition                               |    39 | Implemented |
-| Layout/ElseAlignment                             |    52 | Implemented |
+| Layout/ElseAlignment                             |    53 | Implemented |
 | Layout/EmptyComment                              |    14 | Implemented |
 | Layout/EmptyLineAfterGuardClause                 |    48 | Implemented |
 | Layout/EmptyLineAfterMagicComment                |    21 | Implemented |
@@ -561,7 +561,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Layout/HeredocIndentation                        |   105 | Implemented |
 | Layout/IndentationConsistency                    |    53 | Implemented |
 | Layout/IndentationStyle                          |    25 | Implemented |
-| Layout/IndentationWidth                          |   177 | Implemented |
+| Layout/IndentationWidth                          |   178 | Implemented |
 | Layout/InitialIndentation                        |     8 | Implemented |
 | Layout/LeadingCommentSpace                       |    27 | Implemented |
 | Layout/LeadingEmptyLines                         |     9 | Implemented |

@@ -4,6 +4,23 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_else_aligned_to_operator_call_receiver"
+source = '''
+def append(value)
+  @buffer << if value.safe?
+    value
+  else
+    escape(value)
+  end
+end
+'''
+offenses = []
+
+[tests.config."Layout/EndAlignment"]
+Enabled = true
+EnforcedStyleAlignWith = "variable"
+
+[[tests]]
 name = "rubocopcoplayoutelsealignment_accepts_a_ternary_if"
 strip_trailing_newline = true
 source = '''

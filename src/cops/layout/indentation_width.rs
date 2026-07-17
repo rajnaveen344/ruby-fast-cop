@@ -1560,29 +1560,19 @@ impl Visit<'_> for IndentationWidthVisitor<'_> {
 
     // Handle call nodes for:
     // 1. modifier+def pattern
-    // 2. setter assignment (foo.bar = if ..., foo&.bar = if ...)
+    // 2. conditional/loop last arguments (CheckAssignment#on_send)
     // 3. set dot info for relative_to_receiver block indentation
     fn visit_call_node(&mut self, node: &ruby_prism::CallNode) {
         // Check modifier+def pattern
         self.check_modifier_def(node);
 
-        // Check setter assignment (on_send for setter methods)
-        let name = node_name!(node);
-        if name.ends_with('=')
-            && !name.starts_with('!')
-            && !name.starts_with('=')
-            && name != "=="
-            && name != "!="
-            && name != "<="
-            && name != ">="
-        {
-            // This is a setter call like foo.bar = ...
-            if let Some(args) = node.arguments() {
-                let arg_list: Vec<_> = args.arguments().iter().collect();
-                if let Some(last_arg) = arg_list.last() {
-                    let lhs_off = node.location().start_offset();
-                    self.check_assignment_rhs(lhs_off, last_arg);
-                }
+        // RuboCop's CheckAssignment mixin dispatches every send's last
+        // argument through check_assignment, not only setter-shaped sends.
+        // This covers operator calls such as `buffer << if ... end`.
+        if let Some(args) = node.arguments() {
+            if let Some(last_arg) = args.arguments().last() {
+                let lhs_off = node.location().start_offset();
+                self.check_assignment_rhs(lhs_off, &last_arg);
             }
         }
 

@@ -201,7 +201,13 @@ fn valid_interpolation(source: &str) -> bool {
                 }
                 i += 1;
             }
-            let interp_content = &content[start..i.saturating_sub(1)];
+            // An opening `#{` without a matching `}` is ordinary content in
+            // a single-quoted string. RuboCop's source regexp rejects it
+            // before reparsing; do the same before constructing the range.
+            if depth != 0 {
+                return false;
+            }
+            let interp_content = &content[start..i - 1];
             // If interpolation content has %< style format spec, likely invalid
             if interp_content.contains("%<") {
                 return false;

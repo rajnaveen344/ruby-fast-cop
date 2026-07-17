@@ -117,6 +117,13 @@ foo = "alpha #{variable} beta \#{gamma}\" delta"
 offenses = []
 
 [[tests]]
+name = "does_not_crash_or_register_for_unclosed_interpolation_marker_in_single_quotes"
+source = '''
+dependency.include?('#{')
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcoplintinterpolationcheck_does_not_register_offense_for_strings_in_w"
 source = '''
 %w("#{a}-foo")
