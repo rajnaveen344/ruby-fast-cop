@@ -16,6 +16,7 @@ BUNDLE_GEMFILE="${4:-${BUNDLE_GEMFILE:-/tmp/rubocop-repo/Gemfile}}"
 RUBY_BIN="${RUBY_BIN:-$(dirname "$(command -v ruby)")}"
 RUBOCOP_EXTRA_ARGS="${RUBOCOP_EXTRA_ARGS:-}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+"$REPO_ROOT/scripts/clean_stale_caches.sh" --quiet
 OUT_DIR="${OUT_DIR:-$REPO_ROOT/scripts/parity_results}"
 if [[ "$OUT_DIR" != /* ]]; then
   OUT_DIR="$REPO_ROOT/$OUT_DIR"

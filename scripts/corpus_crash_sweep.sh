@@ -5,6 +5,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+"$REPO_ROOT/scripts/clean_stale_caches.sh" --quiet
 TARGETS_FILE="${TARGETS_FILE:-$REPO_ROOT/scripts/corpus_targets.tsv}"
 CORPUS_ROOT="${CORPUS_ROOT:-/tmp/ruby-fast-cop-corpora}"
 OUT_ROOT="${OUT_ROOT:-$REPO_ROOT/scripts/parity_results/p0_crash}"

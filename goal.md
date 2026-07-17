@@ -561,6 +561,17 @@ Known residual: broader Rails, four additional diverse corpora, correction-byte 
 Commit: Recorded by the enclosing Sinatra exact-parity commit.
 ```
 
+### Parity cache hygiene
+
+```text
+Scope: Corpus-parity and crash-sweep tooling.
+Behavior changed: both corpus entrypoints automatically prune RuboCop cache directories stale for seven days; the standalone cleanup command supports age overrides, dry runs, and quiet automation.
+Safety boundary: only directories named rubocop_cache below parity results and /tmp/ruby-fast-cop-* are eligible. Corpus checkouts, exact-diff artifacts, Cargo outputs, and gem caches are preserved.
+Validation: shell syntax checks passed; a live cleanup removed 6 stale cache directories (4 KiB), and the immediate follow-up dry run found 0 eligible directories.
+Known residual: this maintenance cache is separate from the still-unimplemented production lint-result cache in P1.6.
+Commit: Recorded by the enclosing cache-hygiene commit.
+```
+
 ## RuboCop compatibility references
 
 - CLI contract: <https://docs.rubocop.org/rubocop/1.85/usage/cli_reference.html>
