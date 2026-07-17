@@ -4,6 +4,23 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "registers_an_offense_inside_singleton_class_scope"
+source = '''
+class Setting
+  class << self
+    def method_missing(method, *args)
+    end
+  end
+end
+'''
+
+[[tests.offenses]]
+line = 3
+column_start = 4
+column_end = 37
+message = "When using `method_missing`, define `respond_to_missing?`."
+
+[[tests]]
 name = "rubocopcopstylemissingrespondtomissing_registers_an_offense_when_respond_to_missing_is_not_implemented"
 source = '''
 class Test

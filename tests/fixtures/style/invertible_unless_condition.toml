@@ -4,6 +4,15 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "does_not_register_safe_navigation_send"
+source = """
+unless users&.include?(current_user)
+  add(current_user)
+end
+"""
+offenses = []
+
+[[tests]]
 name = "rubocopcopstyleinvertibleunlesscondition_registers_an_offense_and_corrects_methods_without_arguments_called_with_implicit_receivers"
 source = '''
 foo unless odd?

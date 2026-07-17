@@ -13,23 +13,23 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
-| Style      |     175/175 |       91/91 |     32/32 |   14,660 / 14,660 |       7,345 / 7,345 (100%) |
+| Style      |     175/175 |       91/91 |     32/32 |   14,666 / 14,666 |       7,345 / 7,345 (100%) |
 | Lint       |     100/100 |       50/50 |       4/4 |     5,994 / 5,994 |       1,910 / 1,910 (100%) |
-| Layout     |       81/81 |         5/5 |     14/14 |     4,681 / 4,681 |       1,861 / 1,861 (100%) |
+| Layout     |       81/81 |         5/5 |     14/14 |     4,683 / 4,683 |       1,861 / 1,861 (100%) |
 | Metrics    |         9/9 |         1/1 |       0/0 |         282 / 282 |           n/a (0 expected) |
-| Naming     |       16/16 |         2/2 |       1/1 |     2,232 / 2,232 |             86 / 86 (100%) |
+| Naming     |       16/16 |         2/2 |       1/1 |     2,233 / 2,233 |             86 / 86 (100%) |
 | Gemspec    |         4/4 |         5/5 |       1/1 |         193 / 193 |             24 / 24 (100%) |
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,253/28,253** | **11,256 / 11,256 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,262/28,262** | **11,256 / 11,256 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config
 - **Disabled**: Runs only when explicitly enabled in config
 - **Layout autocorrect dept-complete**: previously-deferred residuals (chain-block alignment via `start_for_line_node` topmost-same-line walk; prefer-table mixed-style correction via per-style column_deltas with first-configured-style correction) now wired. Remaining base_indent fixture-format quirks (~28) deferred to `decode_source` Phase 0 #2.
 
-## Style (298/298 implemented, 14,658 tests)
+## Style (298/298 implemented, 14,666 tests)
 
 ### Enabled by Default (175 cops, 9,204 tests)
 
@@ -111,7 +111,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/MethodCallWithoutArgsParentheses |    34 | Implemented |
 | Style/MethodDefParentheses             |    49 | Implemented |
 | Style/MinMax                           |    12 | Implemented |
-| Style/MissingRespondToMissing          |     8 | Implemented |
+| Style/MissingRespondToMissing          |     9 | Implemented |
 | Style/MixinGrouping                    |    18 | Implemented |
 | Style/MixinUsage                       |    18 | Implemented |
 | Style/ModuleFunction                   |    11 | Implemented |
@@ -121,7 +121,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/MultilineMemoization             |    17 | Implemented |
 | Style/MultilineTernaryOperator         |    17 | Implemented |
 | Style/MultilineWhenThen                |    13 | Implemented |
-| Style/MultipleComparison               |    34 | Implemented |
+| Style/MultipleComparison               |    35 | Implemented |
 | Style/MutableConstant                  |   354 | Implemented |
 | Style/NegatedIf                        |    15 | Implemented |
 | Style/NegatedUnless                    |    14 | Implemented |
@@ -216,7 +216,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Cop                                        | Tests | Status      |
 | ------------------------------------------ | ----: | ----------- |
 | Style/AmbiguousEndlessMethodDefinition     |    31 | Implemented |
-| Style/ArgumentsForwarding                  |   187 | Implemented |
+| Style/ArgumentsForwarding                  |   188 | Implemented |
 | Style/BitwisePredicate                     |    18 | Implemented |
 | Style/CollectionCompact                    |    30 | Implemented |
 | Style/CollectionQuerying                   |    20 | Implemented |
@@ -234,10 +234,10 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/EndlessMethod                        |    63 | Implemented |
 | Style/EnvHome                              |     7 | Implemented |
 | Style/ExactRegexpMatch                     |    14 | Implemented |
-| Style/FetchEnvVar                          |    43 | Implemented |
+| Style/FetchEnvVar                          |    44 | Implemented |
 | Style/FileEmpty                            |    27 | Implemented |
 | Style/FileNull                             |    13 | Implemented |
-| Style/FileOpen                             |    14 | Implemented |
+| Style/FileOpen                             |    15 | Implemented |
 | Style/FileRead                             |    30 | Implemented |
 | Style/FileTouch                            |     4 | Implemented |
 | Style/FileWrite                            |    32 | Implemented |
@@ -325,7 +325,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/HashLookupMethod                     |    15 | Implemented |
 | Style/ImplicitRuntimeError                 |     8 | Implemented |
 | Style/InlineComment                        |     3 | Implemented |
-| Style/InvertibleUnlessCondition            |    16 | Implemented |
+| Style/InvertibleUnlessCondition            |    17 | Implemented |
 | Style/IpAddresses                          |    14 | Implemented |
 | Style/MethodCallWithArgsParentheses        |   174 | Implemented |
 | Style/MethodCalledOnDoEndBlock             |    10 | Implemented |
@@ -515,7 +515,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/NumberConversion            |    36 | -      |
 | Lint/ShadowingOuterLocalVariable |    31 | -      |
 
-## Layout (100/100 implemented, 4,679 tests)
+## Layout (100/100 implemented, 4,685 tests)
 
 ### Enabled by Default (81 cops, 4,067 tests)
 
@@ -572,7 +572,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Layout/MultilineMethodCallBraceLayout            |    44 | Implemented |
 | Layout/MultilineMethodCallIndentation            |   252 | Implemented |
 | Layout/MultilineMethodDefinitionBraceLayout      |    26 | Implemented |
-| Layout/MultilineOperationIndentation             |   101 | Implemented |
+| Layout/MultilineOperationIndentation             |   103 | Implemented |
 | Layout/ParameterAlignment                        |    19 | Implemented |
 | Layout/RescueEnsureAlignment                     |    99 | Implemented |
 | Layout/SpaceAfterColon                           |    12 | Implemented |
@@ -654,7 +654,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | ------------------------------- | ----: | ----------- |
 | Metrics/CollectionLiteralLength |    13 | Implemented |
 
-## Naming (19/19 implemented, 2,232 tests)
+## Naming (19/19 implemented, 2,233 tests)
 
 ### Enabled by Default (16 cops, 884 tests)
 
@@ -669,7 +669,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Naming/FileName                      |   120 | Implemented |
 | Naming/HeredocDelimiterCase          |    26 | Implemented |
 | Naming/HeredocDelimiterNaming        |    19 | Implemented |
-| Naming/MemoizedInstanceVariableName  |    72 | Implemented |
+| Naming/MemoizedInstanceVariableName  |    73 | Implemented |
 | Naming/MethodName                    |   239 | Implemented |
 | Naming/MethodParameterName           |    23 | Implemented |
 | Naming/PredicatePrefix               |    24 | Implemented |

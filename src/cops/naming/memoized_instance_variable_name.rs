@@ -119,8 +119,8 @@ fn make_message(
 /// Context info for the enclosing method
 struct MethodContext {
     name: String,
-    /// Byte offset of the last statement in the method body (for memoization position check)
-    last_stmt_offset: Option<usize>,
+    /// Exact byte range of the last statement in the method body.
+    last_stmt_range: Option<(usize, usize)>,
 }
 
 struct MemoizedVisitor<'a> {
@@ -144,13 +144,16 @@ impl<'a> MemoizedVisitor<'a> {
         self.method_stack.last()
     }
 
-    /// Get the last statement offset from a body node
-    fn last_stmt_offset(body: &Node) -> Option<usize> {
+    /// Get the exact range of the last statement from a body node.
+    fn last_stmt_range(body: &Node) -> Option<(usize, usize)> {
         if let Some(stmts) = body.as_statements_node() {
-            let items: Vec<_> = stmts.body().iter().collect();
-            items.last().map(|n| n.location().start_offset())
+            stmts.body().iter().last().map(|n| {
+                let loc = n.location();
+                (loc.start_offset(), loc.end_offset())
+            })
         } else {
-            Some(body.location().start_offset())
+            let loc = body.location();
+            Some((loc.start_offset(), loc.end_offset()))
         }
     }
 
@@ -162,9 +165,9 @@ impl<'a> MemoizedVisitor<'a> {
         };
 
         // The ||= must be the last statement in the body (memoization position)
-        let node_offset = node.location().start_offset();
-        if let Some(last_offset) = method_ctx.last_stmt_offset {
-            if node_offset != last_offset {
+        let node_loc = node.location();
+        if let Some(last_range) = method_ctx.last_stmt_range {
+            if (node_loc.start_offset(), node_loc.end_offset()) != last_range {
                 return;
             }
         }
@@ -355,10 +358,10 @@ impl<'a> MemoizedVisitor<'a> {
     }
 
     fn enter_method(&mut self, name: String, body: Option<Node>) {
-        let last_offset = body.as_ref().and_then(|b| Self::last_stmt_offset(b));
+        let last_range = body.as_ref().and_then(|b| Self::last_stmt_range(b));
         self.method_stack.push(MethodContext {
             name: name.clone(),
-            last_stmt_offset: last_offset,
+            last_stmt_range: last_range,
         });
 
         // Check defined? pattern

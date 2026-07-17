@@ -127,12 +127,43 @@ comm -12 "$TMP_DIR/rubocop.keys" "$TMP_DIR/fastcop.keys" > "$TMP_DIR/matched.key
 if [[ -n "$SUPPORTED_COPS" && -f "$SUPPORTED_COPS" ]]; then
   awk -F'\t' '
     NR == FNR { supported[$1] = 1; next }
-    $4 in supported
-  ' "$SUPPORTED_COPS" "$TMP_DIR/false_negative.keys" > "$TMP_DIR/core_false_negative.keys"
-  awk -F'\t' '
-    NR == FNR { supported[$1] = 1; next }
     !($4 in supported)
-  ' "$SUPPORTED_COPS" "$TMP_DIR/false_negative.keys" > "$TMP_DIR/unsupported_or_custom.keys"
+  ' "$SUPPORTED_COPS" "$TMP_DIR/false_negative.keys" > "$TMP_DIR/unsupported_by_cop.keys"
+
+  # A supported directive cop can report about an unsupported plugin cop.
+  # ruby-fast-cop deliberately cannot prove such a disable redundant without
+  # executing that plugin cop, so account for the diagnostic as plugin-derived.
+  awk -F'\t' '
+    NR == FNR {
+      wanted[$1 "\t" $2 "\t" $3 "\t" $4] = 1
+      next
+    }
+    {
+      key = $1 "\t" $2 "\t" $3 "\t" $4
+      if (!(key in wanted) || $4 != "Lint/RedundantCopDisableDirective") {
+        next
+      }
+      message = $5
+      if (message !~ /^Unnecessary disabling of `/) {
+        next
+      }
+      sub(/^Unnecessary disabling of `/, "", message)
+      sub(/`.*/, "", message)
+      split(message, parts, "/")
+      dept = parts[1]
+      if (dept != "Bundler" && dept != "Gemspec" && dept != "Layout" &&
+          dept != "Lint" && dept != "Metrics" && dept != "Migration" &&
+          dept != "Naming" && dept != "Security" && dept != "Style") {
+        print key
+      }
+    }
+  ' "$TMP_DIR/false_negative.keys" "$TMP_DIR/rubocop.records" \
+    > "$TMP_DIR/unsupported_dependency.keys"
+
+  sort -u "$TMP_DIR/unsupported_by_cop.keys" "$TMP_DIR/unsupported_dependency.keys" \
+    > "$TMP_DIR/unsupported_or_custom.keys"
+  comm -23 "$TMP_DIR/false_negative.keys" "$TMP_DIR/unsupported_or_custom.keys" \
+    > "$TMP_DIR/core_false_negative.keys"
 else
   cp "$TMP_DIR/false_negative.keys" "$TMP_DIR/core_false_negative.keys"
   : > "$TMP_DIR/unsupported_or_custom.keys"

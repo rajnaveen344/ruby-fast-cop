@@ -71,6 +71,15 @@ process(File.open('file'))
 offenses = []
 
 [[tests]]
+name = "does_not_register_an_offense_when_returning_fileopen"
+source = '''
+def source_file
+  return File.open('file') unless converted?
+end
+'''
+offenses = []
+
+[[tests]]
 name = "rubocopcopstylefileopen_does_not_register_an_offense_when_using_fileopen_with_a_brace_block"
 source = '''
 File.open('file') { |f| f.read }

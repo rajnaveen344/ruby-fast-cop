@@ -287,7 +287,14 @@ impl<'a> Visit<'_> for Visitor<'a> {
         // Visit arguments
         if let Some(args) = node.arguments() {
             for a in args.arguments().iter() {
-                self.stack.push(Frame::Other);
+                self.stack.push(if is_comparison {
+                    Frame::If {
+                        cond_start: 0,
+                        cond_end: 0,
+                    }
+                } else {
+                    Frame::Other
+                });
                 self.visit(&a);
                 self.stack.pop();
             }

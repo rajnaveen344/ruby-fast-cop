@@ -974,6 +974,9 @@ fn collect_sends(body: &Node) -> Vec<SendLite> {
     }
     impl V {
         fn collect_call(&mut self, node: &CallNode) {
+            let has_attached_block = node
+                .block()
+                .is_some_and(|block| block.as_block_node().is_some());
             let args_node = node.arguments();
             let mut raw_args: Vec<Node> = args_node
                 .as_ref()
@@ -1019,7 +1022,9 @@ fn collect_sends(body: &Node) -> Vec<SendLite> {
                 has_parens,
                 is_index_method: is_index,
                 last_arg_end,
-                in_block: self.in_block > 0,
+                // Parser/RuboCop models an attached do/end or brace block as
+                // the call's parent. Prism keeps it as a CallNode child.
+                in_block: self.in_block > 0 || has_attached_block,
             });
         }
 

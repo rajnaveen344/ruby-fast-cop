@@ -51,11 +51,12 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,256 fixture/regression cases; 28,253 pass and 3 upstream-pending cases are skipped.
+- [x] 28,265 fixture/regression cases; 28,262 pass and 3 upstream-pending cases are skipped.
 - [x] 11,256 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and all 12 pinned Rails framework `lib` trees have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
 - [x] Sinatra library corpus: pinned `0c88089` `lib` scope has 49 exact supported-core matches and 0 false negatives / 0 false positives.
+- [x] Mastodon production Rails app: pinned `9edbe47` `app,lib,config` has 0 implemented false negatives / 0 false positives; one plugin-derived directive diagnostic is explicitly separated.
 - [x] `.rubocop.yml`, ERB, local/remote `inherit_from`, `inherit_gem`, scalar/array Include/Exclude, and important default provenance behavior exist.
 - [x] `--only`, `--except`, emacs output, JSON output, iterative correction, and a Rust library API exist.
 - [ ] No published reproducible benchmark proves the 50–100x aspiration.
@@ -91,7 +92,7 @@ Original goal baseline, updated as gates close:
 - [x] Expand Rails beyond the original four-library scope: all 12 framework `lib` trees are exact.
 - [x] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
 - [x] Add Discourse exact supported-cop parity.
-- [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll now covers the CLI-gem slot; three additional corpora remain.
+- [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll and Mastodon cover the CLI-gem and production Rails-app slots; two additional corpora remain.
 - [ ] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
 - [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
 - [ ] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
@@ -100,7 +101,7 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,253 pass, 3 upstream-pending skip
+fixture suite: 28,262 pass, 3 upstream-pending skip
 correction suite: 11,256/11,256
 panic/crash count: 0
 ```
@@ -600,6 +601,21 @@ Correction parity: 11,256 corrections validated; no correction output changed in
 Benchmark delta: Not measured; no performance claim for this correctness tranche.
 Known residual: three additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
 Commit: Recorded by the enclosing expanded-Rails parity commit.
+```
+
+### Pinned Mastodon exact-set closure
+
+```text
+Scope: Execution-order item 2, Mastodon 9edbe4706a94daa2ad63ee3ec6f1241cc4dd0456, app,lib,config, real project/plugin config, RuboCop 1.88.2.
+Behavior changed: official plugin default configs merge with bundled-default provenance without leaking a target Ruby version inferred from the plugin gem directory; attached Prism blocks participate in pre-3.4 ArgumentsForwarding safety; postfix if/unless operator alignment distinguishes modifier keywords from ternary tokens; FileOpen return values, ENV comparisons, direct OR ancestry, memoization statement identity, and singleton-class method_missing scopes match RuboCop. Exact diff accounting separates directive diagnostics whose truth depends on an unimplemented plugin cop.
+RuboCop reference/version: RuboCop 1.88.2, rubocop-ast 1.50.0, rubocop-capybara 3.0.0, rubocop-i18n 3.3.0, rubocop-performance 1.26.1, rubocop-rails 2.36.0, rubocop-rspec 3.10.2, and rubocop-rspec_rails 2.32.0.
+Tests added: 9 focused fixture/regression cases plus extension-loader normalization coverage.
+Fixture result: cargo test --test tester -- --nocapture => 28,262 non-pending fixture/regression cases passed; 3 upstream-pending skipped.
+Corpus FP/FN: Mastodon app,lib,config => 0 implemented FN, 0 FP; one plugin-derived RedundantCopDisableDirective diagnostic separated. Bundle-aware crash sweep exits 0 with no panic/error.
+Correction parity: 11,256 corrections validated; no correction output changed in this tranche.
+Benchmark delta: Not measured; no performance claim for this correctness tranche.
+Known residual: two additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
+Commit: Recorded by the enclosing Mastodon exact-parity commit.
 ```
 
 ## RuboCop compatibility references

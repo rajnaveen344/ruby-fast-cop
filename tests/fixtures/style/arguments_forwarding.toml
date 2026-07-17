@@ -4,6 +4,21 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "ruby_3_3_does_not_register_an_offense_when_forwarding_keywords_to_a_call_with_an_attached_block"
+ruby_version = ">= 3.3"
+source = '''
+def vary_by(value, **kwargs)
+  before_action(**kwargs) do
+    cache_control(value)
+  end
+end
+'''
+offenses = []
+
+[tests.config]
+TargetRubyVersion = 3.3
+
+[[tests]]
 name = "rubocopcopstyleargumentsforwarding_targetrubyversion__26_does_not_register_an_offense_when_using_restarg_with_block_arg"
 ruby_version = ">= 2.6"
 source = '''

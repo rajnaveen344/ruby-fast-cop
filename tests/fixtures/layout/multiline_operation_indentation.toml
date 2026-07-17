@@ -4,6 +4,43 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_aligned_operands_in_postfix_unless_condition"
+source = '''
+def publish(status)
+  return unless status.public? &&
+                status.account.active? &&
+                status.distributable?
+
+  deliver(status)
+end
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "aligned"
+IndentationWidth = ""
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
+name = "accepts_aligned_operands_in_postfix_if_condition"
+source = '''
+def notify?
+  return false if stale? ||
+                  filtered?
+end
+'''
+offenses = []
+
+[tests.config]
+EnforcedStyle = "aligned"
+IndentationWidth = ""
+
+[tests.config."Layout/IndentationWidth"]
+Width = 2
+
+[[tests]]
 name = "rubocopcoplayoutmultilineoperationindentation_when_enforcedstyle_is_aligned_accepts_aligned_operands_in_if_condition"
 source = '''
 if a +

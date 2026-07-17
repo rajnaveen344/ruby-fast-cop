@@ -189,6 +189,23 @@ where
         self.parent_is_lvasgn = prev_a;
     }
 
+    fn visit_return_node(&mut self, node: &ruby_prism::ReturnNode<'pr>) {
+        // An explicitly returned File object escapes to a caller that owns its
+        // lifecycle. RuboCop's `value_used?` therefore accepts this usage.
+        let prev_s = self.standalone;
+        let prev_r = self.parent_receiver_chain;
+        let prev_a = self.parent_is_lvasgn;
+        self.standalone = false;
+        self.parent_receiver_chain = false;
+        self.parent_is_lvasgn = false;
+        if let Some(args) = node.arguments() {
+            self.visit_arguments_node(&args);
+        }
+        self.standalone = prev_s;
+        self.parent_receiver_chain = prev_r;
+        self.parent_is_lvasgn = prev_a;
+    }
+
     fn visit_statements_node(&mut self, node: &ruby_prism::StatementsNode<'pr>) {
         // Each direct statement → standalone context (value not used).
         for s in node.body().iter() {

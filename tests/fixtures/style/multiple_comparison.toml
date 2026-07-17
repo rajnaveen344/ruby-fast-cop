@@ -4,6 +4,13 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "does_not_register_nested_comparison_prefix_when_outer_or_has_noncomparison_branch"
+source = """
+qualification == 'fully-qualified' || qualification == 'component' || aggregate.empty?
+"""
+offenses = []
+
+[[tests]]
 name = "rubocopcopstylemultiplecomparison_does_not_register_an_offense_for_comparing_an_lvar"
 source = '''
 a = "a"

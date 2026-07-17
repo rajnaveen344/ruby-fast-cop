@@ -51,6 +51,7 @@ enum Ancestor {
         kw_offset: usize,
         kw_len: usize,
         is_for: bool,
+        is_modifier: bool,
     },
     /// Inside a block body (do..end or { })
     BlockBody,
@@ -162,7 +163,7 @@ impl<'a> OpVisitor<'a> {
             return false;
         }
 
-        if kw.as_ref().map_or(false, |k| !k.is_modifier) {
+        if kw.is_some() {
             return true;
         }
         if assign.is_some() {
@@ -181,9 +182,7 @@ impl<'a> OpVisitor<'a> {
         assign: &Option<AssignAncestor>,
     ) -> String {
         if let Some(k) = kw {
-            if !k.is_modifier {
-                return kw_message_tail(&k.keyword);
-            }
+            return kw_message_tail(&k.keyword);
         }
         if assign.is_some() {
             return "an expression in an assignment".to_string();
@@ -220,6 +219,7 @@ impl<'a> OpVisitor<'a> {
                     kw_offset,
                     kw_len,
                     is_for,
+                    is_modifier,
                 } => {
                     let kw_text = if *is_for {
                         "for".to_string()
@@ -233,7 +233,7 @@ impl<'a> OpVisitor<'a> {
                     return Some(KwInfo {
                         kw_offset: *kw_offset,
                         keyword: kw_text,
-                        is_modifier: false,
+                        is_modifier: *is_modifier,
                     });
                 }
                 Ancestor::BlockBody => {}
@@ -451,7 +451,8 @@ fn is_setter_method(node: &ruby_prism::CallNode) -> bool {
 }
 
 fn is_ternary(node: &ruby_prism::IfNode) -> bool {
-    node.end_keyword_loc().is_none() && node.if_keyword_loc().is_some()
+    node.if_keyword_loc()
+        .is_some_and(|loc| loc.as_slice() == b"?")
 }
 
 fn is_modifier_form(ctx: &CheckContext, kw_off: usize) -> bool {
@@ -491,13 +492,15 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
         if let Some(ref kw) = node.if_keyword_loc() {
             let kw_off = kw.start_offset();
-            if !is_modifier_form(self.ctx, kw_off) && !is_ternary(node) {
+            if !is_ternary(node) {
+                let is_modifier = is_modifier_form(self.ctx, kw_off);
                 let kw_len = kw.end_offset() - kw_off;
                 self.with_ancestor(
                     Ancestor::KeywordCondition {
                         kw_offset: kw_off,
                         kw_len,
                         is_for: false,
+                        is_modifier,
                     },
                     |this| {
                         this.visit(&node.predicate());
@@ -519,77 +522,71 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
 
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
         let kw_off = node.keyword_loc().start_offset();
-        if !is_modifier_form(self.ctx, kw_off) {
-            let kw_len = node.keyword_loc().end_offset() - kw_off;
-            self.with_ancestor(
-                Ancestor::KeywordCondition {
-                    kw_offset: kw_off,
-                    kw_len,
-                    is_for: false,
-                },
-                |this| {
-                    this.visit(&node.predicate());
-                },
-            );
-            self.with_ancestor(Ancestor::UnalignedRhs, |this| {
-                if let Some(stmts) = node.statements() {
-                    this.visit_statements_node(&stmts);
-                }
-                if let Some(ec) = node.else_clause() {
-                    this.visit_else_node(&ec);
-                }
-            });
-            return;
-        }
-        ruby_prism::visit_unless_node(self, node);
+        let is_modifier = is_modifier_form(self.ctx, kw_off);
+        let kw_len = node.keyword_loc().end_offset() - kw_off;
+        self.with_ancestor(
+            Ancestor::KeywordCondition {
+                kw_offset: kw_off,
+                kw_len,
+                is_for: false,
+                is_modifier,
+            },
+            |this| {
+                this.visit(&node.predicate());
+            },
+        );
+        self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+            if let Some(stmts) = node.statements() {
+                this.visit_statements_node(&stmts);
+            }
+            if let Some(ec) = node.else_clause() {
+                this.visit_else_node(&ec);
+            }
+        });
     }
 
     fn visit_while_node(&mut self, node: &ruby_prism::WhileNode) {
         let kw_off = node.keyword_loc().start_offset();
-        if !is_modifier_form(self.ctx, kw_off) {
-            let kw_len = node.keyword_loc().end_offset() - kw_off;
-            self.with_ancestor(
-                Ancestor::KeywordCondition {
-                    kw_offset: kw_off,
-                    kw_len,
-                    is_for: false,
-                },
-                |this| {
-                    this.visit(&node.predicate());
-                },
-            );
-            self.with_ancestor(Ancestor::UnalignedRhs, |this| {
-                if let Some(stmts) = node.statements() {
-                    this.visit_statements_node(&stmts);
-                }
-            });
-            return;
-        }
-        ruby_prism::visit_while_node(self, node);
+        let is_modifier = is_modifier_form(self.ctx, kw_off);
+        let kw_len = node.keyword_loc().end_offset() - kw_off;
+        self.with_ancestor(
+            Ancestor::KeywordCondition {
+                kw_offset: kw_off,
+                kw_len,
+                is_for: false,
+                is_modifier,
+            },
+            |this| {
+                this.visit(&node.predicate());
+            },
+        );
+        self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+            if let Some(stmts) = node.statements() {
+                this.visit_statements_node(&stmts);
+            }
+        });
     }
 
     fn visit_until_node(&mut self, node: &ruby_prism::UntilNode) {
         let kw_off = node.keyword_loc().start_offset();
-        if !is_modifier_form(self.ctx, kw_off) {
-            let kw_len = node.keyword_loc().end_offset() - kw_off;
-            self.with_ancestor(
-                Ancestor::KeywordCondition {
-                    kw_offset: kw_off,
-                    kw_len,
-                    is_for: false,
-                },
-                |this| {
-                    this.visit(&node.predicate());
-                },
-            );
-            self.with_ancestor(Ancestor::UnalignedRhs, |this| {
-                if let Some(stmts) = node.statements() {
-                    this.visit_statements_node(&stmts);
-                }
-            });
-            return;
-        }
-        ruby_prism::visit_until_node(self, node);
+        let is_modifier = is_modifier_form(self.ctx, kw_off);
+        let kw_len = node.keyword_loc().end_offset() - kw_off;
+        self.with_ancestor(
+            Ancestor::KeywordCondition {
+                kw_offset: kw_off,
+                kw_len,
+                is_for: false,
+                is_modifier,
+            },
+            |this| {
+                this.visit(&node.predicate());
+            },
+        );
+        self.with_ancestor(Ancestor::UnalignedRhs, |this| {
+            if let Some(stmts) = node.statements() {
+                this.visit_statements_node(&stmts);
+            }
+        });
     }
 
     fn visit_for_node(&mut self, node: &ruby_prism::ForNode) {
@@ -600,6 +597,7 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
                 kw_offset: kw_off,
                 kw_len,
                 is_for: true,
+                is_modifier: false,
             },
             |this| {
                 this.visit(&node.collection());
@@ -621,6 +619,7 @@ impl<'a> Visit<'_> for OpVisitor<'a> {
                 kw_offset: kw_off,
                 kw_len,
                 is_for: false,
+                is_modifier: false,
             },
             |this| {
                 if let Some(args) = node.arguments() {

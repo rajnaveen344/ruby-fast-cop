@@ -4,7 +4,7 @@
 
 use crate::cops::{CheckContext, Cop};
 use crate::offense::{Offense, Severity};
-use ruby_prism::{ClassNode, ModuleNode, Node, Visit};
+use ruby_prism::{ClassNode, ModuleNode, Node, SingletonClassNode, Visit};
 
 #[derive(Default)]
 pub struct MissingRespondToMissing;
@@ -162,6 +162,14 @@ impl Visit<'_> for RespondToMissingVisitor<'_> {
     fn visit_module_node(&mut self, node: &ModuleNode) {
         self.check_class_body(&node.body());
         ruby_prism::visit_module_node(self, node);
+    }
+
+    fn visit_singleton_class_node(&mut self, node: &SingletonClassNode) {
+        // `class << self` changes the scope itself; bare defs inside it are
+        // singleton methods semantically, but pair with each other exactly as
+        // ordinary defs do inside a class body.
+        self.check_class_body(&node.body());
+        ruby_prism::visit_singleton_class_node(self, node);
     }
 }
 

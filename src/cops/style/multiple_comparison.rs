@@ -47,10 +47,12 @@ impl Cop for MultipleComparison {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
+        let mut direct_or_children = HashSet::new();
+        collect_direct_or_children(&node.as_node(), &mut direct_or_children);
         let mut v = Visitor {
             ctx,
             offenses: Vec::new(),
-            comparison_or_depth: 0,
+            direct_or_children,
             allow_method_comparison: self.allow_method_comparison,
             comparisons_threshold: self.comparisons_threshold,
         };
@@ -62,7 +64,7 @@ impl Cop for MultipleComparison {
 struct Visitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
-    comparison_or_depth: usize,
+    direct_or_children: HashSet<(usize, usize)>,
     allow_method_comparison: bool,
     comparisons_threshold: usize,
 }
@@ -112,17 +114,35 @@ impl Visit<'_> for Visitor<'_> {
     fn visit_or_node(&mut self, node: &ruby_prism::OrNode) {
         let is_comparison_chain =
             is_nested_comparison(self.ctx, node, self.allow_method_comparison);
-        if self.comparison_or_depth == 0 && is_comparison_chain {
+        let loc = node.location();
+        if !self
+            .direct_or_children
+            .contains(&(loc.start_offset(), loc.end_offset()))
+            && is_comparison_chain
+        {
             self.root_or_node(node);
         }
-        if is_comparison_chain {
-            self.comparison_or_depth += 1;
-        }
         ruby_prism::visit_or_node(self, node);
-        if is_comparison_chain {
-            self.comparison_or_depth -= 1;
+    }
+}
+
+fn collect_direct_or_children(node: &Node, out: &mut HashSet<(usize, usize)>) {
+    struct Collector<'a> {
+        out: &'a mut HashSet<(usize, usize)>,
+    }
+    impl Visit<'_> for Collector<'_> {
+        fn visit_or_node(&mut self, node: &ruby_prism::OrNode) {
+            for child in [node.left(), node.right()] {
+                if child.as_or_node().is_some() {
+                    let loc = child.location();
+                    self.out.insert((loc.start_offset(), loc.end_offset()));
+                }
+            }
+            ruby_prism::visit_or_node(self, node);
         }
     }
+    let mut collector = Collector { out };
+    collector.visit(node);
 }
 
 fn is_nested_comparison(

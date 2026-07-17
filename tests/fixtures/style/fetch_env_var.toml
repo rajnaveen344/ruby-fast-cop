@@ -4,6 +4,13 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "does_not_register_an_offense_when_env_is_comparison_argument"
+source = """
+configured_domain == ENV['LOCAL_DOMAIN']
+"""
+offenses = []
+
+[[tests]]
 name = "rubocopcopstylefetchenvvar_registers_an_offense_when_using_env__x_that_is_different_from_if_condition_in_the_body"
 source = '''
 if ENV && x

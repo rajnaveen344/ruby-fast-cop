@@ -420,6 +420,43 @@ impl Config {
         Some(config)
     }
 
+    fn merge_extension_defaults(&mut self, require: &[String], plugins: &[String]) {
+        let mut loaded = HashSet::new();
+        for extension in require.iter().chain(plugins) {
+            let Some(gem_name) = extension_gem_name(extension) else {
+                continue;
+            };
+            if !loaded.insert(gem_name.clone()) {
+                continue;
+            }
+            let Some(gem_dir) = self.resolve_gem_path(&gem_name) else {
+                continue;
+            };
+            self.collect_external_cops_from_gem_dir(&gem_dir);
+            let default_config = gem_dir.join("config/default.yml");
+            if !default_config.exists() {
+                continue;
+            }
+            let Ok(mut extension_config) =
+                Self::load_from_file_without_bundled_default(&default_config)
+            else {
+                continue;
+            };
+            // Loading a standalone config normally fills a missing target from
+            // its own directory. For plugin defaults that directory is the gem,
+            // not the inspected project, so never let that inferred value leak.
+            extension_config.all_cops.target_ruby_version = None;
+            // Extension defaults have bundled-default provenance: a project
+            // setting such as DisabledByDefault must still override their
+            // Enabled values, while raw option values remain available.
+            for cop_config in extension_config.cops.values_mut() {
+                cop_config.enabled_configured = false;
+                cop_config.configured_keys.clear();
+            }
+            self.merge_child(&extension_config, &InheritMode::default());
+        }
+    }
+
     fn load_remote(url: &str) -> Result<Self, ConfigError> {
         let path = download_remote_config(url)?;
         let base_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -490,6 +527,7 @@ impl Config {
             config.all_cops.active_support_extensions_enabled = Some(true);
         }
         config.collect_external_cops_from_local_requires(&raw.require);
+        config.merge_extension_defaults(&raw.require, &raw.plugins);
 
         let inherit_mode = raw.inherit_mode.clone().unwrap_or_default();
 
@@ -1288,6 +1326,23 @@ fn loader_extensions_enable_active_support(require: &[String], plugins: &[String
         .any(|name| matches!(name.as_str(), "rubocop-rails" | "rubocop/rails"))
 }
 
+fn extension_gem_name(extension: &str) -> Option<String> {
+    if extension.starts_with("./")
+        || extension.starts_with("../")
+        || extension.starts_with('/')
+        || extension.ends_with(".rb")
+    {
+        return None;
+    }
+    if let Some(component) = extension.strip_prefix("rubocop/") {
+        if component.is_empty() || component.contains('/') {
+            return None;
+        }
+        return Some(format!("rubocop-{}", component.replace('_', "-")));
+    }
+    Some(extension.replace('_', "-"))
+}
+
 fn is_remote_path(path: &str) -> bool {
     path.starts_with("http://") || path.starts_with("https://")
 }
@@ -1971,6 +2026,24 @@ Style/StringLiterals:
             config.all_cops.active_support_extensions_enabled,
             Some(true)
         );
+    }
+
+    #[test]
+    fn test_extension_gem_name_normalizes_loader_entrypoints() {
+        assert_eq!(
+            extension_gem_name("rubocop/rails").as_deref(),
+            Some("rubocop-rails")
+        );
+        assert_eq!(
+            extension_gem_name("rubocop_rspec_rails").as_deref(),
+            Some("rubocop-rspec-rails")
+        );
+        assert_eq!(
+            extension_gem_name("rubocop-performance").as_deref(),
+            Some("rubocop-performance")
+        );
+        assert_eq!(extension_gem_name("../lib/custom_cop"), None);
+        assert_eq!(extension_gem_name("rubocop/cop/custom.rb"), None);
     }
 
     #[test]
