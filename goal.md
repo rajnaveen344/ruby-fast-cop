@@ -67,6 +67,8 @@ Original goal baseline, updated as gates close:
 - [ ] Lint-result cache is absent even though `AllCops/UseCache` is parsed.
 - [x] `-a` and `-A` use distinct safe/all correction paths.
 - [x] Forem `app,lib` correction parity: all 1,247 Ruby files are byte-exact in both safe and all modes after symmetric plugin exclusions.
+- [x] GitLab `app,lib,config` correction parity: all 11,393 Ruby files are byte-exact in both safe and all modes.
+- [x] Mastodon `app,lib,config` correction parity: all 1,387 Ruby files are byte-exact in both safe and all modes after symmetric exclusion of the unsupported Rails cop.
 - [x] Bad CLI/config/path/UTF-8 input forces exit 2; Ruby parser diagnostics are fatal `Lint/Syntax` offenses with exit 1, and correction never runs on the recovery AST.
 - [x] Project-owned unsafe Rust is eliminated and forbidden package-wide; `UNSAFE.md` records the audit.
 - [x] JSON matches RuboCop’s public machine schema for the covered contract.
@@ -119,7 +121,7 @@ panic/crash count: 0
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), and Forem (1,247) are byte/mode exact in both modes; remaining corpora stay open.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), Forem (1,247), GitLab (11,393), and Mastodon (1,387) are byte/mode exact in both modes; all-fixture multi-cop differential remains open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -773,8 +775,36 @@ Fixture result: 28,264 runnable fixture/regression cases passed, 3 upstream-pend
 Correction parity: Safe and all modes => 1,247 Ruby files byte-identical after symmetric exclusion of plugin cops corrected by RuboCop but not implemented natively.
 Corpus FP/FN: Existing Forem detection gate remains 1,915 implemented matches, 0 FN, 0 FP; unsupported/custom cops remain separated.
 Benchmark delta: Not measured.
-Known residual: GitLab and Mastodon correction differentials, all-fixture multi-cop differential, and correction fuzz/property testing remain open.
+Known residual: All-fixture multi-cop differential and correction fuzz/property testing remain open.
 Commit: Recorded by the enclosing Forem autocorrect parity commit.
+```
+
+### GitLab safe/all autocorrect parity
+
+```text
+Scope: P0.2 very-large monorepo correction gate, pinned GitLab c626ef78babc4ee0ae88de21eeaa48e39e84d1d9 app,lib,config.
+Behavior changed: No product code changed; the existing correction engine and GitLab RuboCop 1.81 compatibility paths passed the complete effective-config differential.
+RuboCop reference/version: RuboCop 1.81.7 through gitlab-styles, analyzing as Ruby 3.2.
+Tests added: Exact detached-worktree safe/all correction differential over GitLab app,lib,config.
+Correction parity: Safe and all modes => 11,393 Ruby files byte-identical with file modes preserved.
+Corpus FP/FN: Existing GitLab detection gate remains 0 FN / 0 FP under its effective config.
+Benchmark delta: Not measured.
+Known residual: All-fixture multi-cop differential and correction fuzz/property testing remain open.
+Commit: Pending enclosing correction-corpus acceptance commit.
+```
+
+### Mastodon safe/all autocorrect parity
+
+```text
+Scope: P0.2 plugin-heavy production Rails correction gate, pinned Mastodon 9edbe4706a94daa2ad63ee3ec6f1241cc4dd0456 app,lib,config.
+Behavior changed: No product code changed. Both tools receive `--except Rails/UniqueValidationWithoutIndex`, symmetrically excluding the unsupported plugin cop and making its inline disable provably redundant to each tool.
+RuboCop reference/version: RuboCop 1.88.2 plus Mastodon's six official plugins/config, analyzing as Ruby 3.3.
+Tests added: Exact detached-worktree safe/all correction differential over Mastodon app,lib,config.
+Correction parity: Safe and all modes => 1,387 Ruby files byte-identical with file modes preserved.
+Corpus FP/FN: Existing Mastodon detection gate remains 0 implemented FN / 0 FP; the one plugin-derived directive diagnostic remains explicitly separated when the Rails cop is not excluded.
+Benchmark delta: Not measured.
+Known residual: All-fixture multi-cop differential and correction fuzz/property testing remain open.
+Commit: Pending enclosing correction-corpus acceptance commit.
 ```
 
 ## RuboCop compatibility references

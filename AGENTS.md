@@ -98,6 +98,10 @@ Phase 0 closed (11,256 validated corrections, 28,262 fixtures green + 3 upstream
 
 **Rails expanded autocorrect corpus gate closed:** pinned Rails all 12 framework `lib` trees: byte-identical `-a` and `-A` output and file modes across all 1,433 Ruby files.
 
+**GitLab autocorrect corpus gate closed:** pinned GitLab `app,lib,config`, RuboCop 1.81.7 through `gitlab-styles`: byte-identical `-a` and `-A` output and file modes across all 11,393 Ruby files.
+
+**Mastodon autocorrect corpus gate closed:** pinned Mastodon `app,lib,config`, RuboCop 1.88.2 plus six official plugins: byte-identical `-a` and `-A` output and file modes across all 1,387 Ruby files when both tools symmetrically exclude unsupported `Rails/UniqueValidationWithoutIndex`.
+
 **Phase 1 algorithmic insights to keep:**
 
 - **Correction iterations must replay the full file pipeline** (`src/lib.rs`) — calling `run_cops_full` and filtering afterward is not equivalent to lint: inline directives, Include/Exclude, mandatory syntax handling, and `Lint/RedundantCopDisableDirective` peer-cop reconstruction all affect which edits exist. Every configured correction pass must call `run_cops_for_file`; otherwise an earlier edit can make RedundantCopDisable delete a still-required directive. Reject only syntax errors introduced from an initially syntax-clean source, because imported low-level fixtures intentionally use context-invalid fragments.
