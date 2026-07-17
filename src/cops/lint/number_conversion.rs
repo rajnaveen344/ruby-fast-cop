@@ -65,56 +65,36 @@ impl NumberConversion {
     /// Walk down receiver chain to leftmost atom; if it's a ConstantReadNode/ConstantPathNode
     /// matching ignored_classes, return true.
     fn receiver_chain_in_ignored(&self, recv: &ruby_prism::Node) -> bool {
-        let mut node_opt: Option<ruby_prism::Node> = Some(receiver_clone(recv));
-        while let Some(n) = node_opt {
-            if let Some(c) = n.as_constant_read_node() {
-                let name = String::from_utf8_lossy(c.name().as_slice()).to_string();
-                return self.ignored_classes.iter().any(|s| s == &name);
+        if let Some(c) = recv.as_constant_read_node() {
+            let name = String::from_utf8_lossy(c.name().as_slice());
+            return self.ignored_classes.iter().any(|allowed| allowed == &name);
+        }
+        if let Some(cp) = recv.as_constant_path_node() {
+            if let Some(name_id) = cp.name() {
+                let name = String::from_utf8_lossy(name_id.as_slice());
+                if self.ignored_classes.iter().any(|allowed| allowed == &name) {
+                    return true;
+                }
             }
-            if let Some(cp) = n.as_constant_path_node() {
-                // Use leftmost name of the path (e.g. ::Foo::Bar -> "Foo" if walking down)
-                // Or just check the rightmost (top-most name): take name of the path itself.
-                let name_id = cp.name();
-                if let Some(name_id) = name_id {
-                    let name = String::from_utf8_lossy(name_id.as_slice()).to_string();
-                    if self.ignored_classes.iter().any(|s| s == &name) {
-                        return true;
-                    }
-                }
-                // walk further into parent
-                if let Some(p) = cp.parent() {
-                    node_opt = Some(p);
-                    continue;
-                }
-                return false;
-            }
-            if let Some(call) = n.as_call_node() {
-                if let Some(r) = call.receiver() {
-                    node_opt = Some(r);
-                    continue;
-                }
-                return false;
+            if let Some(parent) = cp.parent() {
+                return self.receiver_chain_in_ignored(&parent);
             }
             return false;
+        }
+        if let Some(call) = recv.as_call_node()
+            && let Some(receiver) = call.receiver()
+        {
+            return self.receiver_chain_in_ignored(&receiver);
         }
         false
     }
 
     /// True if receiver is a numeric literal (or unary minus on one).
     fn receiver_is_literal_number(recv: &ruby_prism::Node) -> bool {
-        if recv.as_integer_node().is_some() {
-            return true;
-        }
-        if recv.as_float_node().is_some() {
-            return true;
-        }
-        if recv.as_rational_node().is_some() {
-            return true;
-        }
-        if recv.as_imaginary_node().is_some() {
-            return true;
-        }
-        false
+        recv.as_integer_node().is_some()
+            || recv.as_float_node().is_some()
+            || recv.as_rational_node().is_some()
+            || recv.as_imaginary_node().is_some()
     }
 
     fn allowed_method_check(&self, recv: &ruby_prism::Node) -> bool {
@@ -130,14 +110,6 @@ impl NumberConversion {
         }
         false
     }
-}
-
-fn receiver_clone<'a>(_node: &ruby_prism::Node<'a>) -> ruby_prism::Node<'a> {
-    // We avoid moving by re-resolving via parent chain; here we simply call node.location()
-    // But we actually need an owned Node to walk. Since ruby_prism::Node is Copy in 1.9?
-    // Let's try: just unsafe-transmute borrow to owned by relying on the fact that Node fields
-    // are pointer + parser ref, both Copy.
-    unsafe { std::ptr::read(_node as *const ruby_prism::Node) }
 }
 
 impl Cop for NumberConversion {

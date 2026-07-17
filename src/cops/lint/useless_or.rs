@@ -91,7 +91,6 @@ fn strip_parens<'a>(node: &Node<'a>) -> Option<Node<'a>> {
 /// Returns true if every reachable terminal value of `node` (across `||` and parens)
 /// is a truthy method call. Only an `||` chain is considered: any other shape yields false
 /// unless it itself is a truthy_method_call.
-#[allow(dead_code)]
 fn is_always_truthy(node: &Node) -> bool {
     if is_truthy_method_call(node) {
         return true;
@@ -106,18 +105,19 @@ fn is_always_truthy(node: &Node) -> bool {
     false
 }
 
-/// Find the deepest truthy-method call inside an "always-truthy" expression
-/// (peeling parens and `||` rhs).
-fn find_truthy_call<'a>(node: &Node<'a>) -> Option<Node<'a>> {
+/// Find the source range of the deepest truthy-method call inside an
+/// "always-truthy" expression (peeling parens and `||` rhs).
+fn find_truthy_call_range(node: &Node) -> Option<(usize, usize)> {
     if is_truthy_method_call(node) {
-        return Some(unsafe { std::ptr::read(node) });
+        let location = node.location();
+        return Some((location.start_offset(), location.end_offset()));
     }
     if let Some(inner) = strip_parens(node) {
-        return find_truthy_call(&inner);
+        return find_truthy_call_range(&inner);
     }
     if let Some(or) = node.as_or_node() {
         let r = or.right();
-        return find_truthy_call(&r);
+        return find_truthy_call_range(&r);
     }
     None
 }
@@ -176,20 +176,14 @@ impl<'a> Visit<'_> for UselessOrVisitor<'a> {
                 }
                 let op_start = k;
 
-                let useless_end_full = operands.last().unwrap().location().end_offset();
                 let useless_first_end = useless_first.location().end_offset();
                 // For message: use the inner truthy method call (deepest reachable truthy call)
-                let truthy_call_node = find_truthy_call(truthy_op).unwrap_or_else(|| {
-                    // fallback (shouldn't happen): use the operand itself
-                    unsafe { std::ptr::read(truthy_op) }
-                });
-                let truthy_src = self
-                    .ctx
-                    .src(
-                        truthy_call_node.location().start_offset(),
-                        truthy_call_node.location().end_offset(),
-                    )
-                    .to_string();
+                let (truthy_start, truthy_call_end) = find_truthy_call_range(truthy_op)
+                    .unwrap_or_else(|| {
+                        let location = truthy_op.location();
+                        (location.start_offset(), location.end_offset())
+                    });
+                let truthy_src = self.ctx.src(truthy_start, truthy_call_end).to_string();
                 let useless_src = self
                     .ctx
                     .src(useless_first.location().start_offset(), useless_first_end)

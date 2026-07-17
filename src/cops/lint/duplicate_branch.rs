@@ -65,8 +65,6 @@ enum BranchKind {
     IfBranch {
         parent_start: usize,
         parent_end: usize,
-        is_else: bool,
-        is_ternary: bool,
     },
     /// when branch. Range = parent WhenNode source_range.
     WhenBranch { start: usize, end: usize },
@@ -158,11 +156,6 @@ fn body_single_node<'src>(stmts: &Option<ruby_prism::StatementsNode<'src>>) -> O
         return Some(items.into_iter().next().unwrap());
     }
     None
-}
-
-fn node_to_text(n: &Node, source: &str) -> String {
-    let loc = n.location();
-    source[loc.start_offset()..loc.end_offset()].to_string()
 }
 
 /// Check if a body Node is "literal" per RuboCop definition (recursively basic_literal).
@@ -303,17 +296,14 @@ impl<'a> BranchVisitor<'a> {
             && has_else
             && total_branches > 2
             && idx == total_branches - 1
-            && matches!(
-                branch.kind,
-                BranchKind::ElseBranch { .. } | BranchKind::IfBranch { is_else: true, .. }
-            )
+            && matches!(branch.kind, BranchKind::ElseBranch { .. })
         {
             return false;
         }
         true
     }
 
-    fn check_branches(&mut self, branches: Vec<Branch<'a>>, has_else: bool) {
+    fn check_branches(&mut self, branches: Vec<Branch<'_>>, has_else: bool) {
         let total = branches.len();
         let mut seen: Vec<String> = Vec::new();
         for (idx, branch) in branches.iter().enumerate() {
@@ -343,7 +333,7 @@ impl<'a> BranchVisitor<'a> {
     }
 
     /// Process if/unless/elsif → branches list. Skips modifiers and empty (no body) ifs.
-    fn process_if(&mut self, node: &ruby_prism::IfNode<'a>) {
+    fn process_if(&mut self, node: &ruby_prism::IfNode<'_>) {
         let source = self.ctx.source;
         if is_elsif(node, source) {
             // Only check from outermost; elsif handled via process_if recursion from the outer.
@@ -372,8 +362,6 @@ impl<'a> BranchVisitor<'a> {
             BranchKind::IfBranch {
                 parent_start: outer_loc.start_offset(),
                 parent_end: outer_loc.end_offset(),
-                is_else: false,
-                is_ternary: false,
             }
         };
 
@@ -416,8 +404,6 @@ impl<'a> BranchVisitor<'a> {
                             kind: BranchKind::IfBranch {
                                 parent_start: elsif_loc.start_offset(),
                                 parent_end: elsif_loc.end_offset(),
-                                is_else: false,
-                                is_ternary: false,
                             },
                         });
                         current = elsif_node.subsequent();
@@ -461,7 +447,7 @@ impl<'a> BranchVisitor<'a> {
         self.check_branches(branches, has_else);
     }
 
-    fn process_unless(&mut self, node: &ruby_prism::UnlessNode<'a>) {
+    fn process_unless(&mut self, node: &ruby_prism::UnlessNode<'_>) {
         let source = self.ctx.source;
         // Skip modifier unless
         let body_first = node
@@ -483,8 +469,6 @@ impl<'a> BranchVisitor<'a> {
             kind: BranchKind::IfBranch {
                 parent_start: unless_loc.start_offset(),
                 parent_end: unless_loc.end_offset(),
-                is_else: false,
-                is_ternary: false,
             },
         });
 
@@ -508,7 +492,7 @@ impl<'a> BranchVisitor<'a> {
         self.check_branches(branches, has_else);
     }
 
-    fn process_case(&mut self, node: &ruby_prism::CaseNode<'a>) {
+    fn process_case(&mut self, node: &ruby_prism::CaseNode<'_>) {
         let source = self.ctx.source;
         let mut branches: Vec<Branch> = Vec::new();
         for cond in node.conditions().iter() {
@@ -542,7 +526,7 @@ impl<'a> BranchVisitor<'a> {
         self.check_branches(branches, has_else);
     }
 
-    fn process_case_match(&mut self, node: &ruby_prism::CaseMatchNode<'a>) {
+    fn process_case_match(&mut self, node: &ruby_prism::CaseMatchNode<'_>) {
         let source = self.ctx.source;
         let mut branches: Vec<Branch> = Vec::new();
         for cond in node.conditions().iter() {
@@ -578,14 +562,14 @@ impl<'a> BranchVisitor<'a> {
 
     fn process_rescue_chain(
         &mut self,
-        first: &ruby_prism::RescueNode<'a>,
-        parent: &ruby_prism::BeginNode<'a>,
+        first: ruby_prism::RescueNode<'_>,
+        parent: &ruby_prism::BeginNode<'_>,
     ) {
         let source = self.ctx.source;
         let mut branches: Vec<Branch> = Vec::new();
 
         // Walk rescue chain
-        let mut cur: Option<ruby_prism::RescueNode> = Some(unsafe { std::ptr::read(first) });
+        let mut cur = Some(first);
         while let Some(rescue) = cur {
             let r_loc = rescue.location();
             let stmts = rescue.statements();
@@ -621,40 +605,31 @@ impl<'a> BranchVisitor<'a> {
 
 impl<'a> Visit<'_> for BranchVisitor<'a> {
     fn visit_if_node(&mut self, node: &ruby_prism::IfNode) {
-        self.process_if(unsafe { &*(node as *const _ as *const ruby_prism::IfNode<'a>) });
+        self.process_if(node);
         ruby_prism::visit_if_node(self, node);
     }
 
     fn visit_unless_node(&mut self, node: &ruby_prism::UnlessNode) {
-        self.process_unless(unsafe { &*(node as *const _ as *const ruby_prism::UnlessNode<'a>) });
+        self.process_unless(node);
         ruby_prism::visit_unless_node(self, node);
     }
 
     fn visit_case_node(&mut self, node: &ruby_prism::CaseNode) {
-        self.process_case(unsafe { &*(node as *const _ as *const ruby_prism::CaseNode<'a>) });
+        self.process_case(node);
         ruby_prism::visit_case_node(self, node);
     }
 
     fn visit_case_match_node(&mut self, node: &ruby_prism::CaseMatchNode) {
-        self.process_case_match(unsafe {
-            &*(node as *const _ as *const ruby_prism::CaseMatchNode<'a>)
-        });
+        self.process_case_match(node);
         ruby_prism::visit_case_match_node(self, node);
     }
 
     fn visit_begin_node(&mut self, node: &ruby_prism::BeginNode) {
-        let n = unsafe { &*(node as *const _ as *const ruby_prism::BeginNode<'a>) };
-        if let Some(rescue) = n.rescue_clause() {
-            self.process_rescue_chain(&rescue, n);
+        if let Some(rescue) = node.rescue_clause() {
+            self.process_rescue_chain(rescue, node);
         }
         ruby_prism::visit_begin_node(self, node);
     }
-}
-
-// Suppress warnings for helpers not used in non-config tests
-#[allow(dead_code)]
-fn _suppress(n: &Node, s: &str) -> String {
-    node_to_text(n, s)
 }
 
 #[derive(Default, serde::Deserialize)]

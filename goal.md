@@ -67,6 +67,7 @@ Original goal baseline, updated as gates close:
 - [ ] Lint-result cache is absent even though `AllCops/UseCache` is parsed.
 - [x] `-a` and `-A` use distinct safe/all correction paths.
 - [x] Bad CLI/config/path/UTF-8 input forces exit 2; Ruby parser diagnostics are fatal `Lint/Syntax` offenses with exit 1, and correction never runs on the recovery AST.
+- [x] Project-owned unsafe Rust is eliminated and forbidden package-wide; `UNSAFE.md` records the audit.
 - [x] JSON matches RuboCop’s public machine schema for the covered contract.
 - [ ] Executable custom cops, plugin cops, and custom formatters are not executed.
 
@@ -144,12 +145,12 @@ failed correction leaves original file unchanged
 
 ### P0.4 Unsafe Rust audit
 
-- [ ] Inventory every `unsafe`, raw pointer read, transmute, and lifetime extension.
-- [ ] Remove avoidable unsafe AST duplication by restructuring ownership/visitors.
-- [ ] Document proof obligations for unavoidable unsafe code.
+- [x] Inventory every `unsafe`, raw pointer read, transmute, and lifetime extension.
+- [x] Remove avoidable unsafe AST duplication by restructuring ownership/visitors.
+- [x] Document proof obligations for unavoidable unsafe code; none remain in project code.
 - [ ] Add Miri-compatible focused tests where dependency support permits.
 - [ ] Run sanitizers/fuzzers for parser-to-cop traversal and correction paths.
-- [ ] Deny new undocumented unsafe code in CI.
+- [x] Forbid new unsafe code package-wide at compile time; every future CI build inherits this gate.
 
 ## P0 — configuration compatibility
 
@@ -631,6 +632,21 @@ Correction parity: 11,256 prior correction cases retained; malformed-source test
 Benchmark delta: Not measured; syntax-error paths are exceptional, and valid-source traversal remains single-pass.
 Known residual: target-version syntax emulation beyond existing Ruby 3.1 hash omission remains incomplete; invalid encoding/BOM/CRLF/huge-file matrix and internal/cop panic containment remain open.
 Commit: Recorded by the enclosing syntax/error-boundary commit.
+```
+
+### Zero project-owned unsafe Rust
+
+```text
+Scope: Execution-order item 1, P0.4 project-owned unsafe inventory and ownership restructuring.
+Behavior changed: all 11 unsafe operations were removed. UselessOr carries source ranges instead of copying Node wrappers; NumberConversion recursively borrows receiver nodes; DuplicateBranch uses method-local Prism lifetimes and accessor-owned rescue wrappers; MinMaxComparison returns slices tied to source lifetime. Cargo now forbids unsafe code across every package target.
+RuboCop/Prism reference: ruby-prism 1.9.0 ownership contract (Node wrappers are pointer-backed, non-Clone/non-Copy) and RuboCop 1.85.0 UselessOr, NumberConversion, DuplicateBranch, and MinMaxComparison control flow. UNSAFE.md records the before/after inventory and zero residual project proof obligations.
+Tests added: no fixture semantics changed; existing imported suites exhaustively cover OR chains, ignored receiver chains, if/unless/case/case-match/rescue branches, and min/max corrections. Package-wide forbid is a compile-time regression gate.
+Fixture result: 606/606 fixture files; 28,262 runnable cases passed, 3 upstream-pending skipped, 11,256 corrections validated. cargo check --all-targets passed with unsafe forbidden.
+Corpus FP/FN: Sidekiq exact differential remains 2,632 matched / 0 FN / 0 FP. Full eight-target release crash sweep, including heavy GitLab, passed with baseline offense counts.
+Correction parity: 11,256/11,256 retained; changed corrections remain byte-validated by imported fixtures.
+Benchmark delta: Not measured; changed files lost net code and wrapper/string copies, but no performance claim is made.
+Known residual: installed stable-aarch64 toolchain has no Miri component; dependency-level Miri-compatible testing, sanitizers, and parser/correction fuzzers remain open.
+Commit: Recorded by the enclosing unsafe-elimination commit.
 ```
 
 ## RuboCop compatibility references

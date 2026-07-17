@@ -53,12 +53,9 @@ fn same_src(a: &Node, b: &Node, source: &str) -> bool {
     source[la.start_offset()..la.end_offset()] == source[lb.start_offset()..lb.end_offset()]
 }
 
-fn src<'a>(n: &Node<'a>, source: &str) -> &'a str {
-    // Can't return &'a — use &str from same lifetime as source.
+fn src<'source>(n: &Node, source: &'source str) -> &'source str {
     let loc = n.location();
-    // The node belongs to the same arena-like source; borrow via unsafe pointer trickery not needed; return via caller.
-    // Instead do: static lifetime won't work. Re-borrow:
-    unsafe { std::mem::transmute::<&str, &'a str>(&source[loc.start_offset()..loc.end_offset()]) }
+    &source[loc.start_offset()..loc.end_offset()]
 }
 
 impl Cop for MinMaxComparison {
