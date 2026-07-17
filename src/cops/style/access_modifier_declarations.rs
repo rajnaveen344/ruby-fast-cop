@@ -531,7 +531,7 @@ impl AccessModifierDeclarations {
             let preceding_comment = self.find_preceding_comment(sib.node_start, source);
             let arg_source = &source[sib.arg_start..sib.arg_end];
             if let Some((cmt_start, _)) = preceding_comment {
-                let cmt_src = self.line_source_trimmed(cmt_start, source);
+                let cmt_src = self.comment_source_trimmed(cmt_start, source);
                 def_blocks.push(format!("{}\n{}", cmt_src, arg_source));
             } else {
                 def_blocks.push(arg_source.to_string());
@@ -698,7 +698,7 @@ impl AccessModifierDeclarations {
         if let Some(bare_mod) = bare {
             // Insert after bare modifier, delete inline call
             let insert_text = if let Some((cmt_start, _)) = preceding_comment {
-                let cmt_src = self.line_source_trimmed(cmt_start, source);
+                let cmt_src = self.comment_source_trimmed(cmt_start, source);
                 format!("\n\n{}\n{}", cmt_src, arg_source)
             } else {
                 format!("\n\n{}", arg_source)
@@ -730,7 +730,7 @@ impl AccessModifierDeclarations {
             let end_keyword_start = self.line_start(scope_end.saturating_sub(1), source);
 
             let insert_text = if let Some((cmt_start, _)) = preceding_comment {
-                let cmt_src = self.line_source_trimmed(cmt_start, source);
+                let cmt_src = self.comment_source_trimmed(cmt_start, source);
                 format!("{}\n\n{}\n{}\n", info.modifier_name, cmt_src, arg_source)
             } else {
                 format!("{}\n\n{}\n", info.modifier_name, arg_source)
@@ -766,7 +766,7 @@ impl AccessModifierDeclarations {
             let line_end = self.line_end_inc(info.node_end, source);
 
             let replacement = if let Some((cmt_start, _)) = preceding_comment {
-                let cmt_src = self.line_source_trimmed(cmt_start, source);
+                let cmt_src = self.comment_source_trimmed(cmt_start, source);
                 format!("{}\n\n{}\n{}\n", info.modifier_name, cmt_src, arg_source)
             } else {
                 format!("{}\n\n{}\n", info.modifier_name, arg_source)
@@ -803,7 +803,7 @@ impl AccessModifierDeclarations {
         if let Some(bare_mod) = bare {
             // Insert defs after bare modifier, delete inline symbol call + original defs
             let insert_text = if let Some((cmt_start, _)) = preceding_comment {
-                let cmt_src = self.line_source_trimmed(cmt_start, source);
+                let cmt_src = self.comment_source_trimmed(cmt_start, source);
                 format!("\n\n{}\n{}", cmt_src, defs_joined)
             } else {
                 format!("\n\n{}", defs_joined)
@@ -846,7 +846,7 @@ impl AccessModifierDeclarations {
             let end_keyword_start = self.line_start(scope_end.saturating_sub(1), source);
 
             let insert_text = if let Some((cmt_start, _)) = preceding_comment {
-                let cmt_src = self.line_source_trimmed(cmt_start, source);
+                let cmt_src = self.comment_source_trimmed(cmt_start, source);
                 format!("{}\n\n{}\n{}\n", info.modifier_name, cmt_src, defs_joined)
             } else {
                 format!("{}\n\n{}\n", info.modifier_name, defs_joined)
@@ -888,7 +888,7 @@ impl AccessModifierDeclarations {
             // Top-level: replace inline modifier call with `modifier\n\ndefs`
             // Also delete original def nodes
             let replacement = if let Some((cmt_start, _)) = preceding_comment {
-                let cmt_src = self.line_source_trimmed(cmt_start, source);
+                let cmt_src = self.comment_source_trimmed(cmt_start, source);
                 format!("{}\n\n{}\n{}\n", info.modifier_name, cmt_src, defs_joined)
             } else {
                 format!("{}\n\n{}\n", info.modifier_name, defs_joined)
@@ -1222,21 +1222,26 @@ impl AccessModifierDeclarations {
         false
     }
 
-    // Find a preceding comment line immediately before the node_start
+    // Find the contiguous own-line comment block immediately before node_start.
     fn find_preceding_comment(&self, node_start: usize, source: &str) -> Option<(usize, usize)> {
         let line_start = self.line_start(node_start, source);
         if line_start == 0 {
             return None;
         }
-        // Look at line before
-        let prev_line_end = line_start.saturating_sub(1); // skip the \n
-        let prev_line_start = self.line_start(prev_line_end.saturating_sub(1), source);
-        let prev_line = &source[prev_line_start..prev_line_end];
-        if prev_line.trim().starts_with('#') {
-            Some((prev_line_start, prev_line_end))
-        } else {
-            None
+
+        let end = line_start.saturating_sub(1);
+        let mut start = end;
+        loop {
+            let candidate_start = self.line_start(start.saturating_sub(1), source);
+            if !source[candidate_start..start].trim().starts_with('#') {
+                break;
+            }
+            start = candidate_start;
+            if start == 0 {
+                break;
+            }
         }
+        (start < end).then_some((start, end))
     }
 
     fn line_start(&self, offset: usize, source: &str) -> usize {
@@ -1259,18 +1264,19 @@ impl AccessModifierDeclarations {
         }
     }
 
-    fn line_source_at<'s>(&self, offset: usize, source: &'s str) -> &'s str {
-        let start = self.line_start(offset, source);
-        let end_nl = source[offset..]
-            .find('\n')
-            .map(|n| offset + n)
-            .unwrap_or(source.len());
-        source[start..end_nl].trim_end()
-    }
-
-    // Returns the trimmed (no leading whitespace) content of the line at offset
-    fn line_source_trimmed<'s>(&self, offset: usize, source: &'s str) -> &'s str {
-        self.line_source_at(offset, source).trim_start()
+    fn comment_source_trimmed(&self, offset: usize, source: &str) -> String {
+        let mut end = offset;
+        for line in source[offset..].split_inclusive('\n') {
+            if !line.trim().starts_with('#') {
+                break;
+            }
+            end += line.len();
+        }
+        source[offset..end]
+            .lines()
+            .map(str::trim_start)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 }
 

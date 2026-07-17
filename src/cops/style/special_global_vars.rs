@@ -250,13 +250,14 @@ impl<'a> Visitor<'a> {
             }
         };
         let _ = is_shorthand;
-        let edit = Edit {
+        let mut edits = vec![Edit {
             start_offset: outer_range.0,
             end_offset: outer_range.1,
             replacement,
-        };
+        }];
+        self.add_require_english_edit(preferred_first, loc.start_offset(), &mut edits);
 
-        offense = offense.with_correction(Correction { edits: vec![edit] });
+        offense = offense.with_correction(Correction { edits });
         self.offenses.push(offense);
     }
 
@@ -298,6 +299,18 @@ impl<'a> Visitor<'a> {
             replacement: preferred_first.to_string(),
         }];
 
+        self.add_require_english_edit(preferred_first, start, &mut edits);
+
+        offense = offense.with_correction(Correction { edits });
+        self.offenses.push(offense);
+    }
+
+    fn add_require_english_edit(
+        &mut self,
+        preferred_first: &str,
+        use_offset: usize,
+        edits: &mut Vec<Edit>,
+    ) {
         // If style is use_english_names with require_english, add `require 'English'` once.
         if self.cop.style == EnforcedStyle::UseEnglishNames
             && self.cop.require_english
@@ -325,7 +338,7 @@ impl<'a> Visitor<'a> {
             && !self.require_english_inserted
         {
             // Check if require is below; if yes, move it up.
-            if let Some((r_start, r_end)) = self.find_require_english_after(start) {
+            if let Some((r_start, r_end)) = self.find_require_english_after(use_offset) {
                 let insert_off = self.insertion_offset_for_require();
                 edits.insert(
                     0,
@@ -348,9 +361,6 @@ impl<'a> Visitor<'a> {
                 self.require_english_inserted = true;
             }
         }
-
-        offense = offense.with_correction(Correction { edits });
-        self.offenses.push(offense);
     }
 
     fn file_already_requires_english(&self) -> bool {
@@ -378,11 +388,7 @@ impl<'a> Visitor<'a> {
         let mut off = 0;
         for line in src.lines() {
             let trimmed = line.trim();
-            if trimmed.starts_with("#!")
-                || trimmed.starts_with("# frozen_string_literal")
-                || trimmed.starts_with("# encoding")
-                || trimmed.is_empty()
-            {
+            if trimmed.starts_with('#') || trimmed.is_empty() {
                 off += line.len() + 1; // +1 for \n
                 continue;
             }
