@@ -1056,6 +1056,15 @@ impl Config {
         safe && safe_autocorrect
     }
 
+    /// Whether RuboCop considers this cop safe for `--safe` inspection.
+    pub fn is_safe(&self, cop_name: &str) -> bool {
+        self.cops
+            .get(cop_name)
+            .and_then(|cop| cop.raw.get("Safe"))
+            .and_then(serde_yaml::Value::as_bool)
+            .unwrap_or_else(|| !crate::cop_defaults::UNSAFE.contains(&cop_name))
+    }
+
     /// Get cop configuration
     pub fn get_cop_config(&self, cop_name: &str) -> Option<&CopConfig> {
         self.cops.get(canonical_cop_name(cop_name))

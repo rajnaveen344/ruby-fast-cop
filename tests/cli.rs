@@ -38,13 +38,29 @@ impl Drop for TempDir {
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
         .args(args)
+        .env_remove("RUBOCOP_OPTS")
         .output()
         .unwrap()
+}
+
+fn run_in(cwd: &Path, args: &[&str], rubocop_opts: Option<&str>) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"));
+    command.current_dir(cwd).args(args);
+    match rubocop_opts {
+        Some(value) => {
+            command.env("RUBOCOP_OPTS", value);
+        }
+        None => {
+            command.env_remove("RUBOCOP_OPTS");
+        }
+    }
+    command.output().unwrap()
 }
 
 fn run_stdin(args: &[&str], source: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
         .args(args)
+        .env_remove("RUBOCOP_OPTS")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -63,6 +79,7 @@ fn run_json(config: &Path, cop: &str, mode: Option<&str>, paths: &[&Path]) -> Ou
     let mut command = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"));
     command
         .args(["--no-warnings", "--format", "json", "--config"])
+        .env_remove("RUBOCOP_OPTS")
         .arg(config)
         .args(["--only", cop]);
     if let Some(mode) = mode {
@@ -72,6 +89,164 @@ fn run_json(config: &Path, cop: &str, mode: Option<&str>, paths: &[&Path]) -> Ou
         command.arg(path);
     }
     command.output().unwrap()
+}
+
+#[test]
+fn default_option_sources_follow_file_env_and_cli_precedence() {
+    let temp = TempDir::new("default-option-precedence");
+    temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 1\n",
+    );
+    temp.write(
+        ".rubocop",
+        "--no-warnings --format json --only Metrics/MethodLength\n",
+    );
+    temp.write("sample.rb", "def value\n  item = 1\n  return item\nend\n");
+
+    let from_file = run_in(&temp.path, &["sample.rb"], None);
+    assert_eq!(from_file.status.code(), Some(1));
+    let file_json = json(&from_file);
+    assert_eq!(
+        file_json["files"][0]["offenses"][0]["cop_name"],
+        "Metrics/MethodLength"
+    );
+
+    let from_env = run_in(
+        &temp.path,
+        &["sample.rb"],
+        Some("--only Style/RedundantReturn"),
+    );
+    assert_eq!(from_env.status.code(), Some(1));
+    let env_json = json(&from_env);
+    assert_eq!(
+        env_json["files"][0]["offenses"][0]["cop_name"],
+        "Style/RedundantReturn"
+    );
+
+    let from_cli = run_in(
+        &temp.path,
+        &[
+            "--only",
+            "Metrics/MethodLength",
+            "--format",
+            "emacs",
+            "sample.rb",
+        ],
+        Some("--only Style/RedundantReturn"),
+    );
+    assert_eq!(from_cli.status.code(), Some(1));
+    let cli_output = String::from_utf8(from_cli.stdout).unwrap();
+    assert!(cli_output.contains("Metrics/MethodLength"));
+    assert!(!cli_output.contains("Style/RedundantReturn"));
+    assert!(!cli_output.starts_with('{'));
+}
+
+#[test]
+fn malformed_default_option_sources_are_cli_errors() {
+    let temp = TempDir::new("malformed-default-options");
+    temp.write(".rubocop", "--only 'Style/RedundantReturn\n");
+    let file_error = run_in(&temp.path, &[], None);
+    assert_eq!(file_error.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&file_error.stderr).contains("Error parsing .rubocop"));
+
+    fs::write(temp.path.join(".rubocop"), "").unwrap();
+    let env_error = run_in(&temp.path, &[], Some("--only 'Style/RedundantReturn"));
+    assert_eq!(env_error.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&env_error.stderr).contains("Error parsing RUBOCOP_OPTS"));
+}
+
+#[test]
+fn lint_safe_and_fix_layout_modes_apply_rubocop_selection_rules() {
+    let temp = TempDir::new("selection-aliases");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Lint/UselessAssignment:\n  Enabled: true\n\
+         Lint/BinaryOperatorWithIdenticalOperands:\n  Enabled: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n\
+         Layout/TrailingWhitespace:\n  Enabled: true\n",
+    );
+    let mixed = temp.write("mixed.rb", "def value\n  unused = 1\n  return 2\nend\n");
+    let lint = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--lint",
+        mixed.to_str().unwrap(),
+    ]);
+    assert_eq!(lint.status.code(), Some(1));
+    let lint_output = String::from_utf8(lint.stdout).unwrap();
+    assert!(lint_output.contains("Lint/UselessAssignment"));
+    assert!(!lint_output.contains("Style/RedundantReturn"));
+
+    let unsafe_source = temp.write("unsafe.rb", "result = value == value\n");
+    let unsafe_default = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--only",
+        "Lint/BinaryOperatorWithIdenticalOperands",
+        unsafe_source.to_str().unwrap(),
+    ]);
+    assert_eq!(unsafe_default.status.code(), Some(1));
+    let safe = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--only",
+        "Lint/BinaryOperatorWithIdenticalOperands",
+        "--safe",
+        unsafe_source.to_str().unwrap(),
+    ]);
+    assert_eq!(safe.status.code(), Some(0));
+    assert!(safe.stdout.is_empty());
+
+    let layout_source = temp.write("layout.rb", "value = 1  \n");
+    let layout = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--fix-layout",
+        layout_source.to_str().unwrap(),
+    ]);
+    assert_eq!(layout.status.code(), Some(0));
+    assert_eq!(fs::read_to_string(layout_source).unwrap(), "value = 1\n");
+    let layout_output = String::from_utf8(layout.stdout).unwrap();
+    assert!(layout_output.contains("[Corrected] Layout/TrailingWhitespace"));
+}
+
+#[test]
+fn pending_cop_flags_override_new_cops_config() {
+    let temp = TempDir::new("pending-cop-flags");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  NewCops: disable\n  TargetRubyVersion: 3.3\n",
+    );
+    let source = temp.write(
+        "sample.rb",
+        "# frozen_string_literal: true\n# frozen_string_literal: true\nvalue = 1\n",
+    );
+    let disabled = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--disable-pending-cops",
+        source.to_str().unwrap(),
+    ]);
+    assert!(!String::from_utf8_lossy(&disabled.stdout).contains("Lint/DuplicateMagicComment"));
+
+    let enabled = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--enable-pending-cops",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(enabled.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&enabled.stdout).contains("Lint/DuplicateMagicComment"));
 }
 
 fn json(output: &Output) -> Value {

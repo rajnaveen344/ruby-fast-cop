@@ -161,7 +161,7 @@ failed correction leaves original file unchanged
 
 - [ ] Differential-test bundled defaults, user config, department config, and per-cop config across every registered option.
 - [ ] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots.
-- [ ] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
+- [x] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
 - [ ] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
 - [ ] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
 - [ ] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
@@ -183,14 +183,14 @@ Use RuboCop v1.85 CLI behavior as initial contract, then maintain a documented c
 
 - [ ] Replace ad hoc argument parsing with a tested CLI parser and snapshot the help contract.
 - [ ] Support aliases and option precedence used by RuboCop.
-- [ ] Implement `-l/--lint`, `--safe`, pending-cop enable/disable flags, and department/wildcard selection.
+- [x] Implement `-l/--lint`, `--safe`, pending-cop enable/disable flags, and department/wildcard selection.
 - [ ] Implement `-L/--list-target-files`.
 - [ ] Implement `--init`.
 - [x] Implement `--fail-level` and display-only fail-level filtering.
 - [ ] Implement `-F/--fail-fast` with deterministic ordering.
 - [ ] Implement `--display-time`, `-d/--debug`, `-V/--verbose-version`, color controls, cop-name controls, extra details, style-guide/docs URLs.
 - [ ] Accept repeated formatter/output pairs and correct `-o/--out` association.
-- [ ] Accept default options from `.rubocop` and `RUBOCOP_OPTS`.
+- [x] Accept default options from `.rubocop` and `RUBOCOP_OPTS`.
 - [ ] Add a `rubocop` shim/package entrypoint and run compatibility tests through that name.
 
 ### P1.2 Stdin and editor mode
@@ -835,6 +835,21 @@ Corpus FP/FN: No default cop detection changed; configured Severity changes pres
 Benchmark delta: Not measured. Stdin remains in-memory and performs no cache/filesystem write.
 Known residual: Replace the remaining ad hoc parser, implement exact editor-mode latency/cancellation, panic containment/raise-cop-error, nested per-file config stores, option-file/env precedence, and broader formatter suite.
 Commit: Pending enclosing CLI/stdin compatibility commit.
+```
+
+### Default options and selection aliases
+
+```text
+Scope: Execution-order item 3; P0.5/P1.1 CLI option-source precedence and essential selection modes.
+Behavior changed: cwd-local .rubocop, RUBOCOP_OPTS, and explicit argv are shell-split/concatenated in RuboCop order; later formatter/cop selection wins and malformed quoting exits 2. --lint, --fix-layout, --safe, pending-cop enable/disable, and parallel/no-parallel compatibility flags are accepted. Safe inspection uses effective cop Safe independently from SafeAutoCorrect.
+RuboCop reference/version: RuboCop 1.85.0 ArgumentsFile, ArgumentsEnv, Options#parse, and add_check_options.
+Tests added: Three-layer file/env/CLI precedence, malformed file/env shell syntax, lint department selection, unsafe-cop filtering, layout-only safe correction, and pending-cop CLI override.
+Fixture result: cargo test --all-targets passed; CLI integration suite is 27/27.
+Correction parity: 11,261/11,261 correction fixtures retained; --fix-layout reuses safe correction policy.
+Corpus FP/FN: Default invocation unchanged when neither .rubocop nor RUBOCOP_OPTS exists.
+Benchmark delta: shell tokenization occurs once per invocation; no benchmark claim made.
+Known residual: Replace remaining manual argv dispatch with tested parser, complete aliases/help snapshot, implement output pairs, fail-fast/list-target/init, and nested per-file config stores.
+Commit: Pending enclosing default-option compatibility commit.
 ```
 
 ## RuboCop compatibility references

@@ -92,7 +92,7 @@ struct FileReport {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let args = effective_arguments();
 
     // Parse arguments
     let mut paths: Vec<PathBuf> = Vec::new();
@@ -106,10 +106,38 @@ fn main() {
     let mut output_to_stderr = false;
     let mut fail_level = FailLevel::Refactor;
     let mut display_only_fail_level = false;
+    let mut safe_only = false;
+    let mut pending_cops: Option<bool> = None;
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
+            "-l" | "--lint" => {
+                only.get_or_insert_with(Vec::new).push("Lint".to_string());
+                i += 1;
+            }
+            "-x" | "--fix-layout" => {
+                only.get_or_insert_with(Vec::new).push("Layout".to_string());
+                autocorrect_mode = AutocorrectMode::Safe;
+                i += 1;
+            }
+            "--safe" => {
+                safe_only = true;
+                i += 1;
+            }
+            "--enable-pending-cops" => {
+                pending_cops = Some(true);
+                i += 1;
+            }
+            "--disable-pending-cops" => {
+                pending_cops = Some(false);
+                i += 1;
+            }
+            "-P" | "--parallel" | "--no-parallel" => {
+                // Execution is deterministic and serial until the bounded
+                // parallel runner lands; accepting either mode is behaviorally safe.
+                i += 1;
+            }
             "-c" | "--config" => {
                 if i + 1 < args.len() {
                     config_path = Some(PathBuf::from(&args[i + 1]));
@@ -139,7 +167,7 @@ fn main() {
             }
             "--except" => {
                 if i + 1 < args.len() {
-                    except.extend(parse_cop_list(&args[i + 1]));
+                    except = parse_cop_list(&args[i + 1]);
                     i += 2;
                 } else {
                     cli_error("Error: --except requires a cop list");
@@ -266,6 +294,9 @@ fn main() {
         }
     };
 
+    if let Some(enabled) = pending_cops {
+        config.all_cops.new_cops = Some(if enabled { "enable" } else { "disable" }.to_string());
+    }
     config.set_runtime_except(&except);
 
     // Check for unsupported cops and warn
@@ -280,7 +311,10 @@ fn main() {
         }
     }
 
-    let cops = build_cops_from_config_filtered(&config, only.as_deref(), &except);
+    let mut cops = build_cops_from_config_filtered(&config, only.as_deref(), &except);
+    if safe_only {
+        cops.retain(|cop| config.is_safe(cop.name()));
+    }
     let mut stats = RunStats::default();
     let mut had_errors = false;
 
@@ -382,6 +416,34 @@ fn main() {
     } else if failed_at_level {
         std::process::exit(1);
     }
+}
+
+fn effective_arguments() -> Vec<String> {
+    let mut command_line = std::env::args();
+    let program = command_line
+        .next()
+        .unwrap_or_else(|| "ruby-fast-cop".to_string());
+    let mut args = vec![program];
+
+    let options_path = std::path::Path::new(".rubocop");
+    if options_path.is_file() {
+        let contents = std::fs::read_to_string(options_path)
+            .unwrap_or_else(|error| cli_error(format!("Error reading .rubocop: {error}")));
+        let file_args = shell_words::split(&contents)
+            .unwrap_or_else(|error| cli_error(format!("Error parsing .rubocop: {error}")));
+        args.extend(file_args);
+    }
+
+    if let Ok(contents) = std::env::var("RUBOCOP_OPTS")
+        && !contents.is_empty()
+    {
+        let env_args = shell_words::split(&contents)
+            .unwrap_or_else(|error| cli_error(format!("Error parsing RUBOCOP_OPTS: {error}")));
+        args.extend(env_args);
+    }
+
+    args.extend(command_line);
+    args
 }
 
 fn process_file(
@@ -587,6 +649,11 @@ USAGE:
     ruby-fast-cop [OPTIONS] [FILES/DIRS...]
 
 OPTIONS:
+    -l, --lint                 Run only lint cops
+    -x, --fix-layout           Run only layout cops, with safe autocorrect
+    --safe                     Run only cops marked Safe
+    --enable-pending-cops      Run pending cops
+    --disable-pending-cops     Do not run pending cops
     -a, --autocorrect          Autocorrect offenses (safe corrections only)
     -A, --autocorrect-all      Autocorrect offenses (safe and unsafe)
     -c, --config <PATH>        Use specified config file instead of .rubocop.yml
