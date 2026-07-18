@@ -287,7 +287,10 @@ impl<'a, 'pr> Visit<'pr> for Visitor<'a, 'pr> {
 
     fn visit_yield_node(&mut self, node: &ruby_prism::YieldNode<'pr>) {
         match self.cop.style {
-            EnforcedStyle::Require => self.check_require_yield(node),
+            EnforcedStyle::Require if !self.allowed_method_name("yield") => {
+                self.check_require_yield(node)
+            }
+            EnforcedStyle::Require => {}
             EnforcedStyle::Omit => self.check_omit_yield(node),
         }
         self.push_visit(ParentKind::YieldParent, |s| {

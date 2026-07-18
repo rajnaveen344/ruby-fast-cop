@@ -4,6 +4,22 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "accepts_lambda_rescue_aligned_with_hash_pair_line"
+source = '''
+OPERATORS = {
+  'contains' => lambda do |left, right|
+    left.include?(right)
+  rescue Encoding::CompatibilityError
+    false
+  end,
+}
+'''
+offenses = []
+
+[tests.config]
+"Layout/BeginEndAlignment" = { Enabled = true, EnforcedStyleAlignWith = "start_of_line" }
+
+[[tests]]
 name = "accepts_block_rescue_aligned_with_first_call_line_under_start_of_line_style"
 source = '''
 parts.map

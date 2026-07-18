@@ -4,6 +4,17 @@ severity = "convention"
 implemented = true
 
 [[tests]]
+name = "allows_yield_without_parentheses_when_yield_is_an_allowed_method"
+source = '''
+yield value, context
+'''
+offenses = []
+
+[tests.config]
+AllowedMethods = ["yield"]
+EnforcedStyle = "require_parentheses"
+
+[[tests]]
 name = "rubocopcopstylemethodcallwithargsparentheses_when_enforcedstyle_is_require_parentheses_default_accepts_no_parens_in_method_call_without_args"
 strip_trailing_newline = true
 source = '''

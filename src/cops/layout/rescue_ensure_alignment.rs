@@ -17,21 +17,21 @@ struct AlignInfo {
 
 pub struct RescueEnsureAlignment {
     begin_end_alignment_style: Option<String>,
-    begin_end_alignment_style_explicit: bool,
+    begin_end_alignment_config_present: bool,
 }
 
 impl RescueEnsureAlignment {
     pub fn new() -> Self {
         Self {
             begin_end_alignment_style: None,
-            begin_end_alignment_style_explicit: false,
+            begin_end_alignment_config_present: false,
         }
     }
 
-    pub fn with_begin_end_style(style: Option<String>, explicit: bool) -> Self {
+    pub fn with_begin_end_style(style: Option<String>, config_present: bool) -> Self {
         Self {
             begin_end_alignment_style: style,
-            begin_end_alignment_style_explicit: explicit,
+            begin_end_alignment_config_present: config_present,
         }
     }
 }
@@ -56,7 +56,7 @@ impl Cop for RescueEnsureAlignment {
             ctx,
             offenses: Vec::new(),
             begin_end_alignment_style: self.begin_end_alignment_style.clone(),
-            begin_end_alignment_style_explicit: self.begin_end_alignment_style_explicit,
+            begin_end_alignment_config_present: self.begin_end_alignment_config_present,
         };
         visitor.visit_program_node(node);
         visitor.offenses
@@ -67,7 +67,7 @@ struct RescueEnsureVisitor<'a> {
     ctx: &'a CheckContext<'a>,
     offenses: Vec<Offense>,
     begin_end_alignment_style: Option<String>,
-    begin_end_alignment_style_explicit: bool,
+    begin_end_alignment_config_present: bool,
 }
 
 impl<'a> RescueEnsureVisitor<'a> {
@@ -200,7 +200,7 @@ impl<'a> RescueEnsureVisitor<'a> {
         let call_line = self.ctx.line_of(call_off);
 
         if self.begin_end_alignment_style.as_deref() == Some("start_of_line")
-            && (self.begin_end_alignment_style_explicit
+            && (self.begin_end_alignment_config_present
                 || (do_line != call_line
                     && call_node
                         .receiver()
@@ -600,7 +600,8 @@ fn receiver_chain_has_real_block(node: &ruby_prism::Node) -> bool {
 }
 
 crate::register_cop!("Layout/RescueEnsureAlignment", |cfg| {
-    let begin_end_style = match cfg.get_cop_config("Layout/BeginEndAlignment") {
+    let begin_end_config = cfg.get_cop_config("Layout/BeginEndAlignment");
+    let begin_end_style = match begin_end_config {
         Some(c) => {
             let enabled = c
                 .raw
@@ -621,11 +622,8 @@ crate::register_cop!("Layout/RescueEnsureAlignment", |cfg| {
         }
         None => Some("start_of_line".to_string()),
     };
-    let begin_end_style_explicit = cfg
-        .is_cop_setting_configured("Layout/BeginEndAlignment", "EnforcedStyleAlignWith")
-        || cfg.is_cop_setting_configured("Layout/BeginEndAlignment", "Enabled");
     Some(Box::new(RescueEnsureAlignment::with_begin_end_style(
         begin_end_style,
-        begin_end_style_explicit,
+        begin_end_config.is_some(),
     )))
 });

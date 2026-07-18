@@ -51,7 +51,7 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,267 fixture/regression cases; 28,264 pass and 3 upstream-pending cases are skipped.
+- [x] 28,269 fixture/regression cases; 28,266 pass and 3 upstream-pending cases are skipped.
 - [x] 11,261 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and all 12 pinned Rails framework `lib` trees have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
@@ -96,7 +96,7 @@ Original goal baseline, updated as gates close:
 - [x] Expand Rails beyond the original four-library scope: all 12 framework `lib` trees are exact.
 - [x] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
 - [x] Add Discourse exact supported-cop parity.
-- [ ] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll and Mastodon cover the CLI-gem and production Rails-app slots; two additional corpora remain.
+- [x] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll, Mastodon, Sinatra, GitLab, Thor, and Liquid provide independent coverage across those shapes.
 - [ ] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
 - [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
 - [ ] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
@@ -105,7 +105,7 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,264 pass, 3 upstream-pending skip
+fixture suite: 28,266 pass, 3 upstream-pending skip
 correction suite: 11,261/11,261
 panic/crash count: 0
 ```
@@ -121,7 +121,7 @@ panic/crash count: 0
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
-- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), Forem (1,247), GitLab (11,393), and Mastodon (1,387) are byte/mode exact in both modes; all-fixture multi-cop differential remains open.
+- [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), Forem (1,247), GitLab (11,393), Mastodon (1,387), Thor (36), and Liquid (64) are byte/mode exact in both modes; all-fixture multi-cop differential remains open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
 
@@ -620,6 +620,21 @@ Correction parity: 11,256 corrections validated; no correction output changed in
 Benchmark delta: Not measured; no performance claim for this correctness tranche.
 Known residual: two additional diverse corpora, correction-byte corpus differential, and remaining production gates stay open.
 Commit: Recorded by the enclosing Mastodon exact-parity commit.
+```
+
+### Pinned Thor and Liquid exact-set closure
+
+```text
+Scope: Execution-order item 2, Thor cb11e8e87b3cfe6bc9f6d4b092897f0dfda2476d lib,bin,Thorfile and Liquid 807d45a6b3d4568e64e86b375e3702df2c7c860c lib, using each project's real config.
+Behavior changed: inherited-gem ERB now runs with Bundler and RuboCop activated, and errors from an existing inherited-gem config propagate instead of silently dropping the profile. Style/MethodCallWithArgsParentheses applies AllowedMethods to Prism YieldNode. RescueEnsureAlignment distinguishes an effective peer config from a low-level fixture where that peer is absent.
+RuboCop reference/version: Thor uses RuboCop 1.88.2 analyzing as Ruby 2.6. Liquid uses RuboCop 1.82.1, rubocop-shopify 2.18.0, and rubocop-performance 1.26.1 with target Ruby 4.0.
+Tests added: Bundler/RuboCop-visible ERB regression, allowed-yield regression, and lambda-rescue start-of-line alignment regression.
+Fixture result: 28,266 runnable fixture/regression cases passed, 3 upstream-pending skipped, 11,261 corrections validated.
+Corpus FP/FN: Thor => 0 FN, 0 FP, 0 unsupported/custom. Liquid => 0 FN, 0 FP, 0 unsupported/custom.
+Correction parity: Existing 11,261 correction cases remain exact. Thor's 36 files and Liquid's 64 files are byte/mode exact in both safe and all modes.
+Benchmark delta: Not measured.
+Known residual: Edge-file matrix, parity CI, all-fixture multi-cop correction differential, and remaining production gates stay open.
+Commit: Pending enclosing exact-corpus commit.
 ```
 
 ### Mandatory Ruby syntax diagnostics and exit boundary

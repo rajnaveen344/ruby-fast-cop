@@ -484,10 +484,17 @@ impl Config {
         }
 
         let base_dir = path.parent().unwrap_or(Path::new("."));
-        let mut child = std::process::Command::new("ruby")
+        let mut command = std::process::Command::new("ruby");
+        if std::env::var_os("BUNDLE_GEMFILE").is_some() {
+            command.arg("-rbundler/setup");
+        }
+        let mut child = command
             .arg("-rerb")
             .arg("-e")
-            .arg("Dir.chdir(ARGV.fetch(0)) { print ERB.new(STDIN.read).result }")
+            .arg(
+                "begin; require 'rubocop'; rescue LoadError; end; \
+                 Dir.chdir(ARGV.fetch(0)) { print ERB.new(STDIN.read).result }",
+            )
             .arg(base_dir)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -555,11 +562,9 @@ impl Config {
                     for config_path in paths {
                         let full_path = gem_dir.join(&config_path);
                         if full_path.exists() {
-                            if let Ok(inherited) =
-                                Self::load_from_file_without_bundled_default(&full_path)
-                            {
-                                config.merge_child(&inherited, &inherit_mode);
-                            }
+                            let inherited =
+                                Self::load_from_file_without_bundled_default(&full_path)?;
+                            config.merge_child(&inherited, &inherit_mode);
                         }
                     }
                 }
@@ -2936,6 +2941,42 @@ Metrics/BlockLength:
             r#"
 Layout/LineLength:
   Max: <%= 40 + 2 %>
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir);
+        let line_length = config.cops.get("Layout/LineLength").unwrap();
+        assert_eq!(line_length.max, Some(42));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_erb_sees_loaded_rubocop_like_inherited_gem_configs() {
+        let mut probe = std::process::Command::new("ruby");
+        if std::env::var_os("BUNDLE_GEMFILE").is_some() {
+            probe.arg("-rbundler/setup");
+        }
+        let rubocop_available = probe
+            .arg("-e")
+            .arg("require 'rubocop'")
+            .output()
+            .is_ok_and(|output| output.status.success());
+        if !rubocop_available {
+            return;
+        }
+
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_config_erb_loaded_spec");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+Layout/LineLength:
+  Max: <%= Gem.loaded_specs.fetch("rubocop").name == "rubocop" ? 42 : 41 %>
 "#,
         )
         .unwrap();
