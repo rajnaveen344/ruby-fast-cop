@@ -57,6 +57,44 @@ fn run_in(cwd: &Path, args: &[&str], rubocop_opts: Option<&str>) -> Output {
     command.output().unwrap()
 }
 
+#[test]
+fn help_output_matches_snapshot() {
+    let output = run(&["--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        include_str!("snapshots/cli_help.txt")
+    );
+}
+
+#[test]
+fn parser_supports_attached_values_and_option_termination() {
+    let temp = TempDir::new("parser-contract");
+    let config = temp.write(
+        "config with spaces.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    let source = temp.write("-sample.rb", "def value\n  return 1\nend\n");
+    let config_arg = format!("--config={}", config.display());
+    let output = run(&[
+        "--no-warnings",
+        &config_arg,
+        "--format=json",
+        "--only=Style/RedundantReturn",
+        "--",
+        source.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(1));
+    let report = json(&output);
+    assert_eq!(
+        report["files"][0]["offenses"][0]["cop_name"],
+        "Style/RedundantReturn"
+    );
+}
+
 fn run_stdin(args: &[&str], source: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
         .args(args)

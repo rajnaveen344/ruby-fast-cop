@@ -1,3 +1,4 @@
+use lexopt::prelude::{Long, Short, Value};
 use ruby_fast_cop::offense::Severity;
 use ruby_fast_cop::{
     AutocorrectMode, Config, ReportedOffense, build_cops_from_config_filtered,
@@ -109,133 +110,118 @@ fn main() {
     let mut safe_only = false;
     let mut pending_cops: Option<bool> = None;
 
-    let mut i = 1;
-    while i < args.len() {
-        match args[i].as_str() {
-            "-l" | "--lint" => {
+    let parser_args = args.into_iter().skip(1).map(std::ffi::OsString::from);
+    let mut parser = lexopt::Parser::from_args(parser_args);
+    loop {
+        let argument = parser
+            .next()
+            .unwrap_or_else(|error| cli_error(error.to_string()));
+        let Some(argument) = argument else {
+            break;
+        };
+        match argument {
+            Short('l') | Long("lint") => {
                 only.get_or_insert_with(Vec::new).push("Lint".to_string());
-                i += 1;
             }
-            "-x" | "--fix-layout" => {
+            Short('x') | Long("fix-layout") => {
                 only.get_or_insert_with(Vec::new).push("Layout".to_string());
                 autocorrect_mode = AutocorrectMode::Safe;
-                i += 1;
             }
-            "--safe" => {
+            Long("safe") => {
                 safe_only = true;
-                i += 1;
             }
-            "--enable-pending-cops" => {
+            Long("enable-pending-cops") => {
                 pending_cops = Some(true);
-                i += 1;
             }
-            "--disable-pending-cops" => {
+            Long("disable-pending-cops") => {
                 pending_cops = Some(false);
-                i += 1;
             }
-            "-P" | "--parallel" | "--no-parallel" => {
+            Short('P') | Long("parallel") | Long("no-parallel") => {
                 // Execution is deterministic and serial until the bounded
                 // parallel runner lands; accepting either mode is behaviorally safe.
-                i += 1;
             }
-            "-c" | "--config" => {
-                if i + 1 < args.len() {
-                    config_path = Some(PathBuf::from(&args[i + 1]));
-                    i += 2;
-                } else {
-                    cli_error("Error: --config requires a path argument");
-                }
+            Short('c') | Long("config") => {
+                config_path =
+                    Some(PathBuf::from(parser.value().unwrap_or_else(|_| {
+                        cli_error("Error: --config requires a path argument")
+                    })));
             }
-            "-f" | "--format" => {
-                if i + 1 < args.len() {
-                    format = match OutputFormat::parse(&args[i + 1]) {
-                        Some(format) => format,
-                        None => cli_error(format!("Unknown formatter: {}", args[i + 1])),
-                    };
-                    i += 2;
-                } else {
-                    cli_error("Error: --format requires a formatter argument");
-                }
+            Short('f') | Long("format") => {
+                let value = parser
+                    .value()
+                    .unwrap_or_else(|_| cli_error("Error: --format requires a formatter argument"));
+                let value = value.to_string_lossy();
+                format = OutputFormat::parse(&value)
+                    .unwrap_or_else(|| cli_error(format!("Unknown formatter: {value}")));
             }
-            "--only" => {
-                if i + 1 < args.len() {
-                    only = Some(parse_cop_list(&args[i + 1]));
-                    i += 2;
-                } else {
-                    cli_error("Error: --only requires a cop list");
-                }
+            Long("only") => {
+                let value = parser
+                    .value()
+                    .unwrap_or_else(|_| cli_error("Error: --only requires a cop list"));
+                only = Some(parse_cop_list(&value.to_string_lossy()));
             }
-            "--except" => {
-                if i + 1 < args.len() {
-                    except = parse_cop_list(&args[i + 1]);
-                    i += 2;
-                } else {
-                    cli_error("Error: --except requires a cop list");
-                }
+            Long("except") => {
+                let value = parser
+                    .value()
+                    .unwrap_or_else(|_| cli_error("Error: --except requires a cop list"));
+                except = parse_cop_list(&value.to_string_lossy());
             }
-            "-a" | "--autocorrect" | "--auto-correct" => {
+            Short('a') | Long("autocorrect") | Long("auto-correct") => {
                 autocorrect_mode = AutocorrectMode::Safe;
-                i += 1;
             }
-            "-A" | "--autocorrect-all" | "--auto-correct-all" => {
+            Short('A') | Long("autocorrect-all") | Long("auto-correct-all") => {
                 autocorrect_mode = AutocorrectMode::All;
-                i += 1;
             }
-            "-s" | "--stdin" => {
-                if i + 1 < args.len() {
-                    stdin_path = Some(PathBuf::from(&args[i + 1]));
-                    i += 2;
-                } else {
-                    cli_error("Error: --stdin requires a path argument");
-                }
+            Short('s') | Long("stdin") => {
+                stdin_path =
+                    Some(PathBuf::from(parser.value().unwrap_or_else(|_| {
+                        cli_error("Error: --stdin requires a path argument")
+                    })));
             }
-            "--stderr" => {
+            Long("stderr") => {
                 output_to_stderr = true;
-                i += 1;
             }
-            "--editor-mode" => {
+            Long("editor-mode") => {
                 // Stdin already bypasses filesystem/cache work. Keep this
                 // compatibility flag for editor integrations.
-                i += 1;
             }
-            "--fail-level" => {
-                if i + 1 < args.len() {
-                    fail_level = FailLevel::parse(&args[i + 1]).unwrap_or_else(|| {
-                        cli_error(format!("invalid argument: --fail-level {}", args[i + 1]))
-                    });
-                    i += 2;
-                } else {
-                    cli_error("Error: --fail-level requires a severity argument");
-                }
+            Long("fail-level") => {
+                let value = parser.value().unwrap_or_else(|_| {
+                    cli_error("Error: --fail-level requires a severity argument")
+                });
+                let value = value.to_string_lossy();
+                fail_level = FailLevel::parse(&value).unwrap_or_else(|| {
+                    cli_error(format!("invalid argument: --fail-level {value}"))
+                });
             }
-            "--display-only-fail-level-offenses" => {
+            Long("display-only-fail-level-offenses") => {
                 display_only_fail_level = true;
-                i += 1;
             }
-            "--no-warnings" => {
+            Long("no-warnings") => {
                 show_warnings = false;
-                i += 1;
             }
-            "--list-cops" => {
+            Long("list-cops") => {
                 for name in registered_cop_names() {
                     println!("{}", name);
                 }
                 return;
             }
-            "-h" | "--help" => {
+            Short('h') | Long("help") => {
                 print_help();
                 return;
             }
-            "-v" | "--version" => {
+            Short('v') | Long("version") => {
                 println!("ruby-fast-cop {}", env!("CARGO_PKG_VERSION"));
                 return;
             }
-            arg if arg.starts_with('-') => {
-                cli_error(format!("Unknown option: {}", arg));
+            Value(path) => {
+                paths.push(PathBuf::from(path));
             }
-            _ => {
-                paths.push(PathBuf::from(&args[i]));
-                i += 1;
+            Short(short) => {
+                cli_error(format!("Unknown option: -{short}"));
+            }
+            Long(long) => {
+                cli_error(format!("Unknown option: --{long}"));
             }
         }
     }

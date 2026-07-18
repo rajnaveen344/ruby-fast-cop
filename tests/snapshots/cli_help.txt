@@ -1,0 +1,54 @@
+ruby-fast-cop - A fast Ruby linter written in Rust
+
+USAGE:
+    ruby-fast-cop [OPTIONS] [FILES/DIRS...]
+
+OPTIONS:
+    -l, --lint                 Run only lint cops
+    -x, --fix-layout           Run only layout cops, with safe autocorrect
+    --safe                     Run only cops marked Safe
+    --enable-pending-cops      Run pending cops
+    --disable-pending-cops     Do not run pending cops
+    -a, --autocorrect          Autocorrect offenses (safe corrections only)
+    -A, --autocorrect-all      Autocorrect offenses (safe and unsafe)
+    -c, --config <PATH>        Use specified config file instead of .rubocop.yml
+    -f, --format <FORMAT>      Output format: emacs, json
+    -s, --stdin <PATH>         Read source from stdin; PATH drives config and reports
+    --stderr                   Write diagnostics to stderr (corrected stdin stays stdout)
+    --editor-mode              Optimize editor/stdin integration
+    --fail-level <SEVERITY>    Minimum severity for exit 1 (A/I/R/C/W/E/F)
+    --display-only-fail-level-offenses
+                               Only display offenses that meet --fail-level
+    --only <COPS>              Run only comma-separated cops/departments
+    --except <COPS>            Exclude comma-separated cops/departments
+    --list-cops                Print implemented cop names and exit
+    --no-warnings              Don't show warnings about unsupported cops
+    -h, --help                 Show this help message
+    -v, --version              Show version
+
+EXAMPLES:
+    ruby-fast-cop                    Check all .rb files in current directory
+    ruby-fast-cop -a .               Autocorrect all .rb files in current directory
+    ruby-fast-cop app lib            Check .rb files in app/ and lib/ directories
+    ruby-fast-cop foo.rb bar.rb      Check specific files
+    ruby-fast-cop -c custom.yml .    Use custom config file
+
+CONFIGURATION:
+    ruby-fast-cop reads .rubocop.yml from the current directory or parent
+    directories. It supports:
+
+    - inherit_from (for local files, e.g., inherit_from: .rubocop-base.yml)
+    - inherit_gem (for gems, uses Ruby's gem system to locate gems)
+    - AllCops/Exclude patterns
+    - Per-cop Enabled/Exclude settings
+    - EnforcedStyle for style cops
+    - Max for metrics cops
+
+    Gem resolution uses Ruby's Gem::Specification (requires ruby in PATH).
+
+SUPPORTED COPS:
+    All 606 RuboCop v1.85.0 user-facing cops are implemented.
+    Run --list-cops to print their names.
+
+Unsupported cops in your config will be listed as warnings.
+

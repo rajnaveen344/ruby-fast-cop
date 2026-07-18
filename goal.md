@@ -181,7 +181,7 @@ Use RuboCop v1.85 CLI behavior as initial contract, then maintain a documented c
 
 ### P1.1 Invocation and selection
 
-- [ ] Replace ad hoc argument parsing with a tested CLI parser and snapshot the help contract.
+- [x] Replace ad hoc argument parsing with a tested CLI parser and snapshot the help contract.
 - [ ] Support aliases and option precedence used by RuboCop.
 - [x] Implement `-l/--lint`, `--safe`, pending-cop enable/disable flags, and department/wildcard selection.
 - [ ] Implement `-L/--list-target-files`.
@@ -850,6 +850,21 @@ Corpus FP/FN: Default invocation unchanged when neither .rubocop nor RUBOCOP_OPT
 Benchmark delta: shell tokenization occurs once per invocation; no benchmark claim made.
 Known residual: Replace remaining manual argv dispatch with tested parser, complete aliases/help snapshot, implement output pairs, fail-fast/list-target/init, and nested per-file config stores.
 Commit: Pending enclosing default-option compatibility commit.
+```
+
+### Structured CLI parser
+
+```text
+Scope: Execution-order item 3; P1.1 parser replacement and help contract.
+Behavior changed: Manual argv indexing was replaced by lexopt's structured short/long/value parser. Attached long values, option termination before dash-prefixed paths, clustered short parsing, non-UTF-8 paths, and deterministic unknown/missing-option failures now have one parser path; .rubocop/env/argv still feed the same ordered token stream.
+RuboCop reference/version: RuboCop 1.85.0 OptionParser surface for supported options.
+Tests added: Full help snapshot plus --config=, --format=, --only=, spaces in config paths, and -- termination before a dash-prefixed Ruby path.
+Fixture result: cargo test --all-targets passed; CLI integration suite is 29/29.
+Correction parity: No correction behavior changed.
+Corpus FP/FN: No cop/config behavior changed.
+Benchmark delta: Argument parsing remains once per process; no benchmark claim made.
+Known residual: Implement remaining RuboCop aliases/options and repeated formatter/output associations; snapshot currently covers the supported subset.
+Commit: Pending enclosing structured-parser commit.
 ```
 
 ## RuboCop compatibility references
