@@ -1,7 +1,8 @@
 use serde_yaml::Value;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 static NEXT_TEMP_DIR: AtomicUsize = AtomicUsize::new(0);
@@ -39,6 +40,23 @@ fn run(args: &[&str]) -> Output {
         .args(args)
         .output()
         .unwrap()
+}
+
+fn run_stdin(args: &[&str], source: &str) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(source.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
 }
 
 fn run_json(config: &Path, cop: &str, mode: Option<&str>, paths: &[&Path]) -> Output {
@@ -100,6 +118,271 @@ fn cli_failures_exit_two() {
     ]);
     assert_eq!(unreadable.status.code(), Some(2));
     assert_eq!(fs::read(&invalid_source).unwrap(), original);
+
+    let duplicate_stdin_path = run_stdin(&["--stdin", "virtual.rb", "other.rb"], "");
+    assert_eq!(duplicate_stdin_path.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&duplicate_stdin_path.stderr)
+            .contains("--stdin requires exactly one path")
+    );
+}
+
+#[test]
+fn stdin_autocorrect_keeps_corrected_source_isolated_with_stderr() {
+    let temp = TempDir::new("stdin-stderr");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    let virtual_path = temp.path.join("nested").join("sample.rb");
+    let output = run_stdin(
+        &[
+            "--no-warnings",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Style/RedundantReturn",
+            "--stdin",
+            virtual_path.to_str().unwrap(),
+            "--autocorrect",
+            "--stderr",
+        ],
+        "def value\n  return 1\nend\n",
+    );
+
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"def value\n  1\nend\n");
+    let diagnostics = String::from_utf8(output.stderr).unwrap();
+    assert!(diagnostics.contains("[Corrected] Style/RedundantReturn"));
+    assert!(diagnostics.contains(&virtual_path.to_string_lossy().into_owned()));
+    assert!(diagnostics.ends_with("====================\n"));
+}
+
+#[test]
+fn stdin_virtual_path_discovers_config_and_controls_excludes() {
+    let temp = TempDir::new("stdin-config-discovery");
+    temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n  Exclude:\n    - '**/generated.rb'\n",
+    );
+    let included = temp.path.join("lib").join("sample.rb");
+    let included_output = run_stdin(
+        &[
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--stdin",
+            included.to_str().unwrap(),
+            "--stderr",
+        ],
+        "def value\n  return 1\nend\n",
+    );
+    assert_eq!(included_output.status.code(), Some(1));
+    assert!(included_output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&included_output.stderr).contains("Style/RedundantReturn"));
+
+    let excluded = temp.path.join("lib").join("generated.rb");
+    let excluded_output = run_stdin(
+        &[
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--stdin",
+            excluded.to_str().unwrap(),
+            "--stderr",
+        ],
+        "def value\n  return 1\nend\n",
+    );
+    assert_eq!(excluded_output.status.code(), Some(0));
+    assert!(excluded_output.stdout.is_empty());
+    assert!(excluded_output.stderr.is_empty());
+}
+
+#[test]
+fn stdin_autocorrect_without_stderr_appends_separator_and_source() {
+    let temp = TempDir::new("stdin-separator");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    let output = run_stdin(
+        &[
+            "--no-warnings",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Style/RedundantReturn",
+            "--stdin",
+            "virtual.rb",
+            "-a",
+        ],
+        "def value\n  return 1\nend\n",
+    );
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let absolute_virtual_path = std::env::current_dir()
+        .unwrap()
+        .join("virtual.rb")
+        .to_string_lossy()
+        .into_owned();
+    assert!(stdout.contains("[Corrected] Style/RedundantReturn"));
+    assert!(stdout.contains(&absolute_virtual_path));
+    assert!(stdout.ends_with("====================\ndef value\n  1\nend\n"));
+}
+
+#[test]
+fn stdin_json_is_an_integration_formatter_and_suppresses_corrected_source() {
+    let temp = TempDir::new("stdin-json");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    let output = run_stdin(
+        &[
+            "--no-warnings",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Style/RedundantReturn",
+            "--stdin",
+            "virtual.rb",
+            "--format",
+            "json",
+            "-a",
+            "--stderr",
+        ],
+        "def value\n  return 1\nend\n",
+    );
+
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stdout.is_empty());
+    let report: Value = serde_yaml::from_slice(&output.stderr).unwrap();
+    assert_eq!(report["summary"]["offense_count"], 1);
+    assert_eq!(report["files"][0]["offenses"][0]["corrected"], true);
+}
+
+#[test]
+fn fail_level_controls_exit_and_display_independently() {
+    let temp = TempDir::new("fail-level");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n  Severity: info\n",
+    );
+    let source = temp.write("sample.rb", "def value\n  return 1\nend\n");
+    let base = [
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--only",
+        "Style/RedundantReturn",
+    ];
+
+    let default = run(&[
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        base[4],
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        default.status.code(),
+        Some(0),
+        "stdout={}\nstderr={}",
+        String::from_utf8_lossy(&default.stdout),
+        String::from_utf8_lossy(&default.stderr)
+    );
+    assert!(String::from_utf8_lossy(&default.stdout).contains(": I:"));
+
+    let explicit_info = run(&[
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        base[4],
+        "--fail-level",
+        "I",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(explicit_info.status.code(), Some(1));
+
+    let hidden_below_warning = run(&[
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        base[4],
+        "--fail-level",
+        "warning",
+        "--display-only-fail-level-offenses",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(hidden_below_warning.status.code(), Some(0));
+    assert!(hidden_below_warning.stdout.is_empty());
+
+    let shown_at_info = run(&[
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        base[4],
+        "--fail-level",
+        "info",
+        "--display-only-fail-level-offenses",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(shown_at_info.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&shown_at_info.stdout).contains("Style/RedundantReturn"));
+
+    fs::write(
+        &config,
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n  Severity: refactor\n",
+    )
+    .unwrap();
+    let refactor = run(&[
+        base[0],
+        base[1],
+        base[2],
+        base[3],
+        base[4],
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(refactor.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&refactor.stdout).contains(": R:"));
+}
+
+#[test]
+fn autocorrect_fail_level_fails_even_after_successful_correction() {
+    let temp = TempDir::new("autocorrect-fail-level");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    let source = temp.write("sample.rb", "def value\n  return 1\nend\n");
+    let output = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--only",
+        "Style/RedundantReturn",
+        "--fail-level",
+        "A",
+        "-a",
+        source.to_str().unwrap(),
+    ]);
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(fs::read_to_string(source).unwrap(), "def value\n  1\nend\n");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("[Corrected]"));
 }
 
 #[test]

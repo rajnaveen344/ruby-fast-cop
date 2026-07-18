@@ -136,10 +136,10 @@ failed correction leaves original file unchanged
 ### P0.3 Errors, diagnostics, and exit codes
 
 - [x] Centralize result/error handling; never merely print an error and continue to success.
-- [ ] Exit 0 only when no offense at/above fail level remains.
+- [x] Exit 0 only when no offense at/above fail level remains.
 - [x] Exit 1 for qualifying offenses.
 - [x] Exit 2 for bad CLI, invalid config, unreadable input, or failed correction; internal panic containment remains tracked separately below.
-- [ ] Distinguish Ruby syntax offenses from tool failures exactly like RuboCop.
+- [x] Distinguish Ruby syntax offenses from tool failures exactly like RuboCop.
 - [ ] Catch and report panics at file boundaries in release builds while preserving a debug backtrace mode.
 - [ ] Add `--raise-cop-error` equivalent for development/CI.
 - [ ] Make all diagnostics deterministic across serial/parallel runs.
@@ -186,7 +186,7 @@ Use RuboCop v1.85 CLI behavior as initial contract, then maintain a documented c
 - [ ] Implement `-l/--lint`, `--safe`, pending-cop enable/disable flags, and department/wildcard selection.
 - [ ] Implement `-L/--list-target-files`.
 - [ ] Implement `--init`.
-- [ ] Implement `--fail-level` and display-only fail-level filtering.
+- [x] Implement `--fail-level` and display-only fail-level filtering.
 - [ ] Implement `-F/--fail-fast` with deterministic ordering.
 - [ ] Implement `--display-time`, `-d/--debug`, `-V/--verbose-version`, color controls, cop-name controls, extra details, style-guide/docs URLs.
 - [ ] Accept repeated formatter/output pairs and correct `-o/--out` association.
@@ -195,8 +195,8 @@ Use RuboCop v1.85 CLI behavior as initial contract, then maintain a documented c
 
 ### P1.2 Stdin and editor mode
 
-- [ ] Implement `-s/--stdin PATH`; source comes from stdin while PATH controls config, Include/Exclude, and filename cops.
-- [ ] Implement `--stderr` behavior for autocorrected source pipelines.
+- [x] Implement `-s/--stdin PATH`; source comes from stdin while PATH controls config, Include/Exclude, and filename cops.
+- [x] Implement `--stderr` behavior for autocorrected source pipelines.
 - [ ] Implement `--editor-mode` behavior and latency budgets.
 - [ ] Test unsaved/invalid source, partial syntax, cancellation, and rapid repeated runs.
 
@@ -820,6 +820,21 @@ Corpus FP/FN: Existing Mastodon detection gate remains 0 implemented FN / 0 FP; 
 Benchmark delta: Not measured.
 Known residual: All-fixture multi-cop differential and correction fuzz/property testing remain open.
 Commit: Pending enclosing correction-corpus acceptance commit.
+```
+
+### Stdin, stderr, severity, and fail-level compatibility
+
+```text
+Scope: Execution-order item 3; P0.3 diagnostics/exit status, P0.5 stdin-path config scope, P1.1 fail levels, and P1.2 stdin/editor pipelines.
+Behavior changed: -s/--stdin uses its virtual path for config discovery, per-cop Include/Exclude, filename cops, and diagnostics without exposing a fake physical path to filesystem cops. --stderr isolates corrected emacs source on stdout and places the RuboCop separator on the diagnostic stream; JSON suppresses corrected source as an integration formatter. Per-cop Severity overrides now apply centrally with distinct info/refactor/convention/warning/error/fatal levels. --fail-level accepts RuboCop names/codes including A, and display-only filtering does not alter independent exit qualification.
+RuboCop reference/version: RuboCop 1.85.0 Options, Runner#considered_failure?, Runner#offense_displayed?, ExecuteRunner#maybe_print_corrected_source, and live emacs/JSON stdin probes.
+Tests added: stdin config discovery, virtual-path per-cop exclusion, physical-metadata isolation, emacs corrected-source stdout/stderr contracts, JSON integration suppression, invalid stdin/path combinations, severity override/default info exit, explicit fail-level display filtering, and autocorrect fail level after successful correction.
+Fixture result: cargo test --all-targets passed; CLI integration suite is 23/23.
+Correction parity: Existing 11,261 correction gate retained; stdin correction uses the same configured iterative pipeline as file correction.
+Corpus FP/FN: No default cop detection changed; configured Severity changes presentation/exit qualification only.
+Benchmark delta: Not measured. Stdin remains in-memory and performs no cache/filesystem write.
+Known residual: Replace the remaining ad hoc parser, implement exact editor-mode latency/cancellation, panic containment/raise-cop-error, nested per-file config stores, option-file/env precedence, and broader formatter suite.
+Commit: Pending enclosing CLI/stdin compatibility commit.
 ```
 
 ## RuboCop compatibility references

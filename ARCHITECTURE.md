@@ -4,15 +4,17 @@ High-level map of how `ruby-fast-cop` is wired. Complements `AGENTS.md` (convent
 
 ## System overview
 
-End-to-end flow from a file on disk to offenses (optionally autocorrected) on stdout.
+End-to-end flow from a file or stdin buffer to offenses (optionally autocorrected).
 
 ```mermaid
 flowchart TD
     CLI["main.rs (CLI)"] --> Runner["runner — deterministic serial file walk"]
+    CLI --> Stdin["stdin source + virtual path"]
     Config[".rubocop.yml"] --> CfgParser["config::Config (serde_yaml)"]
     CfgParser --> Runner
 
     Runner --> Lib["lib::check_and_correct_file"]
+    Stdin --> SourceLib["lib::check_and_correct_source_with_cops_report"]
     Lib --> Build["registry::build_from_config"]
     Build -->|"inventory::iter"| Registry[("Registration entries<br/>one per cop, link-time collected")]
     Build --> Cops["Vec&lt;Box&lt;dyn Cop&gt;&gt;"]
@@ -26,12 +28,14 @@ flowchart TD
     Safety --> Correct["correction::try_apply_corrections_detailed<br/>(registry-ordered, cop-atomic merge; up to 200 passes)"]
     Correct -->|"malformed edit / cycle / cap"| Failure["tool error; original file unchanged"]
     Correct --> Report["FileCorrectionReport<br/>(corrected + residual offenses)"]
+    Correct --> SourceReport["SourceCorrectionReport<br/>(corrected source + offenses)"]
     Report --> Atomic["same-directory temp + atomic rename"]
     Atomic --> Lib
 
     Offenses --> Fmt["formatters (json / emacs)"]
     Report --> Fmt
-    Fmt --> Stdout["stdout / --out file"]
+    SourceReport --> Fmt
+    Fmt --> Streams["stdout / stderr"]
 ```
 
 Key points:
@@ -39,6 +43,7 @@ Key points:
 - **Single AST walk per file** — `CopRunner` implements `ruby_prism::Visit` and fans each node out to every registered cop's relevant `check_*` method. No per-cop traversal.
 - **Autocorrect is a checked fixpoint loop** — parse → run the full configured file pipeline (syntax gate, path filters, directives, peer-aware cops) → filter corrections by effective `Safe` + `SafeAutoCorrect` for `-a` → validate byte ranges/UTF-8 boundaries → collate one flattened corrector per cop in RuboCop registry order → transactionally merge cops with TreeRewriter-compatible overlap/incompatibility policy → reject syntax newly introduced into an initially clean file → repeat until stable. Repeated source or RuboCop's 200-iteration cap becomes a tool error; malformed edits never reach string slicing. Unsafe offenses remain reportable/correctable in safe mode.
 - **Correction reporting is distinct from final lint state** — accepted correction-group indices preserve corrected offenses for machine formatters while residual offenses independently determine exit status.
+- **Stdin separates logical path from physical metadata** — `SourceCorrectionReport` returns corrected bytes without writing them. The virtual path controls config/path filtering and offense filenames, while cops receive no physical `file_path`; this keeps filename cops active without making filesystem cops inspect an unsaved buffer. Emacs-like autocorrect output appends corrected source, while JSON remains report-only.
 - **File replacement is transactional** — correction finishes successfully in memory before writing a permission-preserving sibling temp file and renaming it over the canonical target; symlink paths keep the link itself intact. `Lint/ScriptPermission` adds executable bits to the referent as a filesystem correction. Correction errors leave original bytes untouched.
 - **File execution is currently serial** — deterministic bounded parallelism remains a production-readiness goal.
 

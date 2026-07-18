@@ -2,6 +2,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Info,
+    Refactor,
     Convention,
     Warning,
     Error,
@@ -13,6 +14,7 @@ impl Severity {
     pub fn name(self) -> &'static str {
         match self {
             Severity::Info => "info",
+            Severity::Refactor => "refactor",
             Severity::Convention => "convention",
             Severity::Warning => "warning",
             Severity::Error => "error",
@@ -25,6 +27,7 @@ impl std::fmt::Display for Severity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
             Severity::Info => "I",
+            Severity::Refactor => "R",
             Severity::Convention => "C",
             Severity::Warning => "W",
             Severity::Error => "E",

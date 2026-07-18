@@ -1,14 +1,71 @@
+use ruby_fast_cop::offense::Severity;
 use ruby_fast_cop::{
     AutocorrectMode, Config, ReportedOffense, build_cops_from_config_filtered,
-    check_and_correct_file_with_cops_report, check_file_with_config_and_cops,
-    find_unsupported_cops, registered_cop_names,
+    check_and_correct_file_with_cops_report, check_and_correct_source_with_cops_report,
+    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
 };
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OutputFormat {
     Emacs,
     Json,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FailLevel {
+    Autocorrect,
+    Info,
+    Refactor,
+    Convention,
+    Warning,
+    Error,
+    Fatal,
+}
+
+impl FailLevel {
+    fn parse(value: &str) -> Option<Self> {
+        match value.to_ascii_lowercase().as_str() {
+            "a" | "autocorrect" => Some(Self::Autocorrect),
+            "i" | "info" => Some(Self::Info),
+            "r" | "refactor" => Some(Self::Refactor),
+            "c" | "convention" => Some(Self::Convention),
+            "w" | "warning" => Some(Self::Warning),
+            "e" | "error" => Some(Self::Error),
+            "f" | "fatal" => Some(Self::Fatal),
+            _ => None,
+        }
+    }
+
+    fn offense_fails(self, offense: &ReportedOffense) -> bool {
+        if self == Self::Autocorrect {
+            return offense.offense.correction.is_some();
+        }
+        !offense.corrected && severity_rank(offense.offense.severity) >= self.severity_rank()
+    }
+
+    fn severity_rank(self) -> u8 {
+        match self {
+            Self::Autocorrect | Self::Refactor => 1,
+            Self::Info => 0,
+            Self::Convention => 2,
+            Self::Warning => 3,
+            Self::Error => 4,
+            Self::Fatal => 5,
+        }
+    }
+}
+
+fn severity_rank(severity: Severity) -> u8 {
+    match severity {
+        Severity::Info => 0,
+        Severity::Refactor => 1,
+        Severity::Convention => 2,
+        Severity::Warning => 3,
+        Severity::Error => 4,
+        Severity::Fatal => 5,
+    }
 }
 
 impl OutputFormat {
@@ -24,7 +81,6 @@ impl OutputFormat {
 #[derive(Default)]
 struct RunStats {
     total_offenses: usize,
-    remaining_offenses: usize,
     target_files: usize,
     files_inspected: usize,
     files: Vec<FileReport>,
@@ -46,6 +102,10 @@ fn main() {
     let mut format = OutputFormat::Emacs;
     let mut only: Option<Vec<String>> = None;
     let mut except: Vec<String> = Vec::new();
+    let mut stdin_path: Option<PathBuf> = None;
+    let mut output_to_stderr = false;
+    let mut fail_level = FailLevel::Refactor;
+    let mut display_only_fail_level = false;
 
     let mut i = 1;
     while i < args.len() {
@@ -93,6 +153,37 @@ fn main() {
                 autocorrect_mode = AutocorrectMode::All;
                 i += 1;
             }
+            "-s" | "--stdin" => {
+                if i + 1 < args.len() {
+                    stdin_path = Some(PathBuf::from(&args[i + 1]));
+                    i += 2;
+                } else {
+                    cli_error("Error: --stdin requires a path argument");
+                }
+            }
+            "--stderr" => {
+                output_to_stderr = true;
+                i += 1;
+            }
+            "--editor-mode" => {
+                // Stdin already bypasses filesystem/cache work. Keep this
+                // compatibility flag for editor integrations.
+                i += 1;
+            }
+            "--fail-level" => {
+                if i + 1 < args.len() {
+                    fail_level = FailLevel::parse(&args[i + 1]).unwrap_or_else(|| {
+                        cli_error(format!("invalid argument: --fail-level {}", args[i + 1]))
+                    });
+                    i += 2;
+                } else {
+                    cli_error("Error: --fail-level requires a severity argument");
+                }
+            }
+            "--display-only-fail-level-offenses" => {
+                display_only_fail_level = true;
+                i += 1;
+            }
             "--no-warnings" => {
                 show_warnings = false;
                 i += 1;
@@ -124,6 +215,15 @@ fn main() {
     if only.is_some() && !except.is_empty() {
         cli_error("Error: --only and --except cannot be combined");
     }
+    if stdin_path.is_some() && !paths.is_empty() {
+        cli_error("-s/--stdin requires exactly one path, relative to the current directory");
+    }
+    if let Some(path) = stdin_path.as_mut()
+        && path.is_relative()
+        && let Ok(cwd) = std::env::current_dir()
+    {
+        *path = cwd.join(&*path);
+    }
     if except
         .iter()
         .any(|selector| selector == "Lint/Syntax" || selector == "Syntax")
@@ -132,7 +232,7 @@ fn main() {
     }
 
     // Default path if none specified
-    if paths.is_empty() {
+    if paths.is_empty() && stdin_path.is_none() {
         paths.push(PathBuf::from("."));
     }
 
@@ -147,7 +247,11 @@ fn main() {
         }
     } else {
         // Try to find .rubocop.yml in current directory or parent directories
-        match find_config_file() {
+        let config_start = stdin_path
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .unwrap_or_else(|| std::path::Path::new("."));
+        match find_config_file_from(config_start) {
             Some(path) => match Config::load_from_file(&path) {
                 Ok(cfg) => cfg,
                 Err(e) => {
@@ -180,6 +284,38 @@ fn main() {
     let mut stats = RunStats::default();
     let mut had_errors = false;
 
+    let corrected_stdin = if let Some(path) = stdin_path.as_ref() {
+        let mut source = String::new();
+        if let Err(error) = std::io::stdin().read_to_string(&mut source) {
+            cli_error(format!("Error reading stdin: {error}"));
+        }
+        stats.target_files = 1;
+        match check_and_correct_source_with_cops_report(
+            &source,
+            path,
+            &config,
+            &cops,
+            autocorrect_mode,
+        ) {
+            Ok(report) => {
+                stats.files_inspected = 1;
+                stats.total_offenses = report.reported_offenses.len();
+                stats.files.push(FileReport {
+                    path: path.clone(),
+                    offenses: report.reported_offenses,
+                });
+                Some(report.corrected_source)
+            }
+            Err(error) => {
+                eprintln!("Error processing {}: {}", path.display(), error);
+                had_errors = true;
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     for path in paths {
         if path.is_file() && config.should_inspect_file(&path) {
             if let Err(error) = process_file(&path, &config, &cops, autocorrect_mode, &mut stats) {
@@ -210,11 +346,40 @@ fn main() {
         }
     }
 
-    print_results(format, &stats);
+    let failed_at_level = stats
+        .files
+        .iter()
+        .flat_map(|file| &file.offenses)
+        .any(|offense| fail_level.offense_fails(offense));
+    if display_only_fail_level {
+        for file in &mut stats.files {
+            file.offenses
+                .retain(|offense| fail_level.offense_fails(offense));
+        }
+        stats.total_offenses = stats.files.iter().map(|file| file.offenses.len()).sum();
+    }
+
+    let rendered = render_results(format, &stats);
+    if output_to_stderr {
+        std::io::stderr().write_all(&rendered).unwrap();
+    } else {
+        std::io::stdout().write_all(&rendered).unwrap();
+    }
+    if format != OutputFormat::Json
+        && autocorrect_mode != AutocorrectMode::None
+        && let Some(corrected_source) = corrected_stdin
+    {
+        if output_to_stderr {
+            eprintln!("====================");
+        } else {
+            println!("====================");
+        }
+        print!("{corrected_source}");
+    }
 
     if had_errors {
         std::process::exit(2);
-    } else if stats.remaining_offenses > 0 {
+    } else if failed_at_level {
         std::process::exit(1);
     }
 }
@@ -236,7 +401,6 @@ fn process_file(
         let report = check_and_correct_file_with_cops_report(path, config, cops, autocorrect_mode)?;
         stats.files_inspected += 1;
         stats.total_offenses += report.reported_offenses.len();
-        stats.remaining_offenses += report.remaining_offenses.len();
         stats.files.push(FileReport {
             path: path.clone(),
             offenses: report.reported_offenses,
@@ -245,7 +409,6 @@ fn process_file(
         let offenses = check_file_with_config_and_cops(path, config, cops)?;
         stats.files_inspected += 1;
         stats.total_offenses += offenses.len();
-        stats.remaining_offenses += offenses.len();
         stats.files.push(FileReport {
             path: path.clone(),
             offenses: offenses
@@ -274,7 +437,8 @@ fn parse_cop_list(value: &str) -> Vec<String> {
         .collect()
 }
 
-fn print_results(format: OutputFormat, stats: &RunStats) {
+fn render_results(format: OutputFormat, stats: &RunStats) -> Vec<u8> {
+    let mut output = Vec::new();
     match format {
         OutputFormat::Emacs => {
             for file in &stats.files {
@@ -287,7 +451,8 @@ fn print_results(format: OutputFormat, stats: &RunStats) {
                     } else {
                         ""
                     };
-                    println!(
+                    writeln!(
+                        output,
                         "{}:{}:{}: {}: {}{}: {}",
                         offense.filename,
                         offense.location.line,
@@ -296,38 +461,45 @@ fn print_results(format: OutputFormat, stats: &RunStats) {
                         marker,
                         offense.cop_name,
                         offense.message.replace('\n', " ")
-                    );
+                    )
+                    .unwrap();
                 }
             }
         }
-        OutputFormat::Json => print_json_results(stats),
+        OutputFormat::Json => write_json_results(&mut output, stats),
     }
+    output
 }
 
-fn print_json_results(stats: &RunStats) {
-    print!(
+fn write_json_results(output: &mut Vec<u8>, stats: &RunStats) {
+    write!(
+        output,
         "{{\"metadata\":{{\"rubocop_version\":\"1.85.0\",\"ruby_engine\":\"ruby-fast-cop\",\"ruby_version\":\"unknown\",\"ruby_patchlevel\":\"0\",\"ruby_platform\":\"{}-{}\"}},\"files\":[",
         json_escape(std::env::consts::ARCH),
         json_escape(std::env::consts::OS)
-    );
+    )
+    .unwrap();
     let mut first_file = true;
     for file in &stats.files {
         if !first_file {
-            print!(",");
+            write!(output, ",").unwrap();
         }
         first_file = false;
-        print!(
+        write!(
+            output,
             "{{\"path\":\"{}\",\"offenses\":[",
             json_escape(&smart_path(&file.path))
-        );
+        )
+        .unwrap();
         let mut first_offense = true;
         for reported in &file.offenses {
             let offense = &reported.offense;
             if !first_offense {
-                print!(",");
+                write!(output, ",").unwrap();
             }
             first_offense = false;
-            print!(
+            write!(
+                output,
                 "{{\"severity\":\"{}\",\"message\":\"{}\",\"cop_name\":\"{}\",\"corrected\":{},\"correctable\":{},\"location\":{{\"start_line\":{},\"start_column\":{},\"last_line\":{},\"last_column\":{},\"length\":{},\"line\":{},\"column\":{}}}}}",
                 offense.severity.name(),
                 json_escape(&offense.message),
@@ -344,14 +516,17 @@ fn print_json_results(stats: &RunStats) {
                     .saturating_sub(offense.location.start_byte),
                 offense.location.line,
                 offense.location.column + 1
-            );
+            )
+            .unwrap();
         }
-        print!("]}}");
+        write!(output, "]}}").unwrap();
     }
-    print!(
+    write!(
+        output,
         "],\"summary\":{{\"offense_count\":{},\"target_file_count\":{},\"inspected_file_count\":{}}}}}",
         stats.total_offenses, stats.target_files, stats.files_inspected
-    );
+    )
+    .unwrap();
 }
 
 fn smart_path(path: &std::path::Path) -> String {
@@ -382,8 +557,13 @@ fn json_escape(value: &str) -> String {
     out
 }
 
-fn find_config_file() -> Option<PathBuf> {
-    let mut current = std::env::current_dir().ok()?;
+fn find_config_file_from(start: &std::path::Path) -> Option<PathBuf> {
+    let cwd = std::env::current_dir().ok()?;
+    let mut current = if start.is_absolute() {
+        start.to_path_buf()
+    } else {
+        cwd.join(start)
+    };
 
     loop {
         let config_path = current.join(".rubocop.yml");
@@ -411,6 +591,12 @@ OPTIONS:
     -A, --autocorrect-all      Autocorrect offenses (safe and unsafe)
     -c, --config <PATH>        Use specified config file instead of .rubocop.yml
     -f, --format <FORMAT>      Output format: emacs, json
+    -s, --stdin <PATH>         Read source from stdin; PATH drives config and reports
+    --stderr                   Write diagnostics to stderr (corrected stdin stays stdout)
+    --editor-mode              Optimize editor/stdin integration
+    --fail-level <SEVERITY>    Minimum severity for exit 1 (A/I/R/C/W/E/F)
+    --display-only-fail-level-offenses
+                               Only display offenses that meet --fail-level
     --only <COPS>              Run only comma-separated cops/departments
     --except <COPS>            Exclude comma-separated cops/departments
     --list-cops                Print implemented cop names and exit

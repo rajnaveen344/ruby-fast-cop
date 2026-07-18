@@ -111,6 +111,7 @@ pub fn check_file_with_config_and_cops(
         &filename,
         target_ruby_version,
         Some(path),
+        Some(path),
     );
 
     Ok(offenses)
@@ -144,6 +145,19 @@ pub struct ReportedOffense {
 /// Detailed result needed by RuboCop-compatible CLI formatters and exit logic.
 #[derive(Debug)]
 pub struct FileCorrectionReport {
+    /// Corrected and residual offenses, preserving their original locations.
+    pub reported_offenses: Vec<ReportedOffense>,
+    /// Offenses still present after correction; these determine exit status.
+    pub remaining_offenses: Vec<Offense>,
+    /// Number of text edits applied across all correction passes.
+    pub total_applied: usize,
+}
+
+/// Detailed result for source supplied through stdin or an editor integration.
+#[derive(Debug)]
+pub struct SourceCorrectionReport {
+    /// Source after all allowed correction passes.
+    pub corrected_source: String,
     /// Corrected and residual offenses, preserving their original locations.
     pub reported_offenses: Vec<ReportedOffense>,
     /// Offenses still present after correction; these determine exit status.
@@ -222,75 +236,15 @@ pub fn check_and_correct_file_with_cops_report(
 
     let source = std::fs::read_to_string(path)?;
     let filename = path.to_string_lossy();
-    let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
-    let initial_result = parse(source.as_bytes());
-
-    if mode == AutocorrectMode::None {
-        let mut initial_offenses = run_cops_for_file(
-            config,
-            cops,
-            &initial_result,
-            &source,
-            &filename,
-            target_ruby_version,
-            Some(path),
-        );
-        sort_offenses_like_rubocop(&mut initial_offenses);
-        return Ok(FileCorrectionReport {
-            reported_offenses: initial_offenses
-                .iter()
-                .cloned()
-                .map(|offense| ReportedOffense {
-                    offense,
-                    corrected: false,
-                })
-                .collect(),
-            remaining_offenses: initial_offenses,
-            total_applied: 0,
-        });
-    }
-
-    // RuboCop never runs corrections against a parser recovery AST.
-    let mut syntax_offenses =
-        cops::lint::parse_error_offenses(&initial_result, &source, &filename, target_ruby_version);
-    if syntax_offenses.is_empty() {
-        let syntax_cops: Vec<Box<dyn cops::Cop>> = vec![Box::new(cops::lint::Syntax::new())];
-        syntax_offenses = cops::run_cops_full(
-            &syntax_cops,
-            &initial_result,
-            &source,
-            &filename,
-            target_ruby_version,
-            Some(path),
-        );
-    }
-    if !syntax_offenses.is_empty() {
-        sort_offenses_like_rubocop(&mut syntax_offenses);
-        return Ok(FileCorrectionReport {
-            reported_offenses: syntax_offenses
-                .iter()
-                .cloned()
-                .map(|offense| ReportedOffense {
-                    offense,
-                    corrected: false,
-                })
-                .collect(),
-            remaining_offenses: syntax_offenses,
-            total_applied: 0,
-        });
-    }
-
-    let mut run = check_and_correct_source_full_filtered_detailed(
+    let mut run = check_and_correct_source_with_cops_report_internal(
         &source,
         &filename,
+        path,
         cops,
-        target_ruby_version,
+        config,
+        mode,
         Some(path),
-        Some(config),
-        |offense| mode == AutocorrectMode::All || config.is_safe_autocorrect(&offense.cop_name),
     )?;
-    sort_reported_offenses_like_rubocop(&mut run.reported_offenses);
-    sort_offenses_like_rubocop(&mut run.remaining_offenses);
 
     let correct_script_permission = cfg!(unix)
         && run
@@ -317,6 +271,126 @@ pub fn check_and_correct_file_with_cops_report(
     }
 
     Ok(FileCorrectionReport {
+        reported_offenses: run.reported_offenses,
+        remaining_offenses: run.remaining_offenses,
+        total_applied: run.total_applied,
+    })
+}
+
+/// Check/correct in-memory source using `virtual_path` for config matching and
+/// offense filenames. No filesystem metadata is read and no file is modified.
+pub fn check_and_correct_source_with_cops_report(
+    source: &str,
+    virtual_path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    mode: AutocorrectMode,
+) -> Result<SourceCorrectionReport> {
+    if config.is_excluded(virtual_path) {
+        return Ok(SourceCorrectionReport {
+            corrected_source: source.to_string(),
+            reported_offenses: Vec::new(),
+            remaining_offenses: Vec::new(),
+            total_applied: 0,
+        });
+    }
+    let filename = virtual_path.to_string_lossy();
+    check_and_correct_source_with_cops_report_internal(
+        source,
+        &filename,
+        virtual_path,
+        cops,
+        config,
+        mode,
+        None,
+    )
+}
+
+fn check_and_correct_source_with_cops_report_internal(
+    source: &str,
+    filename: &str,
+    virtual_path: &Path,
+    cops: &[Box<dyn cops::Cop>],
+    config: &Config,
+    mode: AutocorrectMode,
+    file_path: Option<&Path>,
+) -> Result<SourceCorrectionReport> {
+    let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
+    let initial_result = parse(source.as_bytes());
+
+    if mode == AutocorrectMode::None {
+        let mut initial_offenses = run_cops_for_file(
+            config,
+            cops,
+            &initial_result,
+            source,
+            filename,
+            target_ruby_version,
+            file_path,
+            Some(virtual_path),
+        );
+        sort_offenses_like_rubocop(&mut initial_offenses);
+        return Ok(SourceCorrectionReport {
+            corrected_source: source.to_string(),
+            reported_offenses: initial_offenses
+                .iter()
+                .cloned()
+                .map(|offense| ReportedOffense {
+                    offense,
+                    corrected: false,
+                })
+                .collect(),
+            remaining_offenses: initial_offenses,
+            total_applied: 0,
+        });
+    }
+
+    // RuboCop never runs corrections against a parser recovery AST.
+    let mut syntax_offenses =
+        cops::lint::parse_error_offenses(&initial_result, source, filename, target_ruby_version);
+    if syntax_offenses.is_empty() {
+        let syntax_cops: Vec<Box<dyn cops::Cop>> = vec![Box::new(cops::lint::Syntax::new())];
+        syntax_offenses = cops::run_cops_full(
+            &syntax_cops,
+            &initial_result,
+            source,
+            filename,
+            target_ruby_version,
+            file_path,
+        );
+    }
+    if !syntax_offenses.is_empty() {
+        sort_offenses_like_rubocop(&mut syntax_offenses);
+        return Ok(SourceCorrectionReport {
+            corrected_source: source.to_string(),
+            reported_offenses: syntax_offenses
+                .iter()
+                .cloned()
+                .map(|offense| ReportedOffense {
+                    offense,
+                    corrected: false,
+                })
+                .collect(),
+            remaining_offenses: syntax_offenses,
+            total_applied: 0,
+        });
+    }
+
+    let mut run = check_and_correct_source_full_filtered_detailed(
+        source,
+        filename,
+        cops,
+        target_ruby_version,
+        file_path,
+        Some(virtual_path),
+        Some(config),
+        |offense| mode == AutocorrectMode::All || config.is_safe_autocorrect(&offense.cop_name),
+    )?;
+    sort_reported_offenses_like_rubocop(&mut run.reported_offenses);
+    sort_offenses_like_rubocop(&mut run.remaining_offenses);
+
+    Ok(SourceCorrectionReport {
+        corrected_source: run.corrected_source,
         reported_offenses: run.reported_offenses,
         remaining_offenses: run.remaining_offenses,
         total_applied: run.total_applied,
@@ -351,10 +425,11 @@ fn compare_offenses_like_rubocop(left: &Offense, right: &Offense) -> std::cmp::O
 fn severity_rank(severity: offense::Severity) -> u8 {
     match severity {
         offense::Severity::Info => 0,
-        offense::Severity::Convention => 1,
-        offense::Severity::Warning => 2,
-        offense::Severity::Error => 3,
-        offense::Severity::Fatal => 4,
+        offense::Severity::Refactor => 1,
+        offense::Severity::Convention => 2,
+        offense::Severity::Warning => 3,
+        offense::Severity::Error => 4,
+        offense::Severity::Fatal => 5,
     }
 }
 
@@ -547,6 +622,7 @@ fn check_and_correct_source_full_filtered(
         cops,
         target_ruby_version,
         file_path,
+        file_path,
         None,
         correction_allowed,
     )?;
@@ -563,6 +639,7 @@ fn check_and_correct_source_full_filtered_detailed(
     cops: &[Box<dyn cops::Cop>],
     target_ruby_version: f64,
     file_path: Option<&Path>,
+    scope_path: Option<&Path>,
     config: Option<&Config>,
     correction_allowed: impl Fn(&Offense) -> bool,
 ) -> Result<CorrectionRunResult> {
@@ -585,6 +662,7 @@ fn check_and_correct_source_full_filtered_detailed(
                     filename,
                     target_ruby_version,
                     file_path,
+                    scope_path,
                 ),
                 None => cops::run_cops_full(
                     cops,
@@ -690,6 +768,7 @@ fn check_and_correct_source_full_filtered_detailed(
                 filename,
                 target_ruby_version,
                 file_path,
+                scope_path,
             ),
             None => cops::run_cops_full(
                 cops,
@@ -856,6 +935,7 @@ fn run_cops_for_file<'a>(
     filename: &'a str,
     target_ruby_version: f64,
     file_path: Option<&'a Path>,
+    scope_path: Option<&'a Path>,
 ) -> Vec<Offense> {
     let syntax_errors =
         cops::lint::parse_error_offenses(result, source, filename, target_ruby_version);
@@ -876,7 +956,10 @@ fn run_cops_for_file<'a>(
             target_ruby_version,
             file_path,
         );
-        return filter_disabled_offenses(source, filter_file_scope(config, file_path, raw), config);
+        return apply_configured_severity(
+            config,
+            filter_disabled_offenses(source, filter_file_scope(config, scope_path, raw), config),
+        );
     }
 
     let peer_cops: Vec<Box<dyn cops::Cop>> = cops
@@ -892,7 +975,7 @@ fn run_cops_for_file<'a>(
         target_ruby_version,
         file_path,
     );
-    raw_peers = filter_file_scope(config, file_path, raw_peers);
+    raw_peers = filter_file_scope(config, scope_path, raw_peers);
 
     if source.contains("rubocop:disable") && source.contains('$') {
         raw_peers.extend(synthetic_inline_global_vars_peers(source, filename));
@@ -920,7 +1003,7 @@ fn run_cops_for_file<'a>(
             if !extra_cops.is_empty() {
                 redundant_peers.extend(filter_file_scope(
                     config,
-                    file_path,
+                    scope_path,
                     cops::run_cops_full(
                         &extra_cops,
                         result,
@@ -947,12 +1030,34 @@ fn run_cops_for_file<'a>(
             &redundant_peers,
         );
         let redundant_offenses =
-            filter_redundant_disable_for_file_scope(config, file_path, redundant_offenses);
+            filter_redundant_disable_for_file_scope(config, scope_path, redundant_offenses);
         offenses.extend(filter_disabled_offenses(
             source,
-            filter_file_scope(config, file_path, redundant_offenses),
+            filter_file_scope(config, scope_path, redundant_offenses),
             config,
         ));
+    }
+    apply_configured_severity(config, offenses)
+}
+
+fn apply_configured_severity(config: &Config, mut offenses: Vec<Offense>) -> Vec<Offense> {
+    for offense in &mut offenses {
+        let Some(value) = config
+            .cops
+            .get(&offense.cop_name)
+            .and_then(|cop| cop.severity.as_deref())
+        else {
+            continue;
+        };
+        offense.severity = match value.to_ascii_lowercase().as_str() {
+            "info" | "i" => Severity::Info,
+            "refactor" | "r" => Severity::Refactor,
+            "convention" | "c" => Severity::Convention,
+            "warning" | "w" => Severity::Warning,
+            "error" | "e" => Severity::Error,
+            "fatal" | "f" => Severity::Fatal,
+            _ => offense.severity,
+        };
     }
     offenses
 }
