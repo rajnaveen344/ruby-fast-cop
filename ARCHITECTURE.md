@@ -47,7 +47,7 @@ Key points:
 - **Stdin separates logical path from physical metadata** — `SourceCorrectionReport` returns corrected bytes without writing them. The virtual path controls config/path filtering and offense filenames, while cops receive no physical `file_path`; this keeps filename cops active without making filesystem cops inspect an unsaved buffer. Emacs-like autocorrect output appends corrected source, while JSON remains report-only.
 - **File replacement is transactional** — correction finishes successfully in memory before writing a permission-preserving sibling temp file and renaming it over the canonical target; symlink paths keep the link itself intact. `Lint/ScriptPermission` adds executable bits to the referent as a filesystem correction. Correction errors leave original bytes untouched.
 - **File execution is currently serial** — deterministic bounded parallelism remains a production-readiness goal.
-- **Config is selected per file** — runner caches directory-to-config lookup separately from loaded effective contexts. A context owns its `Config` and config-filtered cop vector; nearest nested `.rubocop.yml` files can therefore change enabled cops and path filters within one invocation, while explicit `-c` collapses every target onto one context.
+- **Config is selected per file** — runner caches directory-to-config lookup separately from loaded effective contexts. A context owns its `Config` and config-filtered cop vector; nearest nested `.rubocop.yml` files can therefore change enabled cops and path filters within one invocation, while explicit `-c` collapses every target onto one context. Discovery observes RuboCop's cwd project-root boundary and project/HOME/XDG fallback order.
 
 ## Cop implementation architecture
 

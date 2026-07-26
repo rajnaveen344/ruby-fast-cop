@@ -109,6 +109,9 @@ enum RuntimeConfigKey {
 struct RuntimeContextCache<'a> {
     explicit_config: Option<PathBuf>,
     default_base: PathBuf,
+    project_root: Option<PathBuf>,
+    home_dir: Option<PathBuf>,
+    xdg_config_home: Option<PathBuf>,
     pending_cops: Option<bool>,
     except: &'a [String],
     only: Option<&'a [String]>,
@@ -128,9 +131,13 @@ impl<'a> RuntimeContextCache<'a> {
         safe_only: bool,
         show_warnings: bool,
     ) -> Self {
+        let default_base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
         Self {
             explicit_config,
-            default_base: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            project_root: find_project_root(&default_base),
+            home_dir: std::env::var_os("HOME").map(PathBuf::from),
+            xdg_config_home: xdg_config_home(&default_base),
+            default_base,
             pending_cops,
             except,
             only,
@@ -179,9 +186,14 @@ impl<'a> RuntimeContextCache<'a> {
         if let Some(key) = self.path_cache.get(&start) {
             return key.clone();
         }
-        let key = find_config_file_from(&start)
-            .map(RuntimeConfigKey::File)
-            .unwrap_or(RuntimeConfigKey::Default);
+        let key = find_config_file_from(
+            &start,
+            self.project_root.as_deref(),
+            self.home_dir.as_deref(),
+            self.xdg_config_home.as_deref(),
+        )
+        .map(RuntimeConfigKey::File)
+        .unwrap_or(RuntimeConfigKey::Default);
         self.path_cache.insert(start, key.clone());
         key
     }
@@ -722,7 +734,12 @@ fn json_escape(value: &str) -> String {
     out
 }
 
-fn find_config_file_from(start: &std::path::Path) -> Option<PathBuf> {
+fn find_config_file_from(
+    start: &Path,
+    project_root: Option<&Path>,
+    home_dir: Option<&Path>,
+    xdg_config_home: Option<&Path>,
+) -> Option<PathBuf> {
     let cwd = std::env::current_dir().ok()?;
     let mut current = if start.is_absolute() {
         start.to_path_buf()
@@ -736,12 +753,77 @@ fn find_config_file_from(start: &std::path::Path) -> Option<PathBuf> {
             return Some(config_path);
         }
 
+        if project_root.is_some_and(|root| current == root) {
+            break;
+        }
         if !current.pop() {
             break;
         }
     }
 
+    if let Some(root) = project_root {
+        for path in [
+            root.join(".config").join(".rubocop.yml"),
+            root.join(".config").join("rubocop").join("config.yml"),
+        ] {
+            if path.exists() {
+                return Some(path);
+            }
+        }
+    }
+
+    if let Some(home) = home_dir {
+        let path = home.join(".rubocop.yml");
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
+    if let Some(home) = xdg_config_home {
+        let path = home.join("rubocop").join("config.yml");
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
     None
+}
+
+fn find_project_root(cwd: &Path) -> Option<PathBuf> {
+    find_last_file_upwards(cwd, "Gemfile")
+        .or_else(|| find_last_file_upwards(cwd, "gems.rb"))
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+}
+
+fn find_last_file_upwards(start: &Path, filename: &str) -> Option<PathBuf> {
+    let mut current = start.to_path_buf();
+    let mut last = None;
+    loop {
+        let candidate = current.join(filename);
+        if candidate.exists() {
+            last = Some(candidate);
+        }
+        if !current.pop() {
+            break;
+        }
+    }
+    last
+}
+
+fn xdg_config_home(cwd: &Path) -> Option<PathBuf> {
+    match std::env::var_os("XDG_CONFIG_HOME") {
+        Some(value) => {
+            let path = PathBuf::from(value);
+            Some(if path.is_absolute() {
+                path
+            } else {
+                cwd.join(path)
+            })
+        }
+        None => std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .map(|home| home.join(".config")),
+    }
 }
 
 fn print_help() {

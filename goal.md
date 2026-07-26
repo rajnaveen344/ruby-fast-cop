@@ -160,7 +160,7 @@ failed correction leaves original file unchanged
 ### P0.5 Config loading and precedence
 
 - [ ] Differential-test bundled defaults, user config, department config, and per-cop config across every registered option.
-- [ ] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots. Nearest per-file nested config selection is complete; project-root stop rules and user/XDG fallback remain.
+- [x] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots.
 - [x] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
 - [ ] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
 - [ ] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
@@ -880,6 +880,21 @@ Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0
 Benchmark delta: Config path lookup cached per directory; parsed/effective configs and cop vectors cached per config path. No benchmark claim made.
 Known residual: Parent-config AllCops/Exclude inheritance, project-root stop rules, user/XDG config fallback, force-default/ignore-parent-exclusion flags, and broader config-option differential remain under dedicated config gates.
 Commit: Pending enclosing per-file config commit.
+```
+
+### Project-root and user config discovery
+
+```text
+Scope: Execution-order item 3; remaining P0.5 config discovery precedence.
+Behavior changed: Upward per-file `.rubocop.yml` search now stops at RuboCop's cwd-derived outermost Gemfile/gems.rb project root. When no project dotfile applies, resolution checks project `.config/.rubocop.yml`, project `.config/rubocop/config.yml`, `$HOME/.rubocop.yml`, XDG `rubocop/config.yml`, then bundled defaults in upstream order.
+RuboCop reference/version: RuboCop 1.85.0 ConfigFinder, FileFinder, ConfigLoader, and ConfigStore.
+Tests added: Conflicting parent config proves Gemfile/gems.rb project-root stop; project dot-config precedence, project XDG config, HOME-over-XDG, explicit XDG, and default `$HOME/.config` fallback are covered in one isolated CLI integration test.
+Fixture result: `cargo test --all-targets` passed; CLI integration suite is 32/32. Fixture/correction totals remain 28,267 runnable + 3 upstream-pending and 11,262 validated corrections.
+Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across all 69 Ruby files.
+Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Benchmark delta: Project root and fallback paths are computed once per invocation; per-directory and per-config caches remain unchanged.
+Known residual: Parent `AllCops/Exclude` inheritance, `--ignore-parent-exclusion`, `--force-default-config`, and broader config-option differential remain open.
+Commit: Pending enclosing config-discovery commit.
 ```
 
 ## RuboCop compatibility references

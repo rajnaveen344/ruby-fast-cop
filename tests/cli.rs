@@ -57,6 +57,17 @@ fn run_in(cwd: &Path, args: &[&str], rubocop_opts: Option<&str>) -> Output {
     command.output().unwrap()
 }
 
+fn run_in_with_config_homes(cwd: &Path, args: &[&str], home: &Path, xdg: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+        .current_dir(cwd)
+        .args(args)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", xdg)
+        .env_remove("RUBOCOP_OPTS")
+        .output()
+        .unwrap()
+}
+
 #[test]
 fn help_output_matches_snapshot() {
     let output = run(&["--help"]);
@@ -205,6 +216,107 @@ fn malformed_nested_config_is_a_tool_error() {
     let output = run_in(&temp.path, &["--no-warnings", "."], None);
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("Error loading config"));
+}
+
+#[test]
+fn config_discovery_stops_at_project_root_and_uses_rubocop_fallback_order() {
+    let temp = TempDir::new("config-fallback");
+    temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 100\n",
+    );
+    let project = temp.path.join("project");
+    let home = temp.path.join("home");
+    let xdg = temp.path.join("xdg");
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(home.join(".config")).unwrap();
+    fs::create_dir_all(xdg.join("rubocop")).unwrap();
+    fs::write(project.join("Gemfile"), "source 'https://rubygems.org'\n").unwrap();
+    fs::write(
+        project.join("sample.rb"),
+        "def sample\n  first = 1\n  second = 2\nend\n",
+    )
+    .unwrap();
+    fs::write(
+        xdg.join("rubocop/config.yml"),
+        "Metrics/MethodLength:\n  Max: 1\n",
+    )
+    .unwrap();
+
+    let args = [
+        "--no-warnings",
+        "--only",
+        "Metrics/MethodLength",
+        "--format",
+        "json",
+        ".",
+    ];
+    let xdg_fallback = run_in_with_config_homes(&project, &args, &home, &xdg);
+    assert_eq!(xdg_fallback.status.code(), Some(1));
+    assert_eq!(
+        json(&xdg_fallback)["summary"]["offense_count"].as_i64(),
+        Some(1),
+        "search must stop at project Gemfile instead of loading parent .rubocop.yml"
+    );
+
+    fs::write(
+        home.join(".rubocop.yml"),
+        "Metrics/MethodLength:\n  Max: 100\n",
+    )
+    .unwrap();
+    let home_precedes_xdg = run_in_with_config_homes(&project, &args, &home, &xdg);
+    assert_eq!(home_precedes_xdg.status.code(), Some(0));
+
+    fs::create_dir_all(project.join(".config/rubocop")).unwrap();
+    fs::write(
+        project.join(".config/rubocop/config.yml"),
+        "Metrics/MethodLength:\n  Max: 1\n",
+    )
+    .unwrap();
+    fs::write(
+        project.join(".config/.rubocop.yml"),
+        "Metrics/MethodLength:\n  Max: 100\n",
+    )
+    .unwrap();
+    let project_dot_config = run_in_with_config_homes(&project, &args, &home, &xdg);
+    assert_eq!(
+        project_dot_config.status.code(),
+        Some(0),
+        "project .config/.rubocop.yml must precede project XDG and user configs"
+    );
+
+    fs::remove_file(project.join(".config/.rubocop.yml")).unwrap();
+    let project_xdg = run_in_with_config_homes(&project, &args, &home, &xdg);
+    assert_eq!(
+        project_xdg.status.code(),
+        Some(1),
+        "project .config/rubocop/config.yml must precede user configs"
+    );
+
+    fs::remove_file(project.join(".config/rubocop/config.yml")).unwrap();
+    fs::remove_file(home.join(".rubocop.yml")).unwrap();
+    fs::remove_file(project.join("Gemfile")).unwrap();
+    fs::write(project.join("gems.rb"), "source 'https://rubygems.org'\n").unwrap();
+    fs::create_dir_all(home.join(".config/rubocop")).unwrap();
+    fs::write(
+        home.join(".config/rubocop/config.yml"),
+        "Metrics/MethodLength:\n  Max: 1\n",
+    )
+    .unwrap();
+    let default_xdg = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+        .current_dir(&project)
+        .args(args)
+        .env("HOME", &home)
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("RUBOCOP_OPTS")
+        .output()
+        .unwrap();
+    assert_eq!(
+        default_xdg.status.code(),
+        Some(1),
+        "gems.rb must bound discovery and default XDG must resolve under HOME"
+    );
 }
 
 fn run_stdin(args: &[&str], source: &str) -> Output {
