@@ -1162,7 +1162,7 @@ struct RubocopDirective {
 }
 
 fn filter_disabled_offenses(source: &str, offenses: Vec<Offense>, config: &Config) -> Vec<Offense> {
-    if !source.contains("rubocop") {
+    if config.runtime_ignores_disable_comments() || !source.contains("rubocop") {
         return offenses;
     }
     let directives = scan_rubocop_directives(source);
@@ -1220,8 +1220,7 @@ fn directive_disables_offense(
     line: u32,
     canonicalize_renames: bool,
 ) -> bool {
-    let mut active: HashSet<String> = HashSet::new();
-    let mut all_active = false;
+    let mut disabled = false;
 
     for directive in directives {
         if directive.line > line {
@@ -1238,28 +1237,12 @@ fn directive_disables_offense(
             continue;
         }
 
-        if directive.enable {
-            if directive.all {
-                all_active = false;
-                active.clear();
-            } else {
-                for name in &directive.names {
-                    active.remove(name);
-                }
-            }
-        } else if directive.all {
-            all_active = true;
-        } else {
-            for name in &directive.names {
-                active.insert(name.clone());
-            }
+        if directive_matches(directive, cop_name, canonicalize_renames) {
+            disabled = !directive.enable;
         }
     }
 
-    all_active
-        || active
-            .iter()
-            .any(|name| directive_name_matches(name, cop_name, canonicalize_renames))
+    disabled
 }
 
 fn directive_matches(

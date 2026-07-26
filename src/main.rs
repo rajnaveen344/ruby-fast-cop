@@ -128,6 +128,7 @@ struct RuntimeContextCache<'a> {
     except: &'a [String],
     only: Option<&'a [String]>,
     safe_only: bool,
+    ignore_disable_comments: bool,
     show_warnings: bool,
     path_cache: HashMap<PathBuf, RuntimeConfigKey>,
     contexts: HashMap<RuntimeConfigKey, RuntimeContext>,
@@ -143,6 +144,7 @@ impl<'a> RuntimeContextCache<'a> {
         except: &'a [String],
         only: Option<&'a [String]>,
         safe_only: bool,
+        ignore_disable_comments: bool,
         show_warnings: bool,
     ) -> Self {
         let default_base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -158,6 +160,7 @@ impl<'a> RuntimeContextCache<'a> {
             except,
             only,
             safe_only,
+            ignore_disable_comments,
             show_warnings,
             path_cache: HashMap::new(),
             contexts: HashMap::new(),
@@ -242,6 +245,7 @@ impl<'a> RuntimeContextCache<'a> {
         if let Some(enabled) = self.pending_cops {
             config.all_cops.new_cops = Some(if enabled { "enable" } else { "disable" }.to_string());
         }
+        config.set_runtime_ignore_disable_comments(self.ignore_disable_comments);
         config.set_runtime_except(self.except);
 
         let mut cops = build_cops_from_config_filtered(&config, self.only, self.except);
@@ -288,6 +292,7 @@ fn main() {
     let mut fail_level = FailLevel::Refactor;
     let mut display_only_fail_level = false;
     let mut safe_only = false;
+    let mut ignore_disable_comments = false;
     let mut pending_cops: Option<bool> = None;
     let mut force_default_config = false;
     let mut ignore_parent_exclusion = false;
@@ -323,6 +328,9 @@ fn main() {
             }
             Long("safe") => {
                 safe_only = true;
+            }
+            Long("ignore-disable-comments") => {
+                ignore_disable_comments = true;
             }
             Long("enable-pending-cops") => {
                 pending_cops = Some(true);
@@ -495,6 +503,7 @@ fn main() {
         &except,
         only.as_deref(),
         safe_only,
+        ignore_disable_comments,
         show_warnings,
     );
     if let Some(cops) = show_docs_url {
@@ -1103,6 +1112,7 @@ OPTIONS:
     -l, --lint                 Run only lint cops
     -x, --fix-layout           Run only layout cops, with safe autocorrect
     --safe                     Run only cops marked Safe
+    --ignore-disable-comments  Report manually disabled offenses
     --enable-pending-cops      Run pending cops
     --disable-pending-cops     Do not run pending cops
     -a, --autocorrect          Autocorrect offenses (safe corrections only)

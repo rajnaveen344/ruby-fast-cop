@@ -169,8 +169,8 @@ failed correction leaves original file unchanged
 - [x] Test all 15 supported target Ruby versions in `TARGET_RUBY.md`, including mainstream syntax introductions from 2.1 through 3.2 and Ruby 4.0 parser-context changes.
 - [ ] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
 - [x] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
-- [ ] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
-- [ ] Implement `--ignore-disable-comments`.
+- [x] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
+- [x] Implement `--ignore-disable-comments`.
 - [ ] Implement `--ignore-unrecognized-cops` with clear strict default.
 - [x] Make `--show-cops` output effective config and `--show-docs-url` work.
 - [ ] Generate/config-test core defaults from pinned RuboCop sources; eliminate hand-maintained drift.
@@ -1049,6 +1049,22 @@ Benchmark delta: Not remeasured. Valid files add one AST compatibility walk befo
 Cache hygiene: Manual stale-cache cleanup removed 0 directories.
 Known residual: NewCops/renamed/department/directive matrices, ignore-disable/unrecognized flags, generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
 Commit: Recorded by the enclosing Target Ruby syntax-matrix commit.
+```
+
+### Directive scope and ignore-disable mode
+
+```text
+Scope: Execution-order item 3; closes P0.5 inline disable/todo/enable scope, directive-diagnostic, and --ignore-disable-comments gates.
+Behavior changed: Non-inline directives now replay as an offense-specific chronological toggle. Broad and narrow scopes correctly reopen each other: disable all then enable one cop, disable a department then enable one cop, and disable one cop then enable its department all leave that cop enabled. Inline disable/todo remains same-line only; -- reason text remains outside selectors. --ignore-disable-comments bypasses final suppression while leaving CopDirectiveSyntax, MissingCopEnableDirective, and RedundantCopDisableDirective active.
+RuboCop reference/version: Live RuboCop 1.88.2 differentials for all/department/cop scope transitions, inline todo, reason syntax, malformed separators, missing enable, redundant disable, and --ignore-disable-comments; pinned RuboCop 1.85.0 Sidekiq corpus remains the production gate.
+Tests added: Two CLI integrations cover three overlapping broad/narrow scope transitions, reason-bearing disable, inline department todo, ignore-disable behavior, malformed directive text/message, unmatched disable, and redundant disable.
+Fixture result: cargo test --all-targets passed: 99 unit, 12 AST CLI, 49 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact under RuboCop 1.85.0: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte/mode exact across all 69 Ruby files.
+Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two treated as warmups and caches disabled for RuboCop. Current final-seven median 1.60s, parent dda2fb7 median 1.59s (~0.6% slower, below the 10% regression budget), RuboCop median 2.52s. Current remains only about 1.58x faster than RuboCop, far below the 50–100x gate.
+Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree/build removed after measurement.
+Known residual: NewCops/renamed/obsolete/department enablement matrix, ignore-unrecognized handling, generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
+Commit: Recorded by the enclosing directive-scope commit.
 ```
 
 ## RuboCop compatibility references

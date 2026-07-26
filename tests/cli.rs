@@ -2129,6 +2129,155 @@ fn legacy_cop_directives_do_not_suppress_after_the_upstream_rename() {
 }
 
 #[test]
+fn directive_scope_transitions_and_ignore_flag_match_rubocop() {
+    let temp = TempDir::new("directive-scope-transitions");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+
+    for (name, directives) in [
+        (
+            "all-then-cop",
+            "# rubocop:disable all\n# rubocop:enable Style/RedundantReturn\n",
+        ),
+        (
+            "department-then-cop",
+            "# rubocop:disable Style\n# rubocop:enable Style/RedundantReturn\n",
+        ),
+        (
+            "cop-then-department",
+            "# rubocop:disable Style/RedundantReturn\n# rubocop:enable Style\n",
+        ),
+    ] {
+        let source = temp.write(
+            &format!("{name}.rb"),
+            &format!("{directives}def value\n  return 1\nend\n"),
+        );
+        let output = run_json(&config, "Style/RedundantReturn", None, &[&source]);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
+
+    let disabled = temp.write(
+        "disabled.rb",
+        "# rubocop:disable Style/RedundantReturn -- intentional\n\
+         def value\n  return 1\nend\n",
+    );
+    let ordinary = run_json(&config, "Style/RedundantReturn", None, &[&disabled]);
+    assert_eq!(ordinary.status.code(), Some(0));
+
+    let ignored = run(&[
+        "--no-warnings",
+        "--format",
+        "json",
+        "--config",
+        config.to_str().unwrap(),
+        "--only",
+        "Style/RedundantReturn",
+        "--ignore-disable-comments",
+        disabled.to_str().unwrap(),
+    ]);
+    assert_eq!(ignored.status.code(), Some(1));
+    assert_eq!(
+        json(&ignored)["files"][0]["offenses"][0]["cop_name"],
+        "Style/RedundantReturn"
+    );
+
+    let inline = temp.write(
+        "inline.rb",
+        "def value\n  return 1 # rubocop:todo Style\nend\n",
+    );
+    assert_eq!(
+        run_json(&config, "Style/RedundantReturn", None, &[&inline])
+            .status
+            .code(),
+        Some(0)
+    );
+}
+
+#[test]
+fn malformed_missing_and_redundant_directives_match_rubocop() {
+    let temp = TempDir::new("directive-diagnostic-matrix");
+    let syntax_config = temp.write(
+        "syntax.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Lint/CopDirectiveSyntax:\n  Enabled: true\n",
+    );
+    let malformed = temp.write(
+        "malformed.rb",
+        "# rubocop:disable Style/RedundantReturn Style/IfUnlessModifier\n\
+         def value\n  return 1\nend\n",
+    );
+    let malformed_output = run_json(
+        &syntax_config,
+        "Lint/CopDirectiveSyntax",
+        None,
+        &[&malformed],
+    );
+    assert_eq!(malformed_output.status.code(), Some(1));
+    assert_eq!(
+        json(&malformed_output)["files"][0]["offenses"][0]["message"],
+        "Malformed directive comment detected. Cop names must be separated by commas. Comment in the directive must start with `--`."
+    );
+
+    let missing_config = temp.write(
+        "missing.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Lint/MissingCopEnableDirective:\n  Enabled: true\n",
+    );
+    let missing = temp.write(
+        "missing.rb",
+        "# rubocop:disable Style/RedundantReturn\n\
+         def value\n  1\nend\n",
+    );
+    let missing_output = run_json(
+        &missing_config,
+        "Lint/MissingCopEnableDirective",
+        None,
+        &[&missing],
+    );
+    assert_eq!(missing_output.status.code(), Some(1));
+    assert!(
+        json(&missing_output)["files"][0]["offenses"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Re-enable Style/RedundantReturn")
+    );
+
+    let redundant_config = temp.write(
+        "redundant.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n\
+         Lint/RedundantCopDisableDirective:\n  Enabled: true\n",
+    );
+    let redundant = temp.write(
+        "redundant.rb",
+        "# rubocop:disable Style/RedundantReturn\n\
+         def value\n  1\nend\n\
+         # rubocop:enable Style/RedundantReturn\n",
+    );
+    let redundant_output = run(&[
+        "--no-warnings",
+        "--format",
+        "json",
+        "--config",
+        redundant_config.to_str().unwrap(),
+        redundant.to_str().unwrap(),
+    ]);
+    assert_eq!(redundant_output.status.code(), Some(1));
+    assert_eq!(
+        json(&redundant_output)["files"][0]["offenses"][0]["cop_name"],
+        "Lint/RedundantCopDisableDirective"
+    );
+}
+
+#[test]
 fn json_formatter_includes_clean_files_and_rubocop_fields() {
     let temp = TempDir::new("json-schema");
     let config = temp.write(".rubocop.yml", "AllCops:\n  NewCops: enable\n");

@@ -99,6 +99,8 @@ pub struct Config {
     runtime_except: HashSet<String>,
     /// Runtime target-selection override for explicit CLI file arguments.
     runtime_ignore_global_exclusions: bool,
+    /// CLI `--ignore-disable-comments`; runtime-only and never inherited.
+    runtime_ignore_disable_comments: bool,
     /// Base directory for resolving relative paths
     base_dir: PathBuf,
     /// Effective root inheritance mode. Presence matters because its merge and
@@ -957,6 +959,14 @@ where
 }
 
 impl Config {
+    pub fn set_runtime_ignore_disable_comments(&mut self, ignore: bool) {
+        self.runtime_ignore_disable_comments = ignore;
+    }
+
+    pub fn runtime_ignores_disable_comments(&self) -> bool {
+        self.runtime_ignore_disable_comments
+    }
+
     pub fn set_runtime_except(&mut self, selectors: &[String]) {
         self.runtime_except = selectors.iter().cloned().collect();
     }
