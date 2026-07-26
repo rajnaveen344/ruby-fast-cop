@@ -171,7 +171,7 @@ failed correction leaves original file unchanged
 - [x] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
 - [x] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
 - [x] Implement `--ignore-disable-comments`.
-- [ ] Implement `--ignore-unrecognized-cops` with clear strict default.
+- [x] Implement `--ignore-unrecognized-cops` with clear strict default.
 - [x] Make `--show-cops` output effective config and `--show-docs-url` work.
 - [ ] Generate/config-test core defaults from pinned RuboCop sources; eliminate hand-maintained drift.
 
@@ -1082,6 +1082,23 @@ Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two t
 Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree/build removed after measurement.
 Known residual: --ignore-unrecognized-cops, generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
 Commit: Recorded by the enclosing cop-enablement/obsoletion commit.
+```
+
+### Strict unrecognized-cop handling
+
+```text
+Scope: Execution-order item 3; closes P0.5 strict unknown cop/department validation and --ignore-unrecognized-cops.
+Behavior changed: Effective configs now reject names absent from both the 606-cop core registry and loaded plugin/custom registries. --ignore-unrecognized-cops prints RuboCop's warning header plus per-name diagnostics, removes only unknown sections, and continues. Suggestions reproduce DidYouMean's Jaro-Winkler gate and Levenshtein filter. Unique bare cop keys qualify with a warning; ambiguous bare names fail with qualified choices. Valid external cops remain supported-as-external rather than being mislabeled unknown.
+RuboCop reference/version: Live RuboCop 1.85.0/1.88.2 CLI differentials plus ConfigValidator#alert_about_unrecognized_cops, Registry#qualified_cop_name, NameSimilarity, and Ruby DidYouMean::SpellChecker/JaroWinkler.
+Tests added: Two CLI integrations cover strict exit 2, multiple unknown names, typo suggestions, explicit and RUBOCOP_OPTS ignore mode, warning/output separation, removal from effective config, unique bare qualification, and ambiguous bare failure. The pre-existing YAML-anchor test now uses a valid cop-key anchor because live RuboCop correctly rejects a top-level shared pseudo-section.
+Fixture result: cargo test --all-targets passed: 99 unit, 12 AST CLI, 53 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact under RuboCop 1.85.0: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom. The local Forem checkout lacked its worktree files, so no fresh Forem result is claimed; plugin registry validity remains executable-test covered.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte/mode exact across all 69 Ruby files.
+Review: cop-review found no changed cop implementation. The configuration path follows upstream's validate-after-registry structure; the suggestion port reuses the existing Levenshtein helper and implements only DidYouMean's small Jaro-Winkler layer. Review caught bare-name qualification before commit.
+Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two treated as warmups and caches disabled for RuboCop. Current final-seven median 1.613s, parent 77a9805 median 1.601s (~0.75% slower, below the 10% budget), RuboCop median 2.530s. Current remains about 1.57x faster than RuboCop, far below the 50–100x gate.
+Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree/build removed after measurement.
+Known residual: generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
+Commit: Recorded by the enclosing strict-unrecognized-config commit.
 ```
 
 ## RuboCop compatibility references

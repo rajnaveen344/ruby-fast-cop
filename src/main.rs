@@ -129,6 +129,7 @@ struct RuntimeContextCache<'a> {
     only: Option<&'a [String]>,
     safe_only: bool,
     ignore_disable_comments: bool,
+    ignore_unrecognized_cops: bool,
     show_warnings: bool,
     path_cache: HashMap<PathBuf, RuntimeConfigKey>,
     contexts: HashMap<RuntimeConfigKey, RuntimeContext>,
@@ -145,6 +146,7 @@ impl<'a> RuntimeContextCache<'a> {
         only: Option<&'a [String]>,
         safe_only: bool,
         ignore_disable_comments: bool,
+        ignore_unrecognized_cops: bool,
         show_warnings: bool,
     ) -> Self {
         let default_base = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -161,6 +163,7 @@ impl<'a> RuntimeContextCache<'a> {
             only,
             safe_only,
             ignore_disable_comments,
+            ignore_unrecognized_cops,
             show_warnings,
             path_cache: HashMap::new(),
             contexts: HashMap::new(),
@@ -245,6 +248,24 @@ impl<'a> RuntimeContextCache<'a> {
         if let Some(enabled) = self.pending_cops {
             config.all_cops.new_cops = Some(if enabled { "enable" } else { "disable" }.to_string());
         }
+        let unrecognized = config.unrecognized_cop_names();
+        if !unrecognized.is_empty() {
+            let source = match key {
+                RuntimeConfigKey::File(path) => path.display().to_string(),
+                RuntimeConfigKey::Default | RuntimeConfigKey::ForcedDefault => {
+                    "configuration".to_string()
+                }
+            };
+            let messages = render_unrecognized_cops(&config, &unrecognized, &source);
+            if !self.ignore_unrecognized_cops {
+                return Err(messages.join("\n"));
+            }
+            eprintln!("The following cops or departments are not recognized and will be ignored:");
+            for message in messages {
+                eprintln!("{message}");
+            }
+            config.remove_cop_configs(&unrecognized);
+        }
         config.set_runtime_ignore_disable_comments(self.ignore_disable_comments);
         config.set_runtime_except(self.except);
 
@@ -293,6 +314,7 @@ fn main() {
     let mut display_only_fail_level = false;
     let mut safe_only = false;
     let mut ignore_disable_comments = false;
+    let mut ignore_unrecognized_cops = false;
     let mut pending_cops: Option<bool> = None;
     let mut force_default_config = false;
     let mut ignore_parent_exclusion = false;
@@ -331,6 +353,9 @@ fn main() {
             }
             Long("ignore-disable-comments") => {
                 ignore_disable_comments = true;
+            }
+            Long("ignore-unrecognized-cops") => {
+                ignore_unrecognized_cops = true;
             }
             Long("enable-pending-cops") => {
                 pending_cops = Some(true);
@@ -504,6 +529,7 @@ fn main() {
         only.as_deref(),
         safe_only,
         ignore_disable_comments,
+        ignore_unrecognized_cops,
         show_warnings,
     );
     if let Some(cops) = show_docs_url {
@@ -749,6 +775,147 @@ fn parse_cop_list(value: &str) -> Vec<String> {
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
         .collect()
+}
+
+fn render_unrecognized_cops(config: &Config, names: &[String], source: &str) -> Vec<String> {
+    let mut known = registered_cop_names()
+        .into_iter()
+        .map(str::to_string)
+        .chain(config.get_unsupported_cops().into_iter().cloned())
+        .collect::<Vec<_>>();
+    let departments = known
+        .iter()
+        .filter_map(|name| {
+            name.rsplit_once('/')
+                .map(|(department, _)| department.to_string())
+        })
+        .collect::<Vec<_>>();
+    known.extend(departments.iter().cloned());
+    known.sort();
+    known.dedup();
+
+    names
+        .iter()
+        .map(|name| {
+            let mut message = format!("unrecognized cop or department {name} found in {source}");
+            let suggestions = similar_config_names(name, &known);
+            if !suggestions.is_empty() {
+                message.push_str(&format!("\nDid you mean `{}`?", suggestions.join("`, `")));
+            } else {
+                let nested = departments
+                    .iter()
+                    .filter(|department| department.starts_with(&format!("{name}/")))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                if !nested.is_empty() {
+                    message.push_str(&format!(
+                        "\n{name} is not a department. Use `{}`.",
+                        nested.join("`, `")
+                    ));
+                }
+            }
+            message
+        })
+        .collect()
+}
+
+fn similar_config_names(target: &str, candidates: &[String]) -> Vec<String> {
+    let target_lower = target.to_lowercase();
+    let jaro_threshold = if target_lower.chars().count() > 3 {
+        0.834
+    } else {
+        0.77
+    };
+    let mut candidates = candidates
+        .iter()
+        .filter_map(|candidate| {
+            let normalized = candidate.to_lowercase().replace('@', "");
+            let score = jaro_winkler_distance(&normalized, &target_lower);
+            (candidate != target && score >= jaro_threshold)
+                .then_some((score, normalized, candidate))
+        })
+        .collect::<Vec<_>>();
+    candidates.sort_by(|left, right| left.0.total_cmp(&right.0));
+    candidates.reverse();
+
+    let edit_threshold = target_lower.chars().count().div_ceil(4);
+    let mut corrections = candidates
+        .iter()
+        .filter(|(_, normalized, _)| {
+            ruby_fast_cop::helpers::variable_force::levenshtein(normalized, &target_lower)
+                <= edit_threshold
+        })
+        .map(|(_, _, candidate)| (*candidate).clone())
+        .collect::<Vec<_>>();
+    if corrections.is_empty()
+        && let Some((_, _, candidate)) = candidates.iter().find(|(_, normalized, _)| {
+            let shorter = normalized.chars().count().min(target_lower.chars().count());
+            ruby_fast_cop::helpers::variable_force::levenshtein(normalized, &target_lower) < shorter
+        })
+    {
+        corrections.push((*candidate).clone());
+    }
+    corrections
+}
+
+fn jaro_winkler_distance(left: &str, right: &str) -> f64 {
+    let mut left = left.chars().collect::<Vec<_>>();
+    let mut right = right.chars().collect::<Vec<_>>();
+    if left.len() > right.len() {
+        std::mem::swap(&mut left, &mut right);
+    }
+    if left.is_empty() || right.is_empty() {
+        return if left == right { 1.0 } else { 0.0 };
+    }
+
+    let range = right.len().saturating_div(2).saturating_sub(1);
+    let mut left_matches = vec![false; left.len()];
+    let mut right_matches = vec![false; right.len()];
+    let mut matches = 0usize;
+    for (index, character) in left.iter().enumerate() {
+        let start = index.saturating_sub(range);
+        let end = (index + range).min(right.len() - 1);
+        if let Some(match_index) =
+            (start..=end).find(|&other| !right_matches[other] && *character == right[other])
+        {
+            left_matches[index] = true;
+            right_matches[match_index] = true;
+            matches += 1;
+        }
+    }
+    if matches == 0 {
+        return 0.0;
+    }
+
+    let left_order = left
+        .iter()
+        .zip(&left_matches)
+        .filter_map(|(character, matched)| matched.then_some(character));
+    let right_order = right
+        .iter()
+        .zip(&right_matches)
+        .filter_map(|(character, matched)| matched.then_some(character));
+    let transpositions = left_order
+        .zip(right_order)
+        .filter(|(left, right)| left != right)
+        .count()
+        / 2;
+    let matches = matches as f64;
+    let jaro = (matches / left.len() as f64
+        + matches / right.len() as f64
+        + (matches - transpositions as f64) / matches)
+        / 3.0;
+    if jaro <= 0.7 {
+        return jaro;
+    }
+
+    let prefix = left
+        .iter()
+        .zip(&right)
+        .take(4)
+        .take_while(|(left, right)| left == right)
+        .count();
+    jaro + prefix as f64 * 0.1 * (1.0 - jaro)
 }
 
 fn expand_target_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -1113,6 +1280,7 @@ OPTIONS:
     -x, --fix-layout           Run only layout cops, with safe autocorrect
     --safe                     Run only cops marked Safe
     --ignore-disable-comments  Report manually disabled offenses
+    --ignore-unrecognized-cops Ignore unknown config cops/departments with warnings
     --enable-pending-cops      Run pending cops
     --disable-pending-cops     Do not run pending cops
     -a, --autocorrect          Autocorrect offenses (safe corrections only)

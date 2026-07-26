@@ -1013,12 +1013,13 @@ fn yaml_alias_merge_and_ruby_regexp_configure_cop_behavior() {
         ".rubocop.yml",
         r#"AllCops:
   DisabledByDefault: true
-shared: &shared
-  Enabled: true
+Naming/MethodName: &shared
+  Enabled: false
   AllowedPatterns:
     - !ruby/regexp /^badname$/i
 Naming/VariableName:
   <<: *shared
+  Enabled: true
 "#,
     );
     let source = temp.write("example.rb", "badName = 1\n");
@@ -1540,6 +1541,108 @@ fn enablement_validation_and_obsolete_cops_match_active_rubocop() {
         json(&warning_output)["files"][0]["offenses"][0]["cop_name"],
         "Naming/PredicatePrefix"
     );
+}
+
+#[test]
+fn unrecognized_config_names_are_strict_unless_explicitly_ignored() {
+    let temp = TempDir::new("unrecognized-config");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Mystery:\n  Enabled: true\n\
+         Style/RedundantRetun:\n  Enabled: true\n",
+    );
+    let source = temp.write("sample.rb", "value = 1\n");
+
+    let strict = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(strict.status.code(), Some(2));
+    let strict_stderr = String::from_utf8_lossy(&strict.stderr);
+    assert!(strict_stderr.contains("unrecognized cop or department Mystery"));
+    assert!(strict_stderr.contains("unrecognized cop or department Style/RedundantRetun"));
+    assert!(strict_stderr.contains("Did you mean `Style/RedundantReturn`"));
+
+    let ignored = run(&[
+        "--no-warnings",
+        "--ignore-unrecognized-cops",
+        "--format",
+        "json",
+        "--config",
+        config.to_str().unwrap(),
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(ignored.status.code(), Some(0));
+    assert_eq!(
+        json(&ignored)["files"][0]["offenses"]
+            .as_sequence()
+            .unwrap()
+            .len(),
+        0
+    );
+    let ignored_stderr = String::from_utf8_lossy(&ignored.stderr);
+    assert!(
+        ignored_stderr
+            .contains("The following cops or departments are not recognized and will be ignored:")
+    );
+    assert!(ignored_stderr.contains("unrecognized cop or department Mystery"));
+    assert!(!ignored_stderr.contains("not yet supported by ruby-fast-cop"));
+
+    let from_environment = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--format",
+            "json",
+            source.to_str().unwrap(),
+        ],
+        Some("--ignore-unrecognized-cops"),
+    );
+    assert_eq!(from_environment.status.code(), Some(0));
+}
+
+#[test]
+fn bare_config_cop_names_qualify_or_fail_as_rubocop_does() {
+    let temp = TempDir::new("bare-config-cops");
+    let source = temp.write("sample.rb", "def value\n  return 1\nend\n");
+
+    let unique = temp.write(
+        "unique.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         RedundantReturn:\n  Enabled: true\n",
+    );
+    let unique_output = run(&[
+        "--no-warnings",
+        "--format",
+        "json",
+        "--config",
+        unique.to_str().unwrap(),
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(unique_output.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&unique_output.stderr)
+            .contains("Warning: no department given for RedundantReturn")
+    );
+    assert_eq!(
+        json(&unique_output)["files"][0]["offenses"][0]["cop_name"],
+        "Style/RedundantReturn"
+    );
+
+    let ambiguous = temp.write("ambiguous.yml", "MultipleComparison:\n  Enabled: true\n");
+    let ambiguous_output = run(&[
+        "--no-warnings",
+        "--config",
+        ambiguous.to_str().unwrap(),
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(ambiguous_output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&ambiguous_output.stderr);
+    assert!(stderr.contains("Ambiguous cop name `MultipleComparison`"));
+    assert!(stderr.contains("Lint/MultipleComparison or Style/MultipleComparison"));
 }
 
 #[test]

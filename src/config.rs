@@ -1307,7 +1307,12 @@ impl Config {
             }
 
             let cop_config = Self::parse_cop_config(&value)?;
-            let name = canonical_cop_name(&name).to_string();
+            let name = qualify_config_cop_name(
+                canonical_cop_name(&name),
+                &config,
+                &extension_defaults,
+                source_path,
+            )?;
             config.cops.insert(name, cop_config);
         }
 
@@ -2224,6 +2229,38 @@ impl Config {
         self.unsupported_cops.iter().collect()
     }
 
+    /// Return configured cop/department names that neither the core registry nor
+    /// a loaded extension provides.
+    pub fn unrecognized_cop_names(&self) -> Vec<String> {
+        let mut known = crate::cops::registry::registered_names()
+            .into_iter()
+            .map(str::to_string)
+            .collect::<HashSet<_>>();
+        known.extend(self.unsupported_cops.iter().cloned());
+
+        let mut unrecognized = self
+            .cops
+            .keys()
+            .filter(|name| {
+                !known.contains(*name)
+                    && !known
+                        .iter()
+                        .any(|cop_name| cop_name.starts_with(&format!("{name}/")))
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        unrecognized.sort();
+        unrecognized
+    }
+
+    /// Remove config sections explicitly ignored by
+    /// `--ignore-unrecognized-cops`.
+    pub fn remove_cop_configs(&mut self, names: &[String]) {
+        for name in names {
+            self.cops.remove(name);
+        }
+    }
+
     /// Whether a setting came from project/inherited config instead of bundled defaults.
     pub fn is_cop_setting_configured(&self, cop_name: &str, setting: &str) -> bool {
         self.cops
@@ -2312,6 +2349,43 @@ pub(crate) fn canonical_cop_name(name: &str) -> &str {
         "Naming/PredicateName" | "Style/PredicateName" => "Naming/PredicatePrefix",
         _ => name,
     }
+}
+
+fn qualify_config_cop_name(
+    name: &str,
+    config: &Config,
+    extension_defaults: &Config,
+    source_path: Option<&Path>,
+) -> Result<String, ConfigError> {
+    if name.contains('/') {
+        return Ok(name.to_string());
+    }
+
+    let mut matches = crate::cops::registry::registered_names()
+        .into_iter()
+        .map(str::to_string)
+        .chain(config.unsupported_cops.iter().cloned())
+        .chain(extension_defaults.unsupported_cops.iter().cloned())
+        .filter(|candidate| candidate.rsplit('/').next() == Some(name))
+        .collect::<Vec<_>>();
+    matches.sort();
+    matches.dedup();
+    if matches.is_empty() {
+        return Ok(name.to_string());
+    }
+
+    let source = source_path
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "configuration".to_string());
+    eprintln!("{source}: Warning: no department given for {name}.");
+    if matches.len() == 1 {
+        return Ok(matches.pop().expect("one qualified cop name"));
+    }
+
+    Err(ConfigError::ValidationError(format!(
+        "Ambiguous cop name `{name}` used in {source} needs department qualifier. Did you mean {}?",
+        matches.join(" or ")
+    )))
 }
 
 #[derive(Debug)]
