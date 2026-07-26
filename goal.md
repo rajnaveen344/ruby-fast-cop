@@ -173,7 +173,7 @@ failed correction leaves original file unchanged
 - [x] Implement `--ignore-disable-comments`.
 - [x] Implement `--ignore-unrecognized-cops` with clear strict default.
 - [x] Make `--show-cops` output effective config and `--show-docs-url` work.
-- [ ] Generate/config-test core defaults from pinned RuboCop sources; eliminate hand-maintained drift.
+- [x] Generate/config-test core defaults from pinned RuboCop sources; eliminate hand-maintained drift.
 
 ## P1 — essential CLI drop-in surface
 
@@ -1099,6 +1099,23 @@ Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two t
 Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree/build removed after measurement.
 Known residual: generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
 Commit: Recorded by the enclosing strict-unrecognized-config commit.
+```
+
+### Pinned core-default generation
+
+```text
+Scope: Execution-order item 3; closes P0.5 generated core-default drift elimination.
+Behavior changed: Default enablement and safety tables now come from structural YAML parsing of the exact locked RuboCop 1.85.0 gem. The source config is SHA-256 guarded; regeneration and --check produce formatter-stable Rust. This corrected three silently omitted pending cops containing digits or previously unmatched name shapes: Lint/UselessRuby2Keywords, Style/ArrayIntersect, and Style/ArrayIntersectWithSingleElement. Baseline counts are now 394 enabled, 158 pending, and 54 disabled; safety tables contain 53 SafeAutoCorrect:false and 80 Safe:false cops.
+RuboCop reference/version: RuboCop 1.85.0 config/default.yml from scripts/parity_bundles/sidekiq.gemfile.lock, SHA-256 5db130815d99800b16b125dfc3b661faacf05a3b5d5c6fbbbe5ec776a79d9d7e.
+Tests added: One integration test proves exact category counts, strict sort/uniqueness, registration of every generated name, disabled/pending disjointness, and full 606-cop enabled-count coverage. scripts/regenerate_cop_defaults.sh --check proves committed output equals the pinned source.
+Fixture result: cargo test --all-targets passed: 99 unit, 12 AST CLI, 53 CLI integration, 1 generated-default integration, RuboCop-version compatibility, and the full imported tester corpus. Totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact under RuboCop 1.85.0: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte/mode exact across all 69 Ruby files.
+Review: cop-review found no changed cop implementation. Source comparison found the old text regex accepted only alphabetic cop names; exact gem resolution, digest verification, YAML alias handling, registry coverage, and formatter-stable drift checking replace that fragile extraction.
+Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two treated as warmups and RuboCop cache disabled. Current final-seven median 1.71s, parent 80c579f median 1.70s (~0.6% slower, within noise and below the 10% budget), RuboCop median 2.55s. Current remains only about 1.49x faster than RuboCop, far below the 50–100x gate.
+Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree and 353.5 MiB build output were removed after measurement.
+Known residual: P0.5 config loading is closed. The next execution-order correctness work is the malformed-input/encoding corpus matrix and remaining correction-safety gates; deterministic parallelism, caching, CI, warning cleanup, and the large performance gap remain open.
+Commit: Recorded by the enclosing pinned-default generation commit.
 ```
 
 ## RuboCop compatibility references

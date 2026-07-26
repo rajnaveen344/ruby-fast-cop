@@ -1,9 +1,10 @@
-//! Auto-generated default-enablement tables for RuboCop cops.
+//! Auto-generated default-enablement and safety tables for RuboCop cops.
 //!
 //! Source: RuboCop 1.85.0 `config/default.yml`.
-//! Cops not in either list are enabled by default.
+//! SHA-256: `5db130815d99800b16b125dfc3b661faacf05a3b5d5c6fbbbe5ec776a79d9d7e`.
+//! Cops without an explicit entry use RuboCop's enabled/safe defaults.
 //!
-//! Regenerate with `scripts/regenerate_cop_defaults.sh`.
+//! Regenerate or verify with `scripts/regenerate_cop_defaults.sh [--check]`.
 
 /// Cops marked `Enabled: false` in RuboCop's default.yml.
 pub const DISABLED_BY_DEFAULT: &[&str] = &[
@@ -125,6 +126,7 @@ pub const PENDING_BY_DEFAULT: &[&str] = &[
     "Lint/UselessNumericOperation",
     "Lint/UselessOr",
     "Lint/UselessRescue",
+    "Lint/UselessRuby2Keywords",
     "Metrics/CollectionLiteralLength",
     "Naming/BlockForwarding",
     "Naming/PredicateMethod",
@@ -132,6 +134,8 @@ pub const PENDING_BY_DEFAULT: &[&str] = &[
     "Security/IoMethods",
     "Style/AmbiguousEndlessMethodDefinition",
     "Style/ArgumentsForwarding",
+    "Style/ArrayIntersect",
+    "Style/ArrayIntersectWithSingleElement",
     "Style/BitwisePredicate",
     "Style/CollectionCompact",
     "Style/CollectionQuerying",
@@ -282,7 +286,7 @@ pub const UNSAFE_AUTOCORRECT: &[&str] = &[
 ];
 
 /// Cops marked `Safe: false` in RuboCop's default.yml.
-/// Their corrections run with `-A`, but not safe `-a`.
+/// `--safe` excludes them and their corrections require `-A`.
 pub const UNSAFE: &[&str] = &[
     "Lint/BinaryOperatorWithIdenticalOperands",
     "Lint/DisjunctiveAssignmentInConstructor",

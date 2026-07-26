@@ -52,7 +52,7 @@ ruby-fast-cop = Rust port of RuboCop. Target 50-100x faster (like Ruff:Python).
 
 **Agent config source of truth:** project agent docs and skills live in `AGENTS.md` and `.agents/`. Compatibility entrypoints may point here, but do not keep separate Claude skill copies.
 
-**State:** 606/606 cops (396/396 enabled-by-default; 156/156 pending-by-default; 54/54 disabled-by-default). 28,270 fixture/regression cases; 28,267 green + 3 upstream-pending skipped; 11,262 corrections validated.
+**State:** 606/606 cops (394/394 enabled-by-default; 158/158 pending-by-default; 54/54 disabled-by-default). 28,270 fixture/regression cases; 28,267 green + 3 upstream-pending skipped; 11,262 corrections validated.
 
 > **Architecture:** see [`ARCHITECTURE.md`](./ARCHITECTURE.md) for runtime shape, registration, autocorrect pipeline, testing pipeline. AGENTS.md = conventions; ARCHITECTURE.md = structure. Update ARCHITECTURE.md only when runtime/registration/autocorrect/testing shape changes.
 
@@ -67,6 +67,8 @@ Phase 0 closed (11,262 validated corrections, 28,267 fixtures green + 3 upstream
 **Cop enablement + obsoletion parity closed:** `NewCops`, default enablement switches, department/per-cop precedence, and active-bundle renamed/removed/split/extracted cop validation now match RuboCop.
 
 **Unknown-config validation parity closed:** strict-by-default cop/department validation, `--ignore-unrecognized-cops`, DidYouMean suggestions, and unique/ambiguous bare cop qualification now match RuboCop.
+
+**Pinned core-default generation closed:** RuboCop 1.85.0 enablement and safety tables are parsed from the locked gem's `config/default.yml`, guarded by its SHA-256, structurally tested against all 606 registered cops, and checked for committed drift with `scripts/regenerate_cop_defaults.sh --check`. Correct counts are 394 enabled, 158 pending, and 54 disabled.
 
 **Sidekiq corpus #1 parity re-established on the pinned production target:** checkout `a6782d60200d45eb4b98a99016f6fa2c399b293c`, RuboCop 1.85.0, `lib`: 2,632 (rubocop) vs 2,632 (fast-cop). Exact set diff: 2,632 matched, 0 rubocop-only false negatives, 0 fast-cop-only false positives. Keep `OUT_DIR=/tmp/ruby-fast-cop-sidekiq-parity scripts/corpus_parity.sh /tmp/ruby-fast-cop-corpora/sidekiq 3.2 lib scripts/parity_bundles/sidekiq.gemfile` as the acceptance gate.
 
@@ -118,6 +120,7 @@ Phase 0 closed (11,262 validated corrections, 28,267 fixtures green + 3 upstream
 
 **Phase 1 algorithmic insights to keep:**
 
+- **Core defaults must be structurally generated from the exact locked gem** (`scripts/regenerate_cop_defaults.rb`, `src/cop_defaults.rs`) — the old text regex accepted only alphabetic cop names, silently omitting `Lint/UselessRuby2Keywords`, `Style/ArrayIntersect`, and `Style/ArrayIntersectWithSingleElement` from RuboCop 1.85's pending set. Resolve the exact bundled version, verify `config/default.yml` by SHA-256, parse YAML aliases, and require formatter-stable `--check` output; version labels or hand-maintained counts are not drift proof.
 - **Correction iterations must replay the full file pipeline** (`src/lib.rs`) — calling `run_cops_full` and filtering afterward is not equivalent to lint: inline directives, Include/Exclude, mandatory syntax handling, and `Lint/RedundantCopDisableDirective` peer-cop reconstruction all affect which edits exist. Every configured correction pass must call `run_cops_for_file`; otherwise an earlier edit can make RedundantCopDisable delete a still-required directive. Reject only syntax errors introduced from an initially syntax-clean source, because imported low-level fixtures intentionally use context-invalid fragments.
 - **RuboCop correction state can outlive one parsed AST** (`src/lib.rs`, `src/cops/style/block_delimiters.rs`) — cops using `IgnoredNode` retain source ranges across correction iterations. Persist ranges only for cops that actually use that mixin, key global cop state by filename, and reproduce RuboCop traversal order before filtering nested nodes. A process-global unkeyed range list leaks one file's corrections into another. For nested chained blocks, an offending outer block suppresses receiver-block descendants even when that outer block is itself followed by another call; after correction makes the outer delimiter valid, receiver suppression must stop so a later production pass can expose the inner offense.
 - **CheckLineBreakable selection is ancestor- and dispatch-ordered** (`src/cops/layout/line_length.rs`) — RuboCop suppresses a candidate nested inside a same-line breakable ancestor or overlapping multiline ancestor, command calls omit their first argument, and semicolon callbacks can outrank a later AST candidate. Choosing merely the widest local node yields different multi-cop corrections even when the LineLength offense location matches.
