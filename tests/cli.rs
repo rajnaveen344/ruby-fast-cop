@@ -737,6 +737,83 @@ fn department_and_cop_path_scope_match_rubocop_shallow_merge() {
 }
 
 #[test]
+fn inherited_config_failures_are_fatal_while_unmatched_globs_are_empty() {
+    let temp = TempDir::new("inherited-config-errors");
+    let source = temp.write("example.rb", "value = 1\n");
+    let missing_file = temp.write("missing-file.yml", "inherit_from: absent.yml\n");
+    let unmatched_glob = temp.write(
+        "unmatched-glob.yml",
+        "inherit_from: absent-*.yml\nAllCops:\n  DisabledByDefault: true\n",
+    );
+    let missing_gem = temp.write(
+        "missing-gem.yml",
+        "inherit_gem:\n  ruby-fast-cop-definitely-missing: config/default.yml\n",
+    );
+    let rubocop_gem = temp.write(
+        "rubocop-gem.yml",
+        "inherit_gem:\n  rubocop: config/default.yml\n",
+    );
+    let missing_gem_file = temp.write(
+        "missing-gem-file.yml",
+        "inherit_gem:\n  rubocop-ast: config/ruby-fast-cop-missing.yml\n",
+    );
+
+    let run_config = |config: &Path| {
+        run_in(
+            &temp.path,
+            &[
+                "--no-warnings",
+                "--config",
+                config.to_str().unwrap(),
+                source.to_str().unwrap(),
+            ],
+            None,
+        )
+    };
+
+    let missing_file = run_config(&missing_file);
+    assert_eq!(missing_file.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&missing_file.stderr).contains("absent.yml"),
+        "{}",
+        String::from_utf8_lossy(&missing_file.stderr)
+    );
+
+    let unmatched_glob = run_config(&unmatched_glob);
+    assert_eq!(
+        unmatched_glob.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&unmatched_glob.stderr)
+    );
+
+    let missing_gem = run_config(&missing_gem);
+    assert_eq!(missing_gem.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&missing_gem.stderr).contains("Unable to find gem"),
+        "{}",
+        String::from_utf8_lossy(&missing_gem.stderr)
+    );
+
+    let rubocop_gem = run_config(&rubocop_gem);
+    assert_eq!(rubocop_gem.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&rubocop_gem.stderr)
+            .contains("can't inherit configuration from the rubocop gem"),
+        "{}",
+        String::from_utf8_lossy(&rubocop_gem.stderr)
+    );
+
+    let missing_gem_file = run_config(&missing_gem_file);
+    assert_eq!(missing_gem_file.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&missing_gem_file.stderr).contains("ruby-fast-cop-missing.yml"),
+        "{}",
+        String::from_utf8_lossy(&missing_gem_file.stderr)
+    );
+}
+
+#[test]
 fn explicit_globs_expand_deduplicate_and_use_rubocop_config_scope() {
     let temp = TempDir::new("explicit-globs");
     temp.write(

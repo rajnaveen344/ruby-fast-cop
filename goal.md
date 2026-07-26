@@ -939,7 +939,22 @@ Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte
 Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Benchmark delta: Explicit glob expansion occurs once before config resolution; each glob result list is sorted once and final de-duplication is linear. No end-to-end benchmark was required for this selection-only tranche.
 Known residual: Config-aware excluded-directory pruning and the broader config-option differential matrix remain open.
-Commit: Pending enclosing glob/path-scope commit.
+Commit: b3f14a6.
+```
+
+### Inherited config failure and remote-cache boundaries
+
+```text
+Scope: Execution-order item 3; P0.5 inherit_from/inherit_gem/remote failure compatibility and P0.3 config error integrity.
+Behavior changed: Config::load is now checked and never replaces a failed discovered config with defaults. A missing literal inherit_from, missing inherit_gem, missing gem config path, and forbidden inherit_gem: rubocop now fail; an unmatched inherit_from glob remains an empty inheritance set. inherit_gem preserves YAML mapping order. Expired remote caches now send If-Modified-Since, accept 304 without rewriting, atomically replace successful downloads, reuse stale bytes only for RuboCop's SocketError boundary, and reject HTTP errors or connection refusal even when stale bytes exist. Remote URL credentials are redacted from errors.
+RuboCop reference/version: RuboCop 1.85.0 ConfigLoader.read_file, ConfigLoaderResolver#base_configs/#resolve_inheritance_from_gems/#gem_config_path, and RemoteConfig#file/#request/#handle_response.
+Tests added: Public checked-load missing literal; CLI exit-2 cases for missing literal/gem/gem-file and rubocop self-inheritance; unmatched inherited glob success; conditional remote request/304; stale-cache HTTP 500 and connection-refusal rejection; credential redaction.
+Fixture result: `cargo test --all-targets` passed: 83 unit, 12 AST CLI, 37 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Fixture/correction totals remain 28,267 runnable + 3 upstream-pending and 11,262 validated corrections.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain byte-identical across all 69 Ruby files.
+Corpus FP/FN: Pinned Sidekiq rerun remains exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Benchmark delta: Fresh remote caches avoid network/process work for 24 hours; expired caches perform one conditional request and do not rewrite on 304. No lint hot-path change.
+Known residual: Successful multi-gem inheritance differential, remote cache-root parity, malformed YAML/tag/alias matrix, and broader config-option differential remain open.
+Commit: Pending enclosing inherited-config failure commit.
 ```
 
 ## RuboCop compatibility references

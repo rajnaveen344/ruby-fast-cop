@@ -171,7 +171,7 @@ struct RawConfig {
     inherit_mode: Option<InheritMode>,
     /// inherit_gem is RuboCop's way to inherit from gems
     /// Format: { "gem-name": ["config/default.yml"] } or { "gem-name": "config/default.yml" }
-    inherit_gem: Option<HashMap<String, GemConfigPaths>>,
+    inherit_gem: Option<serde_yaml::Mapping>,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
     require: Vec<String>,
     #[serde(default, deserialize_with = "deserialize_string_or_vec")]
@@ -436,16 +436,16 @@ impl Config {
     }
 
     /// Load configuration from .rubocop.yml in the given directory
-    pub fn load(dir: &Path) -> Self {
+    pub fn load(dir: &Path) -> Result<Self, ConfigError> {
         let config_path = dir.join(".rubocop.yml");
         if config_path.exists() {
-            Self::load_from_file(&config_path).unwrap_or_default()
+            Self::load_from_file(&config_path)
         } else {
             let mut config = Self::default();
             config.base_dir = dir.to_path_buf();
             config.all_cops.target_ruby_version =
                 detect_target_ruby_version(dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
-            config
+            Ok(config)
         }
     }
 
@@ -625,23 +625,34 @@ impl Config {
         // Process inherit_gem first (gems are loaded before files, per RuboCop behavior)
         if let Some(inherit_gems) = raw.inherit_gem {
             for (gem_name, config_paths) in inherit_gems {
+                let Some(gem_name) = gem_name.as_str() else {
+                    return Err(ConfigError::ParseError(
+                        "inherit_gem keys must be gem names".to_string(),
+                    ));
+                };
+                if gem_name == "rubocop" {
+                    return Err(ConfigError::GemError(
+                        "can't inherit configuration from the rubocop gem".to_string(),
+                    ));
+                }
+                let config_paths: GemConfigPaths = serde_yaml::from_value(config_paths)
+                    .map_err(|error| ConfigError::ParseError(error.to_string()))?;
                 let paths = match config_paths {
                     GemConfigPaths::Single(s) => vec![s],
                     GemConfigPaths::Multiple(v) => v,
                 };
 
-                if let Some(gem_dir) = config.resolve_gem_path(&gem_name) {
-                    config.collect_external_cops_from_gem_dir(&gem_dir);
-                    for config_path in paths {
-                        let full_path = gem_dir.join(&config_path);
-                        if full_path.exists() {
-                            let inherited =
-                                Self::load_from_file_without_bundled_default(&full_path)?;
-                            config.merge_child(&inherited, &inherit_mode);
-                        }
-                    }
+                let Some(gem_dir) = config.resolve_gem_path(gem_name) else {
+                    return Err(ConfigError::GemError(format!(
+                        "Unable to find gem {gem_name}; is the gem installed?"
+                    )));
+                };
+                config.collect_external_cops_from_gem_dir(&gem_dir);
+                for config_path in paths {
+                    let full_path = gem_dir.join(&config_path);
+                    let inherited = Self::load_from_file_without_bundled_default(&full_path)?;
+                    config.merge_child(&inherited, &inherit_mode);
                 }
-                // If gem not found, skip silently (common for optional deps)
             }
         }
 
@@ -731,10 +742,6 @@ impl Config {
         }
 
         for full_path in self.expand_inherit_from(inherit_path) {
-            if !full_path.exists() {
-                continue;
-            }
-
             let mut inherited = Self::load_from_file_without_bundled_default(&full_path)?;
             inherited.rewrite_includes_for_inherited_file(&full_path, &self.base_dir);
             self.merge_child(&inherited, inherit_mode);
@@ -1554,12 +1561,8 @@ fn download_remote_config(url: &str) -> Result<PathBuf, ConfigError> {
         return Ok(cache_path);
     }
 
-    let result = download_remote_config_to(url, &cache_path);
-    match result {
-        Ok(()) => Ok(cache_path),
-        Err(err) if cache_path.exists() => Ok(cache_path),
-        Err(err) => Err(err),
-    }
+    download_remote_config_to(url, &cache_path)?;
+    Ok(cache_path)
 }
 
 fn remote_cache_valid(path: &Path) -> bool {
@@ -1575,25 +1578,29 @@ fn remote_cache_valid(path: &Path) -> bool {
 }
 
 fn download_remote_config_to(url: &str, cache_path: &Path) -> Result<(), ConfigError> {
-    let script = r#"
+    let script = r##"
 require 'fileutils'
 require 'net/http'
+require 'time'
 require 'uri'
 
-def fetch_config(uri, limit)
+def fetch_config(uri, cache_path, limit)
   raise ArgumentError, 'HTTP redirect too deep' if limit <= 0
 
   http = Net::HTTP.new(uri.hostname, uri.port)
   http.use_ssl = uri.is_a?(URI::HTTPS)
   request = Net::HTTP::Get.new(uri.request_uri)
   request.basic_auth(uri.user, uri.password) if uri.user
+  request['If-Modified-Since'] = File.mtime(cache_path).httpdate if File.exist?(cache_path)
 
   response = http.request(request)
   case response
   when Net::HTTPSuccess
     response.body
+  when Net::HTTPNotModified
+    nil
   when Net::HTTPRedirection
-    fetch_config(URI.join(uri.to_s, response['location']), limit - 1)
+    fetch_config(URI.join(uri.to_s, response['location']), cache_path, limit - 1)
   else
     response.error!
   end
@@ -1601,9 +1608,21 @@ end
 
 uri = URI.parse(ARGV.fetch(0))
 path = ARGV.fetch(1)
-FileUtils.mkdir_p(File.dirname(path))
-File.binwrite(path, fetch_config(uri, 10))
-"#;
+temporary = nil
+begin
+  body = fetch_config(uri, path, 10)
+  if body
+    FileUtils.mkdir_p(File.dirname(path))
+    temporary = "#{path}.#{$$}.tmp"
+    File.binwrite(temporary, body)
+    File.rename(temporary, path)
+  end
+rescue SocketError => e
+  raise unless File.exist?(path)
+ensure
+  FileUtils.rm_f(temporary) if temporary
+end
+"##;
 
     let output = std::process::Command::new("ruby")
         .arg("-e")
@@ -1611,14 +1630,49 @@ File.binwrite(path, fetch_config(uri, 10))
         .arg(url)
         .arg(cache_path)
         .output()
-        .map_err(|e| ConfigError::RemoteError(url.to_string(), e.to_string()))?;
+        .map_err(|e| ConfigError::RemoteError(redact_remote_url(url), e.to_string()))?;
 
     if output.status.success() {
         return Ok(());
     }
 
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    Err(ConfigError::RemoteError(url.to_string(), stderr))
+    Err(ConfigError::RemoteError(
+        redact_remote_url(url),
+        redact_remote_message(url, &stderr),
+    ))
+}
+
+fn redact_remote_url(url: &str) -> String {
+    let Some((userinfo, authority_start)) = remote_userinfo(url) else {
+        return url.to_string();
+    };
+    format!(
+        "{}{}",
+        &url[..authority_start],
+        &url[authority_start + userinfo.len() + 1..]
+    )
+}
+
+fn redact_remote_message(url: &str, message: &str) -> String {
+    let Some((userinfo, _)) = remote_userinfo(url) else {
+        return message.to_string();
+    };
+    message.replace(userinfo, "[REDACTED]")
+}
+
+fn remote_userinfo(url: &str) -> Option<(&str, usize)> {
+    let Some(scheme_end) = url.find("://") else {
+        return None;
+    };
+    let authority_start = scheme_end + 3;
+    let authority_end = url[authority_start..]
+        .find(['/', '?', '#'])
+        .map(|offset| authority_start + offset)
+        .unwrap_or(url.len());
+    let authority = &url[authority_start..authority_end];
+    let at = authority.rfind('@')?;
+    Some((&authority[..at], authority_start))
 }
 
 fn remote_cache_path(url: &str) -> PathBuf {
@@ -2006,6 +2060,7 @@ pub enum ConfigError {
     IoError(PathBuf, String),
     ParseError(String),
     ErbError(PathBuf, String),
+    GemError(String),
     RemoteError(String, String),
 }
 
@@ -2025,6 +2080,7 @@ impl std::fmt::Display for ConfigError {
                     path, err
                 )
             }
+            ConfigError::GemError(err) => write!(f, "{err}"),
             ConfigError::RemoteError(url, err) => {
                 write!(f, "Failed to download remote config {}: {}", url, err)
             }
@@ -2180,7 +2236,7 @@ end
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         assert_eq!(config.all_cops.target_ruby_version, Some(3.3));
 
         let _ = fs::remove_dir_all(&temp_dir);
@@ -2214,7 +2270,7 @@ end
             "ruby_fast_cop_configless_scope_{}",
             std::process::id()
         ));
-        let config = Config::load(&project);
+        let config = Config::load(&project).unwrap();
         let source = project.join("lib/example.rb");
 
         assert!(!config.is_excluded(&source));
@@ -2587,7 +2643,7 @@ Layout/LineLength:
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
 
         // Child's HashSyntax should override parent
         let hash_syntax = config.cops.get("Style/HashSyntax").unwrap();
@@ -2630,7 +2686,7 @@ Metrics/BlockLength:
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         let block_length = config.cops.get("Metrics/BlockLength").unwrap();
         assert_eq!(block_length.exclude, vec!["test/**/*"]);
 
@@ -2669,7 +2725,7 @@ Metrics/BlockLength:
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         let block_length = config.cops.get("Metrics/BlockLength").unwrap();
         assert_eq!(block_length.exclude, vec!["spec/**/*", "test/**/*"]);
 
@@ -2708,7 +2764,7 @@ Layout/LineLength:
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         let patterns = config
             .get_cop_config("Layout/LineLength")
             .unwrap()
@@ -2775,7 +2831,7 @@ Metrics/BlockLength:
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
 
         // Should have inherited from file
         let line_length = config.cops.get("Layout/LineLength").unwrap();
@@ -2819,7 +2875,7 @@ inherit_from: config/*.yml
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         let line_length = config.cops.get("Layout/LineLength").unwrap();
         assert_eq!(line_length.max, Some(100));
 
@@ -2854,7 +2910,7 @@ inherit_from: sub/.rubocop_base.yml
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         assert_eq!(config.all_cops.include, vec!["sub/custom/**/*.rb"]);
         assert!(config.should_inspect_file(&temp_dir.join("sub/custom/file.rb")));
         assert!(!config.should_inspect_file(&temp_dir.join("custom/file.rb")));
@@ -2993,7 +3049,7 @@ server.start
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         assert!(!config.is_cop_enabled("Style/StringLiterals"));
         let line_length = config.cops.get("Layout/LineLength").unwrap();
         assert_eq!(line_length.max, Some(90));
@@ -3001,6 +3057,82 @@ server.start
         let _ = server.kill();
         let _ = server.wait();
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_remote_cache_fallback_matches_rubocop_failure_boundary() {
+        use std::fs;
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::thread;
+
+        fn server(response: &'static str) -> (String, thread::JoinHandle<String>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let handle = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0_u8; 4096];
+                let size = stream.read(&mut request).unwrap();
+                stream.write_all(response.as_bytes()).unwrap();
+                String::from_utf8_lossy(&request[..size]).into_owned()
+            });
+            (format!("http://{address}/config.yml"), handle)
+        }
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_remote_failure_{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        let cache = temp_dir.join("cached.yml");
+        fs::write(&cache, "Layout/LineLength:\n  Max: 90\n").unwrap();
+
+        let (not_modified_url, not_modified_server) =
+            server("HTTP/1.1 304 Not Modified\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        download_remote_config_to(&not_modified_url, &cache).unwrap();
+        let request = not_modified_server.join().unwrap();
+        assert!(request.contains("If-Modified-Since:"));
+        assert_eq!(
+            fs::read_to_string(&cache).unwrap(),
+            "Layout/LineLength:\n  Max: 90\n"
+        );
+
+        let (http_error_url, http_error_server) = server(
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        let error = download_remote_config_to(&http_error_url, &cache)
+            .unwrap_err()
+            .to_string();
+        http_error_server.join().unwrap();
+        assert!(error.contains("500"), "{error}");
+        assert_eq!(
+            fs::read_to_string(&cache).unwrap(),
+            "Layout/LineLength:\n  Max: 90\n"
+        );
+
+        let unavailable = TcpListener::bind("127.0.0.1:0").unwrap();
+        let unavailable_url = format!("http://{}/config.yml", unavailable.local_addr().unwrap());
+        drop(unavailable);
+        let error = download_remote_config_to(&unavailable_url, &cache)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Connection refused"), "{error}");
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_remote_errors_redact_basic_auth_credentials() {
+        let url = "https://user:secret@example.com/config.yml";
+        assert_eq!(
+            redact_remote_url(url),
+            "https://example.com/config.yml".to_string()
+        );
+        assert_eq!(
+            redact_remote_message(url, "failed for user:secret@example.com"),
+            "failed for [REDACTED]@example.com".to_string()
+        );
     }
 
     #[derive(Default, serde::Deserialize, Debug, PartialEq)]
@@ -3097,7 +3229,7 @@ Naming/PredicateName:
     }
 
     #[test]
-    fn test_inherit_from_nonexistent_file_is_skipped() {
+    fn test_inherit_from_nonexistent_literal_is_an_error() {
         use std::fs;
         let temp_dir = std::env::temp_dir().join("rubocop_test_missing_file");
         let _ = fs::remove_dir_all(&temp_dir);
@@ -3115,12 +3247,8 @@ Metrics/BlockLength:
         )
         .unwrap();
 
-        // Should not panic, just skip the missing file
-        let config = Config::load(&temp_dir);
-
-        // Should have local config
-        let block_length = config.cops.get("Metrics/BlockLength").unwrap();
-        assert_eq!(block_length.max, Some(30));
+        let error = Config::load(&temp_dir).unwrap_err().to_string();
+        assert!(error.contains("nonexistent.yml"), "{error}");
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
@@ -3149,7 +3277,7 @@ Layout/LineLength:
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         let line_length = config.cops.get("Layout/LineLength").unwrap();
         assert_eq!(line_length.max, Some(42));
 
@@ -3185,7 +3313,7 @@ Layout/LineLength:
         )
         .unwrap();
 
-        let config = Config::load(&temp_dir);
+        let config = Config::load(&temp_dir).unwrap();
         let line_length = config.cops.get("Layout/LineLength").unwrap();
         assert_eq!(line_length.max, Some(42));
 
