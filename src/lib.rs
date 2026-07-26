@@ -20,6 +20,7 @@ mod correction_metadata;
 pub mod corrector;
 pub mod helpers;
 pub mod offense;
+mod source_file;
 
 pub use config::Config;
 pub use correction::{
@@ -54,6 +55,8 @@ pub enum Error {
     },
     #[error("Autocorrection introduced invalid Ruby syntax in {filename}: {message}")]
     IntroducedSyntaxError { filename: String, message: String },
+    #[error("Corrected source cannot be represented in its original {encoding} encoding")]
+    SourceEncoding { encoding: String },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -70,15 +73,24 @@ pub fn check_source_with_cops(
     filename: &str,
     cops: &[Box<dyn cops::Cop>],
 ) -> Vec<Offense> {
-    let result = parse(source.as_bytes());
+    let parser_source = source_file::parser_source(source);
+    let result = parse(parser_source.as_bytes());
     cops::run_cops(cops, &result, source, filename)
 }
 
 /// Check a file for offenses using default cops
 pub fn check_file(path: &Path) -> Result<Vec<Offense>> {
-    let source = std::fs::read_to_string(path)?;
+    let source_file = source_file::SourceFile::read(path)?;
     let filename = path.to_string_lossy();
-    Ok(check_source(&source, &filename))
+    if let Some(message) = source_file.syntax_error.as_ref() {
+        return Ok(vec![cops::lint::source_encoding_offense(
+            &filename,
+            message.clone(),
+        )]);
+    }
+    let mut offenses = check_source(&source_file.text, &filename);
+    source_file.map_offense_offsets(&mut offenses);
+    Ok(offenses)
 }
 
 /// Check a file for offenses using configuration
@@ -98,21 +110,30 @@ pub fn check_file_with_config_and_cops(
         return Ok(vec![]);
     }
 
-    let source = std::fs::read_to_string(path)?;
+    let source_file = source_file::SourceFile::read(path)?;
     let filename = path.to_string_lossy();
+    if let Some(message) = source_file.syntax_error.as_ref() {
+        return Ok(vec![cops::lint::source_encoding_offense(
+            &filename,
+            message.clone(),
+        )]);
+    }
+    let source = &source_file.text;
 
-    let result = parse(source.as_bytes());
+    let parser_source = source_file::parser_source(source);
+    let result = parse(parser_source.as_bytes());
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
-    let offenses = run_cops_for_file(
+    let mut offenses = run_cops_for_file(
         config,
         cops,
         &result,
-        &source,
+        source,
         &filename,
         target_ruby_version,
         Some(path),
         Some(path),
     );
+    source_file.map_offense_offsets(&mut offenses);
 
     Ok(offenses)
 }
@@ -234,10 +255,22 @@ pub fn check_and_correct_file_with_cops_report(
         });
     }
 
-    let source = std::fs::read_to_string(path)?;
+    let source_file = source_file::SourceFile::read(path)?;
     let filename = path.to_string_lossy();
+    if let Some(message) = source_file.syntax_error.as_ref() {
+        let offense = cops::lint::source_encoding_offense(&filename, message.clone());
+        return Ok(FileCorrectionReport {
+            reported_offenses: vec![ReportedOffense {
+                offense: offense.clone(),
+                corrected: false,
+            }],
+            remaining_offenses: vec![offense],
+            total_applied: 0,
+        });
+    }
+    let source = &source_file.text;
     let mut run = check_and_correct_source_with_cops_report_internal(
-        &source,
+        source,
         &filename,
         path,
         cops,
@@ -253,12 +286,9 @@ pub fn check_and_correct_file_with_cops_report(
             .any(|offense| offense.cop_name == "Lint/ScriptPermission")
         && (mode == AutocorrectMode::All || config.is_safe_autocorrect("Lint/ScriptPermission"));
 
-    if run.corrected_source != source {
-        atomic_write_corrected_file(
-            path,
-            run.corrected_source.as_bytes(),
-            correct_script_permission,
-        )?;
+    if run.corrected_source != *source {
+        let corrected_bytes = source_file.encode(&run.corrected_source)?;
+        atomic_write_corrected_file(path, &corrected_bytes, correct_script_permission)?;
     } else if correct_script_permission {
         add_execute_permission(path)?;
     }
@@ -269,6 +299,10 @@ pub fn check_and_correct_file_with_cops_report(
         run.remaining_offenses
             .retain(|offense| offense.cop_name != "Lint/ScriptPermission");
     }
+    for reported in &mut run.reported_offenses {
+        source_file.map_offense_offsets(std::slice::from_mut(&mut reported.offense));
+    }
+    source_file.map_offense_offsets(&mut run.remaining_offenses);
 
     Ok(FileCorrectionReport {
         reported_offenses: run.reported_offenses,
@@ -316,7 +350,8 @@ fn check_and_correct_source_with_cops_report_internal(
     file_path: Option<&Path>,
 ) -> Result<SourceCorrectionReport> {
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
-    let initial_result = parse(source.as_bytes());
+    let initial_parser_source = source_file::parser_source(source);
+    let initial_result = parse(initial_parser_source.as_bytes());
 
     if mode == AutocorrectMode::None {
         let mut initial_offenses = run_cops_for_file(
@@ -572,7 +607,8 @@ pub fn check_and_correct_source_full(
 ) -> (String, Vec<Offense>, usize) {
     check_and_correct_source_full_checked(source, filename, cops, target_ruby_version, file_path)
         .unwrap_or_else(|_| {
-            let result = parse(source.as_bytes());
+            let parser_source = source_file::parser_source(source);
+            let result = parse(parser_source.as_bytes());
             let offenses = cops::run_cops_full(
                 cops,
                 &result,
@@ -652,7 +688,8 @@ fn check_and_correct_source_full_filtered_detailed(
 
     for _ in 0..MAX_CORRECTION_ITERATIONS {
         let raw_offenses = {
-            let result = parse(current_source.as_bytes());
+            let parser_source = source_file::parser_source(&current_source);
+            let result = parse(parser_source.as_bytes());
             match config {
                 Some(config) => run_cops_for_file(
                     config,
@@ -725,9 +762,14 @@ fn check_and_correct_source_full_filtered_detailed(
             }
         }
 
-        let current_syntax_valid = parse(current_source.as_bytes()).errors().next().is_none();
+        let current_parser_source = source_file::parser_source(&current_source);
+        let current_syntax_valid = parse(current_parser_source.as_bytes())
+            .errors()
+            .next()
+            .is_none();
         let syntax_error = {
-            let corrected_parse = parse(cr.output.as_bytes());
+            let corrected_parser_source = source_file::parser_source(&cr.output);
+            let corrected_parse = parse(corrected_parser_source.as_bytes());
             corrected_parse
                 .errors()
                 .next()
@@ -758,7 +800,8 @@ fn check_and_correct_source_full_filtered_detailed(
     }
 
     let offenses = {
-        let result = parse(current_source.as_bytes());
+        let parser_source = source_file::parser_source(&current_source);
+        let result = parse(parser_source.as_bytes());
         let raw = match config {
             Some(config) => run_cops_for_file(
                 config,
@@ -1277,7 +1320,8 @@ fn directive_name_matches(name: &str, cop_name: &str, canonicalize_renames: bool
 
 fn scan_rubocop_directives(source: &str) -> Vec<RubocopDirective> {
     let mut directives = Vec::new();
-    let parsed = ruby_prism::parse(source.as_bytes());
+    let parser_source = source_file::parser_source(source);
+    let parsed = ruby_prism::parse(parser_source.as_bytes());
     for comment_node in parsed.comments() {
         let loc = comment_node.location();
         let start = loc.start_offset();
@@ -1441,7 +1485,8 @@ pub fn check_source_with_cop_config_version_and_path(
     let cop = build_single_cop(cop_name, config);
     match cop {
         Some(c) => {
-            let result = parse(source.as_bytes());
+            let parser_source = source_file::parser_source(source);
+            let result = parse(parser_source.as_bytes());
             cops::run_cops_full(
                 &[c],
                 &result,
@@ -1480,7 +1525,8 @@ pub fn check_source_with_peers(
     if config.is_excluded_for_cop(Path::new(filename), cop_name) {
         return vec![];
     }
-    let result = parse(source.as_bytes());
+    let parser_source = source_file::parser_source(source);
+    let result = parse(parser_source.as_bytes());
 
     // Fixture tests mirror RuboCop's spec semantics: `offenses_to_check` is
     // fully specified by the spec (via `let(:offenses)` / `FakeLocation`). We do

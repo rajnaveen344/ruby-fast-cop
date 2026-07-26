@@ -97,7 +97,7 @@ Original goal baseline, updated as gates close:
 - [x] Make GitLab exact: 0 supported-cop FP, 0 FN, exact locations/messages.
 - [x] Add Discourse exact supported-cop parity.
 - [x] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll, Mastodon, Sinatra, GitLab, Thor, and Liquid provide independent coverage across those shapes.
-- [ ] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
+- [x] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
 - [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
 - [ ] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
 
@@ -118,7 +118,7 @@ panic/crash count: 0
 - [x] Match RuboCop behavior for corrected offenses and exit status.
 - [x] Match conflict ordering, overlapping edits, incompatible cops, multi-pass convergence, and cycle handling.
 - [x] Verify repeated correction is idempotent.
-- [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior.
+- [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior. Permissions, CRLF, UTF-8 BOM, final-newline state, symlinks, atomic replacement, ASCII-8BIT, and Windows-31J are covered; uncommon Ruby-only legacy codecs and non-UTF-8 stdin remain open.
 - [x] Never partially write a file after parse/check/correction failure.
 - [ ] Add crash recovery tests and property/fuzz tests around edit application.
 - [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), Forem (1,247), GitLab (11,393), Mastodon (1,387), Thor (36), and Liquid (64) are byte/mode exact in both modes; all-fixture multi-cop differential remains open.
@@ -1116,6 +1116,23 @@ Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two t
 Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree and 353.5 MiB build output were removed after measurement.
 Known residual: P0.5 config loading is closed. The next execution-order correctness work is the malformed-input/encoding corpus matrix and remaining correction-safety gates; deterministic parallelism, caching, CI, warning cleanup, and the large performance gap remain open.
 Commit: Recorded by the enclosing pinned-default generation commit.
+```
+
+### Malformed input and source-shape matrix
+
+```text
+Scope: Execution-order items 1-2; closes the remaining P0.1 malformed/source-shape corpus matrix and advances P0.2 byte-preserving correction.
+Behavior changed: File ingestion reads bytes before the string-based cop boundary. Invalid UTF-8 and unknown magic encodings are fatal zero-width Lint/Syntax offenses with exit 1, not exit-2 I/O failures; autocorrect leaves those bytes untouched. UTF-8/BOM remains direct. ASCII/ASCII-8BIT, Windows-31J/Shift_JIS, and encoding_rs legacy labels decode for cops, parse through an equal-byte-length UTF-8 magic-comment shadow, map formatter byte ranges back to original source positions, and re-encode before atomic replacement. Parser encoding recognition now follows Parser::Source::Buffer exactly for BOM precedence, column-zero first/second line, shebang, and Emacs suffixes.
+RuboCop reference/version: Live RuboCop 1.85.0 JSON differentials; rubocop-ast 1.50.0 ProcessedSource.from_file; parser 3.3.12 Parser::Source::Buffer encoding recognition/re-encoding.
+Tests added: Two source-codec unit tests cover standard, Emacs, shebang, suffix, Vim non-parser, BOM, invalid, and unknown forms. Two CLI integrations cover exact invalid/unknown diagnostics and locations; ASCII-8BIT and Windows-31J offense byte lengths plus correction round trips; BOM, CRLF, missing final newline, tabs, heredoc, embedded document, and 2 MiB generated-file correction bytes. Existing syntax golden matrix and atomic permission/symlink test complete the required source-shape set.
+Fixture result: cargo test --all-targets passed: 101 unit, 12 AST CLI, 55 CLI integration, generated-default and RuboCop-version compatibility tests, and the full imported tester corpus. Totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact under RuboCop 1.85.0: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain byte/mode exact across all 69 Ruby files.
+Review: cop-review found no changed cop algorithm. Comparison with RuboCop AST/Parser source caught and fixed over-broad magic detection: BOM overrides comments, the comment must start at column zero, only coding/encoding controls parser bytes, and -unix/-dos/-mac suffixes are stripped. The Rust boundary is longer because Ruby delegates codec discovery/transcoding/character positions to Encoding and Parser::Source::Buffer; responsibilities remain isolated in one module.
+Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two treated as warmups and RuboCop cache disabled. Current final-seven median 1.70s, parent 54b3e33 median 1.70s (no measured regression), RuboCop median 2.47s. Current remains only about 1.45x faster than RuboCop, far below the 50–100x gate.
+Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree and 353.5 MiB build output were removed after measurement.
+Known residual: The broad P0.2 encoding-preservation checkbox remains open for uncommon Ruby-only ASCII-compatible codecs and non-UTF-8 stdin. P0.1 CI/parity-script hardening, correction property/fuzz coverage, parallelism, caching, warnings, and the large performance gap also remain open.
+Commit: Recorded by the enclosing source-boundary commit.
 ```
 
 ## RuboCop compatibility references

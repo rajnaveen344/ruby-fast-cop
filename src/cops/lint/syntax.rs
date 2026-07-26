@@ -31,6 +31,23 @@ impl Cop for Syntax {
     }
 }
 
+pub(crate) fn source_encoding_offense(filename: &str, message: String) -> Offense {
+    Offense::new(
+        "Lint/Syntax",
+        message,
+        Severity::Fatal,
+        Location {
+            line: 1,
+            column: 0,
+            last_line: 1,
+            last_column: 0,
+            start_byte: 0,
+            end_byte: 0,
+        },
+        filename,
+    )
+}
+
 /// Convert Prism parser diagnostics into RuboCop's mandatory `Lint/Syntax`
 /// offenses. Parser failures are reported even when `--only` does not select
 /// `Lint/Syntax`, and no regular cops run against Prism's recovery AST.

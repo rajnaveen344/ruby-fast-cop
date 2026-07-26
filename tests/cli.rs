@@ -27,6 +27,12 @@ impl TempDir {
         fs::write(&path, contents).unwrap();
         path
     }
+
+    fn write_bytes(&self, name: &str, contents: &[u8]) -> PathBuf {
+        let path = self.path.join(name);
+        fs::write(&path, contents).unwrap();
+        path
+    }
 }
 
 impl Drop for TempDir {
@@ -1786,13 +1792,17 @@ fn cli_failures_exit_two() {
     let invalid_source = temp.path.join("invalid-utf8.rb");
     fs::write(&invalid_source, [0xff, 0xfe, 0xfd]).unwrap();
     let original = fs::read(&invalid_source).unwrap();
-    let unreadable = run(&[
+    let invalid_encoding = run(&[
         "--config",
         valid_config.to_str().unwrap(),
         "-A",
         invalid_source.to_str().unwrap(),
     ]);
-    assert_eq!(unreadable.status.code(), Some(2));
+    assert_eq!(invalid_encoding.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&invalid_encoding.stdout)
+            .contains("Invalid byte sequence in utf-8.")
+    );
     assert_eq!(fs::read(&invalid_source).unwrap(), original);
 
     let duplicate_stdin_path = run_stdin(&["--stdin", "virtual.rb", "other.rb"], "");
@@ -2884,6 +2894,159 @@ fn autocorrect_atomically_preserves_symlink_permissions_and_line_endings() {
             .to_string_lossy()
             .contains(".tmp")
     }));
+}
+
+#[test]
+fn non_utf8_source_boundaries_match_rubocop_and_preserve_encoding() {
+    let temp = TempDir::new("non-utf8-source");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  NewCops: enable\n  TargetRubyVersion: 3.2\n",
+    );
+
+    let invalid = temp.write_bytes("invalid.rb", b"value = \"\xff\"\n");
+    let output = run_json(&config, "Lint/Syntax", None, &[&invalid]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let report = json(&output);
+    assert_eq!(report["summary"]["target_file_count"], 1);
+    assert_eq!(report["summary"]["inspected_file_count"], 1);
+    assert_eq!(report["files"][0]["offenses"][0]["severity"], "fatal");
+    assert_eq!(
+        report["files"][0]["offenses"][0]["message"],
+        "Invalid byte sequence in utf-8."
+    );
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["line"], 1);
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["column"], 1);
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["length"], 0);
+
+    let unknown = temp.write_bytes("unknown.rb", b"# encoding: definitely-nope\nvalue = 1\n");
+    let output = run_json(&config, "Lint/Syntax", None, &[&unknown]);
+    assert_eq!(output.status.code(), Some(1));
+    let report = json(&output);
+    assert_eq!(
+        report["files"][0]["offenses"][0]["message"],
+        "Unknown encoding name - definitely-nope."
+    );
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["column"], 1);
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["length"], 0);
+
+    let binary = temp.write_bytes("binary.rb", b"# encoding: ASCII-8BIT\nvalue = \"\xff\"\n");
+    let output = run_json(&config, "Style/StringLiterals", None, &[&binary]);
+    assert_eq!(output.status.code(), Some(1));
+    let report = json(&output);
+    assert_eq!(
+        report["files"][0]["offenses"][0]["cop_name"],
+        "Style/StringLiterals"
+    );
+    assert_eq!(
+        report["files"][0]["offenses"][0]["location"]["start_line"],
+        2
+    );
+    assert_eq!(
+        report["files"][0]["offenses"][0]["location"]["start_column"],
+        9
+    );
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["length"], 3);
+
+    let output = run_json(&config, "Style/StringLiterals", Some("-a"), &[&binary]);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        fs::read(&binary).unwrap(),
+        b"# encoding: ASCII-8BIT\nvalue = '\xff'\n"
+    );
+
+    let windows_31j = temp.write_bytes(
+        "windows-31j.rb",
+        b"# encoding: Windows-31J\nvalue = \"\x82\xa0\"\n",
+    );
+    let output = run_json(&config, "Style/StringLiterals", Some("-a"), &[&windows_31j]);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report = json(&output);
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["length"], 4);
+    assert_eq!(
+        fs::read(&windows_31j).unwrap(),
+        b"# encoding: Windows-31J\nvalue = '\x82\xa0'\n"
+    );
+}
+
+#[test]
+fn source_shape_matrix_preserves_exact_bytes_through_correction() {
+    let temp = TempDir::new("source-shape-matrix");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  NewCops: enable\n  TargetRubyVersion: 3.2\n",
+    );
+    let cases: &[(&str, &[u8], &[u8], u64)] = &[
+        (
+            "bom.rb",
+            b"\xef\xbb\xbfdef value\n  return 1\nend\n",
+            b"\xef\xbb\xbfdef value\n  1\nend\n",
+            2,
+        ),
+        (
+            "crlf.rb",
+            b"def value\r\n  return 1\r\nend\r\n",
+            b"def value\r\n  1\r\nend\r\n",
+            2,
+        ),
+        (
+            "no-final-newline.rb",
+            b"def value\n  return 1\nend",
+            b"def value\n  1\nend",
+            2,
+        ),
+        (
+            "tabs.rb",
+            b"def value\n\treturn 1\nend\n",
+            b"def value\n\t1\nend\n",
+            2,
+        ),
+        (
+            "heredoc.rb",
+            b"def value\n  return <<~TEXT\n    hello\n  TEXT\nend\n",
+            b"def value\n  <<~TEXT\n    hello\n  TEXT\nend\n",
+            2,
+        ),
+        (
+            "embedded-doc.rb",
+            b"=begin\nnotes\n=end\ndef value\n  return 1\nend\n",
+            b"=begin\nnotes\n=end\ndef value\n  1\nend\n",
+            5,
+        ),
+    ];
+
+    for (name, before, after, line) in cases {
+        let source = temp.write_bytes(name, before);
+        let output = run_json(&config, "Style/RedundantReturn", Some("-a"), &[&source]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report = json(&output);
+        assert_eq!(
+            report["files"][0]["offenses"][0]["location"]["start_line"],
+            *line
+        );
+        assert_eq!(fs::read(&source).unwrap(), *after, "{name}");
+    }
+
+    let mut large = vec![b'#'];
+    large.extend(std::iter::repeat_n(b'x', 2 * 1024 * 1024));
+    large.extend_from_slice(b"\ndef value\n  return 1\nend\n");
+    let large_path = temp.write_bytes("generated.rb", &large);
+    let output = run_json(&config, "Style/RedundantReturn", Some("-a"), &[&large_path]);
+    assert_eq!(output.status.code(), Some(0));
+    let corrected = fs::read(&large_path).unwrap();
+    assert_eq!(corrected.len(), large.len() - "return ".len());
+    assert!(corrected.ends_with(b"\ndef value\n  1\nend\n"));
 }
 
 #[cfg(unix)]
