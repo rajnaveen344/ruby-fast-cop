@@ -6,11 +6,13 @@
 //! - Per-cop configuration (Enabled, Exclude, custom options)
 //! - Global AllCops configuration
 
-use globset::Glob;
+use globset::{Glob, GlobMatcher};
 use serde::{Deserialize, Deserializer};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 const DEFAULT_ALL_COPS_INCLUDE: &[&str] = &[
@@ -100,6 +102,34 @@ pub struct Config {
     /// Keep the resolved order because `inherit_mode` affects only mappings
     /// visited after it.
     top_level_order: Vec<String>,
+    /// Compiled path patterns are immutable and expensive to rebuild for each
+    /// reported offense. Config clones share this invocation-local cache.
+    pattern_cache: Arc<Mutex<HashMap<String, Option<Arc<CompiledPattern>>>>>,
+}
+
+#[derive(Debug)]
+struct CompiledPattern {
+    matcher: GlobMatcher,
+    root_matcher: Option<GlobMatcher>,
+    normalized_matcher: Option<GlobMatcher>,
+}
+
+fn compile_pattern(pattern: &str) -> Option<Arc<CompiledPattern>> {
+    let matcher = Glob::new(pattern).ok()?.compile_matcher();
+    let root_matcher = pattern
+        .strip_prefix("**/")
+        .and_then(|pattern| Glob::new(pattern).ok())
+        .map(|glob| glob.compile_matcher());
+    let normalized = pattern.trim_start_matches("./");
+    let normalized_matcher = (normalized != pattern)
+        .then(|| Glob::new(normalized).ok())
+        .flatten()
+        .map(|glob| glob.compile_matcher());
+    Some(Arc::new(CompiledPattern {
+        matcher,
+        root_matcher,
+        normalized_matcher,
+    }))
 }
 
 /// AllCops configuration
@@ -393,7 +423,8 @@ fn parse_rubocop_yaml(
     content: &str,
     source_path: Option<&Path>,
 ) -> Result<serde_yaml::Value, ConfigError> {
-    let mut value = match parse_yaml_documents(content) {
+    let psych_compatible = quote_psych_string_scalars(content);
+    let mut value = match parse_yaml_documents(&psych_compatible) {
         Ok(value) => value,
         Err(error) if error.to_string().contains("duplicate entry") => {
             parse_duplicate_yaml_with_ruby(content, source_path)?
@@ -415,6 +446,173 @@ fn parse_rubocop_yaml(
         )));
     }
     Ok(value)
+}
+
+/// Psych uses YAML 1.2 boolean semantics, while serde_yaml treats YAML 1.1
+/// `on`, `off`, `yes`, and `no` as booleans. Quote only standalone plain
+/// scalar tokens before serde parsing; quoted/comment/block-scalar text stays
+/// byte-for-byte untouched.
+fn quote_psych_string_scalars(content: &str) -> Cow<'_, str> {
+    let mut output = String::with_capacity(content.len());
+    let mut changed = false;
+    let mut block_indent = None;
+
+    for line in content.split_inclusive('\n') {
+        let body = line.strip_suffix('\n').unwrap_or(line);
+        let indent = body.bytes().take_while(|byte| *byte == b' ').count();
+        if let Some(parent_indent) = block_indent {
+            if body.trim().is_empty() || indent > parent_indent {
+                output.push_str(line);
+                continue;
+            }
+            block_indent = None;
+        }
+
+        let (quoted, line_changed) = quote_psych_scalars_on_line(body);
+        changed |= line_changed;
+        output.push_str(&quoted);
+        if line.ends_with('\n') {
+            output.push('\n');
+        }
+        if yaml_block_scalar_header(body) {
+            block_indent = Some(indent);
+        }
+    }
+
+    if changed {
+        Cow::Owned(output)
+    } else {
+        Cow::Borrowed(content)
+    }
+}
+
+/// Serialize YAML without allowing serde_yaml's YAML 1.1 boolean vocabulary
+/// to change strings that Psych preserves.
+pub fn to_psych_yaml(value: &serde_yaml::Value) -> Result<String, serde_yaml::Error> {
+    serde_yaml::to_string(value).map(|yaml| quote_psych_string_scalars(&yaml).into_owned())
+}
+
+fn quote_psych_scalars_on_line(line: &str) -> (Cow<'_, str>, bool) {
+    let bytes = line.as_bytes();
+    let mut output = String::with_capacity(line.len());
+    let mut cursor = 0;
+    let mut index = 0;
+    let mut single_quoted = false;
+    let mut double_quoted = false;
+
+    while index < bytes.len() {
+        match bytes[index] {
+            b'#' if !single_quoted && !double_quoted && is_yaml_comment_start(bytes, index) => {
+                break;
+            }
+            b'\'' if !double_quoted => {
+                if single_quoted && bytes.get(index + 1) == Some(&b'\'') {
+                    index += 2;
+                    continue;
+                }
+                single_quoted = !single_quoted;
+                index += 1;
+            }
+            b'"' if !single_quoted => {
+                let escaped = bytes[..index]
+                    .iter()
+                    .rev()
+                    .take_while(|byte| **byte == b'\\')
+                    .count()
+                    % 2
+                    == 1;
+                if !escaped {
+                    double_quoted = !double_quoted;
+                }
+                index += 1;
+            }
+            byte if !single_quoted && !double_quoted && byte.is_ascii_alphabetic() => {
+                let start = index;
+                index += 1;
+                while bytes.get(index).is_some_and(u8::is_ascii_alphabetic) {
+                    index += 1;
+                }
+                let token = &line[start..index];
+                if is_yaml_11_string_token(token)
+                    && standalone_plain_yaml_scalar(bytes, start, index)
+                {
+                    output.push_str(&line[cursor..start]);
+                    output.push('\'');
+                    output.push_str(token);
+                    output.push('\'');
+                    cursor = index;
+                }
+            }
+            _ => index += 1,
+        }
+    }
+
+    if cursor == 0 {
+        (Cow::Borrowed(line), false)
+    } else {
+        output.push_str(&line[cursor..]);
+        (Cow::Owned(output), true)
+    }
+}
+
+fn is_yaml_comment_start(bytes: &[u8], index: usize) -> bool {
+    index == 0 || bytes[index - 1].is_ascii_whitespace()
+}
+
+fn is_yaml_11_string_token(token: &str) -> bool {
+    token.eq_ignore_ascii_case("on")
+        || token.eq_ignore_ascii_case("off")
+        || token.eq_ignore_ascii_case("yes")
+        || token.eq_ignore_ascii_case("no")
+}
+
+fn standalone_plain_yaml_scalar(bytes: &[u8], start: usize, end: usize) -> bool {
+    let previous = bytes[..start]
+        .iter()
+        .rposition(|byte| !byte.is_ascii_whitespace());
+    let starts_scalar = match previous.map(|index| (index, bytes[index])) {
+        None => true,
+        Some((_, b'[' | b'{' | b',')) => true,
+        Some((index, b':' | b'-')) => start > index + 1,
+        _ => false,
+    };
+    if !starts_scalar {
+        return false;
+    }
+
+    match bytes[end..]
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace())
+        .map(|offset| bytes[end + offset])
+    {
+        None | Some(b'#' | b',' | b']' | b'}' | b':') => true,
+        _ => false,
+    }
+}
+
+fn yaml_block_scalar_header(line: &str) -> bool {
+    let mut single_quoted = false;
+    let mut double_quoted = false;
+    let mut comment_start = line.len();
+    for (index, byte) in line.bytes().enumerate() {
+        match byte {
+            b'#' if !single_quoted
+                && !double_quoted
+                && is_yaml_comment_start(line.as_bytes(), index) =>
+            {
+                comment_start = index;
+                break;
+            }
+            b'\'' if !double_quoted => single_quoted = !single_quoted,
+            b'"' if !single_quoted => double_quoted = !double_quoted,
+            _ => {}
+        }
+    }
+    let scalar = line[..comment_start].trim_end();
+    let Some(token) = scalar.split_ascii_whitespace().next_back() else {
+        return false;
+    };
+    token.starts_with('|') || token.starts_with('>')
 }
 
 fn parse_rubocop_raw_config(
@@ -776,10 +974,11 @@ impl Config {
         if config_path.exists() {
             Self::load_from_file(&config_path)
         } else {
-            let mut config = Self::default();
+            let mut config = Self::load_bundled_default_config(dir).unwrap_or_default();
             config.base_dir = dir.to_path_buf();
-            config.all_cops.target_ruby_version =
-                detect_target_ruby_version(dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
+            config.all_cops.target_ruby_version = detect_target_ruby_version(dir)
+                .or(config.all_cops.target_ruby_version)
+                .or(Some(DEFAULT_TARGET_RUBY_VERSION));
             Ok(config)
         }
     }
@@ -1732,6 +1931,66 @@ impl Config {
         self.cops.get(canonical_cop_name(cop_name))
     }
 
+    /// Return the effective public configuration RuboCop exposes for a cop.
+    ///
+    /// `CopConfig::raw` retains every registered option, while `Enabled` is
+    /// resolved through per-cop, department, and AllCops defaults.
+    pub fn effective_cop_config(&self, cop_name: &str) -> Option<serde_yaml::Mapping> {
+        let cop_name = canonical_cop_name(cop_name);
+        let cop = self.cops.get(cop_name)?;
+        let mut entries: Vec<_> = cop.raw.iter().collect();
+        entries.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+
+        let mut mapping = serde_yaml::Mapping::new();
+        for (key, value) in entries {
+            let value = if key == "Enabled" {
+                self.displayed_cop_enabled(cop_name, cop)
+            } else if key == "Exclude" {
+                display_excludes(value, &self.base_dir)
+            } else {
+                value.clone()
+            };
+            mapping.insert(serde_yaml::Value::String(key.clone()), value);
+        }
+        if !mapping.contains_key("Enabled") {
+            mapping.insert(
+                serde_yaml::Value::String("Enabled".to_string()),
+                self.displayed_cop_enabled(cop_name, cop),
+            );
+        }
+        Some(mapping)
+    }
+
+    fn displayed_cop_enabled(&self, cop_name: &str, cop: &CopConfig) -> serde_yaml::Value {
+        // RuboCop's syntax cop is mandatory and stays enabled even when the
+        // project disables every cop by default.
+        if cop_name == "Lint/Syntax" {
+            return serde_yaml::Value::Bool(true);
+        }
+        if self.all_cops.disabled_by_default == Some(true)
+            || self.all_cops.enabled_by_default == Some(true)
+        {
+            return serde_yaml::Value::Bool(self.is_cop_enabled(cop_name));
+        }
+        if cop.raw.get("Enabled").and_then(serde_yaml::Value::as_bool) == Some(true) {
+            return serde_yaml::Value::Bool(true);
+        }
+        if let Some(department) = cop_name.split('/').next()
+            && self
+                .cops
+                .get(department)
+                .and_then(|config| config.raw.get("Enabled"))
+                .and_then(serde_yaml::Value::as_bool)
+                == Some(false)
+        {
+            return serde_yaml::Value::Bool(false);
+        }
+        cop.raw
+            .get("Enabled")
+            .cloned()
+            .unwrap_or(serde_yaml::Value::Bool(true))
+    }
+
     /// Deserialize a cop's raw YAML config into a typed struct.
     ///
     /// If the cop has no entry in `.rubocop.yml`, or deserialization fails,
@@ -1753,9 +2012,12 @@ impl Config {
         let Some(cc) = self.get_cop_config(cop_name) else {
             return T::default();
         };
-        serde_yaml::to_value(&cc.raw)
-            .and_then(serde_yaml::from_value)
-            .unwrap_or_default()
+        let mapping = cc
+            .raw
+            .iter()
+            .map(|(key, value)| (serde_yaml::Value::String(key.clone()), value.clone()))
+            .collect();
+        serde_yaml::from_value(serde_yaml::Value::Mapping(mapping)).unwrap_or_default()
     }
 
     /// Get AllCops/Include patterns
@@ -1806,40 +2068,50 @@ impl Config {
     }
 
     fn matches_pattern(&self, file_path: &str, pattern: &str) -> bool {
-        // Build glob matcher - globset supports brace expansion {a,b}, **, ?, [abc], etc.
-        let glob = match Glob::new(pattern) {
-            Ok(g) => g,
-            Err(_) => return false,
+        let compiled = {
+            let mut cache = self
+                .pattern_cache
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(compiled) = cache.get(pattern) {
+                compiled.clone()
+            } else {
+                let compiled = compile_pattern(pattern);
+                cache.insert(pattern.to_string(), compiled.clone());
+                compiled
+            }
         };
-        let matcher = glob.compile_matcher();
+        let Some(compiled) = compiled else {
+            return false;
+        };
 
         // Try direct match first
-        if matcher.is_match(file_path) {
+        if compiled.matcher.is_match(file_path) {
             return true;
         }
         // globset treats the slash after a leading `**` as mandatory, while
         // Ruby File.fnmatch lets `**/` consume zero directories.
-        if let Some(root_pattern) = pattern.strip_prefix("**/")
-            && Glob::new(root_pattern).is_ok_and(|glob| glob.compile_matcher().is_match(file_path))
+        if compiled
+            .root_matcher
+            .as_ref()
+            .is_some_and(|matcher| matcher.is_match(file_path))
         {
             return true;
         }
 
         // Strip leading "./" from path
         let normalized_path = file_path.trim_start_matches("./");
-        if matcher.is_match(normalized_path) {
+        if compiled.matcher.is_match(normalized_path) {
             return true;
         }
 
         // Try pattern without leading "./" if it has one
-        let normalized_pattern = pattern.trim_start_matches("./");
-        if normalized_pattern != pattern {
-            if let Ok(norm_glob) = Glob::new(normalized_pattern) {
-                let norm_matcher = norm_glob.compile_matcher();
-                if norm_matcher.is_match(file_path) || norm_matcher.is_match(normalized_path) {
-                    return true;
-                }
-            }
+        if compiled
+            .normalized_matcher
+            .as_ref()
+            .is_some_and(|matcher| matcher.is_match(file_path) || matcher.is_match(normalized_path))
+        {
+            return true;
         }
 
         false
@@ -2577,6 +2849,28 @@ fn set_raw_vec(
                 .collect(),
         ),
     );
+}
+
+fn display_excludes(value: &serde_yaml::Value, base_dir: &Path) -> serde_yaml::Value {
+    fn absolute(value: &serde_yaml::Value, base_dir: &Path) -> serde_yaml::Value {
+        let Some(path) = value.as_str() else {
+            return value.clone();
+        };
+        if Path::new(path).is_absolute() || path.starts_with('^') || path.starts_with("(?") {
+            return value.clone();
+        }
+        serde_yaml::Value::String(base_dir.join(path).to_string_lossy().into_owned())
+    }
+
+    match value {
+        serde_yaml::Value::Sequence(values) => serde_yaml::Value::Sequence(
+            values
+                .iter()
+                .map(|value| absolute(value, base_dir))
+                .collect(),
+        ),
+        value => absolute(value, base_dir),
+    }
 }
 
 fn detect_target_ruby_version(base_dir: &Path) -> Option<f64> {
@@ -4333,6 +4627,50 @@ Layout/LineLength:
         .unwrap_err()
         .to_string();
         assert!(error.contains("Failed to parse config"), "{error}");
+    }
+
+    #[test]
+    fn test_yaml_uses_psych_boolean_scalar_semantics() {
+        let yaml = r#"
+Naming/MethodParameterName:
+  AllowedNames:
+    - on
+    - off
+    - yes
+    - no
+    - true
+    - false
+  Nested:
+    on: yes
+  Flow: [on, off, {yes: no}, http://example.test/#on]
+  Quoted: ["on", 'off']
+  FragmentThenScalar: [http://example.test/#fragment, on]
+  Comment: on # off stays comment text
+  Description: |
+    on
+    off
+"#;
+        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+        let raw = &config.cops["Naming/MethodParameterName"].raw;
+        assert_eq!(
+            raw["AllowedNames"],
+            serde_yaml::from_str::<serde_yaml::Value>("['on', 'off', 'yes', 'no', true, false]")
+                .unwrap()
+        );
+        assert_eq!(raw["Nested"]["on"].as_str(), Some("yes"));
+        assert_eq!(raw["Flow"][0].as_str(), Some("on"));
+        assert_eq!(raw["Flow"][1].as_str(), Some("off"));
+        assert_eq!(raw["Flow"][2]["yes"].as_str(), Some("no"));
+        assert_eq!(raw["Flow"][3].as_str(), Some("http://example.test/#on"));
+        assert_eq!(raw["Quoted"][0].as_str(), Some("on"));
+        assert_eq!(raw["Quoted"][1].as_str(), Some("off"));
+        assert_eq!(
+            raw["FragmentThenScalar"][0].as_str(),
+            Some("http://example.test/#fragment")
+        );
+        assert_eq!(raw["FragmentThenScalar"][1].as_str(), Some("on"));
+        assert_eq!(raw["Comment"].as_str(), Some("on"));
+        assert_eq!(raw["Description"].as_str(), Some("on\noff\n"));
     }
 
     #[test]

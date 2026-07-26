@@ -159,7 +159,7 @@ failed correction leaves original file unchanged
 
 ### P0.5 Config loading and precedence
 
-- [ ] Differential-test bundled defaults, user config, department config, and per-cop config across every registered option.
+- [x] Differential-test bundled defaults, user config, department config, and per-cop config across every registered option.
 - [x] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots.
 - [x] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
 - [x] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
@@ -172,7 +172,7 @@ failed correction leaves original file unchanged
 - [ ] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
 - [ ] Implement `--ignore-disable-comments`.
 - [ ] Implement `--ignore-unrecognized-cops` with clear strict default.
-- [ ] Make `--show-cops` output effective config and `--show-docs-url` work.
+- [x] Make `--show-cops` output effective config and `--show-docs-url` work.
 - [ ] Generate/config-test core defaults from pinned RuboCop sources; eliminate hand-maintained drift.
 
 ## P1 — essential CLI drop-in surface
@@ -1000,6 +1000,22 @@ Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte
 Benchmark delta: Seven release runs after two warmups on pinned Sidekiq lib with JSON output: final current median 1.854s (1.836–1.876s); the same-turn interleaved parent 53072ed sample was 1.767s (1.761–1.775s), and RuboCop was 2.499s (2.471–2.518s). The conservative ~4.9% parent delta remains below the 10% regression budget, but fast-cop is only 1.35x faster than RuboCop. This remains far below the 50–100x goal and is not production-performance evidence.
 Known residual: The broader every-option config differential matrix and large measured performance gap remain open.
 Commit: This enclosing inheritance-mode commit.
+```
+
+### Every-option effective config and inspection CLI
+
+```text
+Scope: Execution-order item 3; closes the P0.5 every-registered-option differential and --show-cops/--show-docs-url gate.
+Behavior changed: Configless runs load RuboCop's bundled config/default.yml instead of exposing only hand-written factory defaults. Effective per-cop config resolves AllCops, department, explicit cop, pending, DisabledByDefault/EnabledByDefault, mandatory Lint/Syntax, and absolute Exclude display semantics. --show-cops supports exact and RuboCop-style wildcard selectors; --show-docs-url emits the RuboCop base or exact cop URLs. Plain on/off/yes/no YAML scalars now retain Psych string semantics through parse and display without changing actual booleans, quoted text, comments, flow URLs, or block scalars. Compiled Include/Exclude matchers are cached per invocation so canonical bundled defaults do not regress lint performance.
+RuboCop reference/version: Installed RuboCop 1.88.2 effective --show-cops output over the 606 supported cops, plus live --show-docs-url behavior; pinned Sidekiq bundle retains RuboCop 1.85.0 production behavior.
+Tests added: Config scalar regression covers block/flow/quoted/comment/URL forms. Three CLI integrations cover bundled+local effective settings, mandatory Lint/Syntax under DisabledByDefault, wildcard selection, base/exact/unknown docs URLs, and help output. scripts/config_differential.sh semantically normalizes Regexp/Symbol values, restricts comparison to the 606 supported cops, records provenance, and fails on every missing/different option.
+Fixture result: cargo test --all-targets passed: 94 unit, 12 AST CLI, 44 CLI integration, RuboCop-version compatibility, and the imported tester. Final tester totals: 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, 11,262 corrections validated.
+Config differential: Bundled defaults, inherited department/per-cop fixture, and pinned Sidekiq real bundle each compare all 606 supported cops with 0 missing from either tool and 0 cops with any different option.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain byte/mode exact across all 69 Ruby files.
+Benchmark delta: Initial canonical-default integration exposed a 2.013s current median versus 1.772s parent (+13.6%). Caching compiled path patterns removed the regression: seven final-source current runs after two warmups median 1.740s (1.724–1.747s), versus same-turn parent 31cc9c0 median 1.772s (1.749–1.798s) and RuboCop median 2.565s (2.545–2.616s). Current is ~1.8% faster than parent in this sample but only 1.47x faster than RuboCop; 50–100x and reproducible benchmark gates remain open.
+Known residual: TargetRubyVersion matrix, NewCops/renamed/department/directive matrix, ignore-disable/unrecognized flags, generated core-default drift elimination, and large measured performance gap remain open.
+Commit: Recorded by the enclosing effective-config commit.
 ```
 
 ## RuboCop compatibility references

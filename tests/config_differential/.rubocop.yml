@@ -1,0 +1,24 @@
+inherit_from: base.yml
+
+inherit_mode:
+  merge:
+    - Exclude
+    - AllowedPatterns
+
+AllCops:
+  DisabledByDefault: true
+  Exclude:
+    - tmp/local-generated.rb
+
+Layout:
+  Enabled: false
+
+Layout/LineLength:
+  Enabled: true
+  Max: 91
+  AllowedPatterns:
+    - local$
+
+Style/StringLiterals:
+  Enabled: false
+  EnforcedStyle: single_quotes

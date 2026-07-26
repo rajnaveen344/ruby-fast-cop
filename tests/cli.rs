@@ -80,6 +80,120 @@ fn help_output_matches_snapshot() {
 }
 
 #[test]
+fn show_cops_reports_effective_bundled_and_local_config() {
+    let temp = TempDir::new("show-cops-effective-config");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Layout/LineLength:\n  Enabled: true\n  Max: 91\n  AllowedPatterns:\n    - custom$\n",
+    );
+
+    let output = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--show-cops",
+            "Layout/LineLength",
+            "--config",
+            config.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(output.status.code(), Some(0));
+    assert!(output.stderr.is_empty());
+    let shown: serde_yaml::Value = serde_yaml::from_slice(&output.stdout).unwrap();
+    let line_length = &shown["Layout/LineLength"];
+    assert_eq!(line_length["Enabled"], true);
+    assert_eq!(line_length["Max"], 91);
+    assert_eq!(line_length["AllowedPatterns"][0], "custom$");
+    assert!(
+        line_length["Description"].as_str().is_some(),
+        "bundled defaults must remain visible beside local overrides"
+    );
+
+    let syntax = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--show-cops",
+            "Lint/Syntax",
+            "--config",
+            config.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(syntax.status.code(), Some(0));
+    let shown: serde_yaml::Value = serde_yaml::from_slice(&syntax.stdout).unwrap();
+    assert_eq!(
+        shown["Lint/Syntax"]["Enabled"], true,
+        "mandatory syntax cop must survive DisabledByDefault"
+    );
+
+    let home = temp.path.join("home");
+    let xdg = temp.path.join("xdg");
+    fs::create_dir_all(&home).unwrap();
+    fs::create_dir_all(&xdg).unwrap();
+    let configless = TempDir::new("show-cops-configless-defaults");
+    let output = run_in_with_config_homes(
+        &configless.path,
+        &["--no-warnings", "--show-cops=Layout/LineLength"],
+        &home,
+        &xdg,
+    );
+    assert_eq!(output.status.code(), Some(0));
+    let shown: serde_yaml::Value = serde_yaml::from_slice(&output.stdout).unwrap();
+    assert_eq!(shown["Layout/LineLength"]["Max"], 120);
+    assert_eq!(shown["Layout/LineLength"]["Enabled"], true);
+}
+
+#[test]
+fn show_cops_supports_rubocop_wildcards() {
+    let temp = TempDir::new("show-cops-wildcard");
+    let output = run_in(&temp.path, &["--no-warnings", "--show-cops=Layout/*"], None);
+    assert_eq!(output.status.code(), Some(0));
+    let shown: serde_yaml::Value = serde_yaml::from_slice(&output.stdout).unwrap();
+    let mapping = shown.as_mapping().unwrap();
+    assert!(mapping.contains_key("Layout/LineLength"));
+    assert!(
+        mapping
+            .keys()
+            .all(|key| { key.as_str().is_some_and(|name| name.starts_with("Layout/")) })
+    );
+}
+
+#[test]
+fn show_docs_url_matches_rubocop_contract() {
+    let temp = TempDir::new("show-docs-url");
+
+    let base = run_in(&temp.path, &["--show-docs-url"], None);
+    assert_eq!(base.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(base.stdout).unwrap(),
+        "https://docs.rubocop.org/rubocop\n\n"
+    );
+
+    let selected = run_in(
+        &temp.path,
+        &[
+            "--show-docs-url",
+            "Style/StringLiterals,Does/NotExist,Layout/LineLength",
+        ],
+        None,
+    );
+    assert_eq!(selected.status.code(), Some(0));
+    assert!(selected.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8(selected.stdout).unwrap(),
+        "https://docs.rubocop.org/rubocop/cops_style.html#stylestringliterals\n\
+         https://docs.rubocop.org/rubocop/cops_layout.html#layoutlinelength\n\n"
+    );
+
+    let wildcard = run_in(&temp.path, &["--show-docs-url=Layout/*"], None);
+    assert_eq!(wildcard.status.code(), Some(0));
+    assert!(wildcard.stdout.is_empty());
+}
+
+#[test]
 fn parser_supports_attached_values_and_option_termination() {
     let temp = TempDir::new("parser-contract");
     let config = temp.write(

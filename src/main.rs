@@ -5,7 +5,7 @@ use ruby_fast_cop::{
     check_and_correct_file_with_cops_report, check_and_correct_source_with_cops_report,
     check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
 };
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -291,6 +291,10 @@ fn main() {
     let mut ignore_parent_exclusion = false;
     let mut force_exclusion = false;
     let mut only_recognized_file_types = false;
+    let mut show_cops: Option<Vec<String>> = None;
+    let mut show_cops_accepts_value = false;
+    let mut show_docs_url: Option<Vec<String>> = None;
+    let mut show_docs_url_accepts_value = false;
 
     let parser_args = args.into_iter().skip(1).map(std::ffi::OsString::from);
     let mut parser = lexopt::Parser::from_args(parser_args);
@@ -301,6 +305,12 @@ fn main() {
         let Some(argument) = argument else {
             break;
         };
+        if show_cops_accepts_value && !matches!(&argument, Value(_)) {
+            show_cops_accepts_value = false;
+        }
+        if show_docs_url_accepts_value && !matches!(&argument, Value(_)) {
+            show_docs_url_accepts_value = false;
+        }
         match argument {
             Short('l') | Long("lint") => {
                 only.get_or_insert_with(Vec::new).push("Lint".to_string());
@@ -400,6 +410,26 @@ fn main() {
                 }
                 return;
             }
+            Long("show-cops") => {
+                let value = parser.optional_value();
+                show_cops = Some(
+                    value
+                        .as_ref()
+                        .map(|value| parse_cop_list(&value.to_string_lossy()))
+                        .unwrap_or_default(),
+                );
+                show_cops_accepts_value = value.is_none();
+            }
+            Long("show-docs-url") => {
+                let value = parser.optional_value();
+                show_docs_url = Some(
+                    value
+                        .as_ref()
+                        .map(|value| parse_cop_list(&value.to_string_lossy()))
+                        .unwrap_or_default(),
+                );
+                show_docs_url_accepts_value = value.is_none();
+            }
             Short('h') | Long("help") => {
                 print_help();
                 return;
@@ -409,7 +439,15 @@ fn main() {
                 return;
             }
             Value(path) => {
-                paths.push(PathBuf::from(path));
+                if show_cops_accepts_value {
+                    show_cops = Some(parse_cop_list(&path.to_string_lossy()));
+                    show_cops_accepts_value = false;
+                } else if show_docs_url_accepts_value {
+                    show_docs_url = Some(parse_cop_list(&path.to_string_lossy()));
+                    show_docs_url_accepts_value = false;
+                } else {
+                    paths.push(PathBuf::from(path));
+                }
             }
             Short(short) => {
                 cli_error(format!("Unknown option: -{short}"));
@@ -457,6 +495,17 @@ fn main() {
         safe_only,
         show_warnings,
     );
+    if let Some(cops) = show_docs_url {
+        print!("{}", render_docs_urls(&cops));
+        return;
+    }
+    if let Some(selectors) = show_cops {
+        let context = context_cache
+            .get(Path::new("."))
+            .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
+        print!("{}", render_show_cops(&context.config, &selectors));
+        return;
+    }
     let mut stats = RunStats::default();
     let mut had_errors = false;
 
@@ -948,8 +997,101 @@ fn xdg_config_home(cwd: &Path) -> Option<PathBuf> {
     }
 }
 
+fn render_show_cops(config: &Config, selectors: &[String]) -> String {
+    let show_all = selectors.is_empty();
+    let mut departments: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for name in registered_cop_names() {
+        if !show_all
+            && !selectors
+                .iter()
+                .any(|selector| show_cop_matches(selector, name))
+        {
+            continue;
+        }
+        let department = name.split('/').next().unwrap_or(name);
+        departments.entry(department).or_default().push(name);
+    }
+
+    let mut output = String::new();
+    if show_all {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        output.push_str(&format!(
+            "# Available cops ({}) + config for {}: \n",
+            registered_cop_names().len(),
+            cwd.display()
+        ));
+    }
+    for (department, mut names) in departments {
+        names.sort_unstable();
+        if show_all {
+            output.push_str(&format!("# Department '{department}' ({}):\n", names.len()));
+        }
+        for name in names {
+            output.push_str(name);
+            output.push_str(":\n");
+            if let Some(mapping) = config.effective_cop_config(name) {
+                let yaml =
+                    ruby_fast_cop::config::to_psych_yaml(&serde_yaml::Value::Mapping(mapping))
+                        .expect("effective cop config is YAML-serializable");
+                for line in yaml.lines().filter(|line| *line != "---") {
+                    output.push_str("  ");
+                    output.push_str(line);
+                    output.push('\n');
+                }
+            }
+            output.push('\n');
+        }
+    }
+    output
+}
+
+fn show_cop_matches(selector: &str, cop_name: &str) -> bool {
+    if !selector.contains('*') {
+        return selector == cop_name;
+    }
+    glob::Pattern::new(selector).is_ok_and(|pattern| {
+        pattern.matches_with(
+            cop_name,
+            glob::MatchOptions {
+                case_sensitive: true,
+                require_literal_separator: true,
+                require_literal_leading_dot: false,
+            },
+        )
+    })
+}
+
+fn render_docs_urls(cops: &[String]) -> String {
+    const BASE_URL: &str = "https://docs.rubocop.org/rubocop";
+    if cops.is_empty() {
+        return format!("{BASE_URL}\n\n");
+    }
+
+    let registered: HashSet<_> = registered_cop_names().iter().copied().collect();
+    let mut output = String::new();
+    for cop in cops {
+        if !registered.contains(cop.as_str()) {
+            continue;
+        }
+        let Some((department, _)) = cop.split_once('/') else {
+            continue;
+        };
+        let department = department.to_ascii_lowercase();
+        let anchor = cop
+            .chars()
+            .filter(|character| *character != '/')
+            .flat_map(char::to_lowercase)
+            .collect::<String>();
+        output.push_str(&format!("{BASE_URL}/cops_{department}.html#{anchor}\n"));
+    }
+    if !output.is_empty() {
+        output.push('\n');
+    }
+    output
+}
+
 fn print_help() {
-    println!(
+    print!(
         r#"ruby-fast-cop - A fast Ruby linter written in Rust
 
 USAGE:
@@ -979,6 +1121,8 @@ OPTIONS:
     --only <COPS>              Run only comma-separated cops/departments
     --except <COPS>            Exclude comma-separated cops/departments
     --list-cops                Print implemented cop names and exit
+    --show-cops [COPS]         Show effective config for selected cops or all cops
+    --show-docs-url [COPS]     Display documentation URLs for selected cops
     --no-warnings              Don't show warnings about unsupported cops
     -h, --help                 Show this help message
     -v, --version              Show version
