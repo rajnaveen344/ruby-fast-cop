@@ -5,8 +5,9 @@ use ruby_fast_cop::{
     check_and_correct_file_with_cops_report, check_and_correct_source_with_cops_report,
     check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
 };
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OutputFormat {
@@ -90,6 +91,135 @@ struct RunStats {
 struct FileReport {
     path: PathBuf,
     offenses: Vec<ReportedOffense>,
+}
+
+type SelectedCops = Vec<Box<dyn ruby_fast_cop::cops::Cop>>;
+
+struct RuntimeContext {
+    config: Config,
+    cops: SelectedCops,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum RuntimeConfigKey {
+    File(PathBuf),
+    Default,
+}
+
+struct RuntimeContextCache<'a> {
+    explicit_config: Option<PathBuf>,
+    default_base: PathBuf,
+    pending_cops: Option<bool>,
+    except: &'a [String],
+    only: Option<&'a [String]>,
+    safe_only: bool,
+    show_warnings: bool,
+    path_cache: HashMap<PathBuf, RuntimeConfigKey>,
+    contexts: HashMap<RuntimeConfigKey, RuntimeContext>,
+    warned_unsupported: HashSet<Vec<String>>,
+}
+
+impl<'a> RuntimeContextCache<'a> {
+    fn new(
+        explicit_config: Option<PathBuf>,
+        pending_cops: Option<bool>,
+        except: &'a [String],
+        only: Option<&'a [String]>,
+        safe_only: bool,
+        show_warnings: bool,
+    ) -> Self {
+        Self {
+            explicit_config,
+            default_base: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            pending_cops,
+            except,
+            only,
+            safe_only,
+            show_warnings,
+            path_cache: HashMap::new(),
+            contexts: HashMap::new(),
+            warned_unsupported: HashSet::new(),
+        }
+    }
+
+    fn get(&mut self, target: &Path) -> Result<&RuntimeContext, String> {
+        let key = self.key_for(target);
+        if !self.contexts.contains_key(&key) {
+            let context = self.load_context(&key)?;
+            self.warn_for(&context.config);
+            self.contexts.insert(key.clone(), context);
+        }
+        Ok(self.contexts.get(&key).expect("inserted runtime context"))
+    }
+
+    fn key_for(&mut self, target: &Path) -> RuntimeConfigKey {
+        if let Some(path) = &self.explicit_config {
+            let path = if path.is_absolute() {
+                path.clone()
+            } else {
+                self.default_base.join(path)
+            };
+            return RuntimeConfigKey::File(path);
+        }
+
+        let start = if target.is_dir() {
+            target.to_path_buf()
+        } else {
+            target
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+                .unwrap_or(Path::new("."))
+                .to_path_buf()
+        };
+        let start = if start.is_absolute() {
+            start
+        } else {
+            self.default_base.join(start)
+        };
+        if let Some(key) = self.path_cache.get(&start) {
+            return key.clone();
+        }
+        let key = find_config_file_from(&start)
+            .map(RuntimeConfigKey::File)
+            .unwrap_or(RuntimeConfigKey::Default);
+        self.path_cache.insert(start, key.clone());
+        key
+    }
+
+    fn load_context(&self, key: &RuntimeConfigKey) -> Result<RuntimeContext, String> {
+        let mut config = match key {
+            RuntimeConfigKey::File(path) => {
+                Config::load_from_file(path).map_err(|error| error.to_string())?
+            }
+            RuntimeConfigKey::Default => Config::load(&self.default_base),
+        };
+        if let Some(enabled) = self.pending_cops {
+            config.all_cops.new_cops = Some(if enabled { "enable" } else { "disable" }.to_string());
+        }
+        config.set_runtime_except(self.except);
+
+        let mut cops = build_cops_from_config_filtered(&config, self.only, self.except);
+        if self.safe_only {
+            cops.retain(|cop| config.is_safe(cop.name()));
+        }
+        Ok(RuntimeContext { config, cops })
+    }
+
+    fn warn_for(&mut self, config: &Config) {
+        if !self.show_warnings {
+            return;
+        }
+        let mut unsupported = find_unsupported_cops(config);
+        unsupported.sort();
+        if unsupported.is_empty() || !self.warned_unsupported.insert(unsupported.clone()) {
+            return;
+        }
+        eprintln!("Warning: The following cops are not yet supported by ruby-fast-cop:");
+        for cop in unsupported {
+            eprintln!("  - {cop}");
+        }
+        eprintln!();
+    }
 }
 
 fn main() {
@@ -250,57 +380,14 @@ fn main() {
         paths.push(PathBuf::from("."));
     }
 
-    // Load configuration
-    let mut config = if let Some(ref path) = config_path {
-        match Config::load_from_file(path) {
-            Ok(cfg) => cfg,
-            Err(e) => {
-                eprintln!("Error loading config: {}", e);
-                std::process::exit(2);
-            }
-        }
-    } else {
-        // Try to find .rubocop.yml in current directory or parent directories
-        let config_start = stdin_path
-            .as_deref()
-            .and_then(std::path::Path::parent)
-            .unwrap_or_else(|| std::path::Path::new("."));
-        match find_config_file_from(config_start) {
-            Some(path) => match Config::load_from_file(&path) {
-                Ok(cfg) => cfg,
-                Err(e) => {
-                    eprintln!("Error loading config: {}", e);
-                    std::process::exit(2);
-                }
-            },
-            None => {
-                let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-                Config::load(&cwd)
-            }
-        }
-    };
-
-    if let Some(enabled) = pending_cops {
-        config.all_cops.new_cops = Some(if enabled { "enable" } else { "disable" }.to_string());
-    }
-    config.set_runtime_except(&except);
-
-    // Check for unsupported cops and warn
-    if show_warnings {
-        let unsupported = find_unsupported_cops(&config);
-        if !unsupported.is_empty() {
-            eprintln!("Warning: The following cops are not yet supported by ruby-fast-cop:");
-            for cop in &unsupported {
-                eprintln!("  - {}", cop);
-            }
-            eprintln!();
-        }
-    }
-
-    let mut cops = build_cops_from_config_filtered(&config, only.as_deref(), &except);
-    if safe_only {
-        cops.retain(|cop| config.is_safe(cop.name()));
-    }
+    let mut context_cache = RuntimeContextCache::new(
+        config_path,
+        pending_cops,
+        &except,
+        only.as_deref(),
+        safe_only,
+        show_warnings,
+    );
     let mut stats = RunStats::default();
     let mut had_errors = false;
 
@@ -309,12 +396,15 @@ fn main() {
         if let Err(error) = std::io::stdin().read_to_string(&mut source) {
             cli_error(format!("Error reading stdin: {error}"));
         }
+        let context = context_cache
+            .get(path)
+            .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
         stats.target_files = 1;
         match check_and_correct_source_with_cops_report(
             &source,
             path,
-            &config,
-            &cops,
+            &context.config,
+            &context.cops,
             autocorrect_mode,
         ) {
             Ok(report) => {
@@ -336,9 +426,28 @@ fn main() {
         None
     };
 
+    if stdin_path.is_none()
+        && let Some(first_target) = paths.first()
+    {
+        context_cache
+            .get(first_target)
+            .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
+    }
+
     for path in paths {
-        if path.is_file() && config.should_inspect_file(&path) {
-            if let Err(error) = process_file(&path, &config, &cops, autocorrect_mode, &mut stats) {
+        if path.is_file() {
+            let context = context_cache
+                .get(&path)
+                .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
+            if context.config.should_inspect_file(&path)
+                && let Err(error) = process_file(
+                    &path,
+                    &context.config,
+                    &context.cops,
+                    autocorrect_mode,
+                    &mut stats,
+                )
+            {
                 eprintln!("Error processing {}: {}", path.display(), error);
                 had_errors = true;
             }
@@ -346,9 +455,17 @@ fn main() {
             match walkdir(&path) {
                 Ok(entries) => {
                     for entry in entries {
-                        if config.should_inspect_file(&entry)
-                            && let Err(error) =
-                                process_file(&entry, &config, &cops, autocorrect_mode, &mut stats)
+                        let context = context_cache.get(&entry).unwrap_or_else(|error| {
+                            cli_error(format!("Error loading config: {error}"))
+                        });
+                        if context.config.should_inspect_file(&entry)
+                            && let Err(error) = process_file(
+                                &entry,
+                                &context.config,
+                                &context.cops,
+                                autocorrect_mode,
+                                &mut stats,
+                            )
                         {
                             eprintln!("Error processing {}: {}", entry.display(), error);
                             had_errors = true;
@@ -705,5 +822,6 @@ fn walkdir(path: &std::path::Path) -> std::io::Result<Vec<PathBuf>> {
         }
     }
 
+    files.sort();
     Ok(files)
 }

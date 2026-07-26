@@ -5,7 +5,7 @@ Full list of all RuboCop cops tracked by ruby-fast-cop, organized by department 
 
 **Pending-default progress: 156 / 156 (100%)**. **Disabled-default progress: 54 / 54 (100%)**.
 
-**Autocorrect progress: 11,256 / 11,256 non-pending cases (100%)** — Phase 0 complete. Three additional corrected fixtures remain skipped via `pending = true`, all RuboCop-pending: Layout/IndentationWidth×2 (mixed tab/space) and Lint/UselessAssignment (loop-body liveness). All previously-deferred local cases (BlockAlignment call-chain, HashAlignment prefer-table, LineLength YARD-tab) are wired by fixing cop logic and `decode_source`.
+**Autocorrect progress: 11,262 / 11,262 non-pending cases (100%)** — Phase 0 complete. Three additional corrected fixtures remain skipped via `pending = true`, all RuboCop-pending: Layout/IndentationWidth×2 (mixed tab/space) and Lint/UselessAssignment (loop-body liveness). All previously-deferred local cases (BlockAlignment call-chain, HashAlignment prefer-table, LineLength YARD-tab) are wired by fixing cop logic and `decode_source`.
 
 ## Summary
 
@@ -13,16 +13,16 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 
 | Department |     Enabled |     Pending |  Disabled |             Tests |                Autocorrect |
 | ---------- | ----------: | ----------: | --------: | ----------------: | -------------------------: |
-| Style      |     175/175 |       91/91 |     32/32 |   14,666 / 14,666 |       7,345 / 7,345 (100%) |
+| Style      |     175/175 |       91/91 |     32/32 |   14,669 / 14,669 |       7,347 / 7,347 (100%) |
 | Lint       |     100/100 |       50/50 |       4/4 |     5,994 / 5,994 |       1,910 / 1,910 (100%) |
-| Layout     |       81/81 |         5/5 |     14/14 |     4,683 / 4,683 |       1,861 / 1,861 (100%) |
+| Layout     |       81/81 |         5/5 |     14/14 |     4,685 / 4,685 |       1,865 / 1,865 (100%) |
 | Metrics    |         9/9 |         1/1 |       0/0 |         282 / 282 |           n/a (0 expected) |
 | Naming     |       16/16 |         2/2 |       1/1 |     2,233 / 2,233 |             86 / 86 (100%) |
 | Gemspec    |         4/4 |         5/5 |       1/1 |         193 / 193 |             24 / 24 (100%) |
 | Bundler    |         5/5 |         0/0 |       2/2 |         101 / 101 |             12 / 12 (100%) |
 | Security   |         5/5 |         2/2 |       0/0 |         102 / 102 |             17 / 17 (100%) |
 | Migration  |         1/1 |         0/0 |       0/0 |             8 / 8 |               1 / 1 (100%) |
-| **Total**  | **396/396** | **156/156** | **54/54** | **28,262/28,262** | **11,256 / 11,256 (100%)** |
+| **Total**  | **396/396** | **156/156** | **54/54** | **28,267/28,267** | **11,262 / 11,262 (100%)** |
 
 - **Enabled**: Runs by default on every codebase (highest priority to implement)
 - **Pending**: Runs only with `NewCops: enable` in config
@@ -36,7 +36,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Cop                                    | Tests | Status      |
 | -------------------------------------- | ----: | ----------- |
 | Style/AccessModifierDeclarations       |   377 | Implemented |
-| Style/AccessorGrouping                 |    26 | Implemented |
+| Style/AccessorGrouping                 |    27 | Implemented |
 | Style/Alias                            |    26 | Implemented |
 | Style/AndOr                            |    76 | Implemented |
 | Style/ArrayIntersect                   |    81 | Implemented |
@@ -47,27 +47,27 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/BeginBlock                       |     1 | Implemented |
 | Style/BisectedAttrAccessor             |    14 | Implemented |
 | Style/BlockComments                    |     5 | Implemented |
-| Style/BlockDelimiters                  |   173 | Implemented |
-| Style/CaseEquality                     |    25 | Implemented |
-| Style/CaseLikeIf                       |    38 | Implemented |
-| Style/CharacterLiteral                 |     5 | Implemented |
+| Style/BlockDelimiters                  |   175 | Implemented |
+| Style/CaseEquality                     |    26 | Implemented |
+| Style/CaseLikeIf                       |    39 | Implemented |
+| Style/CharacterLiteral                 |     8 | Implemented |
 | Style/ClassAndModuleChildren           |    40 | Implemented |
 | Style/ClassCheck                       |     4 | Implemented |
 | Style/ClassEqualityComparison          |    22 | Implemented |
 | Style/ClassMethods                     |     5 | Implemented |
-| Style/ClassVars                        |     5 | Implemented |
+| Style/ClassVars                        |     8 | Implemented |
 | Style/ColonMethodCall                  |    10 | Implemented |
 | Style/ColonMethodDefinition            |     3 | Implemented |
 | Style/CombinableLoops                  |    20 | Implemented |
 | Style/CommandLiteral                   |    35 | Implemented |
-| Style/CommentAnnotation                |    31 | Implemented |
+| Style/CommentAnnotation                |    32 | Implemented |
 | Style/CommentedKeyword                 |    47 | Implemented |
-| Style/ConditionalAssignment            |  1199 | Implemented |
+| Style/ConditionalAssignment            |  1201 | Implemented |
 | Style/DefWithParentheses               |     9 | Implemented |
 | Style/Dir                              |     4 | Implemented |
 | Style/Documentation                    |    55 | Implemented |
 | Style/DoubleCopDisableDirective        |     3 | Implemented |
-| Style/DoubleNegation                   |    47 | Implemented |
+| Style/DoubleNegation                   |    48 | Implemented |
 | Style/EachForSimpleLoop                |    20 | Implemented |
 | Style/EachWithObject                   |    16 | Implemented |
 | Style/EmptyBlockParameter              |     9 | Implemented |
@@ -90,59 +90,59 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/FrozenStringLiteralComment       |   107 | Implemented |
 | Style/GlobalStdStream                  |     6 | Implemented |
 | Style/GlobalVars                       |    74 | Implemented |
-| Style/GuardClause                      |    91 | Implemented |
+| Style/GuardClause                      |    95 | Implemented |
 | Style/HashAsLastArrayItem              |    19 | Implemented |
 | Style/HashEachMethods                  |    62 | Implemented |
 | Style/HashLikeCase                     |     8 | Implemented |
 | Style/HashSyntax                       |   189 | Implemented |
 | Style/HashTransformKeys                |    40 | Implemented |
 | Style/HashTransformValues              |    40 | Implemented |
-| Style/IdenticalConditionalBranches     |    48 | Implemented |
+| Style/IdenticalConditionalBranches     |    49 | Implemented |
 | Style/IfInsideElse                     |    21 | Implemented |
-| Style/IfUnlessModifier                 |   126 | Implemented |
+| Style/IfUnlessModifier                 |   131 | Implemented |
 | Style/IfUnlessModifierOfIfUnless       |     7 | Implemented |
 | Style/IfWithSemicolon                  |    28 | Implemented |
 | Style/InfiniteLoop                     |    28 | Implemented |
-| Style/InverseMethods                   |   110 | Implemented |
+| Style/InverseMethods                   |   111 | Implemented |
 | Style/KeywordParametersOrder           |    10 | Implemented |
 | Style/Lambda                           |    38 | Implemented |
 | Style/LambdaCall                       |    19 | Implemented |
 | Style/LineEndConcatenation             |    20 | Implemented |
-| Style/MethodCallWithoutArgsParentheses |    34 | Implemented |
+| Style/MethodCallWithoutArgsParentheses |    35 | Implemented |
 | Style/MethodDefParentheses             |    49 | Implemented |
 | Style/MinMax                           |    12 | Implemented |
 | Style/MissingRespondToMissing          |     9 | Implemented |
 | Style/MixinGrouping                    |    18 | Implemented |
 | Style/MixinUsage                       |    18 | Implemented |
 | Style/ModuleFunction                   |    11 | Implemented |
-| Style/MultilineBlockChain              |    11 | Implemented |
+| Style/MultilineBlockChain              |    14 | Implemented |
 | Style/MultilineIfModifier              |    10 | Implemented |
 | Style/MultilineIfThen                  |    11 | Implemented |
 | Style/MultilineMemoization             |    17 | Implemented |
 | Style/MultilineTernaryOperator         |    17 | Implemented |
 | Style/MultilineWhenThen                |    13 | Implemented |
-| Style/MultipleComparison               |    35 | Implemented |
-| Style/MutableConstant                  |   354 | Implemented |
+| Style/MultipleComparison               |    36 | Implemented |
+| Style/MutableConstant                  |   355 | Implemented |
 | Style/NegatedIf                        |    15 | Implemented |
 | Style/NegatedUnless                    |    14 | Implemented |
 | Style/NegatedWhile                     |    10 | Implemented |
-| Style/NestedModifier                   |    13 | Implemented |
+| Style/NestedModifier                   |    14 | Implemented |
 | Style/NestedParenthesizedCalls         |    12 | Implemented |
 | Style/NestedTernaryOperator            |     7 | Implemented |
-| Style/Next                             |    72 | Implemented |
+| Style/Next                             |    77 | Implemented |
 | Style/NilComparison                    |     8 | Implemented |
 | Style/NonNilCheck                      |    21 | Implemented |
 | Style/Not                              |     9 | Implemented |
 | Style/NumericLiteralPrefix             |    10 | Implemented |
-| Style/NumericLiterals                  |    28 | Implemented |
-| Style/NumericPredicate                 |    43 | Implemented |
+| Style/NumericLiterals                  |    29 | Implemented |
+| Style/NumericPredicate                 |    44 | Implemented |
 | Style/OneLineConditional               |   108 | Implemented |
 | Style/OptionalArguments                |    12 | Implemented |
 | Style/OptionalBooleanParameter         |     8 | Implemented |
 | Style/OrAssignment                     |    25 | Implemented |
-| Style/ParallelAssignment               |    86 | Implemented |
-| Style/ParenthesesAroundCondition       |    30 | Implemented |
-| Style/PercentLiteralDelimiters         |    65 | Implemented |
+| Style/ParallelAssignment               |    87 | Implemented |
+| Style/ParenthesesAroundCondition       |    31 | Implemented |
+| Style/PercentLiteralDelimiters         |    66 | Implemented |
 | Style/PercentQLiterals                 |    21 | Implemented |
 | Style/PerlBackrefs                     |    14 | Implemented |
 | Style/PreferredHashMethods             |     9 | Implemented |
@@ -163,41 +163,41 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/RedundantPercentQ                |    25 | Implemented |
 | Style/RedundantRegexpCharacterClass    |    47 | Implemented |
 | Style/RedundantRegexpEscape            |   217 | Implemented |
-| Style/RedundantReturn                  |    39 | Implemented |
-| Style/RedundantSelf                    |    62 | Implemented |
-| Style/RedundantSelfAssignment          |    14 | Implemented |
+| Style/RedundantReturn                  |    40 | Implemented |
+| Style/RedundantSelf                    |    66 | Implemented |
+| Style/RedundantSelfAssignment          |    15 | Implemented |
 | Style/RedundantSort                    |    50 | Implemented |
 | Style/RedundantSortBy                  |     8 | Implemented |
 | Style/RegexpLiteral                    |    57 | Implemented |
 | Style/RescueModifier                   |    21 | Implemented |
 | Style/RescueStandardError              |    37 | Implemented |
-| Style/SafeNavigation                   |   786 | Implemented |
+| Style/SafeNavigation                   |   787 | Implemented |
 | Style/Sample                           |    82 | Implemented |
 | Style/SelfAssignment                   |   105 | Implemented |
-| Style/Semicolon                        |    33 | Implemented |
-| Style/SignalException                  |    27 | Implemented |
+| Style/Semicolon                        |    36 | Implemented |
+| Style/SignalException                  |    28 | Implemented |
 | Style/SingleArgumentDig                |    15 | Implemented |
 | Style/SingleLineMethods                |    16 | Implemented |
 | Style/SlicingWithRange                 |    28 | Implemented |
 | Style/SoleNestedConditional            |    73 | Implemented |
-| Style/SpecialGlobalVars                |    31 | Implemented |
+| Style/SpecialGlobalVars                |    32 | Implemented |
 | Style/StabbyLambdaParentheses          |     9 | Implemented |
 | Style/StderrPuts                       |     5 | Implemented |
-| Style/StringConcatenation              |    30 | Implemented |
-| Style/StringLiterals                   |    59 | Implemented |
-| Style/StringLiteralsInInterpolation    |    13 | Implemented |
+| Style/StringConcatenation              |    33 | Implemented |
+| Style/StringLiterals                   |    61 | Implemented |
+| Style/StringLiteralsInInterpolation    |    16 | Implemented |
 | Style/Strip                            |     6 | Implemented |
 | Style/StructInheritance                |    12 | Implemented |
 | Style/SymbolArray                      |    33 | Implemented |
 | Style/SymbolLiteral                    |     4 | Implemented |
-| Style/SymbolProc                       |    83 | Implemented |
+| Style/SymbolProc                       |    84 | Implemented |
 | Style/TernaryParentheses               |    98 | Implemented |
 | Style/TrailingBodyOnClass              |     7 | Implemented |
 | Style/TrailingBodyOnMethodDefinition   |    12 | Implemented |
 | Style/TrailingBodyOnModule             |     7 | Implemented |
-| Style/TrailingCommaInArguments         |   178 | Implemented |
-| Style/TrailingCommaInArrayLiteral      |    48 | Implemented |
-| Style/TrailingCommaInHashLiteral       |    41 | Implemented |
+| Style/TrailingCommaInArguments         |   185 | Implemented |
+| Style/TrailingCommaInArrayLiteral      |    49 | Implemented |
+| Style/TrailingCommaInHashLiteral       |    42 | Implemented |
 | Style/TrailingMethodEndStatement       |    10 | Implemented |
 | Style/TrailingUnderscoreVariable       |    58 | Implemented |
 | Style/TrivialAccessors                 |    38 | Implemented |
@@ -219,7 +219,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/ArgumentsForwarding                  |   188 | Implemented |
 | Style/BitwisePredicate                     |    18 | Implemented |
 | Style/CollectionCompact                    |    30 | Implemented |
-| Style/CollectionQuerying                   |    20 | Implemented |
+| Style/CollectionQuerying                   |    22 | Implemented |
 | Style/CombinableDefined                    |    39 | Implemented |
 | Style/ComparableBetween                    |    15 | Implemented |
 | Style/ComparableClamp                      |    23 | Implemented |
@@ -230,7 +230,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/DocumentDynamicEvalDefinition        |    18 | Implemented |
 | Style/EmptyClassDefinition                 |    44 | Implemented |
 | Style/EmptyHeredoc                         |     7 | Implemented |
-| Style/EmptyStringInsideInterpolation       |    24 | Implemented |
+| Style/EmptyStringInsideInterpolation       |    26 | Implemented |
 | Style/EndlessMethod                        |    63 | Implemented |
 | Style/EnvHome                              |     7 | Implemented |
 | Style/ExactRegexpMatch                     |    14 | Implemented |
@@ -327,13 +327,13 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Style/InlineComment                        |     3 | Implemented |
 | Style/InvertibleUnlessCondition            |    17 | Implemented |
 | Style/IpAddresses                          |    14 | Implemented |
-| Style/MethodCallWithArgsParentheses        |   174 | Implemented |
+| Style/MethodCallWithArgsParentheses        |   175 | Implemented |
 | Style/MethodCalledOnDoEndBlock             |    10 | Implemented |
 | Style/MissingElse                          |    84 | Implemented |
 | Style/MultilineMethodSignature             |    19 | Implemented |
 | Style/OptionHash                           |     9 | Implemented |
 | Style/RequireOrder                         |    24 | Implemented |
-| Style/ReturnNil                            |     5 | Implemented |
+| Style/ReturnNil                            |     6 | Implemented |
 | Style/Send                                 |    13 | Implemented |
 | Style/SingleLineBlockParams                |    12 | Implemented |
 | Style/StaticClass                          |    11 | Implemented |
@@ -351,9 +351,9 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Cop                                      | Tests | Status      |
 | ---------------------------------------- | ----: | ----------- |
 | Lint/AmbiguousBlockAssociation           |    36 | Implemented |
-| Lint/AmbiguousOperator                   |    17 | Implemented |
-| Lint/AmbiguousRegexpLiteral              |    30 | Implemented |
-| Lint/AssignmentInCondition               |    69 | Implemented |
+| Lint/AmbiguousOperator                   |    19 | Implemented |
+| Lint/AmbiguousRegexpLiteral              |    31 | Implemented |
+| Lint/AssignmentInCondition               |    70 | Implemented |
 | Lint/BigDecimalNew                       |     3 | Implemented |
 | Lint/BinaryOperatorWithIdenticalOperands |    23 | Implemented |
 | Lint/BooleanSymbol                       |    10 | Implemented |
@@ -366,11 +366,11 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/DuplicateCaseCondition              |     9 | Implemented |
 | Lint/DuplicateElsifCondition             |     5 | Implemented |
 | Lint/DuplicateHashKey                    |    33 | Implemented |
-| Lint/DuplicateMethods                    |   329 | Implemented |
+| Lint/DuplicateMethods                    |   319 | Implemented |
 | Lint/DuplicateRequire                    |    10 | Implemented |
 | Lint/DuplicateRescueException            |     6 | Implemented |
 | Lint/EachWithObjectArgument              |     7 | Implemented |
-| Lint/ElseLayout                          |    12 | Implemented |
+| Lint/ElseLayout                          |    13 | Implemented |
 | Lint/EmptyConditionalBody                |    42 | Implemented |
 | Lint/EmptyEnsure                         |     2 | Implemented |
 | Lint/EmptyExpression                     |    12 | Implemented |
@@ -389,12 +389,12 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/IneffectiveAccessModifier           |     8 | Implemented |
 | Lint/InheritException                    |    13 | Implemented |
 | Lint/InterpolationCheck                  |    16 | Implemented |
-| Lint/LiteralAsCondition                  |   229 | Implemented |
+| Lint/LiteralAsCondition                  |   230 | Implemented |
 | Lint/LiteralInInterpolation              |   378 | Implemented |
 | Lint/Loop                                |     4 | Implemented |
-| Lint/MissingCopEnableDirective           |    11 | Implemented |
+| Lint/MissingCopEnableDirective           |    12 | Implemented |
 | Lint/MissingSuper                        |    22 | Implemented |
-| Lint/MixedRegexpCaptureTypes             |    12 | Implemented |
+| Lint/MixedRegexpCaptureTypes             |    14 | Implemented |
 | Lint/MultipleComparison                  |    20 | Implemented |
 | Lint/NestedMethodDefinition              |    38 | Implemented |
 | Lint/NestedPercentLiteral                |    11 | Implemented |
@@ -408,10 +408,10 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/PercentSymbolArray                  |    12 | Implemented |
 | Lint/RaiseException                      |    15 | Implemented |
 | Lint/RandOne                             |    16 | Implemented |
-| Lint/RedundantCopDisableDirective        |    44 | Implemented |
+| Lint/RedundantCopDisableDirective        |    52 | Implemented |
 | Lint/RedundantCopEnableDirective         |    23 | Implemented |
 | Lint/RedundantRequireStatement           |    15 | Implemented |
-| Lint/RedundantSafeNavigation             |    72 | Implemented |
+| Lint/RedundantSafeNavigation             |    73 | Implemented |
 | Lint/RedundantSplatExpansion             |    59 | Implemented |
 | Lint/RedundantStringCoercion             |    18 | Implemented |
 | Lint/RedundantWithIndex                  |    17 | Implemented |
@@ -420,36 +420,36 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/RequireParentheses                  |    16 | Implemented |
 | Lint/RescueException                     |    11 | Implemented |
 | Lint/RescueType                          |    52 | Implemented |
-| Lint/ReturnInVoidContext                 |    18 | Implemented |
-| Lint/SafeNavigationChain                 |    63 | Implemented |
+| Lint/ReturnInVoidContext                 |    19 | Implemented |
+| Lint/SafeNavigationChain                 |    64 | Implemented |
 | Lint/SafeNavigationConsistency           |    43 | Implemented |
-| Lint/SafeNavigationWithEmpty             |     3 | Implemented |
+| Lint/SafeNavigationWithEmpty             |     5 | Implemented |
 | Lint/ScriptPermission                    |     6 | Implemented |
 | Lint/SelfAssignment                      |    58 | Implemented |
-| Lint/SendWithMixinArgument               |    14 | Implemented |
-| Lint/ShadowedArgument                    |    54 | Implemented |
-| Lint/ShadowedException                   |    38 | Implemented |
+| Lint/SendWithMixinArgument               |    15 | Implemented |
+| Lint/ShadowedArgument                    |    55 | Implemented |
+| Lint/ShadowedException                   |    42 | Implemented |
 | Lint/StructNewOverride                   |    10 | Implemented |
-| Lint/SuppressedException                 |    24 | Implemented |
-| Lint/Syntax                              |     0 | Implemented |
+| Lint/SuppressedException                 |    25 | Implemented |
+| Lint/Syntax                              |     2 | Implemented |
 | Lint/ToJSON                              |     2 | Implemented |
 | Lint/TopLevelReturnWithArgument          |    10 | Implemented |
 | Lint/TrailingCommaInAttributeDeclaration |     2 | Implemented |
 | Lint/UnderscorePrefixedVariableName      |    19 | Implemented |
 | Lint/UnifiedInteger                      |    15 | Implemented |
-| Lint/UnreachableCode                     |   266 | Implemented |
-| Lint/UnreachableLoop                     |    28 | Implemented |
-| Lint/UnusedBlockArgument                 |    30 | Implemented |
-| Lint/UnusedMethodArgument                |    41 | Implemented |
+| Lint/UnreachableCode                     |   267 | Implemented |
+| Lint/UnreachableLoop                     |    29 | Implemented |
+| Lint/UnusedBlockArgument                 |    31 | Implemented |
+| Lint/UnusedMethodArgument                |    42 | Implemented |
 | Lint/UriEscapeUnescape                   |     9 | Implemented |
 | Lint/UriRegexp                           |    10 | Implemented |
-| Lint/UselessAccessModifier               |   198 | Implemented |
-| Lint/UselessAssignment                   |   149 | Implemented |
+| Lint/UselessAccessModifier               |   199 | Implemented |
+| Lint/UselessAssignment                   |   148 | Implemented |
 | Lint/UselessElseWithoutRescue            |     2 | Implemented |
-| Lint/UselessMethodDefinition             |    16 | Implemented |
+| Lint/UselessMethodDefinition             |    17 | Implemented |
 | Lint/UselessSetterCall                   |    20 | Implemented |
 | Lint/UselessTimes                        |    25 | Implemented |
-| Lint/Void                                |   270 | Implemented |
+| Lint/Void                                |   273 | Implemented |
 
 ### Pending by Default (50 cops, 2,008 tests)
 
@@ -467,9 +467,9 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Lint/DuplicateBranch                        |   131 | Implemented |
 | Lint/DuplicateMagicComment                  |     8 | Implemented |
 | Lint/DuplicateMatchPattern                  |    19 | Implemented |
-| Lint/DuplicateRegexpCharacterClassElement   |    16 | Implemented |
+| Lint/DuplicateRegexpCharacterClassElement   |    17 | Implemented |
 | Lint/DuplicateSetElement                    |    36 | Implemented |
-| Lint/EmptyBlock                             |    17 | Implemented |
+| Lint/EmptyBlock                             |    18 | Implemented |
 | Lint/EmptyClass                             |     9 | Implemented |
 | Lint/EmptyInPattern                         |    13 | Implemented |
 | Lint/HashNewWithKeywordArgumentsAsDefault   |    10 | Implemented |
@@ -522,16 +522,16 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Cop                                              | Tests | Status      |
 | ------------------------------------------------ | ----: | ----------- |
 | Layout/AccessModifierIndentation                 |    43 | Implemented |
-| Layout/ArgumentAlignment                         |    52 | Implemented |
+| Layout/ArgumentAlignment                         |    51 | Implemented |
 | Layout/ArrayAlignment                            |    25 | Implemented |
 | Layout/AssignmentIndentation                     |    10 | Implemented |
-| Layout/BeginEndAlignment                         |     7 | Implemented |
+| Layout/BeginEndAlignment                         |     8 | Implemented |
 | Layout/BlockAlignment                            |    78 | Implemented |
 | Layout/BlockEndNewline                           |    18 | Implemented |
 | Layout/CaseIndentation                           |    50 | Implemented |
 | Layout/ClosingHeredocIndentation                 |    11 | Implemented |
 | Layout/ClosingParenthesisIndentation             |    43 | Implemented |
-| Layout/CommentIndentation                        |    28 | Implemented |
+| Layout/CommentIndentation                        |    31 | Implemented |
 | Layout/ConditionPosition                         |    14 | Implemented |
 | Layout/DefEndAlignment                           |    18 | Implemented |
 | Layout/DotPosition                               |    39 | Implemented |
@@ -540,55 +540,55 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Layout/EmptyLineAfterGuardClause                 |    48 | Implemented |
 | Layout/EmptyLineAfterMagicComment                |    21 | Implemented |
 | Layout/EmptyLineBetweenDefs                      |    45 | Implemented |
-| Layout/EmptyLines                                |     5 | Implemented |
+| Layout/EmptyLines                                |     6 | Implemented |
 | Layout/EmptyLinesAroundAccessModifier            |   176 | Implemented |
 | Layout/EmptyLinesAroundArguments                 |    22 | Implemented |
-| Layout/EmptyLinesAroundAttributeAccessor         |    20 | Implemented |
+| Layout/EmptyLinesAroundAttributeAccessor         |    22 | Implemented |
 | Layout/EmptyLinesAroundBeginBody                 |    11 | Implemented |
 | Layout/EmptyLinesAroundBlockBody                 |    20 | Implemented |
 | Layout/EmptyLinesAroundClassBody                 |    46 | Implemented |
 | Layout/EmptyLinesAroundExceptionHandlingKeywords |    24 | Implemented |
 | Layout/EmptyLinesAroundMethodBody                |    14 | Implemented |
 | Layout/EmptyLinesAroundModuleBody                |    38 | Implemented |
-| Layout/EndAlignment                              |   207 | Implemented |
+| Layout/EndAlignment                              |   208 | Implemented |
 | Layout/EndOfLine                                 |    13 | Implemented |
-| Layout/ExtraSpacing                              |    82 | Implemented |
-| Layout/FirstArgumentIndentation                  |   139 | Implemented |
-| Layout/FirstArrayElementIndentation              |    53 | Implemented |
-| Layout/FirstHashElementIndentation               |    60 | Implemented |
+| Layout/ExtraSpacing                              |    84 | Implemented |
+| Layout/FirstArgumentIndentation                  |   140 | Implemented |
+| Layout/FirstArrayElementIndentation              |    54 | Implemented |
+| Layout/FirstHashElementIndentation               |    63 | Implemented |
 | Layout/FirstParameterIndentation                 |    20 | Implemented |
 | Layout/HashAlignment                             |   131 | Implemented |
-| Layout/HeredocIndentation                        |   105 | Implemented |
-| Layout/IndentationConsistency                    |    53 | Implemented |
+| Layout/HeredocIndentation                        |   106 | Implemented |
+| Layout/IndentationConsistency                    |    54 | Implemented |
 | Layout/IndentationStyle                          |    25 | Implemented |
-| Layout/IndentationWidth                          |   178 | Implemented |
+| Layout/IndentationWidth                          |   177 | Implemented |
 | Layout/InitialIndentation                        |     8 | Implemented |
-| Layout/LeadingCommentSpace                       |    27 | Implemented |
+| Layout/LeadingCommentSpace                       |    28 | Implemented |
 | Layout/LeadingEmptyLines                         |     9 | Implemented |
-| Layout/LineLength                                |   192 | Implemented |
+| Layout/LineLength                                |   194 | Implemented |
 | Layout/MultilineArrayBraceLayout                 |    35 | Implemented |
-| Layout/MultilineBlockLayout                      |    30 | Implemented |
+| Layout/MultilineBlockLayout                      |    31 | Implemented |
 | Layout/MultilineHashBraceLayout                  |    34 | Implemented |
 | Layout/MultilineMethodCallBraceLayout            |    44 | Implemented |
-| Layout/MultilineMethodCallIndentation            |   252 | Implemented |
+| Layout/MultilineMethodCallIndentation            |   253 | Implemented |
 | Layout/MultilineMethodDefinitionBraceLayout      |    26 | Implemented |
-| Layout/MultilineOperationIndentation             |   103 | Implemented |
+| Layout/MultilineOperationIndentation             |   104 | Implemented |
 | Layout/ParameterAlignment                        |    19 | Implemented |
-| Layout/RescueEnsureAlignment                     |    99 | Implemented |
+| Layout/RescueEnsureAlignment                     |   102 | Implemented |
 | Layout/SpaceAfterColon                           |    12 | Implemented |
-| Layout/SpaceAfterComma                           |     9 | Implemented |
+| Layout/SpaceAfterComma                           |    10 | Implemented |
 | Layout/SpaceAfterMethodName                      |     8 | Implemented |
 | Layout/SpaceAfterNot                             |     6 | Implemented |
-| Layout/SpaceAfterSemicolon                       |     9 | Implemented |
+| Layout/SpaceAfterSemicolon                       |    10 | Implemented |
 | Layout/SpaceAroundBlockParameters                |    45 | Implemented |
 | Layout/SpaceAroundEqualsInParameterDefault       |    11 | Implemented |
-| Layout/SpaceAroundKeyword                        |   112 | Implemented |
+| Layout/SpaceAroundKeyword                        |   113 | Implemented |
 | Layout/SpaceAroundMethodCallOperator             |    51 | Implemented |
-| Layout/SpaceAroundOperators                      |    99 | Implemented |
+| Layout/SpaceAroundOperators                      |   101 | Implemented |
 | Layout/SpaceBeforeBlockBraces                    |    18 | Implemented |
 | Layout/SpaceBeforeComma                          |     6 | Implemented |
-| Layout/SpaceBeforeComment                        |     5 | Implemented |
-| Layout/SpaceBeforeFirstArg                       |    12 | Implemented |
+| Layout/SpaceBeforeComment                        |     8 | Implemented |
+| Layout/SpaceBeforeFirstArg                       |    13 | Implemented |
 | Layout/SpaceBeforeSemicolon                      |     9 | Implemented |
 | Layout/SpaceInLambdaLiteral                      |    15 | Implemented |
 | Layout/SpaceInsideArrayLiteralBrackets           |    99 | Implemented |
@@ -600,7 +600,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Layout/SpaceInsideRangeLiteral                   |     7 | Implemented |
 | Layout/SpaceInsideReferenceBrackets              |    47 | Implemented |
 | Layout/SpaceInsideStringInterpolation            |    12 | Implemented |
-| Layout/TrailingEmptyLines                        |    18 | Implemented |
+| Layout/TrailingEmptyLines                        |    14 | Implemented |
 | Layout/TrailingWhitespace                        |    19 | Implemented |
 
 ### Pending by Default (5 cops, 209 tests)
@@ -617,7 +617,7 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 
 | Cop                                       | Tests | Status      |
 | ----------------------------------------- | ----: | ----------- |
-| Layout/ClassStructure                     |    21 | Implemented |
+| Layout/ClassStructure                     |    22 | Implemented |
 | Layout/EmptyLineAfterMultilineCondition   |    22 | Implemented |
 | Layout/FirstArrayElementLineBreak         |    14 | Implemented |
 | Layout/FirstHashElementLineBreak          |    11 | Implemented |
@@ -638,15 +638,15 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 
 | Cop                          | Tests | Status      |
 | ---------------------------- | ----: | ----------- |
-| Metrics/AbcSize              |    25 | Implemented |
+| Metrics/AbcSize              |    27 | Implemented |
 | Metrics/BlockLength          |    38 | Implemented |
-| Metrics/BlockNesting         |    26 | Implemented |
+| Metrics/BlockNesting         |    27 | Implemented |
 | Metrics/ClassLength          |    34 | Implemented |
-| Metrics/CyclomaticComplexity |    37 | Implemented |
-| Metrics/MethodLength         |    31 | Implemented |
+| Metrics/CyclomaticComplexity |    39 | Implemented |
+| Metrics/MethodLength         |    32 | Implemented |
 | Metrics/ModuleLength         |    21 | Implemented |
-| Metrics/ParameterLists       |    16 | Implemented |
-| Metrics/PerceivedComplexity  |    31 | Implemented |
+| Metrics/ParameterLists       |    17 | Implemented |
+| Metrics/PerceivedComplexity  |    34 | Implemented |
 
 ### Pending by Default (1 cops, 13 tests)
 
@@ -661,18 +661,18 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Cop                                  | Tests | Status      |
 | ------------------------------------ | ----: | ----------- |
 | Naming/AccessorMethodName            |    23 | Implemented |
-| Naming/AsciiIdentifiers              |    12 | Implemented |
+| Naming/AsciiIdentifiers              |    13 | Implemented |
 | Naming/BinaryOperatorParameterName   |    15 | Implemented |
 | Naming/BlockParameterName            |    13 | Implemented |
 | Naming/ClassAndModuleCamelCase       |     5 | Implemented |
 | Naming/ConstantName                  |    24 | Implemented |
-| Naming/FileName                      |   120 | Implemented |
+| Naming/FileName                      |   121 | Implemented |
 | Naming/HeredocDelimiterCase          |    26 | Implemented |
-| Naming/HeredocDelimiterNaming        |    19 | Implemented |
+| Naming/HeredocDelimiterNaming        |    20 | Implemented |
 | Naming/MemoizedInstanceVariableName  |    73 | Implemented |
-| Naming/MethodName                    |   239 | Implemented |
+| Naming/MethodName                    |   240 | Implemented |
 | Naming/MethodParameterName           |    23 | Implemented |
-| Naming/PredicatePrefix               |    24 | Implemented |
+| Naming/PredicatePrefix               |    25 | Implemented |
 | Naming/RescuedExceptionsVariableName |    36 | Implemented |
 | Naming/VariableName                  |   118 | Implemented |
 | Naming/VariableNumber                |   115 | Implemented |
@@ -682,13 +682,13 @@ Cop-count cells show `implemented / total`. Test/autocorrect cells count non-pen
 | Cop                    | Tests | Status      |
 | ---------------------- | ----: | ----------- |
 | Naming/BlockForwarding |    36 | Implemented |
-| Naming/PredicateMethod |  1262 | Implemented |
+| Naming/PredicateMethod |  1271 | Implemented |
 
 ### Disabled by Default (1 cops, 35 tests)
 
 | Cop                      | Tests | Status      |
 | ------------------------ | ----: | ----------- |
-| Naming/InclusiveLanguage |    35 | Implemented |
+| Naming/InclusiveLanguage |    36 | Implemented |
 
 ## Gemspec (10/10 implemented, 193 tests)
 

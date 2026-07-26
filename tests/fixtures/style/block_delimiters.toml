@@ -30,6 +30,40 @@ FunctionalMethods = ["let", "let!", "subject", "watch"]
 ProceduralMethods = ["benchmark", "bm", "bmbm", "create", "each_with_object", "measure", "new", "realtime", "tap", "with_object"]
 
 [[tests]]
+name = "line_count_based_ignores_receiver_block_when_offending_outer_block_is_itself_chained"
+source = '''
+languages.to_s.split(",").map { |language|
+  locale, quality = language.split(";q=", 2)
+  [locale, quality]
+}.sort { |(_, left), (_, right)|
+  right <=> left
+}.map(&:first).compact
+'''
+corrected = '''
+languages.to_s.split(",").map do |language|
+  locale, quality = language.split(";q=", 2)
+  [locale, quality]
+end.sort do |(_, left), (_, right)|
+  right <=> left
+end.map(&:first).compact
+'''
+
+[[tests.offenses]]
+line = 4
+column_start = 7
+column_end = 8
+message = "Avoid using `{...}` for multi-line blocks."
+
+[tests.config]
+AllowBracesOnProceduralOneLiners = false
+AllowedMethods = ["lambda", "proc", "it"]
+AllowedPatterns = []
+BracesRequiredMethods = []
+EnforcedStyle = "line_count_based"
+FunctionalMethods = ["let", "let!", "subject", "watch"]
+ProceduralMethods = ["benchmark", "bm", "bmbm", "create", "each_with_object", "measure", "new", "realtime", "tap", "with_object"]
+
+[[tests]]
 name = "rubocopcopstyleblockdelimiters_enforcedstyle_semantic_accepts_a_multiline_block_with_braces_if_the_return_value_is_assigned"
 source = '''
 foo = map { |x|

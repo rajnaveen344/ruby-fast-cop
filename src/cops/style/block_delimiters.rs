@@ -905,7 +905,7 @@ impl BlockVisitor<'_> {
         let Some(block) = block_node.as_block_node() else {
             return;
         };
-        if self.is_chained(call, &block) {
+        if self.proper_block_style(call, &block) {
             return;
         }
         if !self.is_multiline(

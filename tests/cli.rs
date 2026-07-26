@@ -95,6 +95,118 @@ fn parser_supports_attached_values_and_option_termination() {
     );
 }
 
+#[test]
+fn each_file_uses_nearest_config_unless_explicit_config_overrides() {
+    let temp = TempDir::new("per-file-config");
+    let root_config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    temp.write("root.rb", "def root_value\n  return 1\nend\n");
+    let nested = temp.path.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(
+        nested.join(".rubocop.yml"),
+        "AllCops:\n  DisabledByDefault: true\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 1\n",
+    )
+    .unwrap();
+    fs::write(
+        nested.join("nested.rb"),
+        "def nested_value\n  first = 1\n  second = 2\n  return second\nend\n",
+    )
+    .unwrap();
+
+    let discovered = run_in(
+        &temp.path,
+        &["--no-warnings", "--format", "json", "."],
+        None,
+    );
+    assert_eq!(discovered.status.code(), Some(1));
+    let discovered_json = json(&discovered);
+    let discovered_cops: Vec<_> = discovered_json["files"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .flat_map(|file| file["offenses"].as_sequence().unwrap())
+        .map(|offense| offense["cop_name"].as_str().unwrap())
+        .collect();
+    assert!(discovered_cops.contains(&"Style/RedundantReturn"));
+    assert!(discovered_cops.contains(&"Metrics/MethodLength"));
+    assert_eq!(
+        discovered_cops
+            .iter()
+            .filter(|cop| **cop == "Style/RedundantReturn")
+            .count(),
+        1,
+        "nested file must not reuse root cop selection"
+    );
+
+    let nested_direct = run_in(
+        &temp.path,
+        &["--no-warnings", "--format", "json", "nested/nested.rb"],
+        None,
+    );
+    let nested_json = json(&nested_direct);
+    let nested_offenses = nested_json["files"][0]["offenses"].as_sequence().unwrap();
+    assert!(
+        nested_offenses
+            .iter()
+            .any(|offense| offense["cop_name"] == "Metrics/MethodLength")
+    );
+    assert!(
+        nested_offenses
+            .iter()
+            .all(|offense| offense["cop_name"] != "Style/RedundantReturn")
+    );
+
+    let explicit = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--config",
+            root_config.to_str().unwrap(),
+            "--format",
+            "json",
+            ".",
+        ],
+        None,
+    );
+    assert_eq!(explicit.status.code(), Some(1));
+    let explicit_json = json(&explicit);
+    let explicit_cops: Vec<_> = explicit_json["files"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .flat_map(|file| file["offenses"].as_sequence().unwrap())
+        .map(|offense| offense["cop_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        explicit_cops
+            .iter()
+            .filter(|cop| **cop == "Style/RedundantReturn")
+            .count(),
+        2
+    );
+    assert!(!explicit_cops.contains(&"Metrics/MethodLength"));
+}
+
+#[test]
+fn malformed_nested_config_is_a_tool_error() {
+    let temp = TempDir::new("malformed-nested-config");
+    temp.write(".rubocop.yml", "AllCops:\n  DisabledByDefault: true\n");
+    temp.write("root.rb", "value = 1\n");
+    let nested = temp.path.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join(".rubocop.yml"), "AllCops: [\n").unwrap();
+    fs::write(nested.join("nested.rb"), "value = 1\n").unwrap();
+
+    let output = run_in(&temp.path, &["--no-warnings", "."], None);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Error loading config"));
+}
+
 fn run_stdin(args: &[&str], source: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
         .args(args)

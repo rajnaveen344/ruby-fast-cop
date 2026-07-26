@@ -51,8 +51,8 @@ Do not claim 10/10 while arbitrary Ruby cops/formatters are silently ignored.
 Original goal baseline, updated as gates close:
 
 - [x] 606/606 RuboCop v1.85.0 core cops registered.
-- [x] 28,269 fixture/regression cases; 28,266 pass and 3 upstream-pending cases are skipped.
-- [x] 11,261 non-pending correction cases pass.
+- [x] 28,270 fixture/regression cases; 28,267 pass and 3 upstream-pending cases are skipped.
+- [x] 11,262 non-pending correction cases pass.
 - [x] Sidekiq, Forem, and all 12 pinned Rails framework `lib` trees have recorded exact supported-cop parity.
 - [x] GitLab exact parity: pinned `c626ef7` `app,lib,config` scope is 0 false negatives / 0 false positives against RuboCop 1.81.7.
 - [x] Sinatra library corpus: pinned `0c88089` `lib` scope has 49 exact supported-core matches and 0 false negatives / 0 false positives.
@@ -105,8 +105,8 @@ Acceptance:
 
 ```text
 required core corpora: false_negatives=0, false_positives=0
-fixture suite: 28,266 pass, 3 upstream-pending skip
-correction suite: 11,261/11,261
+fixture suite: 28,267 pass, 3 upstream-pending skip
+correction suite: 11,262/11,262
 panic/crash count: 0
 ```
 
@@ -160,7 +160,7 @@ failed correction leaves original file unchanged
 ### P0.5 Config loading and precedence
 
 - [ ] Differential-test bundled defaults, user config, department config, and per-cop config across every registered option.
-- [ ] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots.
+- [ ] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots. Nearest per-file nested config selection is complete; project-root stop rules and user/XDG fallback remain.
 - [x] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
 - [ ] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
 - [ ] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
@@ -865,6 +865,21 @@ Corpus FP/FN: No cop/config behavior changed.
 Benchmark delta: Argument parsing remains once per process; no benchmark claim made.
 Known residual: Implement remaining RuboCop aliases/options and repeated formatter/output associations; snapshot currently covers the supported subset.
 Commit: Pending enclosing structured-parser commit.
+```
+
+### Cached per-file config resolution
+
+```text
+Scope: Execution-order item 3; P0.5 cwd/ancestor/explicit/stdin/nested config discovery.
+Behavior changed: Runner now mirrors RuboCop ConfigStore shape: each target directory resolves its nearest .rubocop.yml, directory lookups are cached, and all paths resolving to one config reuse one effective Config plus selected cop vector. CLI pending/safe/only/except overrides apply to every context; explicit -c maps every target to one context. Config selection happens before Include/Exclude filtering. Recursive file order is sorted.
+RuboCop reference/version: RuboCop 1.85.0 ConfigStore#for_file/#for_dir and ConfigLoader.configuration_file_for.
+Tests added: One invocation spanning root and nested configs with different enabled cops; direct nested-file discovery; explicit config overriding nested config; malformed nested config exits 2.
+Fixture result: `cargo test --all-targets` passed; CLI integration suite is 31/31. Full fixture gate is 28,267/28,267 runnable cases with 3 upstream-pending skipped and 11,262 corrections validated.
+Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across all 69 Ruby files.
+Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Benchmark delta: Config path lookup cached per directory; parsed/effective configs and cop vectors cached per config path. No benchmark claim made.
+Known residual: Parent-config AllCops/Exclude inheritance, project-root stop rules, user/XDG config fallback, force-default/ignore-parent-exclusion flags, and broader config-option differential remain under dedicated config gates.
+Commit: Pending enclosing per-file config commit.
 ```
 
 ## RuboCop compatibility references
