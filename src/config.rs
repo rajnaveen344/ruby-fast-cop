@@ -9,7 +9,7 @@
 use globset::Glob;
 use serde::{Deserialize, Deserializer};
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -71,11 +71,12 @@ const DEFAULT_ALL_COPS_INCLUDE: &[&str] = &[
 
 const DEFAULT_ALL_COPS_EXCLUDE: &[&str] =
     &["node_modules/**/*", "tmp/**/*", "vendor/**/*", ".git/**/*"];
+const DEFAULT_RUBY_INTERPRETERS: &[&str] = &["ruby", "macruby", "rake", "jruby", "rbx"];
 
 const DEFAULT_TARGET_RUBY_VERSION: f64 = 2.7;
 
 /// Main configuration structure
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Config {
     /// Global configuration from AllCops
     pub all_cops: AllCopsConfig,
@@ -88,6 +89,8 @@ pub struct Config {
     /// CLI `--except` selectors for the current run. Runtime-only: never loaded
     /// from or written to RuboCop configuration.
     runtime_except: HashSet<String>,
+    /// Runtime target-selection override for explicit CLI file arguments.
+    runtime_ignore_global_exclusions: bool,
     /// Base directory for resolving relative paths
     base_dir: PathBuf,
 }
@@ -99,6 +102,8 @@ pub struct AllCopsConfig {
     pub include: Vec<String>,
     /// Files/patterns to exclude globally
     pub exclude: Vec<String>,
+    /// Interpreter names recognized in extensionless Ruby shebang files.
+    pub ruby_interpreters: Vec<String>,
     /// Target Ruby version
     pub target_ruby_version: Option<f64>,
     /// Whether to use cache
@@ -203,6 +208,12 @@ struct RawAllCops {
     )]
     exclude: Vec<String>,
     #[serde(
+        rename = "RubyInterpreters",
+        default,
+        deserialize_with = "deserialize_string_or_vec"
+    )]
+    ruby_interpreters: Vec<String>,
+    #[serde(
         rename = "TargetRubyVersion",
         default,
         deserialize_with = "deserialize_optional_f64"
@@ -235,6 +246,35 @@ where
         StringOrVec::String(s) => Ok(vec![s]),
         StringOrVec::Vec(v) => Ok(v),
     }
+}
+
+fn ruby_shebang_file(
+    file_path: &Path,
+    mut interpreters: impl Iterator<Item = impl AsRef<str>>,
+) -> bool {
+    if file_path.extension().is_some() {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(file_path) else {
+        return false;
+    };
+    let mut first_line = Vec::new();
+    if std::io::BufReader::new(file)
+        .read_until(b'\n', &mut first_line)
+        .is_err()
+    {
+        return false;
+    }
+    first_line.starts_with(b"#!")
+        && interpreters.any(|interpreter| {
+            let interpreter = interpreter.as_ref().as_bytes();
+            if interpreter.is_empty() {
+                return true;
+            }
+            first_line
+                .windows(interpreter.len())
+                .any(|part| part == interpreter)
+        })
 }
 
 fn deserialize_optional_f64<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
@@ -616,6 +656,10 @@ impl Config {
         if let Some(all_cops) = raw.all_cops {
             config.all_cops.include.extend(all_cops.include);
             config.all_cops.exclude.extend(all_cops.exclude);
+            config
+                .all_cops
+                .ruby_interpreters
+                .extend(all_cops.ruby_interpreters);
             if all_cops.target_ruby_version.is_some() {
                 config.all_cops.target_ruby_version = all_cops.target_ruby_version;
             }
@@ -865,6 +909,12 @@ impl Config {
             inherit_mode,
             "Exclude",
         );
+        merge_vec_setting(
+            &mut self.all_cops.ruby_interpreters,
+            &other.all_cops.ruby_interpreters,
+            inherit_mode,
+            "RubyInterpreters",
+        );
 
         if other.all_cops.target_ruby_version.is_some() {
             self.all_cops.target_ruby_version = other.all_cops.target_ruby_version;
@@ -956,6 +1006,9 @@ impl Config {
 
     /// Check if a file should be excluded globally
     pub fn is_excluded(&self, file_path: &Path) -> bool {
+        if self.runtime_ignore_global_exclusions {
+            return false;
+        }
         for pattern in self.effective_all_cops_exclude() {
             if self.matches_path_pattern(file_path, pattern) {
                 return true;
@@ -969,9 +1022,36 @@ impl Config {
         if self.is_excluded(file_path) {
             return false;
         }
+        if self.is_hidden_path(file_path)
+            && !self.all_cops.include.iter().any(|pattern| {
+                (pattern.starts_with('.') || pattern.contains("/."))
+                    && self.matches_path_pattern(file_path, pattern)
+            })
+        {
+            return false;
+        }
 
+        self.is_recognized_file(file_path)
+    }
+
+    /// Check whether a path is a Ruby file recognized by AllCops/Include.
+    ///
+    /// RuboCop also recognizes extensionless executables with a Ruby shebang.
+    /// This check intentionally does not apply AllCops/Exclude: explicit target
+    /// selection controls recognition and exclusion independently.
+    pub fn is_recognized_file(&self, file_path: &Path) -> bool {
         self.effective_all_cops_include()
             .any(|pattern| self.matches_path_pattern(file_path, pattern))
+            || ruby_shebang_file(file_path, self.effective_ruby_interpreters())
+    }
+
+    /// Return a runtime copy that retains cop-specific scope but ignores
+    /// AllCops/Exclude. RuboCop uses this for explicit file arguments unless
+    /// `--force-exclusion` is supplied.
+    pub fn without_global_exclusions(&self) -> Self {
+        let mut config = self.clone();
+        config.runtime_ignore_global_exclusions = true;
+        config
     }
 
     /// Check if a file should be excluded for a specific cop
@@ -1153,6 +1233,24 @@ impl Config {
         }
     }
 
+    fn effective_ruby_interpreters(&self) -> impl Iterator<Item = &str> {
+        let configured = self.all_cops.ruby_interpreters.iter().map(String::as_str);
+        let defaults = DEFAULT_RUBY_INTERPRETERS.iter().copied();
+        if self.all_cops.ruby_interpreters.is_empty() {
+            EitherIter::Right(defaults)
+        } else {
+            EitherIter::Left(configured)
+        }
+    }
+
+    fn is_hidden_path(&self, file_path: &Path) -> bool {
+        let relative = file_path.strip_prefix(&self.base_dir).unwrap_or(file_path);
+        relative.components().any(|component| match component {
+            Component::Normal(name) => name.to_string_lossy().starts_with('.'),
+            _ => false,
+        })
+    }
+
     fn matches_pattern(&self, file_path: &str, pattern: &str) -> bool {
         // Build glob matcher - globset supports brace expansion {a,b}, **, ?, [abc], etc.
         let glob = match Glob::new(pattern) {
@@ -1308,6 +1406,10 @@ impl Config {
                             {
                                 config.all_cops.include.extend(all_cops.include);
                                 config.all_cops.exclude.extend(all_cops.exclude);
+                                config
+                                    .all_cops
+                                    .ruby_interpreters
+                                    .extend(all_cops.ruby_interpreters);
                                 if all_cops.target_ruby_version.is_some() {
                                     config.all_cops.target_ruby_version =
                                         all_cops.target_ruby_version;

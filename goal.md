@@ -908,8 +908,23 @@ Fixture result: `cargo test --all-targets` passed; CLI integration suite is 33/3
 Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across all 69 Ruby files.
 Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Benchmark delta: One root parent config load per unique nested runtime context; context cache amortizes it across files.
-Known residual: `--force-exclusion`, `--only-recognized-file-types`, per-cop Include/Exclude differential, and broader config-option matrix remain open.
-Commit: Pending enclosing parent-exclusion commit.
+Known residual: Per-cop Include/Exclude differential and broader config-option matrix remain open.
+Commit: 142e578.
+```
+
+### Explicit target and recognized-file selection
+
+```text
+Scope: Execution-order item 3; remaining P0.5 target discovery flags and explicit-file scope.
+Behavior changed: Explicit files now bypass AllCops/Include and AllCops/Exclude by default for both lint and autocorrect while retaining per-cop Include/Exclude. --only-recognized-file-types applies recognition without global exclusion; --force-exclusion applies both recognition and global exclusion, matching TargetFinder's coupled mode. Directory discovery recognizes effective AllCops/Include plus extensionless Ruby shebang files using configurable RubyInterpreters. Explicit hidden Include patterns are honored, unconfigured hidden files stay out, hard-coded vendor/hidden skips are removed, and canonical-directory tracking prevents symlink recursion.
+RuboCop reference/version: RuboCop 1.85.0 Runner#find_target_files, TargetFinder#process_explicit_path/#to_inspect?/#ruby_file?, and Config#file_to_include?.
+Tests added: Explicit excluded and unknown file defaults; recognized-only vs force-exclusion; per-cop Exclude preservation; explicit autocorrection; configured/default shebang interpreters; configured and unconfigured hidden trees; symlink-cycle traversal; target/inspected/offense counts; help snapshot.
+Fixture result: `cargo test --all-targets` passed; CLI integration suite is 34/34. Fixture/correction totals remain 28,267 runnable + 3 upstream-pending and 11,262 validated corrections.
+Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across all 69 Ruby files.
+Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Benchmark delta: Not measured. Recursive discovery now follows configured hidden/vendor paths and guards symlink cycles; config-aware directory-pruning optimization remains open.
+Known residual: Explicit glob arguments, full per-cop Include/Exclude differential, config-aware excluded-directory pruning, and broader config-option matrix remain open.
+Commit: Pending enclosing target-selection commit.
 ```
 
 ## RuboCop compatibility references

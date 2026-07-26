@@ -8,6 +8,7 @@ use ruby_fast_cop::{
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OutputFormat {
@@ -97,7 +98,15 @@ type SelectedCops = Vec<Box<dyn ruby_fast_cop::cops::Cop>>;
 
 struct RuntimeContext {
     config: Config,
+    explicit_config: OnceLock<Config>,
     cops: SelectedCops,
+}
+
+impl RuntimeContext {
+    fn config_for_explicit_file(&self) -> &Config {
+        self.explicit_config
+            .get_or_init(|| self.config.without_global_exclusions())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -235,7 +244,11 @@ impl<'a> RuntimeContextCache<'a> {
         if self.safe_only {
             cops.retain(|cop| config.is_safe(cop.name()));
         }
-        Ok(RuntimeContext { config, cops })
+        Ok(RuntimeContext {
+            config,
+            explicit_config: OnceLock::new(),
+            cops,
+        })
     }
 
     fn warn_for(&mut self, config: &Config) {
@@ -274,6 +287,8 @@ fn main() {
     let mut pending_cops: Option<bool> = None;
     let mut force_default_config = false;
     let mut ignore_parent_exclusion = false;
+    let mut force_exclusion = false;
+    let mut only_recognized_file_types = false;
 
     let parser_args = args.into_iter().skip(1).map(std::ffi::OsString::from);
     let mut parser = lexopt::Parser::from_args(parser_args);
@@ -306,6 +321,12 @@ fn main() {
             }
             Long("ignore-parent-exclusion") => {
                 ignore_parent_exclusion = true;
+            }
+            Long("force-exclusion") => {
+                force_exclusion = true;
+            }
+            Long("only-recognized-file-types") => {
+                only_recognized_file_types = true;
             }
             Short('P') | Long("parallel") | Long("no-parallel") => {
                 // Execution is deterministic and serial until the bounded
@@ -482,10 +503,19 @@ fn main() {
             let context = context_cache
                 .get(&path)
                 .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
-            if context.config.should_inspect_file(&path)
+            let recognized = (!only_recognized_file_types && !force_exclusion)
+                || context.config.is_recognized_file(&path);
+            let excluded = force_exclusion && context.config.is_excluded(&path);
+            let file_config = if force_exclusion {
+                &context.config
+            } else {
+                context.config_for_explicit_file()
+            };
+            if recognized
+                && !excluded
                 && let Err(error) = process_file(
                     &path,
-                    &context.config,
+                    file_config,
                     &context.cops,
                     autocorrect_mode,
                     &mut stats,
@@ -599,7 +629,6 @@ fn process_file(
     autocorrect_mode: AutocorrectMode,
     stats: &mut RunStats,
 ) -> ruby_fast_cop::Result<()> {
-    // Skip if globally excluded
     if config.is_excluded(path) {
         return Ok(());
     }
@@ -892,7 +921,10 @@ OPTIONS:
     -A, --autocorrect-all      Autocorrect offenses (safe and unsafe)
     -c, --config <PATH>        Use specified config file instead of .rubocop.yml
     --force-default-config     Use RuboCop defaults and ignore configuration files
+    --force-exclusion          Exclude explicit files matching AllCops/Exclude
     --ignore-parent-exclusion  Do not inherit parent AllCops/Exclude
+    --only-recognized-file-types
+                               Restrict explicit files to recognized Ruby file types
     -f, --format <FORMAT>      Output format: emacs, json
     -s, --stdin <PATH>         Read source from stdin; PATH drives config and reports
     --stderr                   Write diagnostics to stderr (corrected stdin stays stdout)
@@ -939,22 +971,28 @@ Unsupported cops in your config will be listed as warnings.
 /// Simple recursive directory walker
 fn walkdir(path: &std::path::Path) -> std::io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
+    let mut visited = HashSet::new();
+    walkdir_inner(path, &mut visited, &mut files)?;
+    files.sort();
+    Ok(files)
+}
 
+fn walkdir_inner(
+    path: &Path,
+    visited: &mut HashSet<PathBuf>,
+    files: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let canonical = std::fs::canonicalize(path)?;
+    if !visited.insert(canonical) {
+        return Ok(());
+    }
     for entry in std::fs::read_dir(path)? {
         let path = entry?.path();
         if path.is_dir() {
-            // Skip hidden directories and common exclude patterns
-            if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                if name.starts_with('.') || name == "node_modules" || name == "vendor" {
-                    continue;
-                }
-            }
-            files.extend(walkdir(&path)?);
+            walkdir_inner(&path, visited, files)?;
         } else {
             files.push(path);
         }
     }
-
-    files.sort();
-    Ok(files)
+    Ok(())
 }

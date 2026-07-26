@@ -428,6 +428,213 @@ fn nested_config_inherits_only_root_all_cops_excludes_unless_config_is_explicit(
     );
 }
 
+#[test]
+fn explicit_targets_match_rubocop_recognition_and_exclusion_modes() {
+    let temp = TempDir::new("explicit-target-selection");
+    temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  Include:\n    - '**/*.rb'\n    - '.hidden/**/*.rb'\n  Exclude:\n    - excluded.rb\n  RubyInterpreters:\n    - ruby\n    - fastcop\n\
+         Style/RedundantReturn:\n  Enabled: true\n  Exclude:\n    - cop_excluded.rb\n",
+    );
+    let source = "def value\n  return 1\nend\n";
+    let included = temp.write("included.rb", source);
+    let excluded = temp.write("excluded.rb", source);
+    let cop_excluded = temp.write("cop_excluded.rb", source);
+    let unknown = temp.write("unknown.txt", source);
+    temp.write("ruby_script", &format!("#!/usr/bin/env ruby\n{source}"));
+    temp.write(
+        "custom_script",
+        &format!("#!/usr/bin/env fastcop\n{source}"),
+    );
+    fs::create_dir_all(temp.path.join(".hidden")).unwrap();
+    fs::write(temp.path.join(".hidden/included.rb"), source).unwrap();
+    fs::create_dir_all(temp.path.join(".private")).unwrap();
+    fs::write(temp.path.join(".private/ignored.rb"), source).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&temp.path, temp.path.join("loop")).unwrap();
+
+    let explicit_excluded = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--format",
+            "json",
+            excluded.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(explicit_excluded.status.code(), Some(1));
+    assert_eq!(
+        json(&explicit_excluded)["summary"]["offense_count"].as_i64(),
+        Some(1),
+        "explicit files bypass AllCops/Exclude by default"
+    );
+
+    let recognized_excluded = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--only-recognized-file-types",
+            "--only",
+            "Style/RedundantReturn",
+            "--format",
+            "json",
+            excluded.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(recognized_excluded.status.code(), Some(1));
+    assert_eq!(
+        json(&recognized_excluded)["summary"]["offense_count"].as_i64(),
+        Some(1),
+        "recognized-file filtering alone must not apply AllCops/Exclude"
+    );
+
+    let forced_excluded = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--force-exclusion",
+            "--only",
+            "Style/RedundantReturn",
+            "--format",
+            "json",
+            excluded.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(forced_excluded.status.code(), Some(0));
+    let forced_excluded_json = json(&forced_excluded);
+    assert_eq!(
+        forced_excluded_json["summary"]["target_file_count"].as_i64(),
+        Some(0)
+    );
+
+    let explicit_unknown = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--format",
+            "json",
+            unknown.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(explicit_unknown.status.code(), Some(1));
+    assert_eq!(
+        json(&explicit_unknown)["summary"]["offense_count"].as_i64(),
+        Some(1),
+        "explicit files bypass recognized-file filtering by default"
+    );
+
+    for flag in ["--only-recognized-file-types", "--force-exclusion"] {
+        let filtered_unknown = run_in(
+            &temp.path,
+            &[
+                "--no-warnings",
+                flag,
+                "--only",
+                "Style/RedundantReturn",
+                "--format",
+                "json",
+                unknown.to_str().unwrap(),
+            ],
+            None,
+        );
+        assert_eq!(filtered_unknown.status.code(), Some(0));
+        assert_eq!(
+            json(&filtered_unknown)["summary"]["target_file_count"].as_i64(),
+            Some(0),
+            "{flag} must reject unrecognized explicit files"
+        );
+    }
+
+    let explicit_cop_excluded = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--format",
+            "json",
+            cop_excluded.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(explicit_cop_excluded.status.code(), Some(0));
+    let explicit_cop_excluded_json = json(&explicit_cop_excluded);
+    assert_eq!(
+        explicit_cop_excluded_json["summary"]["target_file_count"].as_i64(),
+        Some(1)
+    );
+    assert_eq!(
+        explicit_cop_excluded_json["summary"]["offense_count"].as_i64(),
+        Some(0),
+        "explicit-file bypass must retain per-cop Exclude"
+    );
+
+    let directory = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--format",
+            "json",
+            ".",
+        ],
+        None,
+    );
+    assert_eq!(directory.status.code(), Some(1));
+    let directory_json = json(&directory);
+    assert_eq!(
+        directory_json["summary"]["target_file_count"].as_i64(),
+        Some(5),
+        "directory discovery must include configured hidden paths and Ruby-shebang executables"
+    );
+    assert_eq!(directory_json["summary"]["offense_count"].as_i64(), Some(4));
+    let paths: Vec<_> = directory_json["files"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|file| file["path"].as_str().unwrap())
+        .collect();
+    assert!(paths.contains(&"included.rb"));
+    assert!(paths.contains(&"cop_excluded.rb"));
+    assert!(paths.contains(&"ruby_script"));
+    assert!(paths.contains(&"custom_script"));
+    assert!(paths.contains(&".hidden/included.rb"));
+    assert!(!paths.contains(&".private/ignored.rb"));
+    assert!(!paths.contains(&"excluded.rb"));
+    assert!(!paths.contains(&"unknown.txt"));
+
+    let corrected_explicit = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--autocorrect-all",
+            excluded.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(corrected_explicit.status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(&excluded).unwrap(),
+        "def value\n  1\nend\n",
+        "explicit-file AllCops/Exclude bypass must also apply during correction"
+    );
+
+    // Keep paths live and silence accidental-unused regressions if assertions
+    // above are rearranged.
+    assert!(included.exists());
+}
+
 fn run_stdin(args: &[&str], source: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
         .args(args)
