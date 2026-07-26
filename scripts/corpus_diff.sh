@@ -242,3 +242,8 @@ echo "  $OUT_DIR/unsupported_or_custom.tsv"
 echo "  $OUT_DIR/unsupported_or_custom_summary.tsv"
 echo "  $OUT_DIR/matched.tsv"
 echo "  $OUT_DIR/offense_set_summary.tsv"
+
+if [[ "${FAIL_ON_DIFF:-0}" == "1" ]] && (( FN_TOTAL > 0 || FP_TOTAL > 0 )); then
+  echo "error: exact corpus parity failed: $FN_TOTAL false negatives, $FP_TOTAL false positives" >&2
+  exit 1
+fi

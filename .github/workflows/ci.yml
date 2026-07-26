@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: cargo fmt --check
+      - run: scripts/regenerate_cop_defaults.sh --check
+      - run: cargo test --all-targets
+      - run: cargo test --doc
+      - run: cargo build --release --bin ruby-fast-cop
+
+  corpus-smoke:
+    name: Sidekiq exact parity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: scripts/run_corpus_target.sh sidekiq
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sidekiq-parity
+          path: scripts/parity_results/ci/sidekiq
+          if-no-files-found: warn

@@ -1,19 +1,19 @@
 # P0 real-corpus targets.
 # Columns:
-# name	url	fetch_ref	checkout_ref	target_ruby	paths	tier	notes	bundle_gemfile
+# name	url	fetch_ref	checkout_ref	target_ruby	paths	tier	notes	bundle_gemfile	rubocop_extra_args
 #
 # paths are comma-separated and relative to repo root.
 # tier:
 #   exact  = offense-set parity target, suitable for corpus_parity.sh once bundle is ready
 #   crash  = fast-cop must not panic/exit >1; parity drift triaged later
 #   heavy  = manual stress target, skipped unless --include-heavy is passed
-sidekiq	https://github.com/sidekiq/sidekiq.git	main	a6782d60200d45eb4b98a99016f6fa2c399b293c	3.2	lib	exact	locked baseline corpus; exact offense-set gate	scripts/parity_bundles/sidekiq.gemfile
-rails	https://github.com/rails/rails.git	main	985e510db4331798e5bf43b892cef9ede7dca43f	3.3	actioncable/lib,actionmailbox/lib,actionmailer/lib,actionpack/lib,actiontext/lib,actionview/lib,activejob/lib,activemodel/lib,activerecord/lib,activestorage/lib,activesupport/lib,railties/lib	exact	all 12 framework library trees; exact offense-set gate	scripts/parity_bundles/rails.gemfile
-forem	https://github.com/forem/forem.git	main	5ee6b7bd31b25d536213bb3f6a3f5f583716eaf9	3.3	app,lib	exact	real Rails app; exact for supported core cops, plugin cops separated	scripts/parity_bundles/forem.gemfile
-gitlab	https://gitlab.com/gitlab-org/gitlab.git	master	c626ef78babc4ee0ae88de21eeaa48e39e84d1d9	3.2	app,lib,config	heavy	very large/plugin-heavy exact gate; opt in with --include-heavy	scripts/parity_bundles/gitlab.gemfile
-discourse	https://github.com/discourse/discourse.git	main	87f9d907abbb395159da6e1a780b200b03d8e6aa	3.3	app,lib	exact	stree-compatible core scope; exact offense-set gate	scripts/parity_bundles/discourse.gemfile
-sinatra	https://github.com/sinatra/sinatra.git	main	0c88089be7668326ec5ed52671732f8565a16353	2.7	lib	exact	Ruby library/metaprogramming corpus; exact offense-set gate	scripts/parity_bundles/sinatra.gemfile
-jekyll	https://github.com/jekyll/jekyll.git	master	7697d249793d6c48c66a7293310a718aec01f660	2.7	lib	exact	CLI-heavy gem; declared RuboCop 1.57.2 compatibility gate	scripts/parity_bundles/jekyll.gemfile
-mastodon	https://github.com/mastodon/mastodon.git	main	9edbe4706a94daa2ad63ee3ec6f1241cc4dd0456	3.3	app,lib,config	exact	production Rails app; exact for supported cops, plugin-derived diagnostics separated	scripts/parity_bundles/mastodon.gemfile
-thor	https://github.com/rails/thor.git	main	cb11e8e87b3cfe6bc9f6d4b092897f0dfda2476d	2.6	lib,bin,Thorfile	exact	CLI/library corpus with DisabledByDefault config; exact offense-set gate	scripts/parity_bundles/thor.gemfile
-liquid	https://github.com/Shopify/liquid.git	main	807d45a6b3d4568e64e86b375e3702df2c7c860c	4.0	lib	exact	template engine/metaprogramming corpus with inherited Shopify config; exact offense-set gate	scripts/parity_bundles/liquid.gemfile
+sidekiq	https://github.com/sidekiq/sidekiq.git	main	a6782d60200d45eb4b98a99016f6fa2c399b293c	3.2	lib	exact	locked baseline corpus; exact offense-set gate	scripts/parity_bundles/sidekiq.gemfile	-
+rails	https://github.com/rails/rails.git	main	985e510db4331798e5bf43b892cef9ede7dca43f	3.3	actioncable/lib,actionmailbox/lib,actionmailer/lib,actionpack/lib,actiontext/lib,actionview/lib,activejob/lib,activemodel/lib,activerecord/lib,activestorage/lib,activesupport/lib,railties/lib	exact	all 12 framework library trees; exact offense-set gate	scripts/parity_bundles/rails.gemfile	-
+forem	https://github.com/forem/forem.git	main	5ee6b7bd31b25d536213bb3f6a3f5f583716eaf9	3.3	app,lib	exact	real Rails app; exact for supported core cops, plugin cops separated	scripts/parity_bundles/forem.gemfile	--require rubocop-rspec_rails
+gitlab	https://gitlab.com/gitlab-org/gitlab.git	master	c626ef78babc4ee0ae88de21eeaa48e39e84d1d9	3.2	app,lib,config	heavy	very large/plugin-heavy exact gate; opt in with --include-heavy	scripts/parity_bundles/gitlab.gemfile	-
+discourse	https://github.com/discourse/discourse.git	main	87f9d907abbb395159da6e1a780b200b03d8e6aa	3.3	app,lib	exact	stree-compatible core scope; exact offense-set gate	scripts/parity_bundles/discourse.gemfile	-
+sinatra	https://github.com/sinatra/sinatra.git	main	0c88089be7668326ec5ed52671732f8565a16353	2.7	lib	exact	Ruby library/metaprogramming corpus; exact offense-set gate	scripts/parity_bundles/sinatra.gemfile	-
+jekyll	https://github.com/jekyll/jekyll.git	master	7697d249793d6c48c66a7293310a718aec01f660	2.7	lib	exact	CLI-heavy gem; declared RuboCop 1.57.2 compatibility gate	scripts/parity_bundles/jekyll.gemfile	-
+mastodon	https://github.com/mastodon/mastodon.git	main	9edbe4706a94daa2ad63ee3ec6f1241cc4dd0456	3.3	app,lib,config	exact	production Rails app; exact for supported cops, plugin-derived diagnostics separated	scripts/parity_bundles/mastodon.gemfile	-
+thor	https://github.com/rails/thor.git	main	cb11e8e87b3cfe6bc9f6d4b092897f0dfda2476d	2.6	lib,bin,Thorfile	exact	CLI/library corpus with DisabledByDefault config; exact offense-set gate	scripts/parity_bundles/thor.gemfile	-
+liquid	https://github.com/Shopify/liquid.git	main	807d45a6b3d4568e64e86b375e3702df2c7c860c	4.0	lib	exact	template engine/metaprogramming corpus with inherited Shopify config; exact offense-set gate	scripts/parity_bundles/liquid.gemfile	-

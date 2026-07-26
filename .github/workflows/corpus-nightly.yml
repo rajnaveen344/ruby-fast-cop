@@ -1,0 +1,58 @@
+name: Nightly corpus parity
+
+on:
+  schedule:
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+    inputs:
+      include_heavy:
+        description: Include GitLab heavy corpus
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  matrix:
+    name: Build corpus matrix
+    runs-on: ubuntu-24.04
+    outputs:
+      targets: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: targets
+        env:
+          INCLUDE_HEAVY: ${{ inputs.include_heavy }}
+        run: |
+          args=()
+          if [[ "$INCLUDE_HEAVY" == "true" ]]; then
+            args+=(--include-heavy)
+          fi
+          echo "matrix=$(ruby scripts/corpus_ci_matrix.rb scripts/corpus_targets.tsv "${args[@]}")" >> "$GITHUB_OUTPUT"
+
+  parity:
+    name: Exact parity (${{ matrix.target }})
+    needs: matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.matrix.outputs.targets) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Run exact corpus target
+        env:
+          INCLUDE_HEAVY: ${{ inputs.include_heavy && '1' || '0' }}
+        run: scripts/run_corpus_target.sh "${{ matrix.target }}"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: parity-${{ matrix.target }}
+          path: scripts/parity_results/ci/${{ matrix.target }}
+          if-no-files-found: warn

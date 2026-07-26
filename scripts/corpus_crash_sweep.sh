@@ -86,7 +86,7 @@ target_selected() {
 read_targets() {
   awk -F'\t' '
     NF == 0 || $0 ~ /^#/ { next }
-    NF < 8 {
+    NF != 10 {
       printf "error: malformed target row: %s\n", $0 > "/dev/stderr"
       exit 2
     }
@@ -96,7 +96,7 @@ read_targets() {
 
 if [[ "$LIST_ONLY" -eq 1 ]]; then
   printf "%-12s %-7s %-11s %s\n" "name" "tier" "ruby" "paths"
-  while IFS=$'\t' read -r name _url _fetch_ref _checkout_ref target_ruby paths tier _notes _bundle_gemfile; do
+  while IFS=$'\t' read -r name _url _fetch_ref _checkout_ref target_ruby paths tier _notes _bundle_gemfile _rubocop_extra_args; do
     if [[ "$tier" == "heavy" && "$INCLUDE_HEAVY" -ne 1 ]]; then
       continue
     fi
@@ -125,7 +125,7 @@ printf "target\ttier\tstatus\texit_code\toffenses\tsha\tartifacts\n" > "$SUMMARY
 failures=0
 ran=0
 
-while IFS=$'\t' read -r name url fetch_ref checkout_ref target_ruby paths tier notes bundle_gemfile; do
+while IFS=$'\t' read -r name url fetch_ref checkout_ref target_ruby paths tier notes bundle_gemfile _rubocop_extra_args; do
   if [[ "$tier" == "heavy" && "$INCLUDE_HEAVY" -ne 1 ]]; then
     echo ">> Skipping $name (heavy; pass --include-heavy)"
     continue

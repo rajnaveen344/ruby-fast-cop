@@ -60,7 +60,7 @@ Original goal baseline, updated as gates close:
 - [x] `.rubocop.yml`, ERB, local/remote `inherit_from`, `inherit_gem`, scalar/array Include/Exclude, and important default provenance behavior exist.
 - [x] `--only`, `--except`, emacs output, JSON output, iterative correction, and a Rust library API exist.
 - [ ] No published reproducible benchmark proves the 50–100x aspiration.
-- [ ] No repository CI/release workflow is present.
+- [x] Repository CI now runs core checks and pinned corpus parity; release automation remains absent.
 - [ ] Cargo release metadata is not publishable (`repository` is still an example URL).
 - [ ] Build emits hundreds of warnings.
 - [ ] Runtime is serial; architecture documentation incorrectly claims Rayon parallelism.
@@ -98,7 +98,7 @@ Original goal baseline, updated as gates close:
 - [x] Add Discourse exact supported-cop parity.
 - [x] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll, Mastodon, Sinatra, GitLab, Thor, and Liquid provide independent coverage across those shapes.
 - [x] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
-- [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
+- [x] Add corpus parity to CI: pinned Sidekiq exact smoke per PR/push; all nine non-heavy pinned exact targets nightly, with GitLab available by manual heavy opt-in.
 - [x] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
 
 Acceptance:
@@ -308,7 +308,7 @@ Then:
 ## P1 — robustness and quality
 
 - [ ] Reduce compiler warnings to zero and enable `-D warnings` in CI.
-- [ ] Run `cargo fmt --check`, Clippy with agreed denies, all tests, docs tests, and release build in CI.
+- [ ] Run `cargo fmt --check`, Clippy with agreed denies, all tests, docs tests, and release build in CI. Format, generated-default drift, all-target tests, docs tests, and release binary build are gated; Clippy/denies remain open with warning cleanup.
 - [ ] Add unit, integration, CLI golden, config differential, corpus differential, property, fuzz, and stress tests.
 - [ ] Fuzz config parsing, directive parsing, source scanners, formatter escaping, and correction application.
 - [ ] Test files concurrently modified/deleted during lint.
@@ -390,19 +390,19 @@ Then:
 
 Every PR:
 
-- [ ] format check;
+- [x] format check;
 - [ ] Clippy / zero warnings;
-- [ ] debug and release build;
-- [ ] unit + all-target tests;
-- [ ] 606-cop fixture suite;
-- [ ] CLI/config/formatter golden tests;
-- [ ] correction idempotence and safety split;
-- [ ] Sidekiq exact parity smoke;
+- [x] debug and release build;
+- [x] unit + all-target tests;
+- [x] 606-cop fixture suite;
+- [x] CLI/config/formatter golden tests;
+- [x] correction idempotence and safety split;
+- [x] Sidekiq exact parity smoke;
 - [ ] license/dependency/security checks.
 
 Nightly:
 
-- [ ] full corpus exact-parity matrix;
+- [x] full nine-target non-heavy corpus exact-parity matrix; GitLab is manual heavy opt-in;
 - [ ] fuzz smoke suite;
 - [ ] sanitizer/Miri-compatible suite;
 - [ ] performance regression suite;
@@ -1149,6 +1149,22 @@ Benchmark delta: No product binary code changed, so runtime benchmark was not re
 Cache hygiene: Parity/crash entrypoints retain seven-day stale RuboCop-cache cleanup; manual cleanup removed 0 directories during this tranche.
 Known residual: P0.1 CI scheduling remains open. Product warnings, parallelism, incremental caching, correction fuzzing, uncommon encodings/stdin, and the 50–100x performance target remain open.
 Commit: Recorded by the enclosing strict-parity-harness commit.
+```
+
+### Pinned corpus CI scheduling
+
+```text
+Scope: Final P0.1 CI scheduling gate plus core repository CI bootstrap.
+Behavior changed: Every push/PR now gates rustfmt, generated-default drift, all-target tests, docs tests, release binary build, and exact Sidekiq parity. A nightly/manual matrix is derived from the pinned manifest and runs all nine non-heavy exact corpora in parallel; manual input adds GitLab. The shared target runner fetches the exact SHA, refuses dirty managed checkouts, installs each committed lockfile's Bundler and gem set, preserves per-target RuboCop plugin args, requires strict validated artifacts, and fails on any implemented-cop FP/FN. Artifacts upload even when a parity job fails.
+Tests added: Parity-harness integration now asserts the exact regular/heavy CI matrices and proves FAIL_ON_DIFF rejects a supported-cop false negative. Manifest generation validates ten-column shape, unique names, HTTPS URLs, 40-byte SHAs, tiers, bundle/lock presence, and nonempty argument markers.
+Fixture result: Full cargo test --all-targets remains green with 101 unit, 12 AST CLI, 55 CLI, 4 parity-harness, generated-default/version tests, and the 28,270-case imported tester corpus; 11,262 corrections remain validated.
+Corpus FP/FN: The same run_corpus_target.sh command used by CI reproduced pinned Sidekiq exact locally: 69 files inspected, 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: No correction product/harness behavior changed; strict Sidekiq safe/all byte parity from the immediately preceding tranche remains the correction gate.
+Review: Workflow YAML parsed successfully and actionlint 1.7.12 reported no semantic/shell-expression errors. Current official action guidance was checked: checkout v6, upload-artifact v7, and ruby/setup-ruby v1. CI permissions are read-only and jobs have timeouts.
+Benchmark delta: No product binary code changed, so runtime benchmark was not repeated. Corpus jobs still execute each tool once; nightly parallelizes independent targets.
+Cache hygiene: Corpus entrypoints retain seven-day stale RuboCop-cache cleanup; the managed target runner reuses pinned checkouts and locked installed gems without modifying source checkouts.
+Known residual: CI has not yet accumulated hosted-run history. Clippy/zero warnings, dependency/license/security checks, fuzz/Miri/sanitizer/performance/cross-platform nightly jobs, release automation, and immutable action-SHA pinning remain open.
+Commit: Recorded by the enclosing corpus-CI commit.
 ```
 
 ## RuboCop compatibility references

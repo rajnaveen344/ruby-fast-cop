@@ -132,3 +132,67 @@ fn parity_json_validator_rejects_zero_files_and_malformed_records() {
         );
     }
 }
+
+#[test]
+fn corpus_ci_matrix_tracks_all_pinned_exact_targets() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let script = root.join("scripts/corpus_ci_matrix.rb");
+    let manifest = root.join("scripts/corpus_targets.tsv");
+
+    let regular = Command::new("ruby")
+        .arg(&script)
+        .arg(&manifest)
+        .output()
+        .unwrap();
+    assert!(regular.status.success());
+    assert_eq!(
+        String::from_utf8(regular.stdout).unwrap(),
+        "{\"target\":[\"sidekiq\",\"rails\",\"forem\",\"discourse\",\"sinatra\",\"jekyll\",\"mastodon\",\"thor\",\"liquid\"]}\n"
+    );
+
+    let heavy = Command::new("ruby")
+        .arg(script)
+        .arg(manifest)
+        .arg("--include-heavy")
+        .output()
+        .unwrap();
+    assert!(heavy.status.success());
+    assert_eq!(
+        String::from_utf8(heavy.stdout).unwrap(),
+        "{\"target\":[\"sidekiq\",\"rails\",\"forem\",\"gitlab\",\"discourse\",\"sinatra\",\"jekyll\",\"mastodon\",\"thor\",\"liquid\"]}\n"
+    );
+}
+
+#[test]
+fn exact_corpus_diff_mode_fails_on_supported_drift() {
+    let temp = TempDir::new("exact-corpus-diff");
+    let rubocop = temp.write(
+        "rubocop.emacs.txt",
+        "lib/a.rb:1:1: C: Style/GuardClause: Use a guard clause.\n",
+    );
+    let fastcop = temp.write("fastcop.emacs.txt", "");
+    let supported = temp.write("supported.txt", "Style/GuardClause\n");
+    let output_dir = temp.path.join("artifacts");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/corpus_diff.sh");
+    let result = Command::new("bash")
+        .arg(script)
+        .arg(rubocop)
+        .arg(fastcop)
+        .arg("lib")
+        .arg(&output_dir)
+        .arg(supported)
+        .env("FAIL_ON_DIFF", "1")
+        .output()
+        .unwrap();
+
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("exact corpus parity failed"),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(output_dir.join("false_negatives.tsv")).unwrap(),
+        "lib/a.rb\t1\t0\tStyle/GuardClause\tUse a guard clause.\n"
+    );
+}
