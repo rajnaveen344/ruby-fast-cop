@@ -165,7 +165,7 @@ failed correction leaves original file unchanged
 - [x] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
 - [x] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
 - [x] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
-- [ ] Match `TargetRubyVersion` detection from config, `.ruby-version`, Gemfile.lock, gemspec, and defaults.
+- [x] Match `TargetRubyVersion` detection from env/config, one-gemspec AST requirements, `.ruby-version`, `mise.toml`, `.tool-versions`, `Gemfile.lock`/`gems.locked`, and defaults, using active RuboCop's supported-version list.
 - [ ] Test supported target Ruby syntax versions in a documented matrix.
 - [ ] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
 - [x] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
@@ -1016,6 +1016,23 @@ Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain b
 Benchmark delta: Initial canonical-default integration exposed a 2.013s current median versus 1.772s parent (+13.6%). Caching compiled path patterns removed the regression: seven final-source current runs after two warmups median 1.740s (1.724–1.747s), versus same-turn parent 31cc9c0 median 1.772s (1.749–1.798s) and RuboCop median 2.565s (2.545–2.616s). Current is ~1.8% faster than parent in this sample but only 1.47x faster than RuboCop; 50–100x and reproducible benchmark gates remain open.
 Known residual: TargetRubyVersion matrix, NewCops/renamed/department/directive matrix, ignore-disable/unrecognized flags, generated core-default drift elimination, and large measured performance gap remain open.
 Commit: Recorded by the enclosing effective-config commit.
+```
+
+### Target Ruby discovery parity
+
+```text
+Scope: Execution-order item 3; closes the P0.5 TargetRubyVersion discovery gate while leaving the syntax-version matrix open.
+Behavior changed: Final target selection now follows RuboCop source precedence: RUBOCOP_TARGET_RUBY_VERSION, effective AllCops config, the first upward directory containing exactly one gemspec, .ruby-version, mise.toml, .tool-versions, Gemfile.lock before gems.locked, then 2.7. Gemspecs are parsed with Prism instead of line scanning; the first required_ruby_version= value accepts RuboCop's direct string/array and Gem::Requirement.new string/frozen-string/array shapes, evaluates RubyGems comparison operators, and selects the first known target satisfying version. Supported targets come from the active RuboCop gem's TargetRuby::KNOWN_RUBIES, preserving 1.57/1.82/1.85 bundle differences. Unknown configured/env targets fail at the CLI config boundary.
+RuboCop reference/version: Installed primary sources for RuboCop 1.57.2, 1.82.1, 1.85.0, and 1.88.2 TargetRuby plus Config#bundler_lock_file_path; active known-version sets were confirmed as ending at 3.3, 4.0, 4.1, and 4.1 respectively.
+Tests added: Five config units cover full source precedence, ambiguous nested gemspec directories, every supported static gemspec shape including frozen/prerelease requirements, exact version-file/lockfile patterns, Ruby-like env parsing, and active-bundle supported targets. Two CLI integrations prove env-over-config precedence through a target-sensitive syntax diagnostic and exit-2 rejection of unknown targets. Existing configless gemspec integration remains green.
+Fixture result: cargo test --all-targets passed: 99 unit, 12 AST CLI, 46 CLI integration, RuboCop-version compatibility, and the imported tester. Final tester totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact under RuboCop 1.85.0: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain byte/mode exact across all 69 Ruby files.
+Review: cop-review found no changed cop files. Direct TargetRuby source comparison tightened bundle-version binding, structural Gem::Requirement matching, homogeneous frozen/direct argument handling, prerelease requirements, and Ruby String#to_f-compatible env parsing. Package-wide clippy -D warnings is not currently a usable tranche gate because the pre-existing tree emits about 2,200 warnings/errors under Rust 1.92; no unrelated cleanup was folded into this commit.
+Benchmark delta: Seven release runs after two warmups on pinned Sidekiq lib with JSON output: current median 1.738s (1.731–1.749s), parent 4d6c061 median 1.751s (1.727–1.803s), RuboCop median 2.720s (2.583–3.249s). No discovery-tranche regression was observed (~0.7% faster than parent in this sample), but fast-cop is only 1.56x faster than RuboCop; the reproducible 50–100x performance gate remains open.
+Cache hygiene: manual stale-cache cleanup removed 0 directories; temporary parent build artifacts were removed after benchmarking.
+Known residual: The documented TargetRubyVersion syntax matrix remains open; current Prism-latest parsing has only targeted pre-3.1 hash-value-omission compatibility logic. NewCops/renamed/department/directive matrices, ignore-disable/unrecognized flags, generated core-default drift elimination, and the large measured performance gap also remain open.
+Commit: Recorded by the enclosing Target Ruby discovery commit.
 ```
 
 ## RuboCop compatibility references

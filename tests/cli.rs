@@ -2210,6 +2210,53 @@ fn configless_cli_detects_target_ruby_version_from_gemspec() {
     );
 }
 
+#[test]
+fn target_ruby_environment_override_takes_precedence_over_config() {
+    let temp = TempDir::new("target-ruby-env");
+    let config = temp.write(".rubocop.yml", "AllCops:\n  TargetRubyVersion: 3.2\n");
+    let source = temp.write("modern.rb", "value = { key: }\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+        .env("RUBOCOP_TARGET_RUBY_VERSION", "3.0")
+        .args(["--no-warnings", "--format", "json", "--config"])
+        .arg(&config)
+        .args(["--only", "Lint/Syntax"])
+        .arg(&source)
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    let output_json = json(&output);
+    assert_eq!(
+        output_json["files"][0]["offenses"][0]["cop_name"].as_str(),
+        Some("Lint/Syntax")
+    );
+    assert!(
+        output_json["files"][0]["offenses"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Using Ruby 3.0 parser")
+    );
+}
+
+#[test]
+fn unsupported_target_ruby_version_is_a_cli_error() {
+    let temp = TempDir::new("unsupported-target-ruby");
+    let config = temp.write(".rubocop.yml", "AllCops:\n  TargetRubyVersion: 9.9\n");
+    let source = temp.write("example.rb", "puts :ok\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+        .env_remove("RUBOCOP_TARGET_RUBY_VERSION")
+        .args(["--config"])
+        .arg(&config)
+        .arg(&source)
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("RuboCop found unknown Ruby version 9.9"));
+    assert!(stderr.contains("Supported versions: 2.0, 2.1"));
+}
+
 #[cfg(unix)]
 #[test]
 fn autocorrect_atomically_preserves_symlink_permissions_and_line_endings() {

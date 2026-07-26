@@ -7,6 +7,7 @@
 //! - Global AllCops configuration
 
 use globset::{Glob, GlobMatcher};
+use ruby_prism::{Node, Visit};
 use serde::{Deserialize, Deserializer};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -76,6 +77,9 @@ const DEFAULT_ALL_COPS_EXCLUDE: &[&str] =
 const DEFAULT_RUBY_INTERPRETERS: &[&str] = &["ruby", "macruby", "rake", "jruby", "rbx"];
 
 const DEFAULT_TARGET_RUBY_VERSION: f64 = 2.7;
+const SUPPORTED_TARGET_RUBY_VERSIONS: &[f64] = &[
+    2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 3.0, 3.1, 3.2, 3.3, 3.4, 4.0, 4.1,
+];
 
 /// Main configuration structure
 #[derive(Debug, Default, Clone)]
@@ -88,6 +92,8 @@ pub struct Config {
     pub unsupported_cops: HashSet<String>,
     /// RuboCop gem version from the active bundle, when available.
     pub rubocop_version: Option<(u32, u32, u32)>,
+    /// Target Ruby versions recognized by that RuboCop release.
+    supported_target_ruby_versions: Option<Vec<f64>>,
     /// CLI `--except` selectors for the current run. Runtime-only: never loaded
     /// from or written to RuboCop configuration.
     runtime_except: HashSet<String>,
@@ -903,6 +909,19 @@ fn rubocop_version_from_gem_dir(path: &Path) -> Option<(u32, u32, u32)> {
     Some((major, minor, patch))
 }
 
+fn target_ruby_versions_from_gem_dir(path: &Path) -> Option<Vec<f64>> {
+    let source = std::fs::read_to_string(path.join("lib/rubocop/target_ruby.rb")).ok()?;
+    let start = source.find("KNOWN_RUBIES =")?;
+    let list = &source[start..];
+    let list = &list[list.find('[')? + 1..];
+    let list = &list[..list.find("].freeze")?];
+    let versions = list
+        .split(',')
+        .filter_map(|value| value.trim().parse::<f64>().ok())
+        .collect::<Vec<_>>();
+    (!versions.is_empty()).then_some(versions)
+}
+
 fn snake_to_pascal(value: &str) -> String {
     value
         .split('_')
@@ -976,20 +995,32 @@ impl Config {
         } else {
             let mut config = Self::load_bundled_default_config(dir).unwrap_or_default();
             config.base_dir = dir.to_path_buf();
-            config.all_cops.target_ruby_version = detect_target_ruby_version(dir)
-                .or(config.all_cops.target_ruby_version)
-                .or(Some(DEFAULT_TARGET_RUBY_VERSION));
+            let supported = config.supported_target_ruby_versions().to_vec();
+            config.all_cops.target_ruby_version = Some(resolve_target_ruby_version(
+                dir,
+                config.all_cops.target_ruby_version,
+                &supported,
+            ));
+            validate_target_ruby_version(config.all_cops.target_ruby_version.unwrap(), &supported)?;
             Ok(config)
         }
     }
 
-    pub fn load_default(dir: &Path) -> Self {
-        Self::load_bundled_default_config(dir).unwrap_or_else(|| {
+    pub fn load_default(dir: &Path) -> Result<Self, ConfigError> {
+        let mut config = Self::load_bundled_default_config(dir).unwrap_or_else(|| {
             let mut config = Self::default();
             config.base_dir = dir.to_path_buf();
-            config.all_cops.target_ruby_version = Some(DEFAULT_TARGET_RUBY_VERSION);
             config
-        })
+        });
+        config.base_dir = dir.to_path_buf();
+        let supported = config.supported_target_ruby_versions().to_vec();
+        config.all_cops.target_ruby_version = Some(resolve_target_ruby_version(
+            dir,
+            config.all_cops.target_ruby_version,
+            &supported,
+        ));
+        validate_target_ruby_version(config.all_cops.target_ruby_version.unwrap(), &supported)?;
+        Ok(config)
     }
 
     /// Load configuration from a specific file
@@ -998,6 +1029,13 @@ impl Config {
         if let Some(defaults) = Self::load_bundled_default_config(&config.base_dir) {
             config.merge_base(&defaults);
         }
+        let supported = config.supported_target_ruby_versions().to_vec();
+        config.all_cops.target_ruby_version = Some(resolve_target_ruby_version(
+            &config.base_dir,
+            config.all_cops.target_ruby_version,
+            &supported,
+        ));
+        validate_target_ruby_version(config.all_cops.target_ruby_version.unwrap(), &supported)?;
         Ok(config)
     }
 
@@ -1025,10 +1063,6 @@ impl Config {
             remote_cache_root,
             Some(path),
         )?;
-        if config.all_cops.target_ruby_version.is_none() {
-            config.all_cops.target_ruby_version =
-                detect_target_ruby_version(&base_dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
-        }
         Ok(config)
     }
 
@@ -1047,7 +1081,10 @@ impl Config {
             cop_config.enabled_configured = false;
             cop_config.configured_keys.clear();
         }
+        // Bundled defaults are options, not a project target source.
+        config.all_cops.target_ruby_version = None;
         config.rubocop_version = rubocop_version_from_gem_dir(&rubocop_dir);
+        config.supported_target_ruby_versions = target_ruby_versions_from_gem_dir(&rubocop_dir);
         Some(config)
     }
 
@@ -1503,6 +1540,9 @@ impl Config {
         if self.rubocop_version.is_none() {
             self.rubocop_version = base.rubocop_version;
         }
+        if self.supported_target_ruby_versions.is_none() {
+            self.supported_target_ruby_versions = base.supported_target_ruby_versions.clone();
+        }
         if self.all_cops.active_support_extensions_enabled.is_none() {
             self.all_cops.active_support_extensions_enabled =
                 base.all_cops.active_support_extensions_enabled;
@@ -1655,6 +1695,9 @@ impl Config {
         }
         if other.rubocop_version.is_some() {
             self.rubocop_version = other.rubocop_version;
+        }
+        if other.supported_target_ruby_versions.is_some() {
+            self.supported_target_ruby_versions = other.supported_target_ruby_versions.clone();
         }
         self.unsupported_cops
             .extend(other.unsupported_cops.iter().cloned());
@@ -2186,6 +2229,12 @@ impl Config {
     pub fn rubocop_version_before(&self, major: u32, minor: u32, patch: u32) -> bool {
         self.rubocop_version
             .is_some_and(|actual| actual < (major, minor, patch))
+    }
+
+    fn supported_target_ruby_versions(&self) -> &[f64] {
+        self.supported_target_ruby_versions
+            .as_deref()
+            .unwrap_or(SUPPORTED_TARGET_RUBY_VERSIONS)
     }
 
     /// Create a Config with a single cop's configuration from YAML value
@@ -2873,38 +2922,65 @@ fn display_excludes(value: &serde_yaml::Value, base_dir: &Path) -> serde_yaml::V
     }
 }
 
-fn detect_target_ruby_version(base_dir: &Path) -> Option<f64> {
+fn resolve_target_ruby_version(base_dir: &Path, configured: Option<f64>, supported: &[f64]) -> f64 {
+    std::env::var("RUBOCOP_TARGET_RUBY_VERSION")
+        .ok()
+        .and_then(|value| parse_env_ruby_version(&value))
+        .or(configured)
+        .or_else(|| detect_target_ruby_version(base_dir, supported))
+        .unwrap_or(DEFAULT_TARGET_RUBY_VERSION)
+}
+
+fn detect_target_ruby_version(base_dir: &Path, supported: &[f64]) -> Option<f64> {
+    detect_gemspec_required_ruby_version(base_dir, supported)
+        .or_else(|| find_file_upwards(base_dir, ".ruby-version", detect_ruby_version_file))
+        .or_else(|| find_file_upwards(base_dir, "mise.toml", detect_mise_version))
+        .or_else(|| find_file_upwards(base_dir, ".tool-versions", detect_tool_versions))
+        .or_else(|| {
+            find_file_upwards(base_dir, "Gemfile.lock", detect_bundler_lock_version)
+                .or_else(|| find_file_upwards(base_dir, "gems.locked", detect_bundler_lock_version))
+        })
+}
+
+fn validate_target_ruby_version(
+    version: f64,
+    supported_versions: &[f64],
+) -> Result<(), ConfigError> {
+    if supported_versions.contains(&version) {
+        return Ok(());
+    }
+    let supported = supported_versions
+        .iter()
+        .map(|version| format!("{version:.1}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(ConfigError::TargetRubyError(format!(
+        "RuboCop found unknown Ruby version {version:?}.\nSupported versions: {supported}"
+    )))
+}
+
+fn find_file_upwards(
+    base_dir: &Path,
+    filename: &str,
+    detector: fn(&Path) -> Option<f64>,
+) -> Option<f64> {
     let mut dir = base_dir.to_path_buf();
     loop {
-        if let Some(version) = detect_tool_versions(&dir.join(".tool-versions")) {
-            return Some(version);
-        }
-        if let Some(version) = detect_ruby_version_file(&dir.join(".ruby-version")) {
-            return Some(version);
-        }
-        if let Some(version) = detect_gemfile_lock_version(&dir.join("Gemfile.lock")) {
-            return Some(version);
-        }
-        if let Some(version) = detect_gemspec_required_ruby_version(&dir) {
-            return Some(version);
+        let path = dir.join(filename);
+        if path.is_file() {
+            return detector(&path);
         }
         if !dir.pop() {
-            break;
+            return None;
         }
     }
-    None
 }
 
 fn detect_tool_versions(path: &Path) -> Option<f64> {
     let content = std::fs::read_to_string(path).ok()?;
     for line in content.lines() {
-        let line = line.trim();
-        if line.starts_with('#') || line.is_empty() {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        if parts.next()? == "ruby" {
-            return parts.next().and_then(parse_ruby_version_number);
+        if let Some(version) = line.strip_prefix("ruby ") {
+            return parse_anchored_ruby_version(version);
         }
     }
     None
@@ -2912,14 +2988,26 @@ fn detect_tool_versions(path: &Path) -> Option<f64> {
 
 fn detect_ruby_version_file(path: &Path) -> Option<f64> {
     let content = std::fs::read_to_string(path).ok()?;
-    parse_ruby_version_number(content.trim())
+    let content = content.strip_prefix("ruby-").unwrap_or(&content);
+    parse_anchored_ruby_version(content)
 }
 
-fn detect_gemfile_lock_version(path: &Path) -> Option<f64> {
+fn detect_mise_version(path: &Path) -> Option<f64> {
+    let content = std::fs::read_to_string(path).ok()?;
+    for line in content.lines() {
+        let Some(version) = line.strip_prefix("ruby = \"") else {
+            continue;
+        };
+        return parse_anchored_ruby_version(version);
+    }
+    None
+}
+
+fn detect_bundler_lock_version(path: &Path) -> Option<f64> {
     let content = std::fs::read_to_string(path).ok()?;
     let mut in_ruby_version = false;
     for line in content.lines() {
-        if line == "RUBY VERSION" {
+        if line.trim().split_whitespace().eq(["RUBY", "VERSION"]) {
             in_ruby_version = true;
             continue;
         }
@@ -2927,59 +3015,331 @@ fn detect_gemfile_lock_version(path: &Path) -> Option<f64> {
             continue;
         }
         let trimmed = line.trim();
-        if trimmed.is_empty() {
+        let Some(version) = trimmed.strip_prefix("ruby ") else {
+            continue;
+        };
+        let Some((version, suffix)) = parse_anchored_ruby_version_with_rest(version) else {
+            continue;
+        };
+        if !suffix
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || matches!(ch, 'p' | '.'))
+        {
             continue;
         }
-        let version = trimmed.strip_prefix("ruby ").unwrap_or(trimmed);
-        return parse_ruby_version_number(version);
+        return Some(version);
     }
     None
 }
 
-fn detect_gemspec_required_ruby_version(dir: &Path) -> Option<f64> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    let mut gemspecs = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("gemspec"))
-        .collect::<Vec<_>>();
-    gemspecs.sort();
+fn detect_gemspec_required_ruby_version(base_dir: &Path, supported: &[f64]) -> Option<f64> {
+    let mut dir = base_dir.to_path_buf();
+    loop {
+        let candidates = std::fs::read_dir(&dir)
+            .ok()?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("gemspec"))
+            .collect::<Vec<_>>();
+        if candidates.len() == 1 {
+            return detect_gemspec_file_version(&candidates[0], supported);
+        }
+        if !dir.pop() {
+            return None;
+        }
+    }
+}
 
-    for path in gemspecs {
-        let content = match std::fs::read_to_string(path) {
-            Ok(content) => content,
-            Err(_) => continue,
-        };
-        for line in content.lines() {
-            if !line.contains("required_ruby_version") {
-                continue;
-            }
-            let Some(version_start) = line.find(|ch: char| ch.is_ascii_digit()) else {
-                continue;
+fn detect_gemspec_file_version(path: &Path, supported: &[f64]) -> Option<f64> {
+    let source = std::fs::read_to_string(path).ok()?;
+    let result = ruby_prism::parse(source.as_bytes());
+    if result.errors().next().is_some() {
+        return None;
+    }
+    let mut visitor = GemspecTargetVisitor {
+        requirements: None,
+        found: false,
+    };
+    visitor.visit(&result.node());
+    let requirements = visitor.requirements?;
+    supported.iter().copied().find(|version| {
+        let mut candidate = Version::parse(&format!("{version:.1}")).unwrap();
+        candidate.0.push(99);
+        requirements
+            .iter()
+            .all(|requirement| requirement.matches(&candidate))
+    })
+}
+
+fn parse_env_ruby_version(raw: &str) -> Option<f64> {
+    let raw = raw.trim_start();
+    let bytes = raw.as_bytes();
+    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let mut has_digits = false;
+    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+        has_digits = true;
+        end += 1;
+    }
+    if bytes.get(end) == Some(&b'.') {
+        end += 1;
+        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            has_digits = true;
+            end += 1;
+        }
+    }
+    if !has_digits {
+        return Some(0.0);
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let exponent = end;
+        end += 1;
+        if matches!(bytes.get(end), Some(b'+' | b'-')) {
+            end += 1;
+        }
+        let digits = end;
+        while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+            end += 1;
+        }
+        if end == digits {
+            end = exponent;
+        }
+    }
+    Some(raw[..end].parse::<f64>().unwrap_or(0.0))
+}
+
+fn parse_anchored_ruby_version(raw: &str) -> Option<f64> {
+    parse_anchored_ruby_version_with_rest(raw).map(|(version, _)| version)
+}
+
+fn parse_anchored_ruby_version_with_rest(raw: &str) -> Option<(f64, &str)> {
+    let (major, rest) = take_digits(raw)?;
+    let rest = rest.strip_prefix('.')?;
+    let (minor, rest) = take_digits(rest)?;
+    Some((major as f64 + minor as f64 / 10.0, rest))
+}
+
+fn take_digits(raw: &str) -> Option<(u32, &str)> {
+    let end = raw
+        .find(|ch: char| !ch.is_ascii_digit())
+        .unwrap_or(raw.len());
+    if end == 0 {
+        return None;
+    }
+    Some((raw[..end].parse().ok()?, &raw[end..]))
+}
+
+#[derive(Debug)]
+struct Version(Vec<u32>);
+
+impl Version {
+    fn parse(raw: &str) -> Option<Self> {
+        let value = raw.trim();
+        if value.is_empty() {
+            return None;
+        }
+        let mut parts = Vec::new();
+        for component in value.split('.') {
+            let Some((number, suffix)) = take_digits(component) else {
+                if !parts.is_empty()
+                    && component
+                        .as_bytes()
+                        .first()
+                        .is_some_and(u8::is_ascii_alphabetic)
+                {
+                    break;
+                }
+                return None;
             };
-            if let Some(version) = parse_ruby_version_number(&line[version_start..]) {
-                return Some(version);
+            parts.push(number);
+            if !suffix.is_empty() {
+                break;
+            }
+        }
+        Some(Self(parts))
+    }
+
+    fn compare(&self, other: &Self) -> std::cmp::Ordering {
+        let len = self.0.len().max(other.0.len());
+        (0..len)
+            .map(|index| {
+                self.0
+                    .get(index)
+                    .copied()
+                    .unwrap_or(0)
+                    .cmp(&other.0.get(index).copied().unwrap_or(0))
+            })
+            .find(|ordering| !ordering.is_eq())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    }
+}
+
+enum RequirementOperator {
+    Equal,
+    NotEqual,
+    Greater,
+    GreaterEqual,
+    Less,
+    LessEqual,
+    Pessimistic,
+}
+
+struct VersionRequirement {
+    operator: RequirementOperator,
+    version: Version,
+}
+
+impl VersionRequirement {
+    fn parse(raw: &str) -> Option<Self> {
+        let raw = raw.trim();
+        let (operator, version) = [
+            ("~>", RequirementOperator::Pessimistic),
+            (">=", RequirementOperator::GreaterEqual),
+            ("<=", RequirementOperator::LessEqual),
+            ("!=", RequirementOperator::NotEqual),
+            (">", RequirementOperator::Greater),
+            ("<", RequirementOperator::Less),
+            ("=", RequirementOperator::Equal),
+        ]
+        .into_iter()
+        .find_map(|(prefix, operator)| {
+            raw.strip_prefix(prefix)
+                .map(|version| (operator, version.trim()))
+        })
+        .unwrap_or((RequirementOperator::Equal, raw));
+        Some(Self {
+            operator,
+            version: Version::parse(version)?,
+        })
+    }
+
+    fn matches(&self, candidate: &Version) -> bool {
+        use std::cmp::Ordering::{Equal, Greater, Less};
+        match self.operator {
+            RequirementOperator::Equal => candidate.compare(&self.version) == Equal,
+            RequirementOperator::NotEqual => candidate.compare(&self.version) != Equal,
+            RequirementOperator::Greater => candidate.compare(&self.version) == Greater,
+            RequirementOperator::GreaterEqual => candidate.compare(&self.version) != Less,
+            RequirementOperator::Less => candidate.compare(&self.version) == Less,
+            RequirementOperator::LessEqual => candidate.compare(&self.version) != Greater,
+            RequirementOperator::Pessimistic => {
+                if candidate.compare(&self.version) == Less {
+                    return false;
+                }
+                let mut upper = self.version.0.clone();
+                let bump = upper.len().saturating_sub(2);
+                upper.truncate(bump + 1);
+                upper[bump] += 1;
+                candidate.compare(&Version(upper)) == Less
             }
         }
     }
-
-    None
 }
 
-fn parse_ruby_version_number(raw: &str) -> Option<f64> {
-    let raw = raw.trim();
-    let raw = match raw.find(|ch: char| ch.is_ascii_digit()) {
-        Some(index) => &raw[index..],
-        None => raw,
-    };
-    let mut parts = raw
-        .trim()
-        .trim_start_matches("ruby-")
-        .trim_start_matches("ruby ")
-        .split(['.', 'p', '-', '+']);
-    let major = parts.next()?.parse::<u32>().ok()?;
-    let minor = parts.next()?.parse::<u32>().ok()?;
-    Some(major as f64 + minor as f64 / 10.0)
+struct GemspecTargetVisitor {
+    requirements: Option<Vec<VersionRequirement>>,
+    found: bool,
+}
+
+impl GemspecTargetVisitor {
+    fn extract_string(node: &Node<'_>, allow_freeze: bool) -> Option<(String, bool)> {
+        if let Some(string) = node.as_string_node() {
+            return Some((
+                String::from_utf8_lossy(string.unescaped()).into_owned(),
+                false,
+            ));
+        }
+        if allow_freeze {
+            let call = node.as_call_node()?;
+            if call.name().as_slice() == b"freeze" && call.arguments().is_none() {
+                let (value, _) = Self::extract_string(&call.receiver()?, false)?;
+                return Some((value, true));
+            }
+        }
+        None
+    }
+
+    fn extract_strings<'pr>(
+        nodes: impl Iterator<Item = Node<'pr>>,
+        allow_freeze: bool,
+    ) -> Option<Vec<String>> {
+        let values = nodes
+            .map(|node| Self::extract_string(&node, allow_freeze))
+            .collect::<Option<Vec<_>>>()?;
+        if values
+            .first()
+            .is_some_and(|(_, frozen)| values.iter().any(|(_, other)| other != frozen))
+        {
+            return None;
+        }
+        Some(values.into_iter().map(|(value, _)| value).collect())
+    }
+
+    fn extract_requirements(node: &Node<'_>) -> Option<Vec<VersionRequirement>> {
+        let values = if let Some(string) = node.as_string_node() {
+            vec![String::from_utf8_lossy(string.unescaped()).into_owned()]
+        } else if let Some(array) = node.as_array_node() {
+            Self::extract_strings(array.elements().iter(), false)?
+        } else {
+            let call = node.as_call_node()?;
+            if call.name().as_slice() != b"new" {
+                return None;
+            }
+            let receiver = call.receiver()?;
+            if !Self::is_gem_requirement(&receiver) {
+                return None;
+            }
+            let arguments = call.arguments()?;
+            let args = arguments.arguments().iter().collect::<Vec<_>>();
+            if args.len() == 1 {
+                if let Some(array) = args[0].as_array_node() {
+                    Self::extract_strings(array.elements().iter(), true)?
+                } else {
+                    Self::extract_strings(args.into_iter(), true)?
+                }
+            } else {
+                Self::extract_strings(args.into_iter(), true)?
+            }
+        };
+        values
+            .iter()
+            .map(|value| VersionRequirement::parse(value))
+            .collect()
+    }
+
+    fn is_gem_requirement(node: &Node<'_>) -> bool {
+        let Some(path) = node.as_constant_path_node() else {
+            return false;
+        };
+        if path
+            .name()
+            .is_none_or(|name| name.as_slice() != b"Requirement")
+        {
+            return false;
+        }
+        let Some(parent) = path.parent() else {
+            return false;
+        };
+        if let Some(gem) = parent.as_constant_read_node() {
+            return gem.name().as_slice() == b"Gem";
+        }
+        parent.as_constant_path_node().is_some_and(|gem| {
+            gem.parent().is_none() && gem.name().is_some_and(|name| name.as_slice() == b"Gem")
+        })
+    }
+}
+
+impl<'pr> Visit<'pr> for GemspecTargetVisitor {
+    fn visit_call_node(&mut self, node: &ruby_prism::CallNode<'pr>) {
+        if !self.found && node.name().as_slice() == b"required_ruby_version=" {
+            self.found = true;
+            self.requirements = node
+                .arguments()
+                .and_then(|arguments| arguments.arguments().iter().next())
+                .and_then(|argument| Self::extract_requirements(&argument));
+            return;
+        }
+        ruby_prism::visit_call_node(self, node);
+    }
 }
 
 /// Errors that can occur during config parsing
@@ -2990,6 +3350,7 @@ pub enum ConfigError {
     ErbError(PathBuf, String),
     GemError(String),
     RemoteError(String, String),
+    TargetRubyError(String),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -3012,6 +3373,7 @@ impl std::fmt::Display for ConfigError {
             ConfigError::RemoteError(url, err) => {
                 write!(f, "Failed to download remote config {}: {}", url, err)
             }
+            ConfigError::TargetRubyError(err) => f.write_str(err),
         }
     }
 }
@@ -3166,6 +3528,196 @@ end
 
         let config = Config::load(&temp_dir).unwrap();
         assert_eq!(config.all_cops.target_ruby_version, Some(3.3));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn target_ruby_discovery_uses_rubocop_source_precedence() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_target_precedence_{}",
+            std::process::id()
+        ));
+        let nested = temp_dir.join("lib");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(
+            temp_dir.join("example.gemspec"),
+            "spec.required_ruby_version = Gem::Requirement.new(\">= 3.2\", \"< 4\")\n",
+        )
+        .unwrap();
+        fs::write(nested.join(".ruby-version"), "ruby-3.4.1\n").unwrap();
+        fs::write(nested.join("mise.toml"), "ruby = \"3.3.7\"\n").unwrap();
+        fs::write(nested.join(".tool-versions"), "ruby 3.1.6\n").unwrap();
+        fs::write(
+            nested.join("Gemfile.lock"),
+            "RUBY VERSION\n   ruby 3.0.7p220\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            detect_target_ruby_version(&nested, SUPPORTED_TARGET_RUBY_VERSIONS),
+            Some(3.2)
+        );
+        assert_eq!(
+            resolve_target_ruby_version(&nested, Some(4.0), SUPPORTED_TARGET_RUBY_VERSIONS),
+            4.0
+        );
+
+        fs::remove_file(temp_dir.join("example.gemspec")).unwrap();
+        assert_eq!(
+            detect_target_ruby_version(&nested, SUPPORTED_TARGET_RUBY_VERSIONS),
+            Some(3.4)
+        );
+        fs::remove_file(nested.join(".ruby-version")).unwrap();
+        assert_eq!(
+            detect_target_ruby_version(&nested, SUPPORTED_TARGET_RUBY_VERSIONS),
+            Some(3.3)
+        );
+        fs::remove_file(nested.join("mise.toml")).unwrap();
+        assert_eq!(
+            detect_target_ruby_version(&nested, SUPPORTED_TARGET_RUBY_VERSIONS),
+            Some(3.1)
+        );
+        fs::remove_file(nested.join(".tool-versions")).unwrap();
+        assert_eq!(
+            detect_target_ruby_version(&nested, SUPPORTED_TARGET_RUBY_VERSIONS),
+            Some(3.0)
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn target_ruby_gemspec_discovery_skips_ambiguous_directories() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_target_ambiguous_gemspec_{}",
+            std::process::id()
+        ));
+        let nested = temp_dir.join("packages/example");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(
+            temp_dir.join("root.gemspec"),
+            "spec.required_ruby_version = [\">= 3.3\", \"< 4.0\"]\n",
+        )
+        .unwrap();
+        fs::write(
+            nested.join("one.gemspec"),
+            "spec.required_ruby_version = \">= 2.7\"\n",
+        )
+        .unwrap();
+        fs::write(
+            nested.join("two.gemspec"),
+            "spec.required_ruby_version = \">= 3.4\"\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            detect_gemspec_required_ruby_version(&nested, SUPPORTED_TARGET_RUBY_VERSIONS),
+            Some(3.3)
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn target_ruby_gemspec_supports_rubocop_requirement_shapes() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_target_requirement_shapes_{}",
+            std::process::id()
+        ));
+        let path = temp_dir.join("example.gemspec");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        for (source, expected) in [
+            ("spec.required_ruby_version = \">= 3.2.1\"\n", Some(3.2)),
+            (
+                "spec.required_ruby_version = [\">= 3.3\", \"< 4\"]\n",
+                Some(3.3),
+            ),
+            (
+                "spec.required_ruby_version = Gem::Requirement.new(\">= 3.4\".freeze)\n",
+                Some(3.4),
+            ),
+            (
+                "spec.required_ruby_version = Gem::Requirement.new([\"~> 3.2\".freeze])\n",
+                Some(3.2),
+            ),
+            (
+                "spec.required_ruby_version = ::Gem::Requirement.new(\">= 3.3\")\n",
+                Some(3.3),
+            ),
+            (
+                "spec.required_ruby_version = \">= 3.4.0.preview1\"\n",
+                Some(3.4),
+            ),
+            ("spec.required_ruby_version = []\n", Some(2.0)),
+        ] {
+            fs::write(&path, source).unwrap();
+            assert_eq!(
+                detect_gemspec_file_version(&path, SUPPORTED_TARGET_RUBY_VERSIONS),
+                expected,
+                "{source}"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn target_ruby_version_file_patterns_match_rubocop() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_target_patterns_{}",
+            std::process::id()
+        ));
+        let path = temp_dir.join("version");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(&path, " ruby-3.4.1\n").unwrap();
+        assert_eq!(detect_ruby_version_file(&path), None);
+        fs::write(&path, "ruby-3.4.1\n").unwrap();
+        assert_eq!(detect_ruby_version_file(&path), Some(3.4));
+        fs::write(&path, "  RUBY VERSION  \n  ruby 3.3.6p108  \n").unwrap();
+        assert_eq!(detect_bundler_lock_version(&path), Some(3.3));
+        fs::write(&path, "RUBY VERSION\n  ruby 3.3.6p108 (jruby 9.4.12.1)\n").unwrap();
+        assert_eq!(detect_bundler_lock_version(&path), None);
+        assert_eq!(parse_env_ruby_version("nonsense"), Some(0.0));
+        assert_eq!(parse_env_ruby_version("3.4preview"), Some(3.4));
+        assert_eq!(parse_env_ruby_version("3.4.2"), Some(3.4));
+        assert_eq!(parse_env_ruby_version("+.5e1"), Some(5.0));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn target_ruby_supported_versions_come_from_active_rubocop() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_target_supported_versions_{}",
+            std::process::id()
+        ));
+        let lib = temp_dir.join("lib/rubocop");
+        let gemspec = temp_dir.join("example.gemspec");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&lib).unwrap();
+        fs::write(
+            lib.join("target_ruby.rb"),
+            "KNOWN_RUBIES = [2.7, 3.0, 3.1, 3.2, 3.3].freeze\n",
+        )
+        .unwrap();
+        fs::write(&gemspec, "spec.required_ruby_version = \">= 3.4\"\n").unwrap();
+
+        let supported = target_ruby_versions_from_gem_dir(&temp_dir).unwrap();
+        assert_eq!(supported, vec![2.7, 3.0, 3.1, 3.2, 3.3]);
+        assert_eq!(detect_gemspec_file_version(&gemspec, &supported), None);
+        assert!(validate_target_ruby_version(3.4, &supported).is_err());
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

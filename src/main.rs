@@ -235,7 +235,9 @@ impl<'a> RuntimeContextCache<'a> {
             RuntimeConfigKey::Default => {
                 Config::load(&self.default_base).map_err(|error| error.to_string())?
             }
-            RuntimeConfigKey::ForcedDefault => Config::load_default(&self.default_base),
+            RuntimeConfigKey::ForcedDefault => {
+                Config::load_default(&self.default_base).map_err(|error| error.to_string())?
+            }
         };
         if let Some(enabled) = self.pending_cops {
             config.all_cops.new_cops = Some(if enabled { "enable" } else { "disable" }.to_string());
