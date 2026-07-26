@@ -814,6 +814,124 @@ fn inherited_config_failures_are_fatal_while_unmatched_globs_are_empty() {
 }
 
 #[test]
+fn duplicate_yaml_keys_warn_and_use_the_last_value() {
+    let temp = TempDir::new("duplicate-yaml");
+    let config = temp.write(
+        ".rubocop.yml",
+        r#"AllCops:
+  DisabledByDefault: true
+Layout/LineLength:
+  Enabled: true
+  Max: 80
+Layout/LineLength:
+  Enabled: true
+  Max: 100
+"#,
+    );
+    let source = temp.write("example.rb", &format!("value = '{}'\n", "x".repeat(82)));
+    let output = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Layout/LineLength",
+            "--format",
+            "json",
+            source.to_str().unwrap(),
+        ],
+        None,
+    );
+
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        json(&output)["summary"]["offense_count"].as_i64(),
+        Some(0),
+        "the later duplicate config must win"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("`Layout/LineLength` is concealed by line 6"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(".rubocop.yml:3:"), "{stderr}");
+}
+
+#[test]
+fn malformed_and_unpermitted_yaml_are_config_errors() {
+    let temp = TempDir::new("yaml-errors");
+    let source = temp.write("example.rb", "value = 1\n");
+    let malformed = temp.write("malformed.yml", "AllCops: [\n");
+    let unpermitted = temp.write(
+        "unpermitted.yml",
+        "Layout/LineLength:\n  Max: !ruby/object:Object {}\n",
+    );
+    for config in [&malformed, &unpermitted] {
+        let output = run_in(
+            &temp.path,
+            &[
+                "--no-warnings",
+                "--config",
+                config.to_str().unwrap(),
+                source.to_str().unwrap(),
+            ],
+            None,
+        );
+        assert_eq!(output.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("Error loading config"),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
+#[test]
+fn yaml_alias_merge_and_ruby_regexp_configure_cop_behavior() {
+    let temp = TempDir::new("yaml-alias-regexp");
+    let config = temp.write(
+        ".rubocop.yml",
+        r#"AllCops:
+  DisabledByDefault: true
+shared: &shared
+  Enabled: true
+  AllowedPatterns:
+    - !ruby/regexp /^badname$/i
+Naming/VariableName:
+  <<: *shared
+"#,
+    );
+    let source = temp.write("example.rb", "badName = 1\n");
+    let output = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Naming/VariableName",
+            "--format",
+            "json",
+            source.to_str().unwrap(),
+        ],
+        None,
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(json(&output)["summary"]["offense_count"].as_i64(), Some(0));
+}
+
+#[test]
 fn inherit_gem_preserves_yaml_order_and_local_config_wins() {
     let temp = TempDir::new("inherit-gem-order");
     let gem_home = temp.path.join("gem-home");

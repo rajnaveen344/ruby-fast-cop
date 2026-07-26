@@ -164,7 +164,7 @@ failed correction leaves original file unchanged
 - [x] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
 - [ ] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
 - [x] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
-- [ ] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
+- [x] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
 - [ ] Match `TargetRubyVersion` detection from config, `.ruby-version`, Gemfile.lock, gemspec, and defaults.
 - [ ] Test supported target Ruby syntax versions in a documented matrix.
 - [ ] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
@@ -969,7 +969,22 @@ Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain b
 Corpus FP/FN: Pinned Sidekiq rerun remains exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Benchmark delta: Local configs pay no network cost; remote root/hash work occurs only during config loading, and fresh remote entries keep the existing zero-refresh 24-hour fast path. No lint hot-path change.
 Known residual: YAML tag/anchor/alias/error differential, inherit_mode across remaining arrays/maps, and the broader config-option matrix remain open.
-Commit: Pending enclosing remote-cache compatibility commit.
+Commit: 8d1b4e4.
+```
+
+### Psych-compatible YAML configuration
+
+```text
+Scope: Execution-order item 3; closes the named P0.5 YAML tag/anchor/alias/regexp/ERB/error compatibility gate.
+Behavior changed: Config ERB executes in the owning config directory with the inherited process environment. The YAML loader validates every stream document while using the first, applies anchors/aliases and << merge keys, converts Ruby Regexp and Symbol values, rejects unpermitted Ruby classes, treats empty/null input as an empty config, rejects non-map roots, and reports malformed YAML as an exit-2 config error. Duplicate keys warn with RuboCop line numbers and the later value wins. A structured Value pass is mandatory because direct deserialization into flattened RawConfig silently accepted duplicate top-level keys; only duplicate-key input invokes the Ruby/Psych compatibility converter.
+RuboCop reference/version: RuboCop 1.85.0/1.88.2 ConfigLoader.load_yaml_configuration, ConfigLoader#check_duplication, YAMLDuplicationChecker, and restricted Psych ToRuby conversion.
+Tests added: Three config units cover alias merge plus Regexp/Symbol values, unpermitted classes, first-document/null/non-map/malformed-stream behavior; the ERB unit proves cwd and inherited environment; three CLI integrations prove duplicate warning/last-win, YAML error exit 2, and alias+regexp cop behavior.
+Fixture result: cargo test --all-targets passed: 87 unit, 12 AST CLI, 41 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Baseline remains 28,267 runnable fixture/regression cases + 3 upstream-pending skips; cargo test --test tester -- --nocapture reports 11,262 corrections validated.
+Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte/mode exact across all 69 Ruby files.
+Benchmark delta: Seven measured release runs after two warmups on pinned Sidekiq lib with caches disabled and JSON output: current fast-cop median 1.748s (1.737–1.776s), parent 8d1b4e4 median 1.827s (1.818–1.841s), and RuboCop median 2.546s (2.483–2.640s). No YAML-tranche regression was observed (~4.3% faster than parent in this sample), but fast-cop is only 1.46x faster than RuboCop. Ordinary config parsing adds one structured YAML Value conversion during config load; duplicate-key configs exceptionally spawn Ruby/Psych. This remains far below the 50–100x goal and is not production-performance evidence.
+Known residual: inherit_mode across remaining arrays/maps, the broader config-option differential matrix, and the large measured performance gap remain open.
+Commit: Pending enclosing Psych-compatible YAML commit.
 ```
 
 ## RuboCop compatibility references

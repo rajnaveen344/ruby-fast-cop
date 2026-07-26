@@ -322,8 +322,259 @@ fn yaml_string_or_vec(value: &serde_yaml::Value) -> Vec<String> {
     }
 }
 
-fn normalize_ruby_yaml_tags(content: &str) -> String {
-    content.replace("!ruby/regexp ", "")
+fn parse_rubocop_yaml(
+    content: &str,
+    source_path: Option<&Path>,
+) -> Result<serde_yaml::Value, ConfigError> {
+    let mut value = match parse_yaml_documents(content) {
+        Ok(value) => value,
+        Err(error) if error.to_string().contains("duplicate entry") => {
+            parse_duplicate_yaml_with_ruby(content, source_path)?
+        }
+        Err(error) => return Err(ConfigError::ParseError(error.to_string())),
+    };
+    value
+        .apply_merge()
+        .map_err(|error| ConfigError::ParseError(error.to_string()))?;
+    normalize_ruby_yaml_value(&mut value)?;
+    if value.is_null() {
+        value = serde_yaml::Value::Mapping(serde_yaml::Mapping::new());
+    } else if !value.is_mapping() {
+        let path = source_path
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "(configuration)".to_string());
+        return Err(ConfigError::ParseError(format!(
+            "Malformed configuration in {path}"
+        )));
+    }
+    Ok(value)
+}
+
+fn parse_rubocop_raw_config(
+    content: &str,
+    source_path: Option<&Path>,
+) -> Result<RawConfig, ConfigError> {
+    let yaml = parse_rubocop_yaml(content, source_path)?;
+    serde_yaml::from_value(yaml).map_err(|error| ConfigError::ParseError(error.to_string()))
+}
+
+fn parse_yaml_documents(content: &str) -> Result<serde_yaml::Value, serde_yaml::Error> {
+    let mut first = None;
+    for document in serde_yaml::Deserializer::from_str(content) {
+        let value = serde_yaml::Value::deserialize(document)?;
+        if first.is_none() {
+            first = Some(value);
+        }
+    }
+    Ok(first.unwrap_or_else(|| serde_yaml::Value::Mapping(serde_yaml::Mapping::new())))
+}
+
+fn normalize_ruby_yaml_value(value: &mut serde_yaml::Value) -> Result<(), ConfigError> {
+    match value {
+        serde_yaml::Value::Sequence(sequence) => {
+            for value in sequence {
+                normalize_ruby_yaml_value(value)?;
+            }
+        }
+        serde_yaml::Value::Mapping(mapping) => {
+            if mapping
+                .get("__ruby_fast_cop_type__")
+                .and_then(serde_yaml::Value::as_str)
+                == Some("regexp")
+            {
+                let source = mapping
+                    .get("source")
+                    .and_then(serde_yaml::Value::as_str)
+                    .ok_or_else(|| {
+                        ConfigError::ParseError("invalid Ruby regexp YAML value".to_string())
+                    })?;
+                let options = mapping
+                    .get("options")
+                    .and_then(serde_yaml::Value::as_u64)
+                    .unwrap_or(0);
+                *value = serde_yaml::Value::String(normalize_ruby_regexp(source, options as u32));
+                return Ok(());
+            }
+
+            let old = std::mem::take(mapping);
+            for (mut key, mut value) in old {
+                normalize_ruby_yaml_value(&mut key)?;
+                normalize_ruby_yaml_value(&mut value)?;
+                mapping.insert(key, value);
+            }
+        }
+        serde_yaml::Value::Tagged(tagged) => {
+            let tag = tagged.tag.to_string();
+            let mut inner = std::mem::take(&mut tagged.value);
+            normalize_ruby_yaml_value(&mut inner)?;
+            if tag == "!ruby/regexp" {
+                let scalar = inner.as_str().ok_or_else(|| {
+                    ConfigError::ParseError("Ruby regexp YAML tag requires a scalar".to_string())
+                })?;
+                *value = serde_yaml::Value::String(parse_tagged_ruby_regexp(scalar));
+            } else if tag == "!ruby/symbol" {
+                let scalar = inner.as_str().ok_or_else(|| {
+                    ConfigError::ParseError("Ruby symbol YAML tag requires a scalar".to_string())
+                })?;
+                *value = serde_yaml::Value::String(scalar.to_string());
+            } else {
+                let class = tag
+                    .rsplit_once(':')
+                    .map(|(_, class)| class)
+                    .unwrap_or_else(|| tag.trim_start_matches('!'));
+                return Err(ConfigError::ParseError(format!(
+                    "Tried to load unspecified class: {class}"
+                )));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn parse_tagged_ruby_regexp(value: &str) -> String {
+    let Some(rest) = value.strip_prefix('/') else {
+        return value.to_string();
+    };
+    let Some(delimiter) = rest.rfind('/') else {
+        return value.to_string();
+    };
+    let source = &rest[..delimiter];
+    let options = &rest[delimiter + 1..];
+    let mut flags = String::new();
+    if options.contains('i') {
+        flags.push('i');
+    }
+    if options.contains('m') {
+        flags.push('s');
+    }
+    if options.contains('x') {
+        flags.push('x');
+    }
+    if flags.is_empty() {
+        source.to_string()
+    } else {
+        format!("(?{flags}:{source})")
+    }
+}
+
+fn normalize_ruby_regexp(source: &str, options: u32) -> String {
+    let mut flags = String::new();
+    if options & 1 != 0 {
+        flags.push('i');
+    }
+    if options & 4 != 0 {
+        flags.push('s');
+    }
+    if options & 2 != 0 {
+        flags.push('x');
+    }
+    if flags.is_empty() {
+        source.to_string()
+    } else {
+        format!("(?{flags}:{source})")
+    }
+}
+
+fn parse_duplicate_yaml_with_ruby(
+    content: &str,
+    source_path: Option<&Path>,
+) -> Result<serde_yaml::Value, ConfigError> {
+    let script = r###"
+require 'json'
+require 'psych'
+
+yaml = STDIN.read
+tree = Psych.parse_stream(yaml, filename: ARGV.fetch(0))
+duplicates = []
+walk = lambda do |node|
+  if node.is_a?(Psych::Nodes::Mapping)
+    keys = {}
+    node.children.each_slice(2) do |key, child|
+      if key.is_a?(Psych::Nodes::Scalar)
+        duplicates << [key.value, keys[key.value].start_line + 1, key.start_line + 1] if keys[key.value]
+        keys[key.value] = key
+      end
+      walk.call(child)
+    end
+  elsif node.respond_to?(:children)
+    Array(node.children).each { |child| walk.call(child) }
+  end
+end
+walk.call(tree)
+
+data = Psych.safe_load(yaml, permitted_classes: [Regexp, Symbol], aliases: true)
+normalize = lambda do |value|
+  case value
+  when Regexp
+    { '__ruby_fast_cop_type__' => 'regexp', 'source' => value.source, 'options' => value.options }
+  when Symbol
+    value.to_s
+  when Hash
+    value.to_h { |key, child| [normalize.call(key).to_s, normalize.call(child)] }
+  when Array
+    value.map { |child| normalize.call(child) }
+  else
+    value
+  end
+end
+
+STDOUT.write(JSON.generate('value' => normalize.call(data), 'duplicates' => duplicates))
+"###;
+    let display_path = source_path
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "(configuration)".to_string());
+    let mut child = std::process::Command::new("ruby")
+        .arg("-e")
+        .arg(script)
+        .arg(&display_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|error| ConfigError::ParseError(error.to_string()))?;
+    child
+        .stdin
+        .take()
+        .ok_or_else(|| ConfigError::ParseError("Ruby YAML stdin unavailable".to_string()))?
+        .write_all(content.as_bytes())
+        .map_err(|error| ConfigError::ParseError(error.to_string()))?;
+    let output = child
+        .wait_with_output()
+        .map_err(|error| ConfigError::ParseError(error.to_string()))?;
+    if !output.status.success() {
+        return Err(ConfigError::ParseError(
+            String::from_utf8_lossy(&output.stderr).trim().to_string(),
+        ));
+    }
+
+    let mut wrapper: serde_yaml::Value = serde_yaml::from_slice(&output.stdout)
+        .map_err(|error| ConfigError::ParseError(error.to_string()))?;
+    if let Some(duplicates) = wrapper
+        .get("duplicates")
+        .and_then(serde_yaml::Value::as_sequence)
+    {
+        for duplicate in duplicates {
+            let Some(fields) = duplicate.as_sequence() else {
+                continue;
+            };
+            let key = fields.first().and_then(serde_yaml::Value::as_str);
+            let previous = fields.get(1).and_then(serde_yaml::Value::as_u64);
+            let current = fields.get(2).and_then(serde_yaml::Value::as_u64);
+            if let (Some(key), Some(previous), Some(current)) = (key, previous, current) {
+                eprintln!(
+                    "{}:{}: `{}` is concealed by line {}",
+                    display_path, previous, key, current
+                );
+            }
+        }
+    }
+    wrapper
+        .as_mapping_mut()
+        .and_then(|mapping| mapping.remove("value"))
+        .ok_or_else(|| {
+            ConfigError::ParseError("Ruby YAML conversion returned no value".to_string())
+        })
 }
 
 fn bundle_show(gem_name: &str, current_dir: &Path) -> Option<PathBuf> {
@@ -488,8 +739,13 @@ impl Config {
             .map_err(|e| ConfigError::IoError(path.to_path_buf(), e.to_string()))?;
         let content = Self::preprocess_erb_if_needed(path, &content)?;
 
-        let mut config =
-            Self::parse_with_inheritance_from(&content, &base_dir, None, remote_cache_root)?;
+        let mut config = Self::parse_with_inheritance_from(
+            &content,
+            &base_dir,
+            None,
+            remote_cache_root,
+            Some(path),
+        )?;
         if config.all_cops.target_ruby_version.is_none() {
             config.all_cops.target_ruby_version =
                 detect_target_ruby_version(&base_dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
@@ -568,7 +824,13 @@ impl Config {
             .map_err(|e| ConfigError::IoError(path.to_path_buf(), e.to_string()))?;
         let content = Self::preprocess_erb_if_needed(&path, &content)?;
 
-        Self::parse_with_inheritance_from(&content, &base_dir, Some(url), Some(remote_cache_root))
+        Self::parse_with_inheritance_from(
+            &content,
+            &base_dir,
+            Some(url),
+            Some(remote_cache_root),
+            Some(&path),
+        )
     }
 
     fn preprocess_erb_if_needed(path: &Path, content: &str) -> Result<String, ConfigError> {
@@ -617,7 +879,7 @@ impl Config {
     }
 
     fn parse_with_inheritance(content: &str, base_dir: &Path) -> Result<Self, ConfigError> {
-        Self::parse_with_inheritance_from(content, base_dir, None, None)
+        Self::parse_with_inheritance_from(content, base_dir, None, None, None)
     }
 
     fn parse_with_inheritance_from(
@@ -625,10 +887,9 @@ impl Config {
         base_dir: &Path,
         remote_url: Option<&str>,
         inherited_remote_cache_root: Option<&Path>,
+        source_path: Option<&Path>,
     ) -> Result<Self, ConfigError> {
-        let normalized_content = normalize_ruby_yaml_tags(content);
-        let raw: RawConfig = serde_yaml::from_str(&normalized_content)
-            .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+        let raw = parse_rubocop_raw_config(content, source_path)?;
         let remote_cache_root = inherited_remote_cache_root
             .map(Path::to_path_buf)
             .unwrap_or_else(|| remote_cache_root_for(&raw));
@@ -3297,6 +3558,80 @@ Naming/PredicateName:
     }
 
     #[test]
+    fn test_yaml_anchors_merge_keys_and_ruby_tags_match_psych_values() {
+        let yaml = r#"
+shared: &shared
+  Enabled: true
+  Max: 80
+
+Layout/LineLength:
+  <<: *shared
+  Max: 100
+  AllowedPatterns:
+    - !ruby/regexp /^generated_/i
+  AllowedMethods:
+    - !ruby/symbol generated
+"#;
+        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+        let line_length = config.cops.get("Layout/LineLength").unwrap();
+        assert_eq!(line_length.enabled, Some(true));
+        assert_eq!(line_length.max, Some(100));
+        assert_eq!(
+            line_length.raw["AllowedPatterns"].as_sequence().unwrap()[0].as_str(),
+            Some("(?i:^generated_)")
+        );
+        assert_eq!(
+            line_length.raw["AllowedMethods"].as_sequence().unwrap()[0].as_str(),
+            Some("generated")
+        );
+    }
+
+    #[test]
+    fn test_yaml_rejects_unpermitted_ruby_classes() {
+        let error = Config::parse_with_inheritance(
+            "Layout/LineLength:\n  Max: !ruby/object:Object {}\n",
+            Path::new("."),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("Tried to load unspecified class: Object"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn test_yaml_validates_stream_but_uses_first_document() {
+        let config = Config::parse_with_inheritance(
+            "---\nLayout/LineLength:\n  Max: 90\n---\nLayout/LineLength:\n  Max: 10\n",
+            Path::new("."),
+        )
+        .unwrap();
+        assert_eq!(config.cops.get("Layout/LineLength").unwrap().max, Some(90));
+
+        let empty = Config::parse_with_inheritance("", Path::new(".")).unwrap();
+        assert!(empty.cops.is_empty());
+        let null = Config::parse_with_inheritance("~\n", Path::new(".")).unwrap();
+        assert!(null.cops.is_empty());
+
+        let non_mapping = Config::parse_with_inheritance("false\n", Path::new("."))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            non_mapping.contains("Malformed configuration in (configuration)"),
+            "{non_mapping}"
+        );
+
+        let error = Config::parse_with_inheritance(
+            "---\nLayout/LineLength:\n  Max: 90\n---\nAllCops: [\n",
+            Path::new("."),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("Failed to parse config"), "{error}");
+    }
+
+    #[test]
     fn test_inherit_from_nonexistent_literal_is_an_error() {
         use std::fs;
         let temp_dir = std::env::temp_dir().join("rubocop_test_missing_file");
@@ -3338,9 +3673,9 @@ Metrics/BlockLength:
 
         fs::write(
             temp_dir.join(".rubocop.yml"),
-            r#"
+            r#"<% expected_dir = "rubocop_test_config_erb" %>
 Layout/LineLength:
-  Max: <%= 40 + 2 %>
+  Max: <%= File.basename(Dir.pwd) == expected_dir && ENV.key?("PATH") ? 42 : 41 %>
 "#,
         )
         .unwrap();
