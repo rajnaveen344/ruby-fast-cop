@@ -163,7 +163,7 @@ failed correction leaves original file unchanged
 - [x] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots.
 - [x] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
 - [ ] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
-- [ ] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
+- [x] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
 - [ ] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
 - [ ] Match `TargetRubyVersion` detection from config, `.ruby-version`, Gemfile.lock, gemspec, and defaults.
 - [ ] Test supported target Ruby syntax versions in a documented matrix.
@@ -954,7 +954,22 @@ Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain b
 Corpus FP/FN: Pinned Sidekiq rerun remains exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Benchmark delta: Fresh remote caches avoid network/process work for 24 hours; expired caches perform one conditional request and do not rewrite on 304. No lint hot-path change.
 Known residual: Successful multi-gem inheritance differential, remote cache-root parity, malformed YAML/tag/alias matrix, and broader config-option differential remain open.
-Commit: Pending enclosing inherited-config failure commit.
+Commit: 8180e7d.
+```
+
+### Ordered gem inheritance and interoperable remote cache
+
+```text
+Scope: Execution-order item 3; closes the named P0.5 inherit_from/inherit_gem/remote cache/path-rebasing gate.
+Behavior changed: inherit_gem now preserves YAML mapping order, later gems override earlier gems, and local cop config overrides every inherited gem. Remote configs select RuboCop's early cache root: RUBOCOP_CACHE_ROOT, then top-level AllCops/CacheRootDirectory, then XDG/HOME defaults; nested local/gem/remote inheritance retains that root. Remote filenames now match RuboCop's URI basename, case-insensitive YAML suffix removal, 217-byte limit, and full-URL MD5, so both tools can reuse cache entries. CacheRootDirectory remains available in effective AllCops config for the future lint-result cache.
+RuboCop reference/version: RuboCop 1.85.0 ConfigLoaderResolver#resolve_inheritance_from_gems, CacheConfig.root_dir/#root_dir_from_toplevel_config, and RemoteConfig#cache_name_from_uri.
+Tests added: Two isolated fake gems prove YAML order reversal changes effective LineLength and local config wins; configured cache root owns direct+nested remote entries; a fixed URL proves byte-exact RuboCop cache filename.
+Fixture result: `cargo test --all-targets` passed: 84 unit, 12 AST CLI, 38 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Fixture/correction totals remain 28,267 runnable + 3 upstream-pending and 11,262 validated corrections.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain byte-identical across all 69 Ruby files.
+Corpus FP/FN: Pinned Sidekiq rerun remains exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Benchmark delta: Local configs pay no network cost; remote root/hash work occurs only during config loading, and fresh remote entries keep the existing zero-refresh 24-hour fast path. No lint hot-path change.
+Known residual: YAML tag/anchor/alias/error differential, inherit_mode across remaining arrays/maps, and the broader config-option matrix remain open.
+Commit: Pending enclosing remote-cache compatibility commit.
 ```
 
 ## RuboCop compatibility references

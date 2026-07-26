@@ -108,6 +108,8 @@ pub struct AllCopsConfig {
     pub target_ruby_version: Option<f64>,
     /// Whether to use cache
     pub use_cache: Option<bool>,
+    /// Root directory that owns RuboCop's `rubocop_cache` directory.
+    pub cache_root_directory: Option<String>,
     /// New cops behavior
     pub new_cops: Option<String>,
     /// Whether all cops are opt-in unless explicitly enabled.
@@ -225,6 +227,8 @@ struct RawAllCops {
     target_ruby_version: Option<f64>,
     #[serde(rename = "UseCache")]
     use_cache: Option<bool>,
+    #[serde(rename = "CacheRootDirectory")]
+    cache_root_directory: Option<String>,
     #[serde(rename = "NewCops")]
     new_cops: Option<String>,
     #[serde(rename = "DisabledByDefault")]
@@ -468,6 +472,13 @@ impl Config {
     }
 
     fn load_from_file_without_bundled_default(path: &Path) -> Result<Self, ConfigError> {
+        Self::load_from_file_without_bundled_default_with_cache_root(path, None)
+    }
+
+    fn load_from_file_without_bundled_default_with_cache_root(
+        path: &Path,
+        remote_cache_root: Option<&Path>,
+    ) -> Result<Self, ConfigError> {
         let base_dir = path
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
@@ -477,7 +488,8 @@ impl Config {
             .map_err(|e| ConfigError::IoError(path.to_path_buf(), e.to_string()))?;
         let content = Self::preprocess_erb_if_needed(path, &content)?;
 
-        let mut config = Self::parse_with_inheritance(&content, &base_dir)?;
+        let mut config =
+            Self::parse_with_inheritance_from(&content, &base_dir, None, remote_cache_root)?;
         if config.all_cops.target_ruby_version.is_none() {
             config.all_cops.target_ruby_version =
                 detect_target_ruby_version(&base_dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
@@ -504,7 +516,12 @@ impl Config {
         Some(config)
     }
 
-    fn merge_extension_defaults(&mut self, require: &[String], plugins: &[String]) {
+    fn merge_extension_defaults(
+        &mut self,
+        require: &[String],
+        plugins: &[String],
+        remote_cache_root: &Path,
+    ) {
         let mut loaded = HashSet::new();
         for extension in require.iter().chain(plugins) {
             let Some(gem_name) = extension_gem_name(extension) else {
@@ -522,7 +539,10 @@ impl Config {
                 continue;
             }
             let Ok(mut extension_config) =
-                Self::load_from_file_without_bundled_default(&default_config)
+                Self::load_from_file_without_bundled_default_with_cache_root(
+                    &default_config,
+                    Some(remote_cache_root),
+                )
             else {
                 continue;
             };
@@ -541,14 +561,14 @@ impl Config {
         }
     }
 
-    fn load_remote(url: &str) -> Result<Self, ConfigError> {
-        let path = download_remote_config(url)?;
+    fn load_remote(url: &str, remote_cache_root: &Path) -> Result<Self, ConfigError> {
+        let path = download_remote_config(url, remote_cache_root)?;
         let base_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let content = std::fs::read_to_string(&path)
             .map_err(|e| ConfigError::IoError(path.to_path_buf(), e.to_string()))?;
         let content = Self::preprocess_erb_if_needed(&path, &content)?;
 
-        Self::parse_with_inheritance_from(&content, &base_dir, Some(url))
+        Self::parse_with_inheritance_from(&content, &base_dir, Some(url), Some(remote_cache_root))
     }
 
     fn preprocess_erb_if_needed(path: &Path, content: &str) -> Result<String, ConfigError> {
@@ -597,17 +617,21 @@ impl Config {
     }
 
     fn parse_with_inheritance(content: &str, base_dir: &Path) -> Result<Self, ConfigError> {
-        Self::parse_with_inheritance_from(content, base_dir, None)
+        Self::parse_with_inheritance_from(content, base_dir, None, None)
     }
 
     fn parse_with_inheritance_from(
         content: &str,
         base_dir: &Path,
         remote_url: Option<&str>,
+        inherited_remote_cache_root: Option<&Path>,
     ) -> Result<Self, ConfigError> {
         let normalized_content = normalize_ruby_yaml_tags(content);
         let raw: RawConfig = serde_yaml::from_str(&normalized_content)
             .map_err(|e| ConfigError::ParseError(e.to_string()))?;
+        let remote_cache_root = inherited_remote_cache_root
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| remote_cache_root_for(&raw));
 
         let mut config = Config {
             base_dir: base_dir.to_path_buf(),
@@ -618,7 +642,7 @@ impl Config {
             config.all_cops.active_support_extensions_enabled = Some(true);
         }
         config.collect_external_cops_from_local_requires(&raw.require);
-        config.merge_extension_defaults(&raw.require, &raw.plugins);
+        config.merge_extension_defaults(&raw.require, &raw.plugins, &remote_cache_root);
 
         let inherit_mode = raw.inherit_mode.clone().unwrap_or_default();
 
@@ -650,7 +674,10 @@ impl Config {
                 config.collect_external_cops_from_gem_dir(&gem_dir);
                 for config_path in paths {
                     let full_path = gem_dir.join(&config_path);
-                    let inherited = Self::load_from_file_without_bundled_default(&full_path)?;
+                    let inherited = Self::load_from_file_without_bundled_default_with_cache_root(
+                        &full_path,
+                        Some(&remote_cache_root),
+                    )?;
                     config.merge_child(&inherited, &inherit_mode);
                 }
             }
@@ -664,7 +691,12 @@ impl Config {
             };
 
             for inherit_path in paths {
-                config.merge_inherited_file(&inherit_path, &inherit_mode, remote_url)?;
+                config.merge_inherited_file(
+                    &inherit_path,
+                    &inherit_mode,
+                    remote_url,
+                    &remote_cache_root,
+                )?;
             }
         }
 
@@ -681,6 +713,9 @@ impl Config {
             }
             if all_cops.use_cache.is_some() {
                 config.all_cops.use_cache = all_cops.use_cache;
+            }
+            if all_cops.cache_root_directory.is_some() {
+                config.all_cops.cache_root_directory = all_cops.cache_root_directory;
             }
             if all_cops.new_cops.is_some() {
                 config.all_cops.new_cops = all_cops.new_cops;
@@ -727,22 +762,26 @@ impl Config {
         inherit_path: &str,
         inherit_mode: &InheritMode,
         remote_url: Option<&str>,
+        remote_cache_root: &Path,
     ) -> Result<(), ConfigError> {
         if is_remote_path(inherit_path) {
-            let inherited = Self::load_remote(inherit_path)?;
+            let inherited = Self::load_remote(inherit_path, remote_cache_root)?;
             self.merge_child(&inherited, inherit_mode);
             return Ok(());
         }
 
         if let Some(remote_url) = remote_url {
             let url = resolve_remote_inherit_from(remote_url, inherit_path);
-            let inherited = Self::load_remote(&url)?;
+            let inherited = Self::load_remote(&url, remote_cache_root)?;
             self.merge_child(&inherited, inherit_mode);
             return Ok(());
         }
 
         for full_path in self.expand_inherit_from(inherit_path) {
-            let mut inherited = Self::load_from_file_without_bundled_default(&full_path)?;
+            let mut inherited = Self::load_from_file_without_bundled_default_with_cache_root(
+                &full_path,
+                Some(remote_cache_root),
+            )?;
             inherited.rewrite_includes_for_inherited_file(&full_path, &self.base_dir);
             self.merge_child(&inherited, inherit_mode);
         }
@@ -938,6 +977,9 @@ impl Config {
         }
         if other.all_cops.use_cache.is_some() {
             self.all_cops.use_cache = other.all_cops.use_cache;
+        }
+        if other.all_cops.cache_root_directory.is_some() {
+            self.all_cops.cache_root_directory = other.all_cops.cache_root_directory.clone();
         }
         if other.all_cops.new_cops.is_some() {
             self.all_cops.new_cops = other.all_cops.new_cops.clone();
@@ -1441,6 +1483,10 @@ impl Config {
                                 if all_cops.use_cache.is_some() {
                                     config.all_cops.use_cache = all_cops.use_cache;
                                 }
+                                if all_cops.cache_root_directory.is_some() {
+                                    config.all_cops.cache_root_directory =
+                                        all_cops.cache_root_directory;
+                                }
                                 if all_cops.new_cops.is_some() {
                                     config.all_cops.new_cops = all_cops.new_cops;
                                 }
@@ -1555,8 +1601,8 @@ fn resolve_remote_inherit_from(base_url: &str, inherit_path: &str) -> String {
     }
 }
 
-fn download_remote_config(url: &str) -> Result<PathBuf, ConfigError> {
-    let cache_path = remote_cache_path(url);
+fn download_remote_config(url: &str, cache_root: &Path) -> Result<PathBuf, ConfigError> {
+    let cache_path = remote_cache_path(url, cache_root);
     if remote_cache_valid(&cache_path) {
         return Ok(cache_path);
     }
@@ -1675,63 +1721,64 @@ fn remote_userinfo(url: &str) -> Option<(&str, usize)> {
     Some((&authority[..at], authority_start))
 }
 
-fn remote_cache_path(url: &str) -> PathBuf {
-    let root = remote_cache_root();
-    let hash = stable_hash_hex(url);
+fn remote_cache_path(url: &str, cache_root: &Path) -> PathBuf {
+    let hash = format!("{:x}", md5::compute(url));
     let stem = remote_cache_stem(url);
-    root.join(format!("{stem}-{hash}.yml"))
+    cache_root.join(format!("{stem}-{hash}.yml"))
 }
 
-fn remote_cache_root() -> PathBuf {
-    if let Ok(path) = std::env::var("RUBY_FAST_COP_REMOTE_CACHE") {
-        return PathBuf::from(path);
+fn remote_cache_root_for(raw: &RawConfig) -> PathBuf {
+    if let Some(path) = std::env::var_os("RUBOCOP_CACHE_ROOT") {
+        return PathBuf::from(path).join("rubocop_cache");
+    }
+    if let Some(path) = raw
+        .all_cops
+        .as_ref()
+        .and_then(|all_cops| all_cops.cache_root_directory.as_deref())
+    {
+        return PathBuf::from(path).join("rubocop_cache");
     }
 
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home)
-            .join(".cache")
-            .join("ruby-fast-cop")
-            .join("remote_configs");
+    if let Some(xdg) = std::env::var_os("XDG_CACHE_HOME") {
+        return PathBuf::from(xdg).join(process_uid()).join("rubocop_cache");
     }
 
-    std::env::temp_dir()
-        .join("ruby-fast-cop")
-        .join("remote_configs")
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .map(|path| std::fs::canonicalize(&path).unwrap_or(path))
+        .unwrap_or_else(std::env::temp_dir);
+    home.join(".cache").join("rubocop_cache")
+}
+
+fn process_uid() -> String {
+    #[cfg(unix)]
+    {
+        if let Ok(output) = std::process::Command::new("id").arg("-u").output()
+            && output.status.success()
+        {
+            return String::from_utf8_lossy(&output.stdout).trim().to_string();
+        }
+    }
+    "0".to_string()
 }
 
 fn remote_cache_stem(url: &str) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url);
-    let name = path
-        .rsplit('/')
-        .next()
-        .filter(|value| !value.is_empty())
-        .unwrap_or("remote");
-    let name = name
-        .strip_suffix(".yaml")
-        .or_else(|| name.strip_suffix(".yml"))
-        .unwrap_or(name);
-    let mut safe = String::new();
-    for ch in name.chars().take(120) {
-        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
-            safe.push(ch);
-        } else {
-            safe.push('_');
-        }
-    }
-    if safe.is_empty() {
-        "remote".to_string()
+    let path = path.find("://").map_or(path, |scheme_end| {
+        path[scheme_end + 3..]
+            .find('/')
+            .map_or("", |slash| &path[scheme_end + 3 + slash..])
+    });
+    let name = path.rsplit('/').next().unwrap_or("");
+    let lower = name.to_ascii_lowercase();
+    let name = if lower.ends_with(".yaml") {
+        &name[..name.len() - 5]
+    } else if lower.ends_with(".yml") {
+        &name[..name.len() - 4]
     } else {
-        safe
-    }
-}
-
-fn stable_hash_hex(value: &str) -> String {
-    let mut hash = 0xcbf29ce484222325u64;
-    for byte in value.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}")
+        name
+    };
+    String::from_utf8_lossy(&name.as_bytes()[..name.len().min(217)]).into_owned()
 }
 
 fn has_glob_metachar(path: &str) -> bool {
@@ -3043,9 +3090,14 @@ server.start
             return;
         };
 
+        let cache_root = temp_dir.join("cache-root");
         fs::write(
             temp_dir.join(".rubocop.yml"),
-            format!("inherit_from: http://127.0.0.1:{port}/base.yml\n"),
+            format!(
+                "AllCops:\n  CacheRootDirectory: {}\n\
+                 inherit_from: http://127.0.0.1:{port}/base.yml\n",
+                cache_root.display()
+            ),
         )
         .unwrap();
 
@@ -3053,6 +3105,13 @@ server.start
         assert!(!config.is_cop_enabled("Style/StringLiterals"));
         let line_length = config.cops.get("Layout/LineLength").unwrap();
         assert_eq!(line_length.max, Some(90));
+        assert_eq!(
+            fs::read_dir(cache_root.join("rubocop_cache"))
+                .unwrap()
+                .count(),
+            2,
+            "top-level CacheRootDirectory must own direct and nested remote configs"
+        );
 
         let _ = server.kill();
         let _ = server.wait();
@@ -3132,6 +3191,15 @@ server.start
         assert_eq!(
             redact_remote_message(url, "failed for user:secret@example.com"),
             "failed for [REDACTED]@example.com".to_string()
+        );
+    }
+
+    #[test]
+    fn test_remote_cache_filename_matches_rubocop() {
+        let root = Path::new("/cache");
+        assert_eq!(
+            remote_cache_path("https://example.com/path/My.Config.YAML?token=1", root),
+            root.join("My.Config-e8692e246f0f99a1ac91be69bc989a47.yml")
         );
     }
 

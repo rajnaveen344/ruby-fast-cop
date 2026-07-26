@@ -814,6 +814,132 @@ fn inherited_config_failures_are_fatal_while_unmatched_globs_are_empty() {
 }
 
 #[test]
+fn inherit_gem_preserves_yaml_order_and_local_config_wins() {
+    let temp = TempDir::new("inherit-gem-order");
+    let gem_home = temp.path.join("gem-home");
+    let specifications = gem_home.join("specifications");
+    fs::create_dir_all(&specifications).unwrap();
+
+    let make_gem = |name: &str, max: usize| {
+        let gem_dir = gem_home.join("gems").join(format!("{name}-1.0.0"));
+        fs::create_dir_all(gem_dir.join("config")).unwrap();
+        fs::write(
+            gem_dir.join("config/default.yml"),
+            format!("Layout/LineLength:\n  Enabled: true\n  Max: {max}\n"),
+        )
+        .unwrap();
+        fs::write(
+            specifications.join(format!("{name}-1.0.0.gemspec")),
+            format!(
+                "Gem::Specification.new do |spec|\n\
+                 spec.name = '{name}'\n\
+                 spec.version = '1.0.0'\n\
+                 spec.summary = 'fixture'\n\
+                 spec.authors = ['fixture']\n\
+                 spec.files = []\n\
+                 end\n"
+            ),
+        )
+        .unwrap();
+    };
+    make_gem("ruby-fast-cop-first", 80);
+    make_gem("ruby-fast-cop-second", 100);
+
+    let ruby_paths = Command::new("ruby")
+        .args(["-e", "puts Gem.path"])
+        .output()
+        .unwrap();
+    assert!(ruby_paths.status.success());
+    let mut gem_paths = vec![gem_home.clone()];
+    gem_paths.extend(
+        String::from_utf8(ruby_paths.stdout)
+            .unwrap()
+            .lines()
+            .map(PathBuf::from),
+    );
+    let gem_path = std::env::join_paths(gem_paths).unwrap();
+
+    let source = temp.write("example.rb", &format!("value = '{}'\n", "x".repeat(82)));
+    let ordered = temp.write(
+        "ordered.yml",
+        r#"AllCops:
+  DisabledByDefault: true
+inherit_gem:
+  ruby-fast-cop-first: config/default.yml
+  ruby-fast-cop-second: config/default.yml
+"#,
+    );
+    let reversed = temp.write(
+        "reversed.yml",
+        r#"AllCops:
+  DisabledByDefault: true
+inherit_gem:
+  ruby-fast-cop-second: config/default.yml
+  ruby-fast-cop-first: config/default.yml
+"#,
+    );
+    let local_override = temp.write(
+        "local.yml",
+        r#"AllCops:
+  DisabledByDefault: true
+inherit_gem:
+  ruby-fast-cop-first: config/default.yml
+  ruby-fast-cop-second: config/default.yml
+Layout/LineLength:
+  Max: 80
+"#,
+    );
+
+    let run_config = |config: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+            .current_dir(&temp.path)
+            .args([
+                "--no-warnings",
+                "--config",
+                config.to_str().unwrap(),
+                "--only",
+                "Layout/LineLength",
+                "--format",
+                "json",
+                source.to_str().unwrap(),
+            ])
+            .env("GEM_HOME", &gem_home)
+            .env("GEM_PATH", &gem_path)
+            .env_remove("RUBOCOP_OPTS")
+            .output()
+            .unwrap()
+    };
+
+    let ordered = run_config(&ordered);
+    assert_eq!(
+        ordered.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&ordered.stderr)
+    );
+    assert_eq!(
+        json(&ordered)["summary"]["offense_count"].as_i64(),
+        Some(0),
+        "later inherit_gem entries must override earlier entries"
+    );
+
+    let reversed = run_config(&reversed);
+    assert_eq!(reversed.status.code(), Some(1));
+    assert_eq!(
+        json(&reversed)["summary"]["offense_count"].as_i64(),
+        Some(1)
+    );
+
+    let local_override = run_config(&local_override);
+    assert_eq!(local_override.status.code(), Some(1));
+    assert_eq!(
+        json(&local_override)["summary"]["offense_count"].as_i64(),
+        Some(1),
+        "the local cop config must override every inherited gem"
+    );
+}
+
+#[test]
 fn explicit_globs_expand_deduplicate_and_use_rubocop_config_scope() {
     let temp = TempDir::new("explicit-globs");
     temp.write(
