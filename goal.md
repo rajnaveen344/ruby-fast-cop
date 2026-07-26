@@ -99,7 +99,7 @@ Original goal baseline, updated as gates close:
 - [x] Add at least five more diverse corpora: CLI gem, Rails app, library, monorepo, metaprogramming-heavy project. Jekyll, Mastodon, Sinatra, GitLab, Thor, and Liquid provide independent coverage across those shapes.
 - [x] Compare files with syntax errors, invalid encodings, CRLF, no final newline, BOM, tabs, heredocs, embedded docs, and very large generated files.
 - [ ] Add corpus parity to CI: smoke subset per PR; full pinned matrix nightly.
-- [ ] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
+- [x] Fail parity scripts when either tool fails, produces malformed records, or analyzes zero unexpected files.
 
 Acceptance:
 
@@ -1133,6 +1133,22 @@ Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two t
 Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree and 353.5 MiB build output were removed after measurement.
 Known residual: The broad P0.2 encoding-preservation checkbox remains open for uncommon Ruby-only ASCII-compatible codecs and non-UTF-8 stdin. P0.1 CI/parity-script hardening, correction property/fuzz coverage, parallelism, caching, warnings, and the large performance gap also remain open.
 Commit: Recorded by the enclosing source-boundary commit.
+```
+
+### Strict corpus-parity artifact validation
+
+```text
+Scope: P0.1 parity-harness false-green boundary.
+Behavior changed: Lint and correction corpus harnesses now request JSON from both tools, reject tool exit statuses above the normal offense status, parse every file/offense record strictly, verify summary offense counts, require positive target and inspected-file counts, and require files.length to equal inspected_file_count. Validated JSON is converted to the existing Emacs artifact format before count/set diffing. Empty offense sets remain valid when files were actually inspected. Count summaries now include refactor severity.
+Tests added: Two parity-harness integration tests cover a valid multi-file report, an inspected zero-offense report, info severity, multiline messages, zero-file summaries, truncated JSON, malformed records, and mismatched offense totals.
+Fixture result: cargo test --all-targets passed: 101 unit, 12 AST CLI, 55 CLI integration, 2 parity-harness, generated-default and RuboCop-version compatibility tests, and the full imported tester corpus. Totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq remains exact through the strict validator: 69 files inspected, 2,632 matched, 0 false negatives, 0 false positives, and 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive runs both pass strict JSON validation and remain byte/mode exact across all 69 Ruby files.
+Review: cop-review found no cop/runtime change. Validation is isolated in one standard-library Ruby helper shared by lint and correction harnesses; switching the single corpus run from Emacs to JSON avoids a second expensive analysis pass while retaining established artifacts.
+Benchmark delta: No product binary code changed, so runtime benchmark was not repeated. Harness performs one analysis per tool as before; JSON validation is post-run tooling only.
+Cache hygiene: Parity/crash entrypoints retain seven-day stale RuboCop-cache cleanup; manual cleanup removed 0 directories during this tranche.
+Known residual: P0.1 CI scheduling remains open. Product warnings, parallelism, incremental caching, correction fuzzing, uncommon encodings/stdin, and the 50–100x performance target remain open.
+Commit: Recorded by the enclosing strict-parity-harness commit.
 ```
 
 ## RuboCop compatibility references

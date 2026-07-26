@@ -89,6 +89,8 @@ fi
 
 echo ">> Using corpus RuboCop config as-is"
 
+RUBOCOP_JSON="$OUT_DIR/rubocop.json"
+FASTCOP_JSON="$OUT_DIR/fastcop.json"
 RUBOCOP_OUT="$OUT_DIR/rubocop.emacs.txt"
 FASTCOP_OUT="$OUT_DIR/fastcop.emacs.txt"
 RUBOCOP_ERR="$OUT_DIR/rubocop.stderr.txt"
@@ -102,12 +104,12 @@ set +e
   cd "$CORPUS"
   if [[ -n "$RUBOCOP_EXTRA_ARGS" ]]; then
     BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-      bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f emacs "${RUBOCOP_EXTRA_ARGV[@]}" "${RUN_PATHS[@]}" \
-      > "$RUBOCOP_OUT" 2>"$RUBOCOP_ERR"
+      bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f json "${RUBOCOP_EXTRA_ARGV[@]}" "${RUN_PATHS[@]}" \
+      > "$RUBOCOP_JSON" 2>"$RUBOCOP_ERR"
   else
     BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-      bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f emacs "${RUN_PATHS[@]}" \
-      > "$RUBOCOP_OUT" 2>"$RUBOCOP_ERR"
+      bundle exec rubocop --cache-root "$RUBOCOP_CACHE_ROOT" --cache false --no-color -f json "${RUN_PATHS[@]}" \
+      > "$RUBOCOP_JSON" 2>"$RUBOCOP_ERR"
   fi
 )
 RUBOCOP_STATUS=$?
@@ -123,7 +125,7 @@ set +e
 (
   cd "$CORPUS"
   BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" \
-    "$FASTCOP" --no-warnings -f emacs "${RUN_PATHS[@]}" > "$FASTCOP_OUT" 2>"$FASTCOP_ERR"
+    "$FASTCOP" --no-warnings -f json "${RUN_PATHS[@]}" > "$FASTCOP_JSON" 2>"$FASTCOP_ERR"
 )
 FASTCOP_STATUS=$?
 set -e
@@ -133,6 +135,10 @@ if (( FASTCOP_STATUS > 1 )); then
   exit "$FASTCOP_STATUS"
 fi
 
+echo ">> Validating parity records and inspected-file counts"
+PATH="$RUBY_BIN:$PATH" ruby "$REPO_ROOT/scripts/validate_parity_json.rb" "$RUBOCOP_JSON" "$RUBOCOP_OUT"
+PATH="$RUBY_BIN:$PATH" ruby "$REPO_ROOT/scripts/validate_parity_json.rb" "$FASTCOP_JSON" "$FASTCOP_OUT"
+
 # Both formats: path:line:col: SEV: [Correctable] Cop/Name: message
 # Splitting on ': ' yields: $1=path:line:col, $2=SEV, $3=Cop/Name (or
 # "[Correctable] Cop/Name"), $4..=msg. Strip the optional "[Correctable] "
@@ -141,7 +147,7 @@ extract_counts() {
   local file="$1"
   awk -F': ' '
     {
-      if (NF >= 3 && $2 ~ /^[CWEIF]$/) {
+      if (NF >= 3 && $2 ~ /^[CRWEIF]$/) {
         cop = $3
         sub(/^\[Correctable\] /, "", cop)
         if (cop ~ /^[A-Z][A-Za-z]+\/[A-Z][A-Za-z0-9]+/) {

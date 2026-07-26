@@ -133,6 +133,9 @@ if (( RUBOCOP_STATUS > 1 )); then
   exit "$RUBOCOP_STATUS"
 fi
 
+PATH="$RUBY_BIN:$PATH" ruby "$REPO_ROOT/scripts/validate_parity_json.rb" \
+  "$RUBOCOP_JSON" "$OUT_DIR/rubocop.emacs.txt"
+
 UNSUPPORTED_CORRECTED="$OUT_DIR/rubocop_corrected_unsupported_cops.txt"
 BUNDLE_GEMFILE="$BUNDLE_GEMFILE" PATH="$RUBY_BIN:$PATH" bundle exec ruby -rjson -e '
   supported = File.readlines(ARGV.fetch(1), chomp: true).to_h { |name| [name, true] }
@@ -168,6 +171,9 @@ if (( FASTCOP_STATUS > 1 )); then
   cat "$FASTCOP_ERR" >&2
   exit "$FASTCOP_STATUS"
 fi
+
+PATH="$RUBY_BIN:$PATH" ruby "$REPO_ROOT/scripts/validate_parity_json.rb" \
+  "$FASTCOP_JSON" "$OUT_DIR/fastcop.emacs.txt"
 
 git -C "$RUBOCOP_TREE" diff --name-only -- "${RUN_PATHS[@]}" \
   | LC_ALL=C sort > "$OUT_DIR/rubocop_changed_files.txt"
