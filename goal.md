@@ -168,7 +168,7 @@ failed correction leaves original file unchanged
 - [ ] Match `TargetRubyVersion` detection from config, `.ruby-version`, Gemfile.lock, gemspec, and defaults.
 - [ ] Test supported target Ruby syntax versions in a documented matrix.
 - [ ] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
-- [ ] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
+- [x] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
 - [ ] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
 - [ ] Implement `--ignore-disable-comments`.
 - [ ] Implement `--ignore-unrecognized-cops` with clear strict default.
@@ -924,7 +924,22 @@ Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across
 Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Benchmark delta: Not measured. Recursive discovery now follows configured hidden/vendor paths and guards symlink cycles; config-aware directory-pruning optimization remains open.
 Known residual: Explicit glob arguments, full per-cop Include/Exclude differential, config-aware excluded-directory pruning, and broader config-option matrix remain open.
-Commit: Pending enclosing target-selection commit.
+Commit: afc90e7.
+```
+
+### Explicit globs and cop path scope
+
+```text
+Scope: Execution-order item 3; final named P0.5 Include/Exclude and explicit-target selection gate.
+Behavior changed: Explicit arguments containing `*` now expand like RuboCop, discard directory matches, produce zero targets when unmatched/invalid, sort matches, and de-duplicate final absolute paths. Recognition and ordinary force exclusion use the cwd config; ignore-parent force exclusion uses each target config; target-config RubyInterpreters still recognizes extensionless scripts. Department Include/Exclude now shallow-merges with cop config, with an explicit cop key—including []—replacing the department value. Relative patterns match only supplied/config-relative paths, including canonical config-relative paths for platform aliases; arbitrary absolute suffixes such as OS /tmp no longer trigger project-relative tmp/**/*.
+RuboCop reference/version: RuboCop 1.85.0 TargetFinder#process_explicit_path/#without_excluded, Config#for_badge/#path_relative_to_config, and Cop::Base#relevant_file?.
+Tests added: Quoted explicit glob expansion, overlap de-duplication, unmatched glob, cwd vs target forced exclusion, recognized-only behavior, department inheritance, cop empty-array overrides, scoped autocorrection, configless project under /tmp, root-level **/*.rb, and canonical config-relative paths.
+Fixture result: `cargo test --all-targets` passed: 81 unit, 12 AST CLI, 36 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Fixture/correction totals remain 28,267 runnable + 3 upstream-pending and 11,262 validated corrections.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte-identical across all 69 Ruby files; aggressive mode changed the same 67 files and emitted an empty corrected-bytes diff.
+Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Benchmark delta: Explicit glob expansion occurs once before config resolution; each glob result list is sorted once and final de-duplication is linear. No end-to-end benchmark was required for this selection-only tranche.
+Known residual: Config-aware excluded-directory pruning and the broader config-option differential matrix remain open.
+Commit: Pending enclosing glob/path-scope commit.
 ```
 
 ## RuboCop compatibility references

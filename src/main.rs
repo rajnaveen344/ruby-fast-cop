@@ -441,6 +441,9 @@ fn main() {
     if paths.is_empty() && stdin_path.is_none() {
         paths.push(PathBuf::from("."));
     }
+    if stdin_path.is_none() {
+        paths = expand_target_paths(paths);
+    }
 
     let mut context_cache = RuntimeContextCache::new(
         config_path,
@@ -500,22 +503,34 @@ fn main() {
 
     for path in paths {
         if path.is_file() {
+            let needs_recognition = only_recognized_file_types || force_exclusion;
+            let (cwd_recognized, cwd_excluded) = if needs_recognition {
+                let cwd_context = context_cache
+                    .get(Path::new("."))
+                    .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
+                (
+                    cwd_context.config.matches_all_cops_include(&path),
+                    force_exclusion
+                        && !ignore_parent_exclusion
+                        && cwd_context.config.is_excluded(&path),
+                )
+            } else {
+                (false, false)
+            };
             let context = context_cache
                 .get(&path)
                 .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
-            let recognized = (!only_recognized_file_types && !force_exclusion)
-                || context.config.is_recognized_file(&path);
-            let excluded = force_exclusion && context.config.is_excluded(&path);
-            let file_config = if force_exclusion {
-                &context.config
-            } else {
-                context.config_for_explicit_file()
-            };
+            let recognized =
+                !needs_recognition || cwd_recognized || context.config.has_ruby_shebang(&path);
+            let excluded = cwd_excluded
+                || (force_exclusion
+                    && ignore_parent_exclusion
+                    && context.config.is_excluded(&path));
             if recognized
                 && !excluded
                 && let Err(error) = process_file(
                     &path,
-                    file_config,
+                    context.config_for_explicit_file(),
                     &context.cops,
                     autocorrect_mode,
                     &mut stats,
@@ -672,6 +687,33 @@ fn parse_cop_list(value: &str) -> Vec<String> {
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
         .collect()
+}
+
+fn expand_target_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut expanded = Vec::new();
+    for path in paths {
+        let pattern = path.to_string_lossy();
+        if pattern.contains('*') {
+            let Ok(matches) = glob::glob(&pattern) else {
+                continue;
+            };
+            let mut matched_files: Vec<_> = matches
+                .filter_map(Result::ok)
+                .filter(|matched| !matched.is_dir())
+                .collect();
+            matched_files.sort();
+            expanded.extend(matched_files);
+        } else {
+            expanded.push(path);
+        }
+    }
+
+    let mut seen = HashSet::new();
+    expanded.retain(|path| {
+        let identity = std::path::absolute(path).unwrap_or_else(|_| path.clone());
+        seen.insert(identity)
+    });
+    expanded
 }
 
 fn render_results(format: OutputFormat, stats: &RunStats) -> Vec<u8> {

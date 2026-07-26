@@ -485,7 +485,12 @@ fn explicit_targets_match_rubocop_recognition_and_exclusion_modes() {
         ],
         None,
     );
-    assert_eq!(recognized_excluded.status.code(), Some(1));
+    assert_eq!(
+        recognized_excluded.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&recognized_excluded.stdout)
+    );
     assert_eq!(
         json(&recognized_excluded)["summary"]["offense_count"].as_i64(),
         Some(1),
@@ -633,6 +638,200 @@ fn explicit_targets_match_rubocop_recognition_and_exclusion_modes() {
     // Keep paths live and silence accidental-unused regressions if assertions
     // above are rearranged.
     assert!(included.exists());
+}
+
+#[test]
+fn department_and_cop_path_scope_match_rubocop_shallow_merge() {
+    let temp = TempDir::new("cop-path-scope");
+    fs::create_dir_all(temp.path.join("scoped")).unwrap();
+    let source = "def value\n  return 1\nend\n";
+    let kept = temp.write("scoped/kept.rb", source);
+    let excluded = temp.write("scoped/excluded.rb", source);
+    let outside = temp.write("outside.rb", source);
+    let base = temp.write(
+        "base.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style:\n  Include:\n    - scoped/**/*.rb\n  Exclude:\n    - scoped/excluded.rb\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    let empty_exclude = temp.write(
+        "empty-exclude.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style:\n  Include:\n    - scoped/**/*.rb\n  Exclude:\n    - scoped/excluded.rb\n\
+         Style/RedundantReturn:\n  Enabled: true\n  Exclude: []\n",
+    );
+    let empty_include = temp.write(
+        "empty-include.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style:\n  Include:\n    - scoped/**/*.rb\n  Exclude:\n    - scoped/excluded.rb\n\
+         Style/RedundantReturn:\n  Enabled: true\n  Include: []\n",
+    );
+
+    let run_scope = |config: &Path| {
+        run_in(
+            &temp.path,
+            &[
+                "--no-warnings",
+                "--config",
+                config.to_str().unwrap(),
+                "--only",
+                "Style/RedundantReturn",
+                "--format",
+                "json",
+                ".",
+            ],
+            None,
+        )
+    };
+
+    let inherited = run_scope(&base);
+    assert_eq!(inherited.status.code(), Some(1));
+    let inherited_json = json(&inherited);
+    assert_eq!(
+        inherited_json["summary"]["target_file_count"].as_i64(),
+        Some(3)
+    );
+    assert_eq!(inherited_json["summary"]["offense_count"].as_i64(), Some(1));
+    let inherited_offense_files: Vec<_> = inherited_json["files"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .filter(|file| !file["offenses"].as_sequence().unwrap().is_empty())
+        .map(|file| file["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(inherited_offense_files, ["scoped/kept.rb"]);
+
+    let overridden_exclude = run_scope(&empty_exclude);
+    assert_eq!(overridden_exclude.status.code(), Some(1));
+    assert_eq!(
+        json(&overridden_exclude)["summary"]["offense_count"].as_i64(),
+        Some(2),
+        "cop Exclude: [] must override, not inherit, department Exclude"
+    );
+
+    let overridden_include = run_scope(&empty_include);
+    assert_eq!(overridden_include.status.code(), Some(0));
+    assert_eq!(
+        json(&overridden_include)["summary"]["offense_count"].as_i64(),
+        Some(0),
+        "cop Include: [] must override department Include and disable the cop for every file"
+    );
+
+    let corrected = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--config",
+            base.to_str().unwrap(),
+            "--only",
+            "Style/RedundantReturn",
+            "--autocorrect-all",
+            ".",
+        ],
+        None,
+    );
+    assert_eq!(corrected.status.code(), Some(0));
+    assert_eq!(fs::read_to_string(kept).unwrap(), "def value\n  1\nend\n");
+    assert_eq!(fs::read_to_string(excluded).unwrap(), source);
+    assert_eq!(fs::read_to_string(outside).unwrap(), source);
+}
+
+#[test]
+fn explicit_globs_expand_deduplicate_and_use_rubocop_config_scope() {
+    let temp = TempDir::new("explicit-globs");
+    temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  Exclude:\n    - nested/root_excluded.rb\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    fs::create_dir_all(temp.path.join("nested")).unwrap();
+    temp.write(
+        "nested/.rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  Exclude:\n    - local_excluded.rb\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+    );
+    let source = "def value\n  return 1\nend\n";
+    let kept = temp.write("nested/kept.rb", source);
+    temp.write("nested/root_excluded.rb", source);
+    temp.write("nested/local_excluded.rb", source);
+
+    let run_glob = |extra: &[&str], targets: &[&str]| {
+        let mut args = vec![
+            "--no-warnings",
+            "--only",
+            "Style/RedundantReturn",
+            "--format",
+            "json",
+        ];
+        args.extend_from_slice(extra);
+        args.extend_from_slice(targets);
+        run_in(&temp.path, &args, None)
+    };
+
+    let default = run_glob(&[], &["nested/*.rb"]);
+    assert_eq!(default.status.code(), Some(1));
+    assert_eq!(
+        json(&default)["summary"]["target_file_count"].as_i64(),
+        Some(3)
+    );
+
+    let deduplicated = run_glob(&[], &["nested/kept.rb", "nested/*.rb"]);
+    assert_eq!(deduplicated.status.code(), Some(1));
+    assert_eq!(
+        json(&deduplicated)["summary"]["target_file_count"].as_i64(),
+        Some(3),
+        "overlapping explicit arguments must collapse by absolute path"
+    );
+
+    let unmatched = run_glob(&[], &["nested/missing-*.rb"]);
+    assert_eq!(unmatched.status.code(), Some(0));
+    assert!(unmatched.stderr.is_empty());
+    assert_eq!(
+        json(&unmatched)["summary"]["target_file_count"].as_i64(),
+        Some(0),
+        "an unmatched explicit glob is an empty target set, not a missing-file error"
+    );
+
+    let forced = run_glob(&["--force-exclusion"], &["nested/*.rb"]);
+    assert_eq!(forced.status.code(), Some(1));
+    let forced_json = json(&forced);
+    let forced_paths: Vec<_> = forced_json["files"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|file| file["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(forced_paths.len(), 2);
+    assert!(forced_paths.contains(&"nested/kept.rb"));
+    assert!(forced_paths.contains(&"nested/local_excluded.rb"));
+    assert!(!forced_paths.contains(&"nested/root_excluded.rb"));
+
+    let per_file_forced = run_glob(
+        &["--force-exclusion", "--ignore-parent-exclusion"],
+        &["nested/*.rb"],
+    );
+    assert_eq!(per_file_forced.status.code(), Some(1));
+    let per_file_json = json(&per_file_forced);
+    let per_file_paths: Vec<_> = per_file_json["files"]
+        .as_sequence()
+        .unwrap()
+        .iter()
+        .map(|file| file["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(per_file_paths.len(), 2);
+    assert!(per_file_paths.contains(&"nested/kept.rb"));
+    assert!(per_file_paths.contains(&"nested/root_excluded.rb"));
+    assert!(!per_file_paths.contains(&"nested/local_excluded.rb"));
+
+    let recognized = run_glob(&["--only-recognized-file-types"], &["nested/*.rb"]);
+    assert_eq!(recognized.status.code(), Some(1));
+    assert_eq!(
+        json(&recognized)["summary"]["target_file_count"].as_i64(),
+        Some(3),
+        "recognized-only mode must not apply either root or target-file exclusions"
+    );
+
+    assert!(kept.exists());
 }
 
 fn run_stdin(args: &[&str], source: &str) -> Output {

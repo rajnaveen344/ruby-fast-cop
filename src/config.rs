@@ -129,8 +129,12 @@ pub struct CopConfig {
     pub enabled_pending: bool,
     /// Files/patterns to exclude for this cop
     pub exclude: Vec<String>,
+    /// Whether this config explicitly contains an Exclude key, including `[]`.
+    exclude_present: bool,
     /// Files/patterns to include for this cop
     pub include: Vec<String>,
+    /// Whether this config explicitly contains an Include key, including `[]`.
+    include_present: bool,
     /// Severity override
     pub severity: Option<String>,
     /// Style enforcement (for style cops)
@@ -438,6 +442,7 @@ impl Config {
             Self::load_from_file(&config_path).unwrap_or_default()
         } else {
             let mut config = Self::default();
+            config.base_dir = dir.to_path_buf();
             config.all_cops.target_ruby_version =
                 detect_target_ruby_version(dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
             config
@@ -784,7 +789,12 @@ impl Config {
 
         for cop_config in self.cops.values_mut() {
             rewrite_include_list(&mut cop_config.include, inherited_dir, derived_dir);
-            set_raw_vec(&mut cop_config.raw, "Include", &cop_config.include);
+            set_raw_vec(
+                &mut cop_config.raw,
+                "Include",
+                &cop_config.include,
+                cop_config.include_present,
+            );
         }
     }
 
@@ -970,9 +980,11 @@ impl Config {
                         }
                         "Exclude" => {
                             config.exclude = yaml_string_or_vec(val);
+                            config.exclude_present = true;
                         }
                         "Include" => {
                             config.include = yaml_string_or_vec(val);
+                            config.include_present = true;
                         }
                         "Severity" => {
                             config.severity = val.as_str().map(String::from);
@@ -1040,9 +1052,18 @@ impl Config {
     /// This check intentionally does not apply AllCops/Exclude: explicit target
     /// selection controls recognition and exclusion independently.
     pub fn is_recognized_file(&self, file_path: &Path) -> bool {
+        self.matches_all_cops_include(file_path) || self.has_ruby_shebang(file_path)
+    }
+
+    /// Match only effective AllCops/Include patterns.
+    pub fn matches_all_cops_include(&self, file_path: &Path) -> bool {
         self.effective_all_cops_include()
             .any(|pattern| self.matches_path_pattern(file_path, pattern))
-            || ruby_shebang_file(file_path, self.effective_ruby_interpreters())
+    }
+
+    /// Recognize an extensionless executable using effective RubyInterpreters.
+    pub fn has_ruby_shebang(&self, file_path: &Path) -> bool {
+        ruby_shebang_file(file_path, self.effective_ruby_interpreters())
     }
 
     /// Return a runtime copy that retains cop-specific scope but ignores
@@ -1061,26 +1082,19 @@ impl Config {
             return true;
         }
 
-        // Check cop-specific excludes
-        if let Some(cop_config) = self.cops.get(cop_name) {
-            for pattern in &cop_config.exclude {
-                if self.matches_path_pattern(file_path, pattern) {
-                    return true;
-                }
-            }
-        }
-
-        false
+        self.effective_cop_patterns(cop_name, false)
+            .is_some_and(|patterns| {
+                patterns
+                    .iter()
+                    .any(|pattern| self.matches_path_pattern(file_path, pattern))
+            })
     }
 
     pub fn is_included_for_cop(&self, file_path: &Path, cop_name: &str) -> bool {
-        if let Some(cop_config) = self.cops.get(cop_name) {
-            if !cop_config.include.is_empty() {
-                return cop_config
-                    .include
-                    .iter()
-                    .any(|pattern| self.matches_path_pattern(file_path, pattern));
-            }
+        if let Some(patterns) = self.effective_cop_patterns(cop_name, true) {
+            return patterns
+                .iter()
+                .any(|pattern| self.matches_path_pattern(file_path, pattern));
         }
 
         if cop_name == "Gemspec/RubyVersionGlobalsUsage" {
@@ -1091,6 +1105,27 @@ impl Config {
         }
 
         true
+    }
+
+    fn effective_cop_patterns(&self, cop_name: &str, include: bool) -> Option<&[String]> {
+        fn select(config: &CopConfig, include: bool) -> Option<&[String]> {
+            if include {
+                config.include_present.then_some(config.include.as_slice())
+            } else {
+                config.exclude_present.then_some(config.exclude.as_slice())
+            }
+        }
+        if let Some(patterns) = self
+            .cops
+            .get(cop_name)
+            .and_then(|config| select(config, include))
+        {
+            return Some(patterns);
+        }
+        cop_name
+            .split_once('/')
+            .and_then(|(department, _)| self.cops.get(department))
+            .and_then(|config| select(config, include))
     }
 
     /// Check if a cop is enabled.
@@ -1263,35 +1298,18 @@ impl Config {
         if matcher.is_match(file_path) {
             return true;
         }
+        // globset treats the slash after a leading `**` as mandatory, while
+        // Ruby File.fnmatch lets `**/` consume zero directories.
+        if let Some(root_pattern) = pattern.strip_prefix("**/")
+            && Glob::new(root_pattern).is_ok_and(|glob| glob.compile_matcher().is_match(file_path))
+        {
+            return true;
+        }
 
         // Strip leading "./" from path
         let normalized_path = file_path.trim_start_matches("./");
         if matcher.is_match(normalized_path) {
             return true;
-        }
-
-        // For absolute paths, try matching against path suffixes
-        // This handles patterns like "vendor/**/*" matching "/project/vendor/foo.rb"
-        if file_path.starts_with('/') {
-            // Extract possible root directories from the pattern
-            let pattern_roots = self.extract_pattern_roots(pattern);
-
-            for root in &pattern_roots {
-                // Find if this root exists in the path and try matching from that point
-                for (i, _) in file_path.match_indices(&format!("/{}/", root)) {
-                    let suffix = &file_path[i + 1..];
-                    if matcher.is_match(suffix) {
-                        return true;
-                    }
-                }
-                // Also try at end (for paths like /project/vendor)
-                if let Some(i) = file_path.rfind(&format!("/{}", root)) {
-                    let suffix = &file_path[i + 1..];
-                    if matcher.is_match(suffix) {
-                        return true;
-                    }
-                }
-            }
         }
 
         // Try pattern without leading "./" if it has one
@@ -1309,46 +1327,45 @@ impl Config {
     }
 
     fn matches_path_pattern(&self, file_path: &Path, pattern: &str) -> bool {
+        let pattern_is_absolute = Path::new(pattern).is_absolute();
         let raw = file_path.to_string_lossy();
-        if self.matches_pattern(&raw, pattern) {
+        if (!file_path.is_absolute() || pattern_is_absolute) && self.matches_pattern(&raw, pattern)
+        {
             return true;
         }
-        if !Path::new(pattern).is_absolute() {
-            return false;
+
+        let absolute = std::path::absolute(file_path).unwrap_or_else(|_| file_path.to_path_buf());
+        let absolute_raw = absolute.to_string_lossy();
+        if pattern_is_absolute
+            && absolute_raw != raw
+            && self.matches_pattern(&absolute_raw, pattern)
+        {
+            return true;
         }
-        let Ok(canonical) = std::fs::canonicalize(file_path) else {
-            return false;
-        };
-        let canonical = canonical.to_string_lossy();
-        canonical != raw && self.matches_pattern(&canonical, pattern)
-    }
 
-    /// Extract possible root directory names from a pattern
-    /// Handles brace expansion like "{spec,test}/**/*" -> ["spec", "test"]
-    fn extract_pattern_roots(&self, pattern: &str) -> Vec<String> {
-        let pattern = pattern.trim_start_matches("./");
-        let first_component = pattern.split('/').next().unwrap_or("");
-
-        // Check if first component has brace expansion
-        if first_component.starts_with('{') && first_component.contains('}') {
-            // Extract content between braces
-            if let Some(start) = first_component.find('{') {
-                if let Some(end) = first_component.find('}') {
-                    let inside = &first_component[start + 1..end];
-                    return inside.split(',').map(|s| s.trim().to_string()).collect();
-                }
+        let config_base =
+            std::path::absolute(&self.base_dir).unwrap_or_else(|_| self.base_dir.clone());
+        if let Ok(relative) = absolute.strip_prefix(config_base) {
+            let relative = relative.to_string_lossy();
+            if relative != raw && self.matches_pattern(&relative, pattern) {
+                return true;
             }
         }
 
-        // No brace expansion, return the first component if it's not a wildcard
-        if !first_component.is_empty()
-            && !first_component.starts_with('*')
-            && !first_component.contains('?')
+        let Ok(canonical_file) = std::fs::canonicalize(file_path) else {
+            return false;
+        };
+        if let Ok(canonical_base) = std::fs::canonicalize(&self.base_dir)
+            && let Ok(relative) = canonical_file.strip_prefix(canonical_base)
+            && self.matches_pattern(&relative.to_string_lossy(), pattern)
         {
-            vec![first_component.to_string()]
-        } else {
-            vec![]
+            return true;
         }
+        if !pattern_is_absolute {
+            return false;
+        }
+        let canonical = canonical_file.to_string_lossy();
+        canonical != raw && canonical != absolute_raw && self.matches_pattern(&canonical, pattern)
     }
 
     /// Mark a cop as unsupported
@@ -1753,8 +1770,14 @@ impl CopConfig {
             self.enabled_pending = other.enabled_pending;
             self.enabled_configured = true;
         }
-        merge_vec_setting(&mut self.exclude, &other.exclude, inherit_mode, "Exclude");
-        merge_vec_setting(&mut self.include, &other.include, inherit_mode, "Include");
+        if other.exclude_present {
+            merge_present_vec_setting(&mut self.exclude, &other.exclude, inherit_mode, "Exclude");
+            self.exclude_present = true;
+        }
+        if other.include_present {
+            merge_present_vec_setting(&mut self.include, &other.include, inherit_mode, "Include");
+            self.include_present = true;
+        }
         if other.severity.is_some() {
             self.severity = other.severity.clone();
         }
@@ -1785,8 +1808,18 @@ impl CopConfig {
         }
         self.configured_keys
             .extend(other.configured_keys.iter().cloned());
-        set_raw_vec(&mut self.raw, "Exclude", &self.exclude);
-        set_raw_vec(&mut self.raw, "Include", &self.include);
+        set_raw_vec(
+            &mut self.raw,
+            "Exclude",
+            &self.exclude,
+            self.exclude_present,
+        );
+        set_raw_vec(
+            &mut self.raw,
+            "Include",
+            &self.include,
+            self.include_present,
+        );
     }
 }
 
@@ -1823,8 +1856,26 @@ fn merge_vec_setting(
     }
 }
 
-fn set_raw_vec(raw: &mut HashMap<String, serde_yaml::Value>, key: &str, values: &[String]) {
-    if values.is_empty() {
+fn merge_present_vec_setting(
+    existing: &mut Vec<String>,
+    incoming: &[String],
+    inherit_mode: &InheritMode,
+    key: &str,
+) {
+    if incoming.is_empty() && !should_merge(inherit_mode, key) {
+        existing.clear();
+        return;
+    }
+    merge_vec_setting(existing, incoming, inherit_mode, key);
+}
+
+fn set_raw_vec(
+    raw: &mut HashMap<String, serde_yaml::Value>,
+    key: &str,
+    values: &[String],
+    present: bool,
+) {
+    if !present {
         raw.remove(key);
         return;
     }
@@ -2158,6 +2209,19 @@ end
     }
 
     #[test]
+    fn test_configless_project_under_tmp_is_not_excluded_by_tmp_pattern() {
+        let project = std::env::temp_dir().join(format!(
+            "ruby_fast_cop_configless_scope_{}",
+            std::process::id()
+        ));
+        let config = Config::load(&project);
+        let source = project.join("lib/example.rb");
+
+        assert!(!config.is_excluded(&source));
+        assert!(config.should_inspect_file(&source));
+    }
+
+    #[test]
     fn test_configured_all_cops_include_overrides_default_include() {
         let yaml = r#"
 AllCops:
@@ -2410,15 +2474,16 @@ Metrics/BlockLength:
   Exclude:
     - 'spec/**/*_spec.rb'
 "#;
-        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+        let config = Config::parse_with_inheritance(yaml, Path::new("/project")).unwrap();
 
-        // Absolute paths should still match relative patterns
-        // This is how RuboCop works - it uses paths relative to project root
+        // Absolute paths match relative patterns through the config base, not
+        // through an arbitrary same-named ancestor such as the OS /tmp folder.
         assert!(config.is_excluded(Path::new("/project/vendor/bundle/foo.rb")));
         assert!(config.is_excluded_for_cop(
             Path::new("/project/spec/models/user_spec.rb"),
             "Metrics/BlockLength"
         ));
+        assert!(!config.is_excluded(Path::new("/tmp/project/vendor/bundle/foo.rb")));
     }
 
     #[cfg(unix)]
@@ -2460,7 +2525,7 @@ Metrics/BlockLength:
     - '{spec,test}/**/*'
     - '{db,config}/**/*'
 "#;
-        let config = Config::parse_with_inheritance(yaml, Path::new(".")).unwrap();
+        let config = Config::parse_with_inheritance(yaml, Path::new("/my/project")).unwrap();
 
         // Brace expansion with absolute paths
         assert!(config.is_excluded_for_cop(
