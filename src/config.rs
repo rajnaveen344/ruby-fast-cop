@@ -13,7 +13,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 const DEFAULT_ALL_COPS_INCLUDE: &[&str] = &[
@@ -1216,6 +1216,7 @@ impl Config {
         source_path: Option<&Path>,
     ) -> Result<Self, ConfigError> {
         let raw = parse_rubocop_raw_config(content, source_path)?;
+        validate_obsolete_cop_names(&raw, base_dir, source_path)?;
         let remote_cache_root = inherited_remote_cache_root
             .map(Path::to_path_buf)
             .unwrap_or_else(|| remote_cache_root_for(&raw));
@@ -1314,6 +1315,7 @@ impl Config {
             config.merge_base(&base);
         }
         config.merge_base(&extension_defaults);
+        validate_all_cops_enablement(&config.all_cops, source_path)?;
 
         Ok(config)
     }
@@ -2307,9 +2309,191 @@ impl Config {
 
 pub(crate) fn canonical_cop_name(name: &str) -> &str {
     match name {
-        "Naming/PredicateName" => "Naming/PredicatePrefix",
+        "Naming/PredicateName" | "Style/PredicateName" => "Naming/PredicatePrefix",
         _ => name,
     }
+}
+
+#[derive(Debug)]
+struct RenamedCop {
+    new_name: String,
+    warning: bool,
+}
+
+#[derive(Debug, Default)]
+struct CopObsoletion {
+    renamed: HashMap<String, RenamedCop>,
+    removed: HashSet<String>,
+    split: HashSet<String>,
+    extracted: HashMap<String, String>,
+}
+
+fn validate_obsolete_cop_names(
+    raw: &RawConfig,
+    base_dir: &Path,
+    source_path: Option<&Path>,
+) -> Result<(), ConfigError> {
+    let candidates = raw
+        .cops
+        .keys()
+        .filter(|name| {
+            name.contains('/')
+                && !crate::cops::registry::is_registered(name)
+                && !is_loader_config_key(name)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        return Ok(());
+    }
+
+    let lookup = Config {
+        base_dir: base_dir.to_path_buf(),
+        ..Default::default()
+    };
+    let Some(rubocop_dir) = lookup.resolve_gem_path("rubocop") else {
+        return Ok(());
+    };
+    let obsoletion = load_cop_obsoletion(&rubocop_dir)?;
+    let source = source_path
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|| "configuration".to_string());
+    let loaded_extensions = raw
+        .require
+        .iter()
+        .chain(&raw.plugins)
+        .filter_map(|extension| extension_gem_name(extension))
+        .collect::<HashSet<_>>();
+
+    for name in candidates {
+        if let Some(rename) = obsoletion.renamed.get(&name) {
+            let message = format!(
+                "The `{name}` cop has been renamed to `{}`.\n(obsolete configuration found in {source}, please update it)",
+                rename.new_name
+            );
+            if rename.warning {
+                eprintln!("Warning: {message}");
+            } else {
+                return Err(ConfigError::ValidationError(message));
+            }
+        } else if obsoletion.removed.contains(&name) {
+            return Err(ConfigError::ValidationError(format!(
+                "The `{name}` cop has been removed.\n(obsolete configuration found in {source}, please update it)"
+            )));
+        } else if obsoletion.split.contains(&name) {
+            return Err(ConfigError::ValidationError(format!(
+                "The `{name}` cop has been split into multiple cops.\n(obsolete configuration found in {source}, please update it)"
+            )));
+        } else if let Some((_, gem)) = obsoletion.extracted.iter().find(|(pattern, _)| {
+            pattern.as_str() == name
+                || pattern
+                    .strip_suffix("/*")
+                    .and_then(|department| name.strip_prefix(department))
+                    .is_some_and(|suffix| suffix.starts_with('/'))
+        }) && !loaded_extensions.contains(gem)
+        {
+            return Err(ConfigError::ValidationError(format!(
+                "The `{name}` cop has been extracted to the `{gem}` gem.\n(obsolete configuration found in {source}, please update it)"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn load_cop_obsoletion(rubocop_dir: &Path) -> Result<Arc<CopObsoletion>, ConfigError> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, Arc<CopObsoletion>>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(cached) = cache.lock().unwrap().get(rubocop_dir).cloned() {
+        return Ok(cached);
+    }
+
+    let path = rubocop_dir.join("config/obsoletion.yml");
+    let content = std::fs::read_to_string(&path)
+        .map_err(|error| ConfigError::IoError(path.clone(), error.to_string()))?;
+    let yaml: serde_yaml::Value = serde_yaml::from_str(&content)
+        .map_err(|error| ConfigError::ParseError(error.to_string()))?;
+    let mut obsoletion = CopObsoletion::default();
+
+    if let Some(renamed) = yaml.get("renamed").and_then(serde_yaml::Value::as_mapping) {
+        for (old_name, value) in renamed {
+            let Some(old_name) = old_name.as_str() else {
+                continue;
+            };
+            let (new_name, warning) = if let Some(new_name) = value.as_str() {
+                (new_name, false)
+            } else {
+                let Some(mapping) = value.as_mapping() else {
+                    continue;
+                };
+                let new_name = mapping.get("new_name").and_then(serde_yaml::Value::as_str);
+                let warning =
+                    mapping.get("severity").and_then(serde_yaml::Value::as_str) == Some("warning");
+                let Some(new_name) = new_name else {
+                    continue;
+                };
+                (new_name, warning)
+            };
+            obsoletion.renamed.insert(
+                old_name.to_string(),
+                RenamedCop {
+                    new_name: new_name.to_string(),
+                    warning,
+                },
+            );
+        }
+    }
+    for (section, destination) in [
+        ("removed", &mut obsoletion.removed),
+        ("split", &mut obsoletion.split),
+    ] {
+        if let Some(mapping) = yaml.get(section).and_then(serde_yaml::Value::as_mapping) {
+            destination.extend(
+                mapping
+                    .keys()
+                    .filter_map(serde_yaml::Value::as_str)
+                    .map(ToOwned::to_owned),
+            );
+        }
+    }
+    if let Some(mapping) = yaml
+        .get("extracted")
+        .and_then(serde_yaml::Value::as_mapping)
+    {
+        obsoletion
+            .extracted
+            .extend(mapping.iter().filter_map(|(name, gem)| {
+                Some((name.as_str()?.to_string(), gem.as_str()?.to_string()))
+            }));
+    }
+
+    let obsoletion = Arc::new(obsoletion);
+    cache
+        .lock()
+        .unwrap()
+        .insert(rubocop_dir.to_path_buf(), Arc::clone(&obsoletion));
+    Ok(obsoletion)
+}
+
+fn validate_all_cops_enablement(
+    all_cops: &AllCopsConfig,
+    source_path: Option<&Path>,
+) -> Result<(), ConfigError> {
+    let source = source_path
+        .map(|path| format!(" found in {}", path.display()))
+        .unwrap_or_default();
+    if all_cops.disabled_by_default == Some(true) && all_cops.enabled_by_default == Some(true) {
+        return Err(ConfigError::ValidationError(
+            "Cops cannot be both enabled by default and disabled by default".to_string(),
+        ));
+    }
+    if let Some(value) = all_cops.new_cops.as_deref()
+        && !matches!(value, "enable" | "disable" | "pending")
+    {
+        return Err(ConfigError::ValidationError(format!(
+            "invalid {value} for `NewCops`{source}"
+        )));
+    }
+    Ok(())
 }
 
 fn is_loader_config_key(name: &str) -> bool {
@@ -3361,6 +3545,7 @@ pub enum ConfigError {
     GemError(String),
     RemoteError(String, String),
     TargetRubyError(String),
+    ValidationError(String),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -3384,6 +3569,7 @@ impl std::fmt::Display for ConfigError {
                 write!(f, "Failed to download remote config {}: {}", url, err)
             }
             ConfigError::TargetRubyError(err) => f.write_str(err),
+            ConfigError::ValidationError(err) => f.write_str(err),
         }
     }
 }

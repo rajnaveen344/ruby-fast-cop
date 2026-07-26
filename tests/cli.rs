@@ -1461,6 +1461,192 @@ fn pending_cop_flags_override_new_cops_config() {
     assert!(String::from_utf8_lossy(&enabled.stdout).contains("Lint/DuplicateMagicComment"));
 }
 
+#[test]
+fn enablement_validation_and_obsolete_cops_match_active_rubocop() {
+    let temp = TempDir::new("enablement-obsoletion");
+    let source = temp.write("sample.rb", "def has_value?\n  true\nend\n");
+
+    for (name, config, expected) in [
+        (
+            "conflicting-defaults.yml",
+            "AllCops:\n  DisabledByDefault: true\n  EnabledByDefault: true\n",
+            "Cops cannot be both enabled by default and disabled by default",
+        ),
+        (
+            "invalid-new-cops.yml",
+            "AllCops:\n  NewCops: future\n",
+            "invalid future for `NewCops`",
+        ),
+        (
+            "renamed.yml",
+            "Layout/AlignArguments:\n  Enabled: true\n",
+            "has been renamed to `Layout/ArgumentAlignment`",
+        ),
+        (
+            "removed.yml",
+            "Lint/UselessComparison:\n  Enabled: true\n",
+            "has been removed",
+        ),
+        (
+            "split.yml",
+            "Style/MethodMissing:\n  Enabled: true\n",
+            "has been split into multiple cops",
+        ),
+        (
+            "extracted.yml",
+            "Performance/CaseWhenSplat:\n  Enabled: true\n",
+            "has been extracted to the `rubocop-performance` gem",
+        ),
+    ] {
+        let config = temp.write(name, config);
+        let output = run(&[
+            "--no-warnings",
+            "--config",
+            config.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ]);
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{name}: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected),
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    let warning_rename = temp.write(
+        "warning-rename.yml",
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/PredicateName:\n  Enabled: true\n  ForbiddenPrefixes:\n    - has_\n",
+    );
+    let warning_output = run(&[
+        "--config",
+        warning_rename.to_str().unwrap(),
+        "--format",
+        "json",
+        source.to_str().unwrap(),
+    ]);
+    assert_eq!(warning_output.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&warning_output.stderr)
+            .contains("has been renamed to `Naming/PredicatePrefix`")
+    );
+    assert_eq!(
+        json(&warning_output)["files"][0]["offenses"][0]["cop_name"],
+        "Naming/PredicatePrefix"
+    );
+}
+
+#[test]
+fn enablement_precedence_matrix_matches_rubocop() {
+    let temp = TempDir::new("enablement-precedence");
+    let source = temp.write(
+        "sample.rb",
+        "# frozen_string_literal: true\n\
+         # frozen_string_literal: true\n\
+         def value\n  return 1\nend\n",
+    );
+    let config_path = temp.path.join(".rubocop.yml");
+    let reports = |config: &str, args: &[&str], cop_name: &str| {
+        fs::write(&config_path, config).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"));
+        command
+            .current_dir(&temp.path)
+            .args(["--no-warnings", "--format", "json"])
+            .args(args)
+            .arg(&source);
+        let output = command.output().unwrap();
+        let output_json = json(&output);
+        output_json["files"][0]["offenses"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .any(|offense| offense["cop_name"] == cop_name)
+    };
+
+    assert!(reports("", &[], "Style/RedundantReturn"));
+    assert!(!reports(
+        "AllCops:\n  DisabledByDefault: true\n",
+        &[],
+        "Style/RedundantReturn"
+    ));
+    assert!(reports(
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+        &[],
+        "Style/RedundantReturn"
+    ));
+    assert!(reports(
+        "AllCops:\n  EnabledByDefault: true\n",
+        &[],
+        "Style/TopLevelMethodDefinition"
+    ));
+    assert!(reports(
+        "AllCops:\n  EnabledByDefault: true\n",
+        &[],
+        "Lint/DuplicateMagicComment"
+    ));
+    assert!(!reports(
+        "AllCops:\n  EnabledByDefault: true\n\
+         Style/RedundantReturn:\n  Enabled: false\n",
+        &[],
+        "Style/RedundantReturn"
+    ));
+
+    assert!(reports(
+        "AllCops:\n  NewCops: enable\n",
+        &[],
+        "Lint/DuplicateMagicComment"
+    ));
+    assert!(!reports(
+        "AllCops:\n  NewCops: disable\n",
+        &[],
+        "Lint/DuplicateMagicComment"
+    ));
+    assert!(reports(
+        "AllCops:\n  NewCops: disable\n\
+         Lint/DuplicateMagicComment:\n  Enabled: true\n",
+        &[],
+        "Lint/DuplicateMagicComment"
+    ));
+    assert!(!reports(
+        "AllCops:\n  NewCops: enable\n\
+         Lint/DuplicateMagicComment:\n  Enabled: false\n",
+        &[],
+        "Lint/DuplicateMagicComment"
+    ));
+
+    assert!(reports(
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style:\n  Enabled: false\n\
+         Style/RedundantReturn:\n  Enabled: true\n",
+        &[],
+        "Style/RedundantReturn"
+    ));
+    assert!(!reports(
+        "AllCops:\n  DisabledByDefault: true\n\
+         Style:\n  Enabled: true\n\
+         Style/RedundantReturn:\n  Enabled: false\n",
+        &[],
+        "Style/RedundantReturn"
+    ));
+    assert!(reports(
+        "AllCops:\n  DisabledByDefault: true\n",
+        &["--only", "Style"],
+        "Style/RedundantReturn"
+    ));
+    assert!(!reports(
+        "",
+        &["--except", "Style"],
+        "Style/RedundantReturn"
+    ));
+}
+
 fn json(output: &Output) -> Value {
     serde_yaml::from_slice(&output.stdout).unwrap_or_else(|error| {
         panic!(
@@ -1777,7 +1963,8 @@ fn excepted_external_cop_directive_is_removed_as_redundant() {
     let temp = TempDir::new("excepted-external-directive");
     let config = temp.write(
         ".rubocop.yml",
-        "AllCops:\n  DisabledByDefault: true\n\
+        "plugins: rubocop-rails\n\
+         AllCops:\n  DisabledByDefault: true\n\
          Lint/RedundantCopDisableDirective:\n  Enabled: true\n\
          Rails/PluckId:\n  Enabled: true\n",
     );

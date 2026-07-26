@@ -167,7 +167,7 @@ failed correction leaves original file unchanged
 - [x] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
 - [x] Match `TargetRubyVersion` detection from env/config, one-gemspec AST requirements, `.ruby-version`, `mise.toml`, `.tool-versions`, `Gemfile.lock`/`gems.locked`, and defaults, using active RuboCop's supported-version list.
 - [x] Test all 15 supported target Ruby versions in `TARGET_RUBY.md`, including mainstream syntax introductions from 2.1 through 3.2 and Ruby 4.0 parser-context changes.
-- [ ] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
+- [x] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
 - [x] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
 - [x] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
 - [x] Implement `--ignore-disable-comments`.
@@ -1065,6 +1065,23 @@ Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two t
 Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree/build removed after measurement.
 Known residual: NewCops/renamed/obsolete/department enablement matrix, ignore-unrecognized handling, generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
 Commit: Recorded by the enclosing directive-scope commit.
+```
+
+### Cop enablement and obsoletion
+
+```text
+Scope: Execution-order item 3; closes P0.5 NewCops/default/department selection and renamed/obsolete cop compatibility.
+Behavior changed: NewCops accepts only enable, disable, or pending; DisabledByDefault and EnabledByDefault cannot both be true. Explicit per-cop settings override department and AllCops defaults, department settings override broad defaults, and --only remains explicit selection. Unknown configured core cop names are checked against the active RuboCop bundle's config/obsoletion.yml: warning aliases canonicalize and continue, while hard renames, removals, splits, and plugin extractions without the required loader entry fail as config errors.
+RuboCop reference/version: Live RuboCop 1.88.2 differentials for NewCops/default/department precedence, conflicting defaults, invalid NewCops values, warning rename Style/PredicateName, hard rename Layout/AlignArguments, removed Lint/UselessComparison, split Style/MethodMissing, and extracted Performance cops. Pinned RuboCop 1.85.0 Sidekiq remains the production corpus contract.
+Tests added: Two CLI integrations cover default-enabled, pending, disabled, EnabledByDefault, DisabledByDefault, NewCops enable/disable, explicit pending overrides, department/per-cop precedence, --only/--except, validation failures, warning aliases, hard renames, removals, splits, and extractions.
+Fixture result: cargo test --all-targets passed: 99 unit, 12 AST CLI, 51 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact under RuboCop 1.85.0: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte/mode exact across all 69 Ruby files.
+Review: cop-review found no changed cop implementation to size-compare. Comparing the config path against RuboCop ConfigObsoletion exposed the missing extracted-cop rule; the final implementation now covers all upstream cop-rule categories relevant to configured names (renamed, removed, split, extracted), caches the active bundle's YAML once, and leaves parameter-obsoletion work outside this checkbox.
+Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two treated as warmups and caches disabled for RuboCop. Current final-seven median 1.595s, parent 945783e median 1.599s (~0.3% faster), RuboCop median 2.746s. Current is about 1.72x faster than RuboCop, still far below the 50–100x gate.
+Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree/build removed after measurement.
+Known residual: --ignore-unrecognized-cops, generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
+Commit: Recorded by the enclosing cop-enablement/obsoletion commit.
 ```
 
 ## RuboCop compatibility references
