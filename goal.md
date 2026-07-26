@@ -162,7 +162,7 @@ failed correction leaves original file unchanged
 - [ ] Differential-test bundled defaults, user config, department config, and per-cop config across every registered option.
 - [x] Match config discovery from cwd, ancestors, explicit `-c`, stdin virtual path, and nested project roots.
 - [x] Match `.rubocop` CLI option files and `RUBOCOP_OPTS` precedence.
-- [ ] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
+- [x] Match `inherit_mode` merge/override behavior for all supported arrays/maps.
 - [x] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
 - [x] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
 - [ ] Match `TargetRubyVersion` detection from config, `.ruby-version`, Gemfile.lock, gemspec, and defaults.
@@ -983,8 +983,23 @@ Fixture result: cargo test --all-targets passed: 87 unit, 12 AST CLI, 41 CLI int
 Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte/mode exact across all 69 Ruby files.
 Benchmark delta: Seven measured release runs after two warmups on pinned Sidekiq lib with caches disabled and JSON output: current fast-cop median 1.748s (1.737–1.776s), parent 8d1b4e4 median 1.827s (1.818–1.841s), and RuboCop median 2.546s (2.483–2.640s). No YAML-tranche regression was observed (~4.3% faster than parent in this sample), but fast-cop is only 1.46x faster than RuboCop. Ordinary config parsing adds one structured YAML Value conversion during config load; duplicate-key configs exceptionally spawn Ruby/Psych. This remains far below the 50–100x goal and is not production-performance evidence.
-Known residual: inherit_mode across remaining arrays/maps, the broader config-option differential matrix, and the large measured performance gap remain open.
-Commit: Pending enclosing Psych-compatible YAML commit.
+Known residual: The broader config-option differential matrix and large measured performance gap remain open.
+Commit: 53072ed.
+```
+
+### Inheritance-mode merge semantics
+
+```text
+Scope: Execution-order item 3; closes the named P0.5 inherit_mode merge/override gate.
+Behavior changed: Config resolution now follows RuboCop's derived-first, reverse-base fold. Arbitrary array settings union with Ruby-style de-duplication, including scalar/array pairs; nested maps merge recursively; explicit empty AllCops Include/Exclude/RubyInterpreters arrays remain distinct from absent settings. Per-cop and AllCops inherit_mode mappings shadow the root mode, merge/override keys inherit independently, and base root modes take effect in YAML insertion order, so a mode declared after a cop does not retroactively change that cop.
+RuboCop reference/version: RuboCop 1.88.2 ConfigLoaderResolver#resolve_inheritance, #merge, #determine_inherit_mode, and #should_union?, plus live resolver differentials for section shadowing and insertion order.
+Tests added: Six config units cover arbitrary arrays, scalar/array union and de-duplication, recursive maps, per-setting merge/override precedence, reverse multi-base resolution, section-local root shadowing, YAML mapping order, and explicit-empty AllCops arrays.
+Fixture result: cargo test --all-targets passed: 93 unit, 12 AST CLI, 41 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Baseline remains 28,267 runnable fixture/regression cases + 3 upstream-pending skips and 11,262 validated corrections.
+Corpus FP/FN: Fresh pinned Sidekiq checkout at a6782d6 remains exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction reruns are byte/mode exact across all 69 Ruby files.
+Benchmark delta: Seven release runs after two warmups on pinned Sidekiq lib with JSON output: final current median 1.854s (1.836–1.876s); the same-turn interleaved parent 53072ed sample was 1.767s (1.761–1.775s), and RuboCop was 2.499s (2.471–2.518s). The conservative ~4.9% parent delta remains below the 10% regression budget, but fast-cop is only 1.35x faster than RuboCop. This remains far below the 50–100x goal and is not production-performance evidence.
+Known residual: The broader every-option config differential matrix and large measured performance gap remain open.
+Commit: This enclosing inheritance-mode commit.
 ```
 
 ## RuboCop compatibility references

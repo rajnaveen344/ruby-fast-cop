@@ -93,6 +93,13 @@ pub struct Config {
     runtime_ignore_global_exclusions: bool,
     /// Base directory for resolving relative paths
     base_dir: PathBuf,
+    /// Effective root inheritance mode. Presence matters because its merge and
+    /// override keys recursively inherit independently.
+    inherit_mode: Option<InheritMode>,
+    /// RuboCop resolves inherited top-level mappings in YAML insertion order.
+    /// Keep the resolved order because `inherit_mode` affects only mappings
+    /// visited after it.
+    top_level_order: Vec<String>,
 }
 
 /// AllCops configuration
@@ -100,10 +107,16 @@ pub struct Config {
 pub struct AllCopsConfig {
     /// Files/patterns to include globally
     pub include: Vec<String>,
+    /// Whether Include was explicitly present, including an empty array.
+    include_present: bool,
     /// Files/patterns to exclude globally
     pub exclude: Vec<String>,
+    /// Whether Exclude was explicitly present, including an empty array.
+    exclude_present: bool,
     /// Interpreter names recognized in extensionless Ruby shebang files.
     pub ruby_interpreters: Vec<String>,
+    /// Whether RubyInterpreters was explicitly present, including an empty array.
+    ruby_interpreters_present: bool,
     /// Target Ruby version
     pub target_ruby_version: Option<f64>,
     /// Whether to use cache
@@ -118,6 +131,8 @@ pub struct AllCopsConfig {
     pub enabled_by_default: Option<bool>,
     /// Whether cops should treat ActiveSupport extension methods as available.
     pub active_support_extensions_enabled: Option<bool>,
+    /// Section-local inheritance mode, which outranks the root mode.
+    inherit_mode: Option<InheritMode>,
 }
 
 /// Per-cop configuration
@@ -158,17 +173,19 @@ pub struct CopConfig {
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default)]
 struct InheritMode {
-    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
-    merge: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_string_or_vec")]
+    merge: Option<Vec<String>>,
     #[serde(rename = "override")]
-    #[serde(default, deserialize_with = "deserialize_string_or_vec")]
-    override_: Vec<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_string_or_vec")]
+    override_: Option<Vec<String>>,
 }
 
 /// Raw YAML structure for parsing
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
 struct RawConfig {
+    #[serde(skip)]
+    top_level_order: Vec<String>,
     inherit_from: Option<InheritFrom>,
     inherit_mode: Option<InheritMode>,
     /// inherit_gem is RuboCop's way to inherit from gems
@@ -201,24 +218,26 @@ enum GemConfigPaths {
 #[derive(Debug, Deserialize, Default)]
 #[serde(default)]
 struct RawAllCops {
+    #[serde(rename = "inherit_mode")]
+    inherit_mode: Option<InheritMode>,
     #[serde(
         rename = "Include",
         default,
-        deserialize_with = "deserialize_string_or_vec"
+        deserialize_with = "deserialize_optional_string_or_vec"
     )]
-    include: Vec<String>,
+    include: Option<Vec<String>>,
     #[serde(
         rename = "Exclude",
         default,
-        deserialize_with = "deserialize_string_or_vec"
+        deserialize_with = "deserialize_optional_string_or_vec"
     )]
-    exclude: Vec<String>,
+    exclude: Option<Vec<String>>,
     #[serde(
         rename = "RubyInterpreters",
         default,
-        deserialize_with = "deserialize_string_or_vec"
+        deserialize_with = "deserialize_optional_string_or_vec"
     )]
-    ruby_interpreters: Vec<String>,
+    ruby_interpreters: Option<Vec<String>>,
     #[serde(
         rename = "TargetRubyVersion",
         default,
@@ -253,6 +272,54 @@ where
     match StringOrVec::deserialize(deserializer)? {
         StringOrVec::String(s) => Ok(vec![s]),
         StringOrVec::Vec(v) => Ok(v),
+    }
+}
+
+fn deserialize_optional_string_or_vec<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    deserialize_string_or_vec(deserializer).map(Some)
+}
+
+fn apply_raw_all_cops(config: &mut AllCopsConfig, raw: RawAllCops) {
+    if raw.inherit_mode.is_some() {
+        config.inherit_mode = raw.inherit_mode;
+    }
+    if let Some(include) = raw.include {
+        config.include = include;
+        config.include_present = true;
+    }
+    if let Some(exclude) = raw.exclude {
+        config.exclude = exclude;
+        config.exclude_present = true;
+    }
+    if let Some(ruby_interpreters) = raw.ruby_interpreters {
+        config.ruby_interpreters = ruby_interpreters;
+        config.ruby_interpreters_present = true;
+    }
+    if raw.target_ruby_version.is_some() {
+        config.target_ruby_version = raw.target_ruby_version;
+    }
+    if raw.use_cache.is_some() {
+        config.use_cache = raw.use_cache;
+    }
+    if raw.cache_root_directory.is_some() {
+        config.cache_root_directory = raw.cache_root_directory;
+    }
+    if raw.new_cops.is_some() {
+        config.new_cops = raw.new_cops;
+    }
+    if raw.disabled_by_default.is_some() {
+        config.disabled_by_default = raw.disabled_by_default;
+    }
+    if raw.enabled_by_default.is_some() {
+        config.enabled_by_default = raw.enabled_by_default;
+    }
+    if raw.active_support_extensions_enabled.is_some() {
+        config.active_support_extensions_enabled = raw.active_support_extensions_enabled;
     }
 }
 
@@ -355,7 +422,17 @@ fn parse_rubocop_raw_config(
     source_path: Option<&Path>,
 ) -> Result<RawConfig, ConfigError> {
     let yaml = parse_rubocop_yaml(content, source_path)?;
-    serde_yaml::from_value(yaml).map_err(|error| ConfigError::ParseError(error.to_string()))
+    let top_level_order = yaml
+        .as_mapping()
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, _)| key.as_str())
+        .map(|key| canonical_cop_name(key).to_string())
+        .collect();
+    let mut raw: RawConfig =
+        serde_yaml::from_value(yaml).map_err(|error| ConfigError::ParseError(error.to_string()))?;
+    raw.top_level_order = top_level_order;
+    Ok(raw)
 }
 
 fn parse_yaml_documents(content: &str) -> Result<serde_yaml::Value, serde_yaml::Error> {
@@ -683,6 +760,9 @@ impl Config {
                 self.all_cops.exclude.push(exclude);
             }
         }
+        if highest.all_cops.exclude_present {
+            self.all_cops.exclude_present = true;
+        }
         Ok(())
     }
 
@@ -715,10 +795,10 @@ impl Config {
 
     /// Load configuration from a specific file
     pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
-        let local = Self::load_from_file_without_bundled_default(path)?;
-        let mut config = Self::load_bundled_default_config(&local.base_dir).unwrap_or_default();
-        config.base_dir = local.base_dir.clone();
-        config.merge_child(&local, &InheritMode::default());
+        let mut config = Self::load_from_file_without_bundled_default(path)?;
+        if let Some(defaults) = Self::load_bundled_default_config(&config.base_dir) {
+            config.merge_base(&defaults);
+        }
         Ok(config)
     }
 
@@ -813,7 +893,7 @@ impl Config {
                 cop_config.enabled_configured = false;
                 cop_config.configured_keys.clear();
             }
-            self.merge_child(&extension_config, &InheritMode::default());
+            self.merge_child(&extension_config);
         }
     }
 
@@ -898,14 +978,21 @@ impl Config {
             base_dir: base_dir.to_path_buf(),
             ..Default::default()
         };
+        config.top_level_order = raw.top_level_order.clone();
 
         if loader_extensions_enable_active_support(&raw.require, &raw.plugins) {
             config.all_cops.active_support_extensions_enabled = Some(true);
         }
         config.collect_external_cops_from_local_requires(&raw.require);
-        config.merge_extension_defaults(&raw.require, &raw.plugins, &remote_cache_root);
+        let mut extension_defaults = Config {
+            base_dir: base_dir.to_path_buf(),
+            ..Default::default()
+        };
+        extension_defaults.merge_extension_defaults(&raw.require, &raw.plugins, &remote_cache_root);
 
-        let inherit_mode = raw.inherit_mode.clone().unwrap_or_default();
+        let local_inherit_mode = raw.inherit_mode.clone();
+        config.inherit_mode = local_inherit_mode.clone();
+        let mut base_configs = Vec::new();
 
         // Process inherit_gem first (gems are loaded before files, per RuboCop behavior)
         if let Some(inherit_gems) = raw.inherit_gem {
@@ -939,7 +1026,7 @@ impl Config {
                         &full_path,
                         Some(&remote_cache_root),
                     )?;
-                    config.merge_child(&inherited, &inherit_mode);
+                    base_configs.push(inherited);
                 }
             }
         }
@@ -952,45 +1039,17 @@ impl Config {
             };
 
             for inherit_path in paths {
-                config.merge_inherited_file(
+                base_configs.extend(config.load_inherited_files(
                     &inherit_path,
-                    &inherit_mode,
                     remote_url,
                     &remote_cache_root,
-                )?;
+                )?);
             }
         }
 
         // Process AllCops
         if let Some(all_cops) = raw.all_cops {
-            config.all_cops.include.extend(all_cops.include);
-            config.all_cops.exclude.extend(all_cops.exclude);
-            config
-                .all_cops
-                .ruby_interpreters
-                .extend(all_cops.ruby_interpreters);
-            if all_cops.target_ruby_version.is_some() {
-                config.all_cops.target_ruby_version = all_cops.target_ruby_version;
-            }
-            if all_cops.use_cache.is_some() {
-                config.all_cops.use_cache = all_cops.use_cache;
-            }
-            if all_cops.cache_root_directory.is_some() {
-                config.all_cops.cache_root_directory = all_cops.cache_root_directory;
-            }
-            if all_cops.new_cops.is_some() {
-                config.all_cops.new_cops = all_cops.new_cops;
-            }
-            if all_cops.disabled_by_default.is_some() {
-                config.all_cops.disabled_by_default = all_cops.disabled_by_default;
-            }
-            if all_cops.enabled_by_default.is_some() {
-                config.all_cops.enabled_by_default = all_cops.enabled_by_default;
-            }
-            if all_cops.active_support_extensions_enabled.is_some() {
-                config.all_cops.active_support_extensions_enabled =
-                    all_cops.active_support_extensions_enabled;
-            }
+            apply_raw_all_cops(&mut config.all_cops, all_cops);
         }
 
         // Process individual cops
@@ -1002,52 +1061,46 @@ impl Config {
 
             let cop_config = Self::parse_cop_config(&value)?;
             let name = canonical_cop_name(&name).to_string();
-            // Merge with existing config (from inherit_from) rather than overwriting
-            config
-                .cops
-                .entry(name)
-                .and_modify(|existing| {
-                    // Child config takes precedence, but inherit unset values from parent
-                    let mode = cop_config.inherit_mode.as_ref().unwrap_or(&inherit_mode);
-                    existing.merge(&cop_config, mode);
-                })
-                .or_insert(cop_config);
+            config.cops.insert(name, cop_config);
         }
+
+        for base in base_configs.into_iter().rev() {
+            config.merge_base(&base);
+        }
+        config.merge_base(&extension_defaults);
 
         Ok(config)
     }
 
-    /// Merge an inherited file (inherit_from handles files only, like RuboCop)
-    fn merge_inherited_file(
-        &mut self,
+    /// Load inherited files; the caller folds them in reverse like RuboCop.
+    fn load_inherited_files(
+        &self,
         inherit_path: &str,
-        inherit_mode: &InheritMode,
         remote_url: Option<&str>,
         remote_cache_root: &Path,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<Vec<Config>, ConfigError> {
         if is_remote_path(inherit_path) {
             let inherited = Self::load_remote(inherit_path, remote_cache_root)?;
-            self.merge_child(&inherited, inherit_mode);
-            return Ok(());
+            return Ok(vec![inherited]);
         }
 
         if let Some(remote_url) = remote_url {
             let url = resolve_remote_inherit_from(remote_url, inherit_path);
             let inherited = Self::load_remote(&url, remote_cache_root)?;
-            self.merge_child(&inherited, inherit_mode);
-            return Ok(());
+            return Ok(vec![inherited]);
         }
 
+        let mut inherited_configs = Vec::new();
         for full_path in self.expand_inherit_from(inherit_path) {
             let mut inherited = Self::load_from_file_without_bundled_default_with_cache_root(
                 &full_path,
                 Some(remote_cache_root),
             )?;
             inherited.rewrite_includes_for_inherited_file(&full_path, &self.base_dir);
-            self.merge_child(&inherited, inherit_mode);
+            inherited_configs.push(inherited);
         }
 
-        Ok(())
+        Ok(inherited_configs)
     }
 
     fn expand_inherit_from(&self, inherit_path: &str) -> Vec<PathBuf> {
@@ -1212,26 +1265,172 @@ impl Config {
         }
     }
 
-    fn merge_child(&mut self, other: &Config, inherit_mode: &InheritMode) {
-        // Merge AllCops includes and excludes
-        merge_vec_setting(
+    fn effective_inherit_mode(&self) -> InheritMode {
+        self.inherit_mode.clone().unwrap_or_default()
+    }
+
+    /// Merge a lower-priority inherited/default config into this derived config.
+    /// RuboCop starts with the local hash, folds base configs in reverse order,
+    /// and visits each base's mappings in insertion order. A base `inherit_mode`
+    /// therefore affects only mappings that follow it.
+    fn merge_base(&mut self, base: &Config) {
+        for key in &base.top_level_order {
+            let key_already_present = match key.as_str() {
+                "inherit_mode" => self.inherit_mode.is_some(),
+                "AllCops" => self.top_level_order.iter().any(|item| item == "AllCops"),
+                key if is_loader_config_key(key) => true,
+                name => self.cops.contains_key(name),
+            };
+            match key.as_str() {
+                "inherit_mode" => {
+                    let mut merged_root_mode = base.inherit_mode.clone();
+                    merge_inherit_mode(&mut merged_root_mode, &self.inherit_mode);
+                    self.inherit_mode = merged_root_mode;
+                }
+                "AllCops" => self.merge_base_all_cops(base),
+                key if is_loader_config_key(key) => continue,
+                name => {
+                    let Some(base_cop) = base.cops.get(name) else {
+                        continue;
+                    };
+                    self.merge_base_cop(name, base_cop);
+                }
+            }
+            if !key_already_present {
+                self.top_level_order.push(key.clone());
+            }
+        }
+
+        if self.rubocop_version.is_none() {
+            self.rubocop_version = base.rubocop_version;
+        }
+        if self.all_cops.active_support_extensions_enabled.is_none() {
+            self.all_cops.active_support_extensions_enabled =
+                base.all_cops.active_support_extensions_enabled;
+        }
+        self.unsupported_cops
+            .extend(base.unsupported_cops.iter().cloned());
+    }
+
+    fn merge_base_all_cops(&mut self, base: &Config) {
+        let root_mode = self.effective_inherit_mode();
+        let derived_all_cops_mode = self.all_cops.inherit_mode.clone();
+        let base_all_cops_mode = base.all_cops.inherit_mode.clone();
+        let section_root_mode = derived_all_cops_mode.as_ref().unwrap_or(&root_mode);
+        let all_cops_union = |key: &str| {
+            should_union_setting(
+                key,
+                [
+                    derived_all_cops_mode.as_ref(),
+                    base_all_cops_mode.as_ref(),
+                    Some(section_root_mode),
+                ],
+            )
+        };
+
+        merge_base_vec_setting(
             &mut self.all_cops.include,
-            &other.all_cops.include,
-            inherit_mode,
-            "Include",
+            &mut self.all_cops.include_present,
+            &base.all_cops.include,
+            base.all_cops.include_present,
+            all_cops_union("Include"),
         );
-        merge_vec_setting(
+        merge_base_vec_setting(
             &mut self.all_cops.exclude,
-            &other.all_cops.exclude,
-            inherit_mode,
-            "Exclude",
+            &mut self.all_cops.exclude_present,
+            &base.all_cops.exclude,
+            base.all_cops.exclude_present,
+            all_cops_union("Exclude"),
         );
-        merge_vec_setting(
+        merge_base_vec_setting(
             &mut self.all_cops.ruby_interpreters,
-            &other.all_cops.ruby_interpreters,
-            inherit_mode,
-            "RubyInterpreters",
+            &mut self.all_cops.ruby_interpreters_present,
+            &base.all_cops.ruby_interpreters,
+            base.all_cops.ruby_interpreters_present,
+            all_cops_union("RubyInterpreters"),
         );
+        let mut merged_all_cops_mode = base_all_cops_mode;
+        merge_inherit_mode(&mut merged_all_cops_mode, &derived_all_cops_mode);
+        self.all_cops.inherit_mode = merged_all_cops_mode;
+
+        if self.all_cops.target_ruby_version.is_none() {
+            self.all_cops.target_ruby_version = base.all_cops.target_ruby_version;
+        }
+        if self.all_cops.use_cache.is_none() {
+            self.all_cops.use_cache = base.all_cops.use_cache;
+        }
+        if self.all_cops.cache_root_directory.is_none() {
+            self.all_cops.cache_root_directory = base.all_cops.cache_root_directory.clone();
+        }
+        if self.all_cops.new_cops.is_none() {
+            self.all_cops.new_cops = base.all_cops.new_cops.clone();
+        }
+        if self.all_cops.disabled_by_default.is_none() {
+            self.all_cops.disabled_by_default = base.all_cops.disabled_by_default;
+        }
+        if self.all_cops.enabled_by_default.is_none() {
+            self.all_cops.enabled_by_default = base.all_cops.enabled_by_default;
+        }
+        if self.all_cops.active_support_extensions_enabled.is_none() {
+            self.all_cops.active_support_extensions_enabled =
+                base.all_cops.active_support_extensions_enabled;
+        }
+    }
+
+    fn merge_base_cop(&mut self, name: &str, base_cop: &CopConfig) {
+        let root_mode = self.effective_inherit_mode();
+        self.cops
+            .entry(name.to_string())
+            .and_modify(|derived_cop| {
+                let mut merged = base_cop.clone();
+                merged.merge(derived_cop, &root_mode);
+                *derived_cop = merged;
+            })
+            .or_insert_with(|| base_cop.clone());
+    }
+
+    fn merge_child(&mut self, other: &Config) {
+        let mut inherited_mode = self.inherit_mode.clone();
+        merge_inherit_mode(&mut inherited_mode, &other.inherit_mode);
+        let inherit_mode = inherited_mode.unwrap_or_default();
+        let base_all_cops_mode = self.all_cops.inherit_mode.clone();
+        let derived_all_cops_mode = other.all_cops.inherit_mode.clone();
+        let section_root_mode = derived_all_cops_mode.as_ref().unwrap_or(&inherit_mode);
+        let all_cops_union = |key: &str| {
+            should_union_setting(
+                key,
+                [
+                    derived_all_cops_mode.as_ref(),
+                    base_all_cops_mode.as_ref(),
+                    Some(section_root_mode),
+                ],
+            )
+        };
+        // Merge AllCops includes and excludes
+        if other.all_cops.include_present {
+            merge_present_vec_setting(
+                &mut self.all_cops.include,
+                &other.all_cops.include,
+                all_cops_union("Include"),
+            );
+            self.all_cops.include_present = true;
+        }
+        if other.all_cops.exclude_present {
+            merge_present_vec_setting(
+                &mut self.all_cops.exclude,
+                &other.all_cops.exclude,
+                all_cops_union("Exclude"),
+            );
+            self.all_cops.exclude_present = true;
+        }
+        if other.all_cops.ruby_interpreters_present {
+            merge_present_vec_setting(
+                &mut self.all_cops.ruby_interpreters,
+                &other.all_cops.ruby_interpreters,
+                all_cops_union("RubyInterpreters"),
+            );
+            self.all_cops.ruby_interpreters_present = true;
+        }
 
         if other.all_cops.target_ruby_version.is_some() {
             self.all_cops.target_ruby_version = other.all_cops.target_ruby_version;
@@ -1260,16 +1459,26 @@ impl Config {
         }
         self.unsupported_cops
             .extend(other.unsupported_cops.iter().cloned());
+        merge_inherit_mode(&mut self.inherit_mode, &other.inherit_mode);
+        merge_inherit_mode(
+            &mut self.all_cops.inherit_mode,
+            &other.all_cops.inherit_mode,
+        );
 
         // Merge cops (other takes precedence)
         for (name, cop_config) in &other.cops {
             self.cops
                 .entry(name.clone())
                 .and_modify(|existing| {
-                    let mode = cop_config.inherit_mode.as_ref().unwrap_or(inherit_mode);
-                    existing.merge(cop_config, mode);
+                    existing.merge(cop_config, &inherit_mode);
                 })
                 .or_insert_with(|| cop_config.clone());
+        }
+        let mut known_keys: HashSet<String> = self.top_level_order.iter().cloned().collect();
+        for key in &other.top_level_order {
+            if known_keys.insert(key.clone()) {
+                self.top_level_order.push(key.clone());
+            }
         }
     }
 
@@ -1561,30 +1770,30 @@ impl Config {
     fn effective_all_cops_include(&self) -> impl Iterator<Item = &str> {
         let configured = self.all_cops.include.iter().map(String::as_str);
         let defaults = DEFAULT_ALL_COPS_INCLUDE.iter().copied();
-        if self.all_cops.include.is_empty() {
-            EitherIter::Right(defaults)
-        } else {
+        if self.all_cops.include_present {
             EitherIter::Left(configured)
+        } else {
+            EitherIter::Right(defaults)
         }
     }
 
     fn effective_all_cops_exclude(&self) -> impl Iterator<Item = &str> {
         let configured = self.all_cops.exclude.iter().map(String::as_str);
         let defaults = DEFAULT_ALL_COPS_EXCLUDE.iter().copied();
-        if self.all_cops.exclude.is_empty() {
-            EitherIter::Right(defaults)
-        } else {
+        if self.all_cops.exclude_present {
             EitherIter::Left(configured)
+        } else {
+            EitherIter::Right(defaults)
         }
     }
 
     fn effective_ruby_interpreters(&self) -> impl Iterator<Item = &str> {
         let configured = self.all_cops.ruby_interpreters.iter().map(String::as_str);
         let defaults = DEFAULT_RUBY_INTERPRETERS.iter().copied();
-        if self.all_cops.ruby_interpreters.is_empty() {
-            EitherIter::Right(defaults)
-        } else {
+        if self.all_cops.ruby_interpreters_present {
             EitherIter::Left(configured)
+        } else {
+            EitherIter::Right(defaults)
         }
     }
 
@@ -1731,38 +1940,7 @@ impl Config {
                         if key_str == "AllCops" {
                             if let Ok(all_cops) = serde_yaml::from_value::<RawAllCops>(val.clone())
                             {
-                                config.all_cops.include.extend(all_cops.include);
-                                config.all_cops.exclude.extend(all_cops.exclude);
-                                config
-                                    .all_cops
-                                    .ruby_interpreters
-                                    .extend(all_cops.ruby_interpreters);
-                                if all_cops.target_ruby_version.is_some() {
-                                    config.all_cops.target_ruby_version =
-                                        all_cops.target_ruby_version;
-                                }
-                                if all_cops.use_cache.is_some() {
-                                    config.all_cops.use_cache = all_cops.use_cache;
-                                }
-                                if all_cops.cache_root_directory.is_some() {
-                                    config.all_cops.cache_root_directory =
-                                        all_cops.cache_root_directory;
-                                }
-                                if all_cops.new_cops.is_some() {
-                                    config.all_cops.new_cops = all_cops.new_cops;
-                                }
-                                if all_cops.disabled_by_default.is_some() {
-                                    config.all_cops.disabled_by_default =
-                                        all_cops.disabled_by_default;
-                                }
-                                if all_cops.enabled_by_default.is_some() {
-                                    config.all_cops.enabled_by_default =
-                                        all_cops.enabled_by_default;
-                                }
-                                if all_cops.active_support_extensions_enabled.is_some() {
-                                    config.all_cops.active_support_extensions_enabled =
-                                        all_cops.active_support_extensions_enabled;
-                                }
+                                apply_raw_all_cops(&mut config.all_cops, all_cops);
                             }
                             continue;
                         }
@@ -2126,18 +2304,32 @@ fn is_pascal_case(s: &str) -> bool {
 }
 
 impl CopConfig {
-    fn merge(&mut self, other: &CopConfig, inherit_mode: &InheritMode) {
+    fn merge(&mut self, other: &CopConfig, root_mode: &InheritMode) {
+        let base_mode = self.inherit_mode.clone();
+        let derived_mode = other.inherit_mode.clone();
+        let section_root_mode = derived_mode.as_ref().unwrap_or(root_mode);
+        let unions = |key: &str| {
+            should_union_setting(
+                key,
+                [
+                    derived_mode.as_ref(),
+                    base_mode.as_ref(),
+                    Some(section_root_mode),
+                ],
+            )
+        };
+
         if other.enabled_configured {
             self.enabled = other.enabled;
             self.enabled_pending = other.enabled_pending;
             self.enabled_configured = true;
         }
         if other.exclude_present {
-            merge_present_vec_setting(&mut self.exclude, &other.exclude, inherit_mode, "Exclude");
+            merge_present_vec_setting(&mut self.exclude, &other.exclude, unions("Exclude"));
             self.exclude_present = true;
         }
         if other.include_present {
-            merge_present_vec_setting(&mut self.include, &other.include, inherit_mode, "Include");
+            merge_present_vec_setting(&mut self.include, &other.include, unions("Include"));
             self.include_present = true;
         }
         if other.severity.is_some() {
@@ -2155,19 +2347,17 @@ impl CopConfig {
         if other.count_comments.is_some() {
             self.count_comments = other.count_comments;
         }
-        for (key, value) in &other.raw {
-            if should_merge(inherit_mode, key) {
-                if let (
-                    Some(serde_yaml::Value::Sequence(existing)),
-                    serde_yaml::Value::Sequence(incoming),
-                ) = (self.raw.get_mut(key), value)
-                {
-                    existing.extend(incoming.iter().cloned());
-                    continue;
-                }
-            }
-            self.raw.insert(key.clone(), value.clone());
-        }
+        merge_raw_settings(
+            &mut self.raw,
+            &other.raw,
+            section_root_mode,
+            derived_mode.as_ref(),
+            base_mode.as_ref(),
+        );
+        self.inherit_mode = self
+            .raw
+            .get("inherit_mode")
+            .and_then(parse_inherit_mode_value);
         self.configured_keys
             .extend(other.configured_keys.iter().cloned());
         set_raw_vec(
@@ -2189,25 +2379,57 @@ fn parse_inherit_mode_value(value: &serde_yaml::Value) -> Option<InheritMode> {
     serde_yaml::from_value(value.clone()).ok()
 }
 
-fn should_merge(mode: &InheritMode, key: &str) -> bool {
-    mode.merge.iter().any(|item| item == key)
-}
-
-fn should_override(mode: &InheritMode, key: &str) -> bool {
-    mode.override_.iter().any(|item| item == key)
-}
-
-fn merge_vec_setting(
-    existing: &mut Vec<String>,
-    incoming: &[String],
-    inherit_mode: &InheritMode,
-    key: &str,
-) {
-    if incoming.is_empty() && !should_override(inherit_mode, key) {
+fn merge_inherit_mode(base: &mut Option<InheritMode>, derived: &Option<InheritMode>) {
+    let Some(derived) = derived else {
         return;
+    };
+    let Some(base) = base else {
+        *base = Some(derived.clone());
+        return;
+    };
+    if derived.merge.is_some() {
+        base.merge = derived.merge.clone();
     }
+    if derived.override_.is_some() {
+        base.override_ = derived.override_.clone();
+    }
+}
 
-    if should_merge(inherit_mode, key) {
+fn inherit_mode_decision(mode: &InheritMode, key: &str) -> Option<bool> {
+    if mode
+        .override_
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .any(|item| item == key)
+    {
+        Some(false)
+    } else if mode
+        .merge
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .any(|item| item == key)
+    {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn should_union_setting<'a>(
+    key: &str,
+    modes: impl IntoIterator<Item = Option<&'a InheritMode>>,
+) -> bool {
+    modes
+        .into_iter()
+        .flatten()
+        .find_map(|mode| inherit_mode_decision(mode, key))
+        .unwrap_or(false)
+}
+
+fn merge_present_vec_setting(existing: &mut Vec<String>, incoming: &[String], union: bool) {
+    if union {
         for item in incoming {
             if !existing.contains(item) {
                 existing.push(item.clone());
@@ -2218,17 +2440,121 @@ fn merge_vec_setting(
     }
 }
 
-fn merge_present_vec_setting(
-    existing: &mut Vec<String>,
-    incoming: &[String],
-    inherit_mode: &InheritMode,
-    key: &str,
+fn merge_base_vec_setting(
+    derived: &mut Vec<String>,
+    derived_present: &mut bool,
+    base: &[String],
+    base_present: bool,
+    union: bool,
 ) {
-    if incoming.is_empty() && !should_merge(inherit_mode, key) {
-        existing.clear();
+    if !base_present {
         return;
     }
-    merge_vec_setting(existing, incoming, inherit_mode, key);
+    if *derived_present {
+        if union {
+            let mut merged = base.to_vec();
+            for item in derived.iter() {
+                if !merged.contains(item) {
+                    merged.push(item.clone());
+                }
+            }
+            *derived = merged;
+        }
+    } else {
+        *derived = base.to_vec();
+        *derived_present = true;
+    }
+}
+
+fn merge_raw_settings(
+    base: &mut HashMap<String, serde_yaml::Value>,
+    derived: &HashMap<String, serde_yaml::Value>,
+    root_mode: &InheritMode,
+    derived_mode: Option<&InheritMode>,
+    base_mode: Option<&InheritMode>,
+) {
+    for (key, derived_value) in derived {
+        let Some(base_value) = base.get_mut(key) else {
+            base.insert(key.clone(), derived_value.clone());
+            continue;
+        };
+
+        if let (
+            serde_yaml::Value::Mapping(base_mapping),
+            serde_yaml::Value::Mapping(derived_mapping),
+        ) = (&mut *base_value, derived_value)
+        {
+            merge_yaml_mappings(base_mapping, derived_mapping, root_mode);
+            continue;
+        }
+
+        let has_array = base_value.is_sequence() || derived_value.is_sequence();
+        if has_array && should_union_setting(key, [derived_mode, base_mode, Some(root_mode)]) {
+            *base_value = union_yaml_values(base_value, derived_value);
+        } else {
+            *base_value = derived_value.clone();
+        }
+    }
+}
+
+fn merge_yaml_mappings(
+    base: &mut serde_yaml::Mapping,
+    derived: &serde_yaml::Mapping,
+    root_mode: &InheritMode,
+) {
+    let derived_mode = mapping_inherit_mode(derived);
+    let base_mode = mapping_inherit_mode(base);
+    for (key, derived_value) in derived {
+        let Some(base_value) = base.get_mut(key) else {
+            base.insert(key.clone(), derived_value.clone());
+            continue;
+        };
+
+        if let (
+            serde_yaml::Value::Mapping(base_mapping),
+            serde_yaml::Value::Mapping(derived_mapping),
+        ) = (&mut *base_value, derived_value)
+        {
+            merge_yaml_mappings(base_mapping, derived_mapping, root_mode);
+            continue;
+        }
+
+        let key_name = key.as_str().unwrap_or_default();
+        let has_array = base_value.is_sequence() || derived_value.is_sequence();
+        if has_array
+            && should_union_setting(
+                key_name,
+                [derived_mode.as_ref(), base_mode.as_ref(), Some(root_mode)],
+            )
+        {
+            *base_value = union_yaml_values(base_value, derived_value);
+        } else {
+            *base_value = derived_value.clone();
+        }
+    }
+}
+
+fn mapping_inherit_mode(mapping: &serde_yaml::Mapping) -> Option<InheritMode> {
+    mapping
+        .get("inherit_mode")
+        .and_then(parse_inherit_mode_value)
+}
+
+fn union_yaml_values(base: &serde_yaml::Value, derived: &serde_yaml::Value) -> serde_yaml::Value {
+    let mut values = match base {
+        serde_yaml::Value::Sequence(values) => values.clone(),
+        value => vec![value.clone()],
+    };
+    let incoming = match derived {
+        serde_yaml::Value::Sequence(values) => values.clone(),
+        value => vec![value.clone()],
+    };
+    for value in incoming {
+        if !values.contains(&value) {
+            values.push(value);
+        }
+    }
+    serde_yaml::Value::Sequence(values)
 }
 
 fn set_raw_vec(
@@ -3035,7 +3361,10 @@ Metrics/BlockLength:
 
         let config = Config::load(&temp_dir).unwrap();
         let block_length = config.cops.get("Metrics/BlockLength").unwrap();
-        assert_eq!(block_length.exclude, vec!["spec/**/*", "test/**/*"]);
+        assert_eq!(
+            block_length.exclude,
+            vec!["**/*.gemspec", "spec/**/*", "test/**/*"]
+        );
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
@@ -3085,6 +3414,381 @@ Layout/LineLength:
             .filter_map(serde_yaml::Value::as_str)
             .collect::<Vec<_>>();
         assert_eq!(patterns, vec![r"\s#\srubocop", r"^RSpec\.describe"]);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_inherit_mode_unions_multiple_bases_scalars_and_nested_maps() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_inherit_array_scalar_map_matrix");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join("first.yml"),
+            r#"
+Layout/LineLength:
+  AllowedPatterns:
+    - first
+    - shared
+  AllowedMethods: first_method
+  NestedOptions:
+    First: first
+    Shared: first
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("second.yml"),
+            r#"
+Layout/LineLength:
+  inherit_mode:
+    merge:
+      - AllowedPatterns
+  AllowedPatterns:
+    - shared
+    - second
+  AllowedMethods:
+    - second_method
+  NestedOptions:
+    Second: second
+    Shared: second
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from:
+  - first.yml
+  - second.yml
+inherit_mode:
+  merge:
+    - AllowedPatterns
+    - AllowedMethods
+
+Layout/LineLength:
+  inherit_mode:
+    merge:
+      - AllowedPatterns
+      - AllowedMethods
+  AllowedPatterns:
+    - shared
+    - local
+  AllowedMethods:
+    - local_method
+  NestedOptions:
+    Local: local
+    Shared: local
+"#,
+        )
+        .unwrap();
+
+        let config =
+            Config::load_from_file_without_bundled_default(&temp_dir.join(".rubocop.yml")).unwrap();
+        let raw = &config.cops["Layout/LineLength"].raw;
+        let strings = |key: &str| {
+            raw[key]
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .filter_map(serde_yaml::Value::as_str)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            strings("AllowedPatterns"),
+            vec!["first", "shared", "second", "local"]
+        );
+        assert_eq!(
+            strings("AllowedMethods"),
+            vec!["first_method", "second_method", "local_method"]
+        );
+        let nested = raw["NestedOptions"].as_mapping().unwrap();
+        assert_eq!(nested["First"].as_str(), Some("first"));
+        assert_eq!(nested["Second"].as_str(), Some("second"));
+        assert_eq!(nested["Local"].as_str(), Some("local"));
+        assert_eq!(nested["Shared"].as_str(), Some("local"));
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_per_cop_override_wins_root_merge_per_setting() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_inherit_override_precedence");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join("parent.yml"),
+            r#"
+Layout/LineLength:
+  AllowedPatterns:
+    - parent
+  AllowedMethods:
+    - parent_method
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from: parent.yml
+inherit_mode:
+  merge:
+    - AllowedPatterns
+    - AllowedMethods
+
+Layout/LineLength:
+  inherit_mode:
+    override:
+      - AllowedPatterns
+    merge:
+      - AllowedMethods
+  AllowedPatterns:
+    - local
+  AllowedMethods:
+    - local_method
+"#,
+        )
+        .unwrap();
+
+        let config =
+            Config::load_from_file_without_bundled_default(&temp_dir.join(".rubocop.yml")).unwrap();
+        let raw = &config.cops["Layout/LineLength"].raw;
+        assert_eq!(
+            raw["AllowedPatterns"],
+            serde_yaml::from_str::<serde_yaml::Value>("[local]").unwrap()
+        );
+        assert_eq!(
+            raw["AllowedMethods"],
+            serde_yaml::from_str::<serde_yaml::Value>("[parent_method, local_method]").unwrap()
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_section_inherit_mode_shadows_root_mode() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_section_mode_shadows_root");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join("parent.yml"),
+            r#"
+AllCops:
+  Include:
+    - parent.rb
+  Exclude:
+    - parent.generated.rb
+Layout/LineLength:
+  AllowedPatterns:
+    - parent
+  AllowedMethods:
+    - parent_method
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from: parent.yml
+inherit_mode:
+  merge:
+    - Include
+    - Exclude
+    - AllowedPatterns
+    - AllowedMethods
+AllCops:
+  inherit_mode:
+    merge:
+      - Exclude
+  Include:
+    - local.rb
+  Exclude:
+    - local.generated.rb
+Layout/LineLength:
+  inherit_mode:
+    merge:
+      - AllowedMethods
+  AllowedPatterns:
+    - local
+  AllowedMethods:
+    - local_method
+"#,
+        )
+        .unwrap();
+
+        let config =
+            Config::load_from_file_without_bundled_default(&temp_dir.join(".rubocop.yml")).unwrap();
+        assert_eq!(config.all_cops.include, vec!["local.rb"]);
+        assert_eq!(
+            config.all_cops.exclude,
+            vec!["parent.generated.rb", "local.generated.rb"]
+        );
+        let raw = &config.cops["Layout/LineLength"].raw;
+        assert_eq!(
+            raw["AllowedPatterns"],
+            serde_yaml::from_str::<serde_yaml::Value>("[local]").unwrap()
+        );
+        assert_eq!(
+            raw["AllowedMethods"],
+            serde_yaml::from_str::<serde_yaml::Value>("[parent_method, local_method]").unwrap()
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_inherited_root_modes_apply_in_rubocop_reverse_base_order() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_inherit_root_mode_order");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join("first.yml"),
+            r#"
+inherit_mode:
+  merge:
+    - AllowedPatterns
+Layout/LineLength:
+  AllowedPatterns:
+    - first
+  AllowedMethods:
+    - first_method
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("second.yml"),
+            r#"
+inherit_mode:
+  override:
+    - AllowedMethods
+Layout/LineLength:
+  AllowedPatterns:
+    - second
+  AllowedMethods:
+    - second_method
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from:
+  - first.yml
+  - second.yml
+Layout/LineLength:
+  AllowedPatterns:
+    - local
+  AllowedMethods:
+    - local_method
+"#,
+        )
+        .unwrap();
+
+        let config =
+            Config::load_from_file_without_bundled_default(&temp_dir.join(".rubocop.yml")).unwrap();
+        let raw = &config.cops["Layout/LineLength"].raw;
+        assert_eq!(
+            raw["AllowedPatterns"],
+            serde_yaml::from_str::<serde_yaml::Value>("[first, local]").unwrap()
+        );
+        assert_eq!(
+            raw["AllowedMethods"],
+            serde_yaml::from_str::<serde_yaml::Value>("[local_method]").unwrap()
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_inherited_root_mode_obeys_yaml_mapping_order() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_inherit_root_mode_mapping_order");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join("parent.yml"),
+            r#"
+Layout/LineLength:
+  AllowedPatterns:
+    - parent
+inherit_mode:
+  merge:
+    - AllowedPatterns
+"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_from: parent.yml
+Layout/LineLength:
+  AllowedPatterns:
+    - local
+"#,
+        )
+        .unwrap();
+
+        let config =
+            Config::load_from_file_without_bundled_default(&temp_dir.join(".rubocop.yml")).unwrap();
+        assert_eq!(
+            config.cops["Layout/LineLength"].raw["AllowedPatterns"],
+            serde_yaml::from_str::<serde_yaml::Value>("[local]").unwrap()
+        );
+        assert_eq!(
+            config
+                .inherit_mode
+                .as_ref()
+                .and_then(|mode| mode.merge.as_ref()),
+            Some(&vec!["AllowedPatterns".to_string()])
+        );
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_explicit_empty_all_cops_arrays_override_defaults() {
+        use std::fs;
+        let temp_dir = std::env::temp_dir().join("rubocop_test_empty_all_cops_arrays");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        fs::write(
+            temp_dir.join(".rubocop.yml"),
+            r#"
+inherit_mode:
+  merge:
+    - Include
+    - Exclude
+    - RubyInterpreters
+AllCops:
+  inherit_mode:
+    override:
+      - Include
+      - Exclude
+      - RubyInterpreters
+  Include: []
+  Exclude: []
+  RubyInterpreters: []
+"#,
+        )
+        .unwrap();
+
+        let config = Config::load(&temp_dir).unwrap();
+        assert!(config.all_cops.include.is_empty());
+        assert!(config.all_cops.exclude.is_empty());
+        assert!(config.all_cops.ruby_interpreters.is_empty());
+        assert_eq!(config.effective_all_cops_include().count(), 0);
+        assert_eq!(config.effective_all_cops_exclude().count(), 0);
+        assert_eq!(config.effective_ruby_interpreters().count(), 0);
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
