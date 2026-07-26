@@ -368,6 +368,25 @@ impl Config {
         self.runtime_except = selectors.iter().cloned().collect();
     }
 
+    pub fn add_excludes_from_higher_level_file(&mut self, path: &Path) -> Result<(), ConfigError> {
+        let highest = Self::load_from_file_without_bundled_default(path)?;
+        for exclude in &highest.all_cops.exclude {
+            let exclude = if Path::new(exclude).is_absolute() {
+                exclude.clone()
+            } else {
+                highest
+                    .base_dir
+                    .join(exclude)
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            if !self.all_cops.exclude.contains(&exclude) {
+                self.all_cops.exclude.push(exclude);
+            }
+        }
+        Ok(())
+    }
+
     pub fn runtime_except_selectors(&self) -> &HashSet<String> {
         &self.runtime_except
     }
@@ -383,6 +402,15 @@ impl Config {
                 detect_target_ruby_version(dir).or(Some(DEFAULT_TARGET_RUBY_VERSION));
             config
         }
+    }
+
+    pub fn load_default(dir: &Path) -> Self {
+        Self::load_bundled_default_config(dir).unwrap_or_else(|| {
+            let mut config = Self::default();
+            config.base_dir = dir.to_path_buf();
+            config.all_cops.target_ruby_version = Some(DEFAULT_TARGET_RUBY_VERSION);
+            config
+        })
     }
 
     /// Load configuration from a specific file

@@ -319,6 +319,115 @@ fn config_discovery_stops_at_project_root_and_uses_rubocop_fallback_order() {
     );
 }
 
+#[test]
+fn nested_config_inherits_only_root_all_cops_excludes_unless_config_is_explicit() {
+    let temp = TempDir::new("parent-excludes");
+    temp.write("Gemfile", "source 'https://rubygems.org'\n");
+    temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  Exclude:\n    - nested/ignored.rb\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 100\n",
+    );
+    let nested = temp.path.join("nested");
+    fs::create_dir_all(&nested).unwrap();
+    let nested_config = nested.join(".rubocop.yml");
+    fs::write(
+        &nested_config,
+        "AllCops:\n  DisabledByDefault: true\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 1\n",
+    )
+    .unwrap();
+    let long_method = "def sample\n  first = 1\n  second = 2\nend\n";
+    fs::write(nested.join("ignored.rb"), long_method).unwrap();
+    fs::write(nested.join("kept.rb"), long_method).unwrap();
+
+    let discovered = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--only",
+            "Metrics/MethodLength",
+            "--format",
+            "json",
+            "nested",
+        ],
+        None,
+    );
+    assert_eq!(discovered.status.code(), Some(1));
+    let discovered_json = json(&discovered);
+    assert_eq!(
+        discovered_json["summary"]["offense_count"].as_i64(),
+        Some(1)
+    );
+    assert_eq!(
+        discovered_json["files"][0]["path"].as_str(),
+        Some("nested/kept.rb"),
+        "root exclusion must be rebased to the root config and nested cop settings must win"
+    );
+
+    let ignored_parent = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--ignore-parent-exclusion",
+            "--only",
+            "Metrics/MethodLength",
+            "--format",
+            "json",
+            "nested",
+        ],
+        None,
+    );
+    assert_eq!(ignored_parent.status.code(), Some(1));
+    assert_eq!(
+        json(&ignored_parent)["summary"]["offense_count"].as_i64(),
+        Some(2)
+    );
+
+    let explicit = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--config",
+            nested_config.to_str().unwrap(),
+            "--only",
+            "Metrics/MethodLength",
+            "--format",
+            "json",
+            "nested",
+        ],
+        None,
+    );
+    assert_eq!(explicit.status.code(), Some(1));
+    assert_eq!(
+        json(&explicit)["summary"]["offense_count"].as_i64(),
+        Some(2),
+        "explicit -c must bypass parent AllCops/Exclude inheritance"
+    );
+
+    let forced_default = run_in(
+        &temp.path,
+        &[
+            "--no-warnings",
+            "--config",
+            nested_config.to_str().unwrap(),
+            "--force-default-config",
+            "--only",
+            "Metrics/MethodLength",
+            "--format",
+            "json",
+            "nested",
+        ],
+        None,
+    );
+    assert_eq!(forced_default.status.code(), Some(0));
+    assert_eq!(
+        json(&forced_default)["summary"]["offense_count"].as_i64(),
+        Some(0),
+        "--force-default-config must override explicit -c and discovered configs"
+    );
+}
+
 fn run_stdin(args: &[&str], source: &str) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
         .args(args)

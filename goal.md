@@ -878,8 +878,8 @@ Fixture result: `cargo test --all-targets` passed; CLI integration suite is 31/3
 Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across all 69 Ruby files.
 Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Benchmark delta: Config path lookup cached per directory; parsed/effective configs and cop vectors cached per config path. No benchmark claim made.
-Known residual: Parent-config AllCops/Exclude inheritance, project-root stop rules, user/XDG config fallback, force-default/ignore-parent-exclusion flags, and broader config-option differential remain under dedicated config gates.
-Commit: Pending enclosing per-file config commit.
+Known residual: Broader config-option differential remains under dedicated config gates.
+Commit: d949e87.
 ```
 
 ### Project-root and user config discovery
@@ -893,8 +893,23 @@ Fixture result: `cargo test --all-targets` passed; CLI integration suite is 32/3
 Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across all 69 Ruby files.
 Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
 Benchmark delta: Project root and fallback paths are computed once per invocation; per-directory and per-config caches remain unchanged.
-Known residual: Parent `AllCops/Exclude` inheritance, `--ignore-parent-exclusion`, `--force-default-config`, and broader config-option differential remain open.
-Commit: Pending enclosing config-discovery commit.
+Known residual: Broader config-option differential remains open.
+Commit: dd345b8.
+```
+
+### Parent exclusions and forced defaults
+
+```text
+Scope: Execution-order item 3; P0.5 nested config exclusions and config-store control flags.
+Behavior changed: Discovered nested configs inherit only rootmost parent `AllCops/Exclude`, with relative patterns rebased to the parent config directory. Explicit `-c` bypasses parent exclusion inheritance. `--ignore-parent-exclusion` disables it, while `--force-default-config` ignores discovered/explicit configs and wins when combined with `-c`.
+RuboCop reference/version: RuboCop 1.85.0 ConfigLoader#add_excludes_from_files, Config#add_excludes_from_higher_level, ConfigStore#apply_options!, and Options config flags.
+Tests added: Nested/root configs use conflicting MethodLength values to prove only exclusions merge; rebased excluded/kept files, explicit-config bypass, ignore-parent mode, forced-default mode, and help snapshot are covered.
+Fixture result: `cargo test --all-targets` passed; CLI integration suite is 33/33. Fixture/correction totals remain 28,267 runnable + 3 upstream-pending and 11,262 validated corrections.
+Correction parity: Sidekiq safe/all correction reruns are byte/mode exact across all 69 Ruby files.
+Corpus FP/FN: Pinned Sidekiq rerun is exact: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Benchmark delta: One root parent config load per unique nested runtime context; context cache amortizes it across files.
+Known residual: `--force-exclusion`, `--only-recognized-file-types`, per-cop Include/Exclude differential, and broader config-option matrix remain open.
+Commit: Pending enclosing parent-exclusion commit.
 ```
 
 ## RuboCop compatibility references

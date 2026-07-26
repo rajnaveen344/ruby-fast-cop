@@ -104,6 +104,7 @@ struct RuntimeContext {
 enum RuntimeConfigKey {
     File(PathBuf),
     Default,
+    ForcedDefault,
 }
 
 struct RuntimeContextCache<'a> {
@@ -112,6 +113,8 @@ struct RuntimeContextCache<'a> {
     project_root: Option<PathBuf>,
     home_dir: Option<PathBuf>,
     xdg_config_home: Option<PathBuf>,
+    force_default_config: bool,
+    ignore_parent_exclusion: bool,
     pending_cops: Option<bool>,
     except: &'a [String],
     only: Option<&'a [String]>,
@@ -125,6 +128,8 @@ struct RuntimeContextCache<'a> {
 impl<'a> RuntimeContextCache<'a> {
     fn new(
         explicit_config: Option<PathBuf>,
+        force_default_config: bool,
+        ignore_parent_exclusion: bool,
         pending_cops: Option<bool>,
         except: &'a [String],
         only: Option<&'a [String]>,
@@ -138,6 +143,8 @@ impl<'a> RuntimeContextCache<'a> {
             home_dir: std::env::var_os("HOME").map(PathBuf::from),
             xdg_config_home: xdg_config_home(&default_base),
             default_base,
+            force_default_config,
+            ignore_parent_exclusion,
             pending_cops,
             except,
             only,
@@ -160,6 +167,9 @@ impl<'a> RuntimeContextCache<'a> {
     }
 
     fn key_for(&mut self, target: &Path) -> RuntimeConfigKey {
+        if self.force_default_config {
+            return RuntimeConfigKey::ForcedDefault;
+        }
         if let Some(path) = &self.explicit_config {
             let path = if path.is_absolute() {
                 path.clone()
@@ -201,9 +211,20 @@ impl<'a> RuntimeContextCache<'a> {
     fn load_context(&self, key: &RuntimeConfigKey) -> Result<RuntimeContext, String> {
         let mut config = match key {
             RuntimeConfigKey::File(path) => {
-                Config::load_from_file(path).map_err(|error| error.to_string())?
+                let mut config = Config::load_from_file(path).map_err(|error| error.to_string())?;
+                if self.explicit_config.is_none()
+                    && !self.ignore_parent_exclusion
+                    && let Some(parent) =
+                        find_parent_exclusion_file(path, self.project_root.as_deref())
+                {
+                    config
+                        .add_excludes_from_higher_level_file(&parent)
+                        .map_err(|error| error.to_string())?;
+                }
+                config
             }
             RuntimeConfigKey::Default => Config::load(&self.default_base),
+            RuntimeConfigKey::ForcedDefault => Config::load_default(&self.default_base),
         };
         if let Some(enabled) = self.pending_cops {
             config.all_cops.new_cops = Some(if enabled { "enable" } else { "disable" }.to_string());
@@ -251,6 +272,8 @@ fn main() {
     let mut display_only_fail_level = false;
     let mut safe_only = false;
     let mut pending_cops: Option<bool> = None;
+    let mut force_default_config = false;
+    let mut ignore_parent_exclusion = false;
 
     let parser_args = args.into_iter().skip(1).map(std::ffi::OsString::from);
     let mut parser = lexopt::Parser::from_args(parser_args);
@@ -277,6 +300,12 @@ fn main() {
             }
             Long("disable-pending-cops") => {
                 pending_cops = Some(false);
+            }
+            Long("force-default-config") => {
+                force_default_config = true;
+            }
+            Long("ignore-parent-exclusion") => {
+                ignore_parent_exclusion = true;
             }
             Short('P') | Long("parallel") | Long("no-parallel") => {
                 // Execution is deterministic and serial until the bounded
@@ -394,6 +423,8 @@ fn main() {
 
     let mut context_cache = RuntimeContextCache::new(
         config_path,
+        force_default_config,
+        ignore_parent_exclusion,
         pending_cops,
         &except,
         only.as_deref(),
@@ -810,6 +841,24 @@ fn find_last_file_upwards(start: &Path, filename: &str) -> Option<PathBuf> {
     last
 }
 
+fn find_parent_exclusion_file(config_path: &Path, project_root: Option<&Path>) -> Option<PathBuf> {
+    let mut current = config_path.parent()?.to_path_buf();
+    let mut highest = None;
+    loop {
+        let candidate = current.join(".rubocop.yml");
+        if candidate.exists() {
+            highest = Some(candidate);
+        }
+        if project_root.is_some_and(|root| current == root) {
+            break;
+        }
+        if !current.pop() {
+            break;
+        }
+    }
+    highest.filter(|path| path != config_path)
+}
+
 fn xdg_config_home(cwd: &Path) -> Option<PathBuf> {
     match std::env::var_os("XDG_CONFIG_HOME") {
         Some(value) => {
@@ -842,6 +891,8 @@ OPTIONS:
     -a, --autocorrect          Autocorrect offenses (safe corrections only)
     -A, --autocorrect-all      Autocorrect offenses (safe and unsafe)
     -c, --config <PATH>        Use specified config file instead of .rubocop.yml
+    --force-default-config     Use RuboCop defaults and ignore configuration files
+    --ignore-parent-exclusion  Do not inherit parent AllCops/Exclude
     -f, --format <FORMAT>      Output format: emacs, json
     -s, --stdin <PATH>         Read source from stdin; PATH drives config and reports
     --stderr                   Write diagnostics to stderr (corrected stdin stays stdout)
