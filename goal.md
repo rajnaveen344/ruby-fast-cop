@@ -166,7 +166,7 @@ failed correction leaves original file unchanged
 - [x] Match `inherit_from`, glob inheritance, `inherit_gem`, remote inheritance/cache/failure behavior, and path rebasing.
 - [x] Match YAML tags, anchors, aliases, regex values, ERB cwd/environment behavior, and malformed YAML errors.
 - [x] Match `TargetRubyVersion` detection from env/config, one-gemspec AST requirements, `.ruby-version`, `mise.toml`, `.tool-versions`, `Gemfile.lock`/`gems.locked`, and defaults, using active RuboCop's supported-version list.
-- [ ] Test supported target Ruby syntax versions in a documented matrix.
+- [x] Test all 15 supported target Ruby versions in `TARGET_RUBY.md`, including mainstream syntax introductions from 2.1 through 3.2 and Ruby 4.0 parser-context changes.
 - [ ] Match `NewCops`, `DisabledByDefault`, `EnabledByDefault`, pending/disabled defaults, renamed/obsolete cops, and department selection.
 - [x] Match `Include`/`Exclude`, `--force-exclusion`, `--ignore-parent-exclusion`, and `--only-recognized-file-types`.
 - [ ] Match inline disable/todo/enable directives, department/all selectors, reasons, malformed directives, and redundant/missing directive cops.
@@ -1033,6 +1033,22 @@ Benchmark delta: Seven release runs after two warmups on pinned Sidekiq lib with
 Cache hygiene: manual stale-cache cleanup removed 0 directories; temporary parent build artifacts were removed after benchmarking.
 Known residual: The documented TargetRubyVersion syntax matrix remains open; current Prism-latest parsing has only targeted pre-3.1 hash-value-omission compatibility logic. NewCops/renamed/department/directive matrices, ignore-disable/unrecognized flags, generated core-default drift elimination, and the large measured performance gap also remain open.
 Commit: Recorded by the enclosing Target Ruby discovery commit.
+```
+
+### Target Ruby syntax matrix
+
+```text
+Scope: Execution-order item 3; closes the remaining P0.5 documented TargetRubyVersion syntax matrix.
+Behavior changed: The mandatory file syntax boundary now layers target-version checks over newest-Prism parsing. AST-backed compatibility covers required keyword arguments and rational/imaginary literals (2.1), quoted labels (2.2), safe navigation and squiggly heredocs (2.3), rescue directly in blocks/lambdas (2.5/2.6), endless/beginless ranges (2.6/2.7), argument forwarding and pattern matching (2.7), endless methods/rightward assignment/find patterns (3.0), hash omission/anonymous block forwarding/pin expressions (3.1), anonymous rest forwarding (3.2), and Ruby 4.0 leading-line logical continuation plus command calls in composed endless methods. Prism's class/module-body return diagnostic is suppressed because live RuboCop does not expose it as Lint/Syntax.
+RuboCop reference/version: Installed whitequark/parser 3.3.12 primary parser classes for Ruby 2.0–3.4; installed RuboCop 1.88.2 live CLI differentials for Ruby 2.0–4.0; vendored Prism 1.9 parser version branches for Ruby 3.4/4.0; active RuboCop known-version lists through Ruby 4.1.
+Tests added: One executable CLI matrix rejects each syntax form under its immediately preceding target and accepts it at introduction, runs baseline source under all 15 supported versions, and verifies Prism-only class-body return diagnostics stay suppressed. The matrix includes Ruby 4.0 logical and composed-endless-command parser-context changes.
+Fixture result: cargo test --all-targets passed: 99 unit, 12 AST CLI, 47 CLI integration, RuboCop-version compatibility, and the full imported tester corpus. Final totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: Fresh pinned Sidekiq a6782d6 remains exact under RuboCop 1.85.0: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Review: cop-review compared the 621-line Rust syntax boundary against RuboCop's 54-line Lint/Syntax wrapper. The raw ratio is intentionally not meaningful: upstream delegates version parsing and diagnostics to parser/Prism, while this port must emulate parser-version behavior over one newest-Prism AST. Review found the flat version-ordered AST match readable, no shared-helper opportunity, and no correction path.
+Benchmark delta: Not remeasured. Valid files add one AST compatibility walk before ordinary cops; the established production benchmark remains only about 1.5x faster than RuboCop, far below the 50–100x gate.
+Cache hygiene: Manual stale-cache cleanup removed 0 directories.
+Known residual: NewCops/renamed/department/directive matrices, ignore-disable/unrecognized flags, generated core-default drift elimination, malformed-input/encoding corpus matrix, and the large measured performance gap remain open.
+Commit: Recorded by the enclosing Target Ruby syntax-matrix commit.
 ```
 
 ## RuboCop compatibility references

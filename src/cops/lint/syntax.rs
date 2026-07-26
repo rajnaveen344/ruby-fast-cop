@@ -27,11 +27,7 @@ impl Cop for Syntax {
     }
 
     fn check_program(&self, node: &ruby_prism::ProgramNode, ctx: &CheckContext) -> Vec<Offense> {
-        if ctx.target_ruby_version >= 3.1 {
-            return vec![];
-        }
-
-        hash_value_omission_syntax_errors(node, ctx)
+        target_version_syntax_errors(node, ctx.source, ctx.filename, ctx.target_ruby_version)
     }
 }
 
@@ -84,7 +80,7 @@ pub(crate) fn parse_error_offenses(
     });
     diagnostics.sort_by_key(|(start, end, _)| (*start, *end));
 
-    diagnostics
+    let offenses = diagnostics
         .into_iter()
         .map(|(start, end, diagnostic_message)| {
             let mut location = Location::from_offsets(source, start, end);
@@ -115,7 +111,16 @@ pub(crate) fn parse_error_offenses(
             );
             Offense::new("Lint/Syntax", message, Severity::Fatal, location, filename)
         })
-        .collect()
+        .collect::<Vec<_>>();
+    if !offenses.is_empty() {
+        return offenses;
+    }
+
+    let node = result.node();
+    let Some(program) = node.as_program_node() else {
+        return vec![];
+    };
+    target_version_syntax_errors(&program, source, filename, target_ruby_version)
 }
 
 fn is_rubocop_syntax_diagnostic(message: &str) -> bool {
@@ -133,6 +138,7 @@ fn is_rubocop_syntax_diagnostic(message: &str) -> bool {
             | "Invalid next"
             | "Invalid redo"
             | "Invalid retry without rescue"
+            | "Invalid return in class/module body"
             | "unexpected `else` in `begin` block; else without rescue is useless"
     ) {
         return false;
@@ -150,37 +156,429 @@ fn is_rubocop_syntax_diagnostic(message: &str) -> bool {
     true
 }
 
+#[derive(Debug)]
+struct VersionSyntaxError {
+    token: &'static str,
+    start: usize,
+    end: usize,
+}
+
+fn target_version_syntax_errors(
+    node: &ruby_prism::ProgramNode,
+    source: &str,
+    filename: &str,
+    target_ruby_version: f64,
+) -> Vec<Offense> {
+    let mut errors = Vec::new();
+
+    ast::walk(&node.as_node(), |node, ancestors| {
+        let location = node.location();
+        let start = location.start_offset();
+        let end = location.end_offset();
+
+        match node {
+            Node::RequiredKeywordParameterNode { .. } if target_ruby_version < 2.1 => {
+                let (start, end) = following_byte(source, end, b')').unwrap_or((end, end));
+                errors.push(VersionSyntaxError {
+                    token: "tRPAREN",
+                    start,
+                    end,
+                });
+            }
+            Node::RationalNode { .. } | Node::ImaginaryNode { .. } if target_ruby_version < 2.1 => {
+                let suffix = end.saturating_sub(1);
+                errors.push(VersionSyntaxError {
+                    token: "tIDENTIFIER",
+                    start: suffix,
+                    end,
+                });
+            }
+            Node::SymbolNode { .. }
+                if target_ruby_version < 2.2
+                    && source
+                        .as_bytes()
+                        .get(start)
+                        .is_some_and(|byte| matches!(byte, b'\'' | b'"'))
+                    && source.as_bytes().get(end.saturating_sub(1)) == Some(&b':') =>
+            {
+                errors.push(VersionSyntaxError {
+                    token: "tCOLON",
+                    start: end - 1,
+                    end,
+                });
+            }
+            Node::CallNode { .. } if target_ruby_version < 2.3 => {
+                let call = node.as_call_node().unwrap();
+                if let Some(operator) = call.call_operator_loc()
+                    && operator.as_slice() == b"&."
+                {
+                    errors.push(VersionSyntaxError {
+                        token: "error",
+                        start: operator.start_offset(),
+                        end: operator.end_offset(),
+                    });
+                }
+            }
+            Node::StringNode { .. } if target_ruby_version < 2.3 => {
+                let string = node.as_string_node().unwrap();
+                if let Some(opening) = string.opening_loc()
+                    && opening.as_slice().starts_with(b"<<~")
+                {
+                    errors.push(VersionSyntaxError {
+                        token: "tLSHFT",
+                        start: opening.start_offset(),
+                        end: opening.start_offset() + 2,
+                    });
+                }
+            }
+            Node::InterpolatedStringNode { .. } if target_ruby_version < 2.3 => {
+                let string = node.as_interpolated_string_node().unwrap();
+                if let Some(opening) = string.opening_loc()
+                    && opening.as_slice().starts_with(b"<<~")
+                {
+                    errors.push(VersionSyntaxError {
+                        token: "tLSHFT",
+                        start: opening.start_offset(),
+                        end: opening.start_offset() + 2,
+                    });
+                }
+            }
+            Node::BeginNode { .. } => {
+                let begin = node.as_begin_node().unwrap();
+                let Some(rescue) = begin.rescue_clause() else {
+                    return;
+                };
+                let in_block = ancestors
+                    .iter()
+                    .rev()
+                    .take_while(|ancestor| {
+                        !matches!(
+                            ancestor,
+                            Node::DefNode { .. } | Node::ClassNode { .. } | Node::ModuleNode { .. }
+                        )
+                    })
+                    .find_map(|ancestor| {
+                        if matches!(ancestor, Node::BlockNode { .. }) {
+                            Some(2.5)
+                        } else if matches!(ancestor, Node::LambdaNode { .. }) {
+                            Some(2.6)
+                        } else {
+                            None
+                        }
+                    });
+                if in_block.is_some_and(|minimum| target_ruby_version < minimum) {
+                    let keyword = rescue.keyword_loc();
+                    errors.push(VersionSyntaxError {
+                        token: "kRESCUE",
+                        start: keyword.start_offset(),
+                        end: keyword.end_offset(),
+                    });
+                }
+            }
+            Node::RangeNode { .. } => {
+                let range = node.as_range_node().unwrap();
+                let operator = range.operator_loc();
+                if range.right().is_none() && target_ruby_version < 2.6 {
+                    errors.push(VersionSyntaxError {
+                        token: "$end",
+                        start: operator.end_offset(),
+                        end: operator.end_offset(),
+                    });
+                } else if range.left().is_none() && target_ruby_version < 2.7 {
+                    errors.push(VersionSyntaxError {
+                        token: if range.is_exclude_end() {
+                            "tDOT3"
+                        } else {
+                            "tDOT2"
+                        },
+                        start: operator.start_offset(),
+                        end: operator.end_offset(),
+                    });
+                }
+            }
+            Node::ForwardingParameterNode { .. } if target_ruby_version < 2.7 => {
+                errors.push(VersionSyntaxError {
+                    token: "tDOT3",
+                    start,
+                    end,
+                });
+            }
+            Node::CaseMatchNode { .. } if target_ruby_version < 2.7 => {
+                let case_match = node.as_case_match_node().unwrap();
+                if let Some(condition) = case_match.conditions().iter().next()
+                    && let Some(in_node) = condition.as_in_node()
+                {
+                    let keyword = in_node.in_loc();
+                    errors.push(VersionSyntaxError {
+                        token: "kIN",
+                        start: keyword.start_offset(),
+                        end: keyword.end_offset(),
+                    });
+                }
+            }
+            Node::DefNode { .. } if target_ruby_version < 3.0 => {
+                let def = node.as_def_node().unwrap();
+                if let Some(equal) = def.equal_loc() {
+                    errors.push(VersionSyntaxError {
+                        token: "tEQL",
+                        start: equal.start_offset(),
+                        end: equal.end_offset(),
+                    });
+                }
+            }
+            Node::MatchRequiredNode { .. } if target_ruby_version < 3.0 => {
+                let operator = node.as_match_required_node().unwrap().operator_loc();
+                errors.push(VersionSyntaxError {
+                    token: "tASSOC",
+                    start: operator.start_offset(),
+                    end: operator.end_offset(),
+                });
+            }
+            Node::FindPatternNode { .. } if (2.7..3.0).contains(&target_ruby_version) => {
+                let splat = node.as_find_pattern_node().unwrap().left().operator_loc();
+                errors.push(VersionSyntaxError {
+                    token: "tSTAR",
+                    start: splat.start_offset(),
+                    end: splat.end_offset(),
+                });
+            }
+            Node::BlockParameterNode { .. } if target_ruby_version < 3.1 => {
+                let parameter = node.as_block_parameter_node().unwrap();
+                if parameter.name().is_none() {
+                    let operator = parameter.operator_loc();
+                    let (start, end) = following_byte(source, operator.end_offset(), b')')
+                        .unwrap_or((operator.end_offset(), operator.end_offset()));
+                    errors.push(VersionSyntaxError {
+                        token: "tRPAREN",
+                        start,
+                        end,
+                    });
+                }
+            }
+            Node::BlockArgumentNode { .. } if target_ruby_version < 3.1 => {
+                let argument = node.as_block_argument_node().unwrap();
+                if argument.expression().is_none() {
+                    let (start, end) =
+                        following_byte(source, argument.operator_loc().end_offset(), b')')
+                            .unwrap_or((end, end));
+                    errors.push(VersionSyntaxError {
+                        token: "tRPAREN",
+                        start,
+                        end,
+                    });
+                }
+            }
+            Node::PinnedExpressionNode { .. } if target_ruby_version < 3.1 => {
+                let lparen = node.as_pinned_expression_node().unwrap().lparen_loc();
+                errors.push(VersionSyntaxError {
+                    token: "tLPAREN",
+                    start: lparen.start_offset(),
+                    end: lparen.end_offset(),
+                });
+            }
+            Node::SplatNode { .. } if target_ruby_version < 3.2 => {
+                let splat = node.as_splat_node().unwrap();
+                if splat.expression().is_none()
+                    && !ancestors.iter().any(|ancestor| {
+                        matches!(
+                            ancestor,
+                            Node::FindPatternNode { .. } | Node::ArrayNode { .. }
+                        )
+                    })
+                {
+                    let (start, end) =
+                        following_byte(source, splat.operator_loc().end_offset(), b')')
+                            .unwrap_or((end, end));
+                    errors.push(VersionSyntaxError {
+                        token: "tRPAREN",
+                        start,
+                        end,
+                    });
+                }
+            }
+            Node::AssocSplatNode { .. } if target_ruby_version < 3.2 => {
+                let splat = node.as_assoc_splat_node().unwrap();
+                if splat.value().is_none() {
+                    let (start, end) =
+                        following_byte(source, splat.operator_loc().end_offset(), b')')
+                            .unwrap_or((end, end));
+                    errors.push(VersionSyntaxError {
+                        token: "tRPAREN",
+                        start,
+                        end,
+                    });
+                }
+            }
+            Node::AndNode { .. } if target_ruby_version < 4.0 => {
+                let logical = node.as_and_node().unwrap();
+                let operator = logical.operator_loc();
+                if source.as_bytes()
+                    [logical.left().location().end_offset()..operator.start_offset()]
+                    .contains(&b'\n')
+                {
+                    errors.push(VersionSyntaxError {
+                        token: operator
+                            .as_slice()
+                            .eq(b"and")
+                            .then_some("and")
+                            .unwrap_or("&&"),
+                        start: operator.start_offset(),
+                        end: operator.end_offset(),
+                    });
+                }
+            }
+            Node::OrNode { .. } if target_ruby_version < 4.0 => {
+                let logical = node.as_or_node().unwrap();
+                let operator = logical.operator_loc();
+                if source.as_bytes()
+                    [logical.left().location().end_offset()..operator.start_offset()]
+                    .contains(&b'\n')
+                {
+                    errors.push(VersionSyntaxError {
+                        token: operator
+                            .as_slice()
+                            .eq(b"or")
+                            .then_some("or")
+                            .unwrap_or("||"),
+                        start: operator.start_offset(),
+                        end: operator.end_offset(),
+                    });
+                }
+            }
+            Node::DefNode { .. } if target_ruby_version < 4.0 => {
+                let definition = node.as_def_node().unwrap();
+                if definition.equal_loc().is_some()
+                    && ancestors
+                        .last()
+                        .is_some_and(|parent| matches!(parent, Node::CallNode { .. }))
+                    && let Some(argument_start) = endless_command_argument_start(&definition)
+                {
+                    errors.push(VersionSyntaxError {
+                        token: "__ENDLESS_COMMAND_LITERAL__",
+                        start: argument_start,
+                        end: argument_start + 1,
+                    });
+                }
+            }
+            _ => {}
+        }
+    });
+
+    errors.sort_by_key(|error| (error.start, error.end));
+    errors.dedup_by_key(|error| (error.start, error.end, error.token));
+
+    let compatibility = errors.first();
+    let hash_errors = if target_ruby_version < 3.1 {
+        hash_value_omission_syntax_errors(node, source, filename, target_ruby_version)
+    } else {
+        vec![]
+    };
+    if compatibility.is_none() {
+        return hash_errors;
+    }
+    if hash_errors
+        .first()
+        .is_some_and(|hash| hash.location.start_byte < compatibility.unwrap().start)
+    {
+        return hash_errors;
+    }
+
+    let error = compatibility.unwrap();
+    vec![version_syntax_offense(
+        source,
+        filename,
+        target_ruby_version,
+        error.token,
+        error.start,
+        error.end,
+    )]
+}
+
+fn following_byte(source: &str, offset: usize, expected: u8) -> Option<(usize, usize)> {
+    let bytes = source.as_bytes();
+    let mut index = offset;
+    while bytes
+        .get(index)
+        .is_some_and(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+    {
+        index += 1;
+    }
+    (bytes.get(index) == Some(&expected)).then_some((index, index + 1))
+}
+
+fn endless_command_argument_start(definition: &ruby_prism::DefNode) -> Option<usize> {
+    let body = definition.body()?;
+    let statements = body.as_statements_node()?;
+    let expression = statements.body().iter().next()?;
+    let call = expression.as_call_node()?;
+    if call.opening_loc().is_some() {
+        return None;
+    }
+    call.arguments()?
+        .arguments()
+        .iter()
+        .next()
+        .map(|argument| argument.location().start_offset())
+}
+
 fn hash_value_omission_syntax_errors(
     node: &ruby_prism::ProgramNode,
-    ctx: &CheckContext,
+    source: &str,
+    filename: &str,
+    target_ruby_version: f64,
 ) -> Vec<Offense> {
     let mut offenses = Vec::new();
 
     ast::walk(&node.as_node(), |node, _ancestors| match node {
         Node::HashNode { .. } => {
             if let Some(hash) = node.as_hash_node() {
-                check_hash_elements(hash.elements().iter().collect(), ctx, &mut offenses);
+                check_hash_elements(
+                    hash.elements().iter().collect(),
+                    source,
+                    filename,
+                    target_ruby_version,
+                    &mut offenses,
+                );
             }
         }
         Node::KeywordHashNode { .. } => {
             if let Some(hash) = node.as_keyword_hash_node() {
-                check_hash_elements(hash.elements().iter().collect(), ctx, &mut offenses);
+                check_hash_elements(
+                    hash.elements().iter().collect(),
+                    source,
+                    filename,
+                    target_ruby_version,
+                    &mut offenses,
+                );
             }
         }
         _ => {}
     });
 
     if let Some(offset) = offenses.last().map(|offense| offense.location.start_byte) {
-        if has_later_method_definition(ctx.source, offset) {
-            let eof = ctx.source.len();
-            offenses.push(syntax_offense(ctx, "$end", eof, eof));
+        if has_later_method_definition(source, offset) {
+            let eof = source.len();
+            offenses.push(version_syntax_offense(
+                source,
+                filename,
+                target_ruby_version,
+                "$end",
+                eof,
+                eof,
+            ));
         }
     }
 
     offenses
 }
 
-fn check_hash_elements(elements: Vec<Node>, ctx: &CheckContext, offenses: &mut Vec<Offense>) {
+fn check_hash_elements(
+    elements: Vec<Node>,
+    source: &str,
+    filename: &str,
+    target_ruby_version: f64,
+    offenses: &mut Vec<Offense>,
+) {
     if !elements.iter().any(is_value_omission_assoc) {
         return;
     }
@@ -190,12 +588,14 @@ fn check_hash_elements(elements: Vec<Node>, ctx: &CheckContext, offenses: &mut V
             continue;
         };
         let Some((offset, token)) =
-            next_parser_token(ctx.source, assoc.value().location().end_offset())
+            next_parser_token(source, assoc.value().location().end_offset())
         else {
             continue;
         };
-        offenses.push(syntax_offense(
-            ctx,
+        offenses.push(version_syntax_offense(
+            source,
+            filename,
+            target_ruby_version,
             token,
             offset,
             offset + token_width(token),
@@ -241,13 +641,31 @@ fn has_later_method_definition(source: &str, offset: usize) -> bool {
         .any(|line| line.trim_start().starts_with("def "))
 }
 
-fn syntax_offense(ctx: &CheckContext, token: &str, start: usize, end: usize) -> Offense {
+fn version_syntax_offense(
+    source: &str,
+    filename: &str,
+    target_ruby_version: f64,
+    token: &str,
+    start: usize,
+    end: usize,
+) -> Offense {
+    let diagnostic = if token == "__ENDLESS_COMMAND_LITERAL__" {
+        "unexpected string literal, expecting end-of-input".to_owned()
+    } else {
+        format!("unexpected token {token}")
+    };
     let message = format!(
-        "unexpected token {}\n(Using Ruby {} parser; configure using `TargetRubyVersion` parameter, under `AllCops`)",
-        token,
-        ruby_version(ctx.target_ruby_version)
+        "{}\n(Using Ruby {} parser; configure using `TargetRubyVersion` parameter, under `AllCops`)",
+        diagnostic,
+        ruby_version(target_ruby_version)
     );
-    ctx.offense_with_range("Lint/Syntax", &message, Severity::Fatal, start, end)
+    Offense::new(
+        "Lint/Syntax",
+        message,
+        Severity::Fatal,
+        Location::from_offsets(source, start, end),
+        filename,
+    )
 }
 
 fn ruby_version(version: f64) -> String {

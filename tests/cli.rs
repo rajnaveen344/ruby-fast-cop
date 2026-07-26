@@ -2239,6 +2239,159 @@ fn target_ruby_environment_override_takes_precedence_over_config() {
 }
 
 #[test]
+fn target_ruby_syntax_matrix_enforces_language_boundaries() {
+    let temp = TempDir::new("target-ruby-syntax-matrix");
+    let run_syntax = |version: &str, source: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+            .current_dir(&temp.path)
+            .env("RUBOCOP_TARGET_RUBY_VERSION", version)
+            .env_remove("RUBOCOP_OPTS")
+            .args([
+                "--no-warnings",
+                "--format",
+                "json",
+                "--only",
+                "Lint/Syntax",
+                "--stdin",
+                "case.rb",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(source.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+
+    let boundaries = [
+        (
+            "required keyword argument",
+            "2.0",
+            "2.1",
+            "def f(x:); x; end",
+        ),
+        ("rational literal", "2.0", "2.1", "1r"),
+        ("imaginary literal", "2.0", "2.1", "1i"),
+        ("quoted hash label", "2.1", "2.2", "{\"a\": 1}"),
+        ("safe navigation", "2.2", "2.3", "x&.foo"),
+        ("squiggly heredoc", "2.2", "2.3", "<<~RUBY\n  x\nRUBY\n"),
+        ("rescue in do block", "2.4", "2.5", "proc do\nrescue\nend"),
+        ("rescue in lambda do", "2.5", "2.6", "-> do rescue; end"),
+        ("endless range", "2.5", "2.6", "1.."),
+        ("beginless range", "2.6", "2.7", "..1"),
+        (
+            "argument forwarding",
+            "2.6",
+            "2.7",
+            "def f(...); g(...); end",
+        ),
+        ("pattern matching", "2.6", "2.7", "case x; in Integer; end"),
+        ("endless method", "2.7", "3.0", "def f = 1"),
+        ("rightward assignment", "2.7", "3.0", "x => y"),
+        ("find pattern", "2.7", "3.0", "case x; in [*, a, *]; end"),
+        ("hash value omission", "3.0", "3.1", "x = 1; { x: }"),
+        (
+            "anonymous block forwarding",
+            "3.0",
+            "3.1",
+            "def f(&); g(&); end",
+        ),
+        ("pin expression", "3.0", "3.1", "case x; in ^(1 + 1); end"),
+        (
+            "anonymous rest forwarding",
+            "3.1",
+            "3.2",
+            "def f(*); g(*); end",
+        ),
+        (
+            "anonymous keyword-rest forwarding",
+            "3.1",
+            "3.2",
+            "def f(**); g(**); end",
+        ),
+        (
+            "leading-line logical continuation",
+            "3.4",
+            "4.0",
+            "true\n&& false",
+        ),
+        (
+            "command call in a composed endless method",
+            "3.4",
+            "4.0",
+            "private def f = puts \"x\"",
+        ),
+    ];
+
+    for (name, before, since, source) in boundaries {
+        let rejected = run_syntax(before, source);
+        assert_eq!(
+            rejected.status.code(),
+            Some(1),
+            "{name} must be rejected under Ruby {before}: {}",
+            String::from_utf8_lossy(&rejected.stdout)
+        );
+        let rejected_json = json(&rejected);
+        assert_eq!(
+            rejected_json["files"][0]["offenses"][0]["cop_name"].as_str(),
+            Some("Lint/Syntax"),
+            "{name} under Ruby {before}"
+        );
+
+        let accepted = run_syntax(since, source);
+        assert_eq!(
+            accepted.status.code(),
+            Some(0),
+            "{name} must be accepted under Ruby {since}: {}",
+            String::from_utf8_lossy(&accepted.stdout)
+        );
+    }
+
+    for source in ["true\n|| false", "true\nand false", "true\nor false"] {
+        assert_eq!(
+            run_syntax("3.4", source).status.code(),
+            Some(1),
+            "{source:?} must be rejected under Ruby 3.4"
+        );
+        assert_eq!(
+            run_syntax("4.0", source).status.code(),
+            Some(0),
+            "{source:?} must be accepted under Ruby 4.0"
+        );
+    }
+
+    for version in [
+        "2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "3.0", "3.1", "3.2", "3.3", "3.4",
+        "4.0", "4.1",
+    ] {
+        let output = run_syntax(version, "puts :ok");
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "baseline syntax under Ruby {version}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
+
+    // Prism reports this semantic diagnostic under its latest grammar, while
+    // RuboCop's ProcessedSource does not expose it as Lint/Syntax.
+    for version in ["2.0", "2.5", "3.4", "4.1"] {
+        let output = run_syntax(version, "class A; return; end");
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "class-body return under Ruby {version}: {}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+    }
+}
+
+#[test]
 fn unsupported_target_ruby_version_is_a_cli_error() {
     let temp = TempDir::new("unsupported-target-ruby");
     let config = temp.write(".rubocop.yml", "AllCops:\n  TargetRubyVersion: 9.9\n");
