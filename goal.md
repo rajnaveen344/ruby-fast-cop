@@ -120,7 +120,7 @@ panic/crash count: 0
 - [x] Verify repeated correction is idempotent.
 - [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior. Permissions, CRLF, UTF-8 BOM, final-newline state, symlinks, atomic replacement, ASCII-8BIT, and Windows-31J are covered; uncommon Ruby-only legacy codecs and non-UTF-8 stdin remain open.
 - [x] Never partially write a file after parse/check/correction failure.
-- [ ] Add crash recovery tests and property/fuzz tests around edit application.
+- [x] Add crash recovery tests and property/fuzz tests around edit application. Existing no-write/error/cycle/pass-cap recovery tests plus 1,024 generated property cases and a 10,000-run ASan libFuzzer smoke cover the correction engine.
 - [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), Forem (1,247), GitLab (11,393), Mastodon (1,387), Thor (36), and Liquid (64) are byte/mode exact in both modes; all-fixture multi-cop differential remains open.
 - [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
 - [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
@@ -403,7 +403,7 @@ Every PR:
 Nightly:
 
 - [x] full nine-target non-heavy corpus exact-parity matrix; GitLab is manual heavy opt-in;
-- [ ] fuzz smoke suite;
+- [ ] fuzz smoke suite; correction edit application now runs 10,000 ASan libFuzzer cases nightly, while parser/config/directive/scanner/formatter targets remain open;
 - [ ] sanitizer/Miri-compatible suite;
 - [ ] performance regression suite;
 - [ ] cross-platform artifact smoke tests.
@@ -1165,6 +1165,22 @@ Benchmark delta: No product binary code changed, so runtime benchmark was not re
 Cache hygiene: Corpus entrypoints retain seven-day stale RuboCop-cache cleanup; the managed target runner reuses pinned checkouts and locked installed gems without modifying source checkouts.
 Known residual: CI has not yet accumulated hosted-run history. Clippy/zero warnings, dependency/license/security checks, fuzz/Miri/sanitizer/performance/cross-platform nightly jobs, release automation, and immutable action-SHA pinning remain open.
 Commit: Recorded by the enclosing corpus-CI commit.
+```
+
+### Correction edit property and fuzz safety
+
+```text
+Scope: P0.2 correction crash/property/fuzz boundary plus the first nightly fuzz-smoke target.
+Behavior changed: Product correction behavior is unchanged. The test surface now proves arbitrary valid Unicode replacements against a simple reference model, exercises malformed/out-of-bounds/non-character-boundary edit groups without panic or compatibility-wrapper corruption, and checks successful fuzz results for bounded edit accounting and offense indices. Nightly CI runs the same production correction modules under ASan for 10,000 libFuzzer executions.
+RuboCop reference/version: Existing RuboCop 1.85.0 correction collation and TreeRewriter semantics remain the product contract; this tranche validates the Rust edit engine's safety invariants rather than changing parity behavior.
+Tests added: Two proptest properties execute 512 cases each. The focused correction_edits libFuzzer target completed 10,000 ASan runs with 357 coverage edges, 78 retained inputs, zero crashes, and 61 MiB peak RSS. actionlint 1.7.12 accepts the nightly workflow.
+Fixture result: cargo test --all-targets and cargo test --doc passed. The imported tester reports 606 files, 28,270 total cases, 28,267 run, 3 upstream-pending, and 11,262 corrections validated. Release binary build passed.
+Corpus FP/FN: The CI target runner reproduced pinned Sidekiq exactness across 69 files: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive runs remain byte/mode exact across all 69 Ruby files.
+Benchmark delta: Not remeasured because no product source or release dependency changed; proptest is dev-only and the fuzz package is standalone. The last measured production gap remains open.
+Cache hygiene: Seven-day RuboCop-cache cleanup removed 0 stale directories. Failed whole-registry Darwin ASan builds and generated local fuzz corpus were removed, reducing target artifacts from 5.4 GiB to 2.8 GiB.
+Known residual: Parser-to-cop, config, directive, scanner, and formatter fuzz targets remain open; P0.4 sanitizer/fuzzer coverage therefore remains incomplete. Compiler warnings, parallelism, lint cache, uncommon source codecs/stdin, all-fixture correction differential, and performance gates remain open.
+Commit: Recorded by the enclosing correction-fuzz commit.
 ```
 
 ## RuboCop compatibility references
