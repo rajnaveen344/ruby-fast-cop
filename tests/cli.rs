@@ -1386,7 +1386,8 @@ fn lint_safe_and_fix_layout_modes_apply_rubocop_selection_rules() {
          Lint/UselessAssignment:\n  Enabled: true\n\
          Lint/BinaryOperatorWithIdenticalOperands:\n  Enabled: true\n\
          Style/RedundantReturn:\n  Enabled: true\n\
-         Layout/TrailingWhitespace:\n  Enabled: true\n",
+         Layout/TrailingWhitespace:\n  Enabled: true\n\
+         Layout/ClassStructure:\n  Enabled: true\n",
     );
     let mixed = temp.write("mixed.rb", "def value\n  unused = 1\n  return 2\nend\n");
     let lint = run(&[
@@ -1435,6 +1436,189 @@ fn lint_safe_and_fix_layout_modes_apply_rubocop_selection_rules() {
     assert_eq!(fs::read_to_string(layout_source).unwrap(), "value = 1\n");
     let layout_output = String::from_utf8(layout.stdout).unwrap();
     assert!(layout_output.contains("[Corrected] Layout/TrailingWhitespace"));
+
+    let class_source_text =
+        "class Foo\n  def instance_method; end\n  def self.class_method; end\nend\n";
+    let class_source = temp.write("class_structure.rb", class_source_text);
+    let safe_class = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--only",
+        "Layout/ClassStructure",
+        "--autocorrect",
+        class_source.to_str().unwrap(),
+    ]);
+    assert_eq!(safe_class.status.code(), Some(1));
+    assert_eq!(
+        fs::read_to_string(&class_source).unwrap(),
+        class_source_text
+    );
+
+    let fixed_class = run(&[
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--fix-layout",
+        class_source.to_str().unwrap(),
+    ]);
+    assert_eq!(fixed_class.status.code(), Some(0));
+    assert_eq!(
+        fs::read_to_string(class_source).unwrap(),
+        "class Foo\n  def self.class_method; end\n  def instance_method; end\nend\n"
+    );
+    assert!(
+        String::from_utf8_lossy(&fixed_class.stdout).contains("[Corrected] Layout/ClassStructure")
+    );
+}
+
+#[test]
+fn disable_uncorrectable_matches_rubocop_todo_contract() {
+    let temp = TempDir::new("disable-uncorrectable");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  TargetRubyVersion: 3.3\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 10\n\
+         Naming/VariableName:\n  Enabled: true\n\
+         Layout/LineLength:\n  Enabled: true\n  Max: 120\n",
+    );
+    let virtual_path = temp.path.join("sample.rb");
+    let method = "def long\n  1\n  2\n  3\n  4\n  5\n  6\n  7\n  8\n  9\n  10\n  11\nend\n";
+    let todo = run_stdin(
+        &[
+            "--no-warnings",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Metrics/MethodLength",
+            "--autocorrect",
+            "--disable-uncorrectable",
+            "--stdin",
+            virtual_path.to_str().unwrap(),
+        ],
+        method,
+    );
+    assert_eq!(todo.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(todo.stdout).unwrap(),
+        format!(
+            "{}:1:1: C: [Todo] Metrics/MethodLength: Method has too many lines. [11/10]\n\
+             ====================\n\
+             def long # rubocop:todo Metrics/MethodLength\n  1\n  2\n  3\n  4\n  5\n  6\n  7\n  8\n  9\n  10\n  11\nend\n",
+            virtual_path.display()
+        )
+    );
+
+    let json_output = run_stdin(
+        &[
+            "--no-warnings",
+            "--format",
+            "json",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Metrics/MethodLength",
+            "--autocorrect",
+            "--disable-uncorrectable",
+            "--stdin",
+            virtual_path.to_str().unwrap(),
+        ],
+        method,
+    );
+    assert_eq!(json_output.status.code(), Some(0));
+    let json = json(&json_output);
+    assert_eq!(json["files"][0]["offenses"][0]["corrected"], true);
+    assert_eq!(json["files"][0]["offenses"][0]["correctable"], true);
+
+    for source in [
+        "value = \"#{badVar = 1}\nbar\"\n",
+        "value = <<~TEXT\n  #{badVar = 1}\n  bar\nTEXT\n",
+        "value = %W(#{badVar = 1}\nbar)\n",
+    ] {
+        let wrapped = run_stdin(
+            &[
+                "--no-warnings",
+                "--config",
+                config.to_str().unwrap(),
+                "--only",
+                "Naming/VariableName",
+                "--autocorrect",
+                "--disable-uncorrectable",
+                "--stdin",
+                virtual_path.to_str().unwrap(),
+            ],
+            source,
+        );
+        assert_eq!(wrapped.status.code(), Some(0));
+        let stdout = String::from_utf8(wrapped.stdout).unwrap();
+        assert!(stdout.contains("[Todo] Naming/VariableName"));
+        assert!(stdout.contains("# rubocop:todo Naming/VariableName\nvalue = "));
+        assert!(stdout.ends_with("# rubocop:enable Naming/VariableName\n"));
+    }
+
+    let short_lines_config = temp.write(
+        "short-lines.yml",
+        "AllCops:\n  DisabledByDefault: true\n  TargetRubyVersion: 3.3\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 10\n\
+         Layout/LineLength:\n  Enabled: true\n  Max: 40\n",
+    );
+    let surrounded = run_stdin(
+        &[
+            "--no-warnings",
+            "--config",
+            short_lines_config.to_str().unwrap(),
+            "--only",
+            "Metrics/MethodLength",
+            "--autocorrect",
+            "--disable-uncorrectable",
+            "--stdin",
+            virtual_path.to_str().unwrap(),
+        ],
+        method,
+    );
+    assert_eq!(surrounded.status.code(), Some(0));
+    let surrounded = String::from_utf8(surrounded.stdout).unwrap();
+    assert!(surrounded.contains(
+        "# rubocop:todo Metrics/MethodLength\ndef long\n# rubocop:enable Metrics/MethodLength\n"
+    ));
+
+    let disabled_config = temp.write(
+        "disabled-autocorrect.yml",
+        "AllCops:\n  DisabledByDefault: true\n  TargetRubyVersion: 3.3\n\
+         Metrics/MethodLength:\n  Enabled: true\n  Max: 10\n  AutoCorrect: false\n",
+    );
+    let disabled = run_stdin(
+        &[
+            "--no-warnings",
+            "--config",
+            disabled_config.to_str().unwrap(),
+            "--only",
+            "Metrics/MethodLength",
+            "--autocorrect-all",
+            "--disable-uncorrectable",
+            "--stdin",
+            virtual_path.to_str().unwrap(),
+        ],
+        method,
+    );
+    assert_eq!(disabled.status.code(), Some(1));
+    let disabled = String::from_utf8(disabled.stdout).unwrap();
+    assert!(!disabled.contains("[Todo]"));
+    assert!(!disabled.contains("rubocop:todo"));
+
+    let missing_autocorrect = run(&["--disable-uncorrectable"]);
+    assert_eq!(missing_autocorrect.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(missing_autocorrect.stderr).unwrap(),
+        "--disable-uncorrectable can only be used together with --autocorrect.\n"
+    );
+
+    let conflicting = run(&["--autocorrect", "--autocorrect-all"]);
+    assert_eq!(conflicting.status.code(), Some(2));
+    assert_eq!(
+        String::from_utf8(conflicting.stderr).unwrap(),
+        "Error: Both safe and unsafe autocorrect options are specified, use only one.\n"
+    );
 }
 
 #[test]

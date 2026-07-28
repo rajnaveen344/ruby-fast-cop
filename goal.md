@@ -122,8 +122,8 @@ panic/crash count: 0
 - [x] Never partially write a file after parse/check/correction failure.
 - [x] Add crash recovery tests and property/fuzz tests around edit application. Existing no-write/error/cycle/pass-cap recovery tests plus 1,024 generated property cases and a 10,000-run ASan libFuzzer smoke cover the correction engine.
 - [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), Forem (1,247), GitLab (11,393), Mastodon (1,387), Thor (36), and Liquid (64) are byte/mode exact in both modes; all-fixture multi-cop differential remains open.
-- [ ] Implement and test `--disable-uncorrectable` if claiming CLI parity.
-- [ ] Implement `--fix-layout` / `-x` and safe-only cop selection.
+- [x] Implement and test `--disable-uncorrectable`: exact `[Todo]` reporting, line/range directive placement, literal/heredoc wrapping, `AutoCorrect` gating, and invalid-option exits now match RuboCop 1.85 across the covered differential matrix.
+- [x] Implement `--fix-layout` / `-x`: it preserves normal cop enablement while selecting Layout cops and applies all corrections, matching RuboCop (unlike explicit `--only`, which can select disabled cops).
 
 Acceptance:
 
@@ -845,7 +845,7 @@ Behavior changed: cwd-local .rubocop, RUBOCOP_OPTS, and explicit argv are shell-
 RuboCop reference/version: RuboCop 1.85.0 ArgumentsFile, ArgumentsEnv, Options#parse, and add_check_options.
 Tests added: Three-layer file/env/CLI precedence, malformed file/env shell syntax, lint department selection, unsafe-cop filtering, layout-only safe correction, and pending-cop CLI override.
 Fixture result: cargo test --all-targets passed; CLI integration suite is 27/27.
-Correction parity: 11,261/11,261 correction fixtures retained; --fix-layout reuses safe correction policy.
+Correction parity: 11,261/11,261 correction fixtures retained. Historical `--fix-layout` safe-only behavior was superseded by the correction-CLI parity tranche below; `-x` now matches RuboCop's all-correction Layout contract.
 Corpus FP/FN: Default invocation unchanged when neither .rubocop nor RUBOCOP_OPTS exists.
 Benchmark delta: shell tokenization occurs once per invocation; no benchmark claim made.
 Known residual: Replace remaining manual argv dispatch with tested parser, complete aliases/help snapshot, implement output pairs, fail-fast/list-target/init, and nested per-file config stores.
@@ -1181,6 +1181,23 @@ Benchmark delta: Not remeasured because no product source or release dependency 
 Cache hygiene: Seven-day RuboCop-cache cleanup removed 0 stale directories. Failed whole-registry Darwin ASan builds and generated local fuzz corpus were removed, reducing target artifacts from 5.4 GiB to 2.8 GiB.
 Known residual: Parser-to-cop, config, directive, scanner, and formatter fuzz targets remain open; P0.4 sanitizer/fuzzer coverage therefore remains incomplete. Compiler warnings, parallelism, lint cache, uncommon source codecs/stdin, all-fixture correction differential, and performance gates remain open.
 Commit: Recorded by the enclosing correction-fuzz commit.
+```
+
+### Correction CLI parity
+
+```text
+Scope: P0.2 and execution-order item 3; RuboCop correction selection, uncorrectable-offense suppression, and correction-option validation.
+Behavior changed: --disable-uncorrectable now synthesizes cop-local todo corrections before normal registry-ordered collation, reports accepted offenses as [Todo], appends end-of-line directives when safe, and surrounds heredocs, multiline interpolated strings, percent arrays, or LineLength-overflowing lines with indentation-preserving todo/enable directives. Per-cop AutoCorrect: false|disabled|contextual gates native and generated correction. -x/--fix-layout now preserves configured enablement while selecting Layout cops and applies all corrections; explicit --only still bypasses default disabled/pending gating. Conflicting -a/-A and --disable-uncorrectable without autocorrect exit 2 with RuboCop-compatible diagnostics; --safe-auto-correct is accepted as the deprecated safe-correction alias.
+RuboCop reference/version: RuboCop 1.85.0 Options, Cop::AutocorrectLogic, Cop::Base#attempt_correction, and EmacsStyleFormatter, plus live CLI differential runs.
+Tests added: CLI integration suite increased to 56 cases, covering safe-vs-all Layout behavior, alias enablement, exact todo output/JSON state, multiline interpolated strings, heredocs, percent arrays, LineLength fallback, AutoCorrect gating, option validation, and CRLF range boundaries.
+Fixture result: cargo test --all-targets and cargo test --doc passed. The imported tester reports 28,270 total cases, 28,267 run, 3 upstream-pending, and 11,262 corrections validated. Release binary build and generated-default drift check passed.
+Corpus FP/FN: Pinned Sidekiq exact gate passed across 69 files: 2,632 matched, 0 false negatives, 0 false positives, 0 unsupported/custom.
+Correction parity: Pinned Sidekiq safe and aggressive correction runs are byte/mode exact across all 69 files. A live RuboCop 1.85 differential matrix is stdout/status exact for simple MethodLength todo, multiline interpolation, heredoc, percent arrays, and -x multi-cop correction output.
+Review: cop-review found the 247-line Rust AST/range implementation structurally parallel to RuboCop's approximately 107-line correction path, with no actionable reuse, quality, or efficiency issue.
+Benchmark delta: Seven measured interleaved release medians on pinned Sidekiq lib were unchanged at 1.72 s for current and parent, versus 2.50 s for RuboCop. No regression; current is approximately 1.45x faster, still far below the 50-100x stretch goal.
+Cache hygiene: The temporary benchmark target/worktree was removed, seven-day RuboCop-cache cleanup found no stale directories, and the rebuilt Rust target cache was subsequently cleared (5.3 GiB).
+Known residual: All-fixture multi-cop correction differential, uncommon Ruby-only source encodings/non-UTF-8 stdin, and the broader P0/P1 gates remain open. RuboCop 1.85 crashes on a no-final-newline multiline-literal todo edge; ruby-fast-cop deliberately preserves bytes and reports the residual offense instead of emulating that upstream crash.
+Commit: Pending enclosing correction-CLI parity commit.
 ```
 
 ## RuboCop compatibility references

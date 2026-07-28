@@ -1977,6 +1977,23 @@ impl Config {
         safe && safe_autocorrect
     }
 
+    /// Whether per-cop configuration permits autocorrection.
+    ///
+    /// RuboCop treats `false` and `disabled` identically. `contextual` remains
+    /// enabled for normal CLI runs but is withheld in editor/LSP mode.
+    pub fn is_autocorrect_enabled(&self, cop_name: &str, editor_mode: bool) -> bool {
+        match self
+            .cops
+            .get(cop_name)
+            .and_then(|cop| cop.raw.get("AutoCorrect"))
+        {
+            Some(serde_yaml::Value::Bool(false)) => false,
+            Some(serde_yaml::Value::String(value)) if value == "disabled" => false,
+            Some(serde_yaml::Value::String(value)) if value == "contextual" && editor_mode => false,
+            _ => true,
+        }
+    }
+
     /// Whether RuboCop considers this cop safe for `--safe` inspection.
     pub fn is_safe(&self, cop_name: &str) -> bool {
         self.cops

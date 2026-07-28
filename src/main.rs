@@ -1,9 +1,10 @@
 use lexopt::prelude::{Long, Short, Value};
 use ruby_fast_cop::offense::Severity;
 use ruby_fast_cop::{
-    AutocorrectMode, Config, ReportedOffense, build_cops_from_config_filtered,
-    check_and_correct_file_with_cops_report, check_and_correct_source_with_cops_report,
-    check_file_with_config_and_cops, find_unsupported_cops, registered_cop_names,
+    AutocorrectMode, AutocorrectOptions, Config, ReportedOffense, build_cops_from_config_filtered,
+    check_and_correct_file_with_cops_report_with_options,
+    check_and_correct_source_with_cops_report_with_options, check_file_with_config_and_cops,
+    find_unsupported_cops, registered_cop_names,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
@@ -127,6 +128,7 @@ struct RuntimeContextCache<'a> {
     pending_cops: Option<bool>,
     except: &'a [String],
     only: Option<&'a [String]>,
+    only_enabled: bool,
     safe_only: bool,
     ignore_disable_comments: bool,
     ignore_unrecognized_cops: bool,
@@ -144,6 +146,7 @@ impl<'a> RuntimeContextCache<'a> {
         pending_cops: Option<bool>,
         except: &'a [String],
         only: Option<&'a [String]>,
+        only_enabled: bool,
         safe_only: bool,
         ignore_disable_comments: bool,
         ignore_unrecognized_cops: bool,
@@ -161,6 +164,7 @@ impl<'a> RuntimeContextCache<'a> {
             pending_cops,
             except,
             only,
+            only_enabled,
             safe_only,
             ignore_disable_comments,
             ignore_unrecognized_cops,
@@ -269,7 +273,23 @@ impl<'a> RuntimeContextCache<'a> {
         config.set_runtime_ignore_disable_comments(self.ignore_disable_comments);
         config.set_runtime_except(self.except);
 
-        let mut cops = build_cops_from_config_filtered(&config, self.only, self.except);
+        let mut cops = if self.only_enabled {
+            let mut cops = build_cops_from_config_filtered(&config, None, self.except);
+            if let Some(selectors) = self.only {
+                cops.retain(|cop| {
+                    selectors.iter().any(|selector| {
+                        cop.name() == selector
+                            || cop
+                                .name()
+                                .strip_prefix(selector)
+                                .is_some_and(|suffix| suffix.starts_with('/'))
+                    })
+                });
+            }
+            cops
+        } else {
+            build_cops_from_config_filtered(&config, self.only, self.except)
+        };
         if self.safe_only {
             cops.retain(|cop| config.is_safe(cop.name()));
         }
@@ -304,9 +324,14 @@ fn main() {
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut config_path: Option<PathBuf> = None;
     let mut show_warnings = true;
-    let mut autocorrect_mode = AutocorrectMode::None;
+    let mut fix_layout_requested = false;
+    let mut safe_autocorrect_requested = false;
+    let mut all_autocorrect_requested = false;
+    let mut disable_uncorrectable = false;
+    let mut editor_mode = false;
     let mut format = OutputFormat::Emacs;
     let mut only: Option<Vec<String>> = None;
+    let mut only_enabled = false;
     let mut except: Vec<String> = Vec::new();
     let mut stdin_path: Option<PathBuf> = None;
     let mut output_to_stderr = false;
@@ -342,11 +367,17 @@ fn main() {
         }
         match argument {
             Short('l') | Long("lint") => {
+                if only.is_none() {
+                    only_enabled = true;
+                }
                 only.get_or_insert_with(Vec::new).push("Lint".to_string());
             }
             Short('x') | Long("fix-layout") => {
+                if only.is_none() {
+                    only_enabled = true;
+                }
                 only.get_or_insert_with(Vec::new).push("Layout".to_string());
-                autocorrect_mode = AutocorrectMode::Safe;
+                fix_layout_requested = true;
             }
             Long("safe") => {
                 safe_only = true;
@@ -398,6 +429,7 @@ fn main() {
                     .value()
                     .unwrap_or_else(|_| cli_error("Error: --only requires a cop list"));
                 only = Some(parse_cop_list(&value.to_string_lossy()));
+                only_enabled = false;
             }
             Long("except") => {
                 let value = parser
@@ -406,10 +438,16 @@ fn main() {
                 except = parse_cop_list(&value.to_string_lossy());
             }
             Short('a') | Long("autocorrect") | Long("auto-correct") => {
-                autocorrect_mode = AutocorrectMode::Safe;
+                safe_autocorrect_requested = true;
+            }
+            Long("safe-auto-correct") => {
+                safe_autocorrect_requested = true;
             }
             Short('A') | Long("autocorrect-all") | Long("auto-correct-all") => {
-                autocorrect_mode = AutocorrectMode::All;
+                all_autocorrect_requested = true;
+            }
+            Long("disable-uncorrectable") => {
+                disable_uncorrectable = true;
             }
             Short('s') | Long("stdin") => {
                 stdin_path =
@@ -421,8 +459,7 @@ fn main() {
                 output_to_stderr = true;
             }
             Long("editor-mode") => {
-                // Stdin already bypasses filesystem/cache work. Keep this
-                // compatibility flag for editor integrations.
+                editor_mode = true;
             }
             Long("fail-level") => {
                 let value = parser.value().unwrap_or_else(|_| {
@@ -493,6 +530,27 @@ fn main() {
         }
     }
 
+    if safe_autocorrect_requested && all_autocorrect_requested {
+        cli_error("Error: Both safe and unsafe autocorrect options are specified, use only one.");
+    }
+    let autocorrect_mode = if all_autocorrect_requested {
+        AutocorrectMode::All
+    } else if safe_autocorrect_requested {
+        AutocorrectMode::Safe
+    } else if fix_layout_requested {
+        AutocorrectMode::All
+    } else {
+        AutocorrectMode::None
+    };
+    if disable_uncorrectable && autocorrect_mode == AutocorrectMode::None {
+        cli_error("--disable-uncorrectable can only be used together with --autocorrect.");
+    }
+    let autocorrect_options = AutocorrectOptions {
+        mode: autocorrect_mode,
+        disable_uncorrectable,
+        editor_mode,
+    };
+
     if only.is_some() && !except.is_empty() {
         cli_error("Error: --only and --except cannot be combined");
     }
@@ -527,6 +585,7 @@ fn main() {
         pending_cops,
         &except,
         only.as_deref(),
+        only_enabled,
         safe_only,
         ignore_disable_comments,
         ignore_unrecognized_cops,
@@ -555,12 +614,12 @@ fn main() {
             .get(path)
             .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
         stats.target_files = 1;
-        match check_and_correct_source_with_cops_report(
+        match check_and_correct_source_with_cops_report_with_options(
             &source,
             path,
             &context.config,
             &context.cops,
-            autocorrect_mode,
+            autocorrect_options,
         ) {
             Ok(report) => {
                 stats.files_inspected = 1;
@@ -620,7 +679,7 @@ fn main() {
                     &path,
                     context.config_for_explicit_file(),
                     &context.cops,
-                    autocorrect_mode,
+                    autocorrect_options,
                     &mut stats,
                 )
             {
@@ -639,7 +698,7 @@ fn main() {
                                 &entry,
                                 &context.config,
                                 &context.cops,
-                                autocorrect_mode,
+                                autocorrect_options,
                                 &mut stats,
                             )
                         {
@@ -729,7 +788,7 @@ fn process_file(
     path: &PathBuf,
     config: &Config,
     cops: &[Box<dyn ruby_fast_cop::cops::Cop>],
-    autocorrect_mode: AutocorrectMode,
+    autocorrect_options: AutocorrectOptions,
     stats: &mut RunStats,
 ) -> ruby_fast_cop::Result<()> {
     if config.is_excluded(path) {
@@ -737,8 +796,13 @@ fn process_file(
     }
     stats.target_files += 1;
 
-    if autocorrect_mode != AutocorrectMode::None {
-        let report = check_and_correct_file_with_cops_report(path, config, cops, autocorrect_mode)?;
+    if autocorrect_options.mode != AutocorrectMode::None {
+        let report = check_and_correct_file_with_cops_report_with_options(
+            path,
+            config,
+            cops,
+            autocorrect_options,
+        )?;
         stats.files_inspected += 1;
         stats.total_offenses += report.reported_offenses.len();
         stats.files.push(FileReport {
@@ -756,6 +820,7 @@ fn process_file(
                 .map(|offense| ReportedOffense {
                     offense,
                     corrected: false,
+                    corrected_with_todo: false,
                 })
                 .collect(),
         });
@@ -952,7 +1017,9 @@ fn render_results(format: OutputFormat, stats: &RunStats) -> Vec<u8> {
             for file in &stats.files {
                 for reported in &file.offenses {
                     let offense = &reported.offense;
-                    let marker = if reported.corrected {
+                    let marker = if reported.corrected_with_todo {
+                        "[Todo] "
+                    } else if reported.corrected {
                         "[Corrected] "
                     } else if offense.correction.is_some() {
                         "[Correctable] "
@@ -1277,7 +1344,7 @@ USAGE:
 
 OPTIONS:
     -l, --lint                 Run only lint cops
-    -x, --fix-layout           Run only layout cops, with safe autocorrect
+    -x, --fix-layout           Run only layout cops, with autocorrect on
     --safe                     Run only cops marked Safe
     --ignore-disable-comments  Report manually disabled offenses
     --ignore-unrecognized-cops Ignore unknown config cops/departments with warnings
@@ -1285,6 +1352,7 @@ OPTIONS:
     --disable-pending-cops     Do not run pending cops
     -a, --autocorrect          Autocorrect offenses (safe corrections only)
     -A, --autocorrect-all      Autocorrect offenses (safe and unsafe)
+    --disable-uncorrectable    Add rubocop:todo for uncorrectable offenses
     -c, --config <PATH>        Use specified config file instead of .rubocop.yml
     --force-default-config     Use RuboCop defaults and ignore configuration files
     --force-exclusion          Exclude explicit files matching AllCops/Exclude

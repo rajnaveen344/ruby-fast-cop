@@ -18,6 +18,7 @@ pub mod cops;
 pub mod correction;
 mod correction_metadata;
 pub mod corrector;
+mod disable_uncorrectable;
 pub mod helpers;
 pub mod offense;
 mod source_file;
@@ -156,11 +157,30 @@ pub enum AutocorrectMode {
     All,
 }
 
+/// Full correction policy used by CLI and editor integrations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AutocorrectOptions {
+    pub mode: AutocorrectMode,
+    pub disable_uncorrectable: bool,
+    pub editor_mode: bool,
+}
+
+impl AutocorrectOptions {
+    pub const fn new(mode: AutocorrectMode) -> Self {
+        Self {
+            mode,
+            disable_uncorrectable: false,
+            editor_mode: false,
+        }
+    }
+}
+
 /// Offense as presented by autocorrect-aware formatters.
 #[derive(Debug, Clone)]
 pub struct ReportedOffense {
     pub offense: Offense,
     pub corrected: bool,
+    pub corrected_with_todo: bool,
 }
 
 /// Detailed result needed by RuboCop-compatible CLI formatters and exit logic.
@@ -247,6 +267,21 @@ pub fn check_and_correct_file_with_cops_report(
     cops: &[Box<dyn cops::Cop>],
     mode: AutocorrectMode,
 ) -> Result<FileCorrectionReport> {
+    check_and_correct_file_with_cops_report_with_options(
+        path,
+        config,
+        cops,
+        AutocorrectOptions::new(mode),
+    )
+}
+
+/// Check/correct one file with full CLI correction policy.
+pub fn check_and_correct_file_with_cops_report_with_options(
+    path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    options: AutocorrectOptions,
+) -> Result<FileCorrectionReport> {
     if config.is_excluded(path) {
         return Ok(FileCorrectionReport {
             reported_offenses: Vec::new(),
@@ -263,6 +298,7 @@ pub fn check_and_correct_file_with_cops_report(
             reported_offenses: vec![ReportedOffense {
                 offense: offense.clone(),
                 corrected: false,
+                corrected_with_todo: false,
             }],
             remaining_offenses: vec![offense],
             total_applied: 0,
@@ -275,7 +311,7 @@ pub fn check_and_correct_file_with_cops_report(
         path,
         cops,
         config,
-        mode,
+        options,
         Some(path),
     )?;
 
@@ -284,7 +320,9 @@ pub fn check_and_correct_file_with_cops_report(
             .remaining_offenses
             .iter()
             .any(|offense| offense.cop_name == "Lint/ScriptPermission")
-        && (mode == AutocorrectMode::All || config.is_safe_autocorrect("Lint/ScriptPermission"));
+        && config.is_autocorrect_enabled("Lint/ScriptPermission", options.editor_mode)
+        && (options.mode == AutocorrectMode::All
+            || config.is_safe_autocorrect("Lint/ScriptPermission"));
 
     if run.corrected_source != *source {
         let corrected_bytes = source_file.encode(&run.corrected_source)?;
@@ -320,6 +358,23 @@ pub fn check_and_correct_source_with_cops_report(
     cops: &[Box<dyn cops::Cop>],
     mode: AutocorrectMode,
 ) -> Result<SourceCorrectionReport> {
+    check_and_correct_source_with_cops_report_with_options(
+        source,
+        virtual_path,
+        config,
+        cops,
+        AutocorrectOptions::new(mode),
+    )
+}
+
+/// Check/correct in-memory source with full CLI correction policy.
+pub fn check_and_correct_source_with_cops_report_with_options(
+    source: &str,
+    virtual_path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    options: AutocorrectOptions,
+) -> Result<SourceCorrectionReport> {
     if config.is_excluded(virtual_path) {
         return Ok(SourceCorrectionReport {
             corrected_source: source.to_string(),
@@ -335,7 +390,7 @@ pub fn check_and_correct_source_with_cops_report(
         virtual_path,
         cops,
         config,
-        mode,
+        options,
         None,
     )
 }
@@ -346,14 +401,14 @@ fn check_and_correct_source_with_cops_report_internal(
     virtual_path: &Path,
     cops: &[Box<dyn cops::Cop>],
     config: &Config,
-    mode: AutocorrectMode,
+    options: AutocorrectOptions,
     file_path: Option<&Path>,
 ) -> Result<SourceCorrectionReport> {
     let target_ruby_version = config.all_cops.target_ruby_version.unwrap_or(2.7);
     let initial_parser_source = source_file::parser_source(source);
     let initial_result = parse(initial_parser_source.as_bytes());
 
-    if mode == AutocorrectMode::None {
+    if options.mode == AutocorrectMode::None {
         let mut initial_offenses = run_cops_for_file(
             config,
             cops,
@@ -373,6 +428,7 @@ fn check_and_correct_source_with_cops_report_internal(
                 .map(|offense| ReportedOffense {
                     offense,
                     corrected: false,
+                    corrected_with_todo: false,
                 })
                 .collect(),
             remaining_offenses: initial_offenses,
@@ -404,6 +460,7 @@ fn check_and_correct_source_with_cops_report_internal(
                 .map(|offense| ReportedOffense {
                     offense,
                     corrected: false,
+                    corrected_with_todo: false,
                 })
                 .collect(),
             remaining_offenses: syntax_offenses,
@@ -419,7 +476,11 @@ fn check_and_correct_source_with_cops_report_internal(
         file_path,
         Some(virtual_path),
         Some(config),
-        |offense| mode == AutocorrectMode::All || config.is_safe_autocorrect(&offense.cop_name),
+        options.disable_uncorrectable,
+        options.editor_mode,
+        |offense| {
+            options.mode == AutocorrectMode::All || config.is_safe_autocorrect(&offense.cop_name)
+        },
     )?;
     sort_reported_offenses_like_rubocop(&mut run.reported_offenses);
     sort_offenses_like_rubocop(&mut run.remaining_offenses);
@@ -660,6 +721,8 @@ fn check_and_correct_source_full_filtered(
         file_path,
         file_path,
         None,
+        false,
+        false,
         correction_allowed,
     )?;
     Ok((
@@ -677,6 +740,8 @@ fn check_and_correct_source_full_filtered_detailed(
     file_path: Option<&Path>,
     scope_path: Option<&Path>,
     config: Option<&Config>,
+    disable_uncorrectable: bool,
+    editor_mode: bool,
     correction_allowed: impl Fn(&Offense) -> bool,
 ) -> Result<CorrectionRunResult> {
     let mut current_source = source.to_string();
@@ -687,10 +752,10 @@ fn check_and_correct_source_full_filtered_detailed(
     let mut prior_ignored_ranges: HashMap<String, Vec<(usize, usize)>> = HashMap::new();
 
     for _ in 0..MAX_CORRECTION_ITERATIONS {
-        let raw_offenses = {
+        let (offenses, correctable_offenses, todo_corrections) = {
             let parser_source = source_file::parser_source(&current_source);
             let result = parse(parser_source.as_bytes());
-            match config {
+            let raw_offenses = match config {
                 Some(config) => run_cops_for_file(
                     config,
                     cops,
@@ -709,16 +774,24 @@ fn check_and_correct_source_full_filtered_detailed(
                     target_ruby_version,
                     file_path,
                 ),
-            }
+            };
+            let offenses =
+                filter_persistent_ignored_node_offenses(raw_offenses, &prior_ignored_ranges);
+            let mut correctable_offenses = offenses.clone();
+            let mut todo_corrections = vec![false; offenses.len()];
+            let root = result.node();
+            prepare_corrections(
+                &current_source,
+                &root,
+                &mut correctable_offenses,
+                &mut todo_corrections,
+                config,
+                disable_uncorrectable,
+                editor_mode,
+                &correction_allowed,
+            );
+            (offenses, correctable_offenses, todo_corrections)
         };
-        let offenses = filter_persistent_ignored_node_offenses(raw_offenses, &prior_ignored_ranges);
-
-        let mut correctable_offenses = offenses.clone();
-        for offense in &mut correctable_offenses {
-            if !correction_allowed(offense) {
-                offense.correction = None;
-            }
-        }
 
         let has_corrections = correctable_offenses.iter().any(|o| o.correction.is_some());
         if !has_corrections {
@@ -749,7 +822,17 @@ fn check_and_correct_source_full_filtered_detailed(
         }
 
         for index in &cr.applied_offense_indices {
-            append_reported_offense(&mut reported_offenses, offenses[*index].clone(), true);
+            let offense = if todo_corrections[*index] {
+                correctable_offenses[*index].clone()
+            } else {
+                offenses[*index].clone()
+            };
+            append_reported_offense(
+                &mut reported_offenses,
+                offense,
+                true,
+                todo_corrections[*index],
+            );
         }
 
         for index in &cr.applied_offense_indices {
@@ -799,7 +882,7 @@ fn check_and_correct_source_full_filtered_detailed(
         current_source = cr.output;
     }
 
-    let offenses = {
+    let (offenses, correctable_offenses) = {
         let parser_source = source_file::parser_source(&current_source);
         let result = parse(parser_source.as_bytes());
         let raw = match config {
@@ -822,15 +905,23 @@ fn check_and_correct_source_full_filtered_detailed(
                 file_path,
             ),
         };
-        filter_persistent_ignored_node_offenses(raw, &prior_ignored_ranges)
+        let offenses = filter_persistent_ignored_node_offenses(raw, &prior_ignored_ranges);
+        let mut correctable_offenses = offenses.clone();
+        let mut todo_corrections = vec![false; offenses.len()];
+        let root = result.node();
+        prepare_corrections(
+            &current_source,
+            &root,
+            &mut correctable_offenses,
+            &mut todo_corrections,
+            config,
+            disable_uncorrectable,
+            editor_mode,
+            &correction_allowed,
+        );
+        (offenses, correctable_offenses)
     };
     append_residual_offenses(&mut reported_offenses, &offenses);
-    let mut correctable_offenses = offenses.clone();
-    for offense in &mut correctable_offenses {
-        if !correction_allowed(offense) {
-            offense.correction = None;
-        }
-    }
     if !correctable_offenses
         .iter()
         .any(|offense| offense.correction.is_some())
@@ -847,6 +938,52 @@ fn check_and_correct_source_full_filtered_detailed(
         iterations: MAX_CORRECTION_ITERATIONS,
         cop_names: correction_cop_names(&correctable_offenses, 0..correctable_offenses.len()),
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_corrections(
+    source: &str,
+    root: &ruby_prism::Node<'_>,
+    offenses: &mut [Offense],
+    todo_corrections: &mut [bool],
+    config: Option<&Config>,
+    disable_uncorrectable: bool,
+    editor_mode: bool,
+    correction_allowed: &impl Fn(&Offense) -> bool,
+) {
+    let mut todos_by_cop_and_line: HashMap<(String, u32), Correction> = HashMap::new();
+    for (index, offense) in offenses.iter_mut().enumerate() {
+        let enabled = config
+            .is_none_or(|config| config.is_autocorrect_enabled(&offense.cop_name, editor_mode));
+        let allowed = enabled && correction_allowed(offense);
+        if offense.correction.is_some() {
+            if !allowed {
+                offense.correction = None;
+            }
+            continue;
+        }
+        let Some(config) = config else {
+            continue;
+        };
+        if !disable_uncorrectable || !allowed {
+            continue;
+        }
+
+        let key = (offense.cop_name.clone(), offense.location.line);
+        let correction = if let Some(correction) = todos_by_cop_and_line.get(&key) {
+            correction.clone()
+        } else {
+            let Some(correction) =
+                disable_uncorrectable::todo_correction(source, root, offense, config)
+            else {
+                continue;
+            };
+            todos_by_cop_and_line.insert(key, correction.clone());
+            correction
+        };
+        offense.correction = Some(correction);
+        todo_corrections[index] = true;
+    }
 }
 
 fn filter_persistent_ignored_node_offenses(
@@ -905,21 +1042,33 @@ fn append_residual_offenses(reported: &mut Vec<ReportedOffense>, offenses: &[Off
     for offense in offenses {
         if let Some(existing) = find_reported_offense_mut(reported, offense) {
             existing.corrected = false;
+            existing.corrected_with_todo = false;
         } else {
             reported.push(ReportedOffense {
                 offense: offense.clone(),
                 corrected: false,
+                corrected_with_todo: false,
             });
         }
     }
 }
 
-fn append_reported_offense(reported: &mut Vec<ReportedOffense>, offense: Offense, corrected: bool) {
+fn append_reported_offense(
+    reported: &mut Vec<ReportedOffense>,
+    offense: Offense,
+    corrected: bool,
+    corrected_with_todo: bool,
+) {
     if let Some(existing) = find_reported_offense_mut(reported, &offense) {
         existing.corrected |= corrected;
+        existing.corrected_with_todo |= corrected_with_todo;
         return;
     }
-    reported.push(ReportedOffense { offense, corrected });
+    reported.push(ReportedOffense {
+        offense,
+        corrected,
+        corrected_with_todo,
+    });
 }
 
 fn find_reported_offense_mut<'a>(
