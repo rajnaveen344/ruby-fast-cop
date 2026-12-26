@@ -1005,9 +1005,9 @@ fn levenshtein(a: &str, b: &str) -> usize {
 // ── Registration ─────────────────────────────────────────────────────────────
 
 fn collect_known_cops() -> HashSet<String> {
-    let mut s: HashSet<String> = inventory::iter::<crate::cops::registry::Registration>
+    let mut s: HashSet<String> = crate::cops::registry::registered_names()
         .into_iter()
-        .map(|r| r.name.to_string())
+        .map(str::to_string)
         .collect();
     for extra in &[
         "Lint/Syntax",

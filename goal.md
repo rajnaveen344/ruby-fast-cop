@@ -118,7 +118,7 @@ panic/crash count: 0
 - [x] Match RuboCop behavior for corrected offenses and exit status.
 - [x] Match conflict ordering, overlapping edits, incompatible cops, multi-pass convergence, and cycle handling.
 - [x] Verify repeated correction is idempotent.
-- [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior. Permissions, CRLF, UTF-8 BOM, final-newline state, symlinks, atomic replacement, ASCII-8BIT, and Windows-31J are covered; uncommon Ruby-only legacy codecs and non-UTF-8 stdin remain open.
+- [ ] Preserve permissions, line endings, encoding, final newline, symlinks, and atomic replacement behavior. Permissions, CRLF, UTF-8 BOM, final-newline state, symlinks, atomic replacement, and byte-preserving stdin/files for supported legacy codecs are covered; uncommon Ruby-only legacy codecs remain open.
 - [x] Never partially write a file after parse/check/correction failure.
 - [x] Add crash recovery tests and property/fuzz tests around edit application. Existing no-write/error/cycle/pass-cap recovery tests plus 1,024 generated property cases and a 10,000-run ASan libFuzzer smoke cover the correction engine.
 - [ ] Differential-test `-a` and `-A` over all correction fixtures and corpora. Pinned Sidekiq (69 files), Sinatra (7), Jekyll (89), Discourse (1,918), expanded Rails (1,433), Forem (1,247), GitLab (11,393), Mastodon (1,387), Thor (36), and Liquid (64) are byte/mode exact in both modes; all-fixture multi-cop differential remains open.
@@ -140,10 +140,10 @@ failed correction leaves original file unchanged
 - [x] Exit 1 for qualifying offenses.
 - [x] Exit 2 for bad CLI, invalid config, unreadable input, or failed correction; internal panic containment remains tracked separately below.
 - [x] Distinguish Ruby syntax offenses from tool failures exactly like RuboCop.
-- [ ] Catch and report panics at file boundaries in release builds while preserving a debug backtrace mode.
-- [ ] Add `--raise-cop-error` equivalent for development/CI.
+- [x] Catch and report panics at file boundaries in release builds while preserving a debug backtrace mode.
+- [x] Add `--raise-cop-error` equivalent for development/CI.
 - [ ] Make all diagnostics deterministic across serial/parallel runs.
-- [ ] Validate UTF-8 byte offsets vs character/display columns, including emoji and combining characters.
+- [x] Validate UTF-8 byte offsets vs character/display columns, including emoji and combining characters.
 - [ ] Define stdout/stderr contracts for every formatter and for `--stderr`.
 
 ### P0.4 Unsafe Rust audit
@@ -1131,8 +1131,53 @@ Correction parity: Pinned Sidekiq safe and aggressive correction reruns remain b
 Review: cop-review found no changed cop algorithm. Comparison with RuboCop AST/Parser source caught and fixed over-broad magic detection: BOM overrides comments, the comment must start at column zero, only coding/encoding controls parser bytes, and -unix/-dos/-mac suffixes are stripped. The Rust boundary is longer because Ruby delegates codec discovery/transcoding/character positions to Encoding and Parser::Source::Buffer; responsibilities remain isolated in one module.
 Benchmark delta: Nine release runs per binary on pinned Sidekiq lib, first two treated as warmups and RuboCop cache disabled. Current final-seven median 1.70s, parent 54b3e33 median 1.70s (no measured regression), RuboCop median 2.47s. Current remains only about 1.45x faster than RuboCop, far below the 50–100x gate.
 Cache hygiene: Manual stale-cache cleanup removed 0 directories; temporary parent worktree and 353.5 MiB build output were removed after measurement.
-Known residual: The broad P0.2 encoding-preservation checkbox remains open for uncommon Ruby-only ASCII-compatible codecs and non-UTF-8 stdin. P0.1 CI/parity-script hardening, correction property/fuzz coverage, parallelism, caching, warnings, and the large performance gap also remain open.
+Known residual: The broad P0.2 encoding-preservation checkbox remains open for uncommon Ruby-only ASCII-compatible codecs. P0.1 CI/parity-script hardening, correction property/fuzz coverage, parallelism, caching, warnings, and the large performance gap also remain open.
 Commit: Recorded by the enclosing source-boundary commit.
+```
+
+### Byte-preserving legacy-encoded stdin
+
+```text
+Scope: P0.2 source-encoding preservation and P1.2 stdin/editor byte boundary.
+Behavior changed: --stdin now reads raw bytes, uses the same declared-encoding decode/parser-shadow/offset-map pipeline as physical files, and writes corrected bytes with write_all instead of requiring UTF-8 input. ASCII-8BIT, Windows-31J, Big5, ISO-8859-1, CP949, macRoman, and macCyrillic inputs round-trip without transcoding; invalid undeclared bytes remain fatal Lint/Syntax offenses and autocorrect returns the original bytes. Parser shadows mask one byte of coding/encoding instead of replacing a short label with Prism's unsupported utf8 alias, preserving every decoded AST offset. ISO-8859-1 has an exact byte mapping instead of WHATWG Windows-1252 semantics.
+RuboCop reference/version: RuboCop 1.85.0 stdin behavior and Ruby Encoding aliases. ruby-fast-cop deliberately preserves the declared bytes where RuboCop 1.85 emits UTF-8 while retaining the legacy magic label, because that upstream output can fail or change meaning on a second parse.
+Tests added: Three source-codec unit regressions cover parser-shadow offsets, ISO-8859-1 C1 bytes, and exact CP949/macRoman/macCyrillic round trips. One CLI integration covers lint/correction for six legacy stdin encodings plus invalid-byte status, Lint/Syntax JSON, and no-mutation correction output.
+Fixture result: cargo test --all-targets passed, including 105 library tests, 12 AST CLI tests, 57 CLI tests, and all auxiliary integration targets. Imported tester totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: No cop algorithm, enablement, or corpus selection changed; existing exact corpus gates remain the acceptance baseline.
+Correction parity: File correction behavior is unchanged. Supported legacy stdin correction preserves original encoded bytes; invalid input returns the input bytes unchanged.
+Benchmark delta: Not measured; byte-oriented stdin adds one decode/encode boundary and no persistent I/O or cache work.
+Known residual: Ruby exposes additional ASCII-compatible legacy codecs not implemented by encoding_rs; the broad P0.2 encoding checkbox remains open until those codecs are supported or rejected under a documented compatibility boundary. RuboCop's corrupting legacy-stdin transcode remains an intentional known difference.
+Commit: Pending enclosing legacy-stdin boundary commit.
+```
+
+### File-boundary panic containment
+
+```text
+Scope: Remaining P0.3 internal-panic and --raise-cop-error gates.
+Behavior changed: Each physical-file or stdin inspection/correction work unit now runs behind one unwind boundary. A panic becomes a concise file-scoped tool error, later files continue, and the CLI exits 2 instead of silently succeeding or terminating with Rust's panic status. A thread-local hook suppresses the default panic dump only while the panic is expected to be caught; -d forces a complete backtrace before unwind, and --raise-cop-error bypasses containment so CI/development sees the original panic. Panics outside file work retain Rust's default hook and behavior.
+RuboCop reference/version: RuboCop 1.88.2 Runner, Commissioner#with_cop_error_handling, Team#handle_error, -d, and --raise-cop-error. ruby-fast-cop catches one file work unit instead of every node/cop callback to avoid adding catch_unwind to the traversal hot path.
+Tests added: Two binary unit tests run a real panicking Cop through normal Prism traversal. Default policy verifies the payload/file/advice report and proves a later file operation succeeds; raise policy verifies the panic propagates. The help golden includes -d and --raise-cop-error.
+Fixture result: cargo test --all-targets passed: 105 library tests, 2 binary panic-policy tests, 12 AST CLI tests, 57 CLI integrations, and all auxiliary integration targets. The same panic-policy tests also pass under cargo test --release --bin ruby-fast-cop. Imported fixture totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: No cop algorithm, selection, config, or formatter output changed; existing exact corpus gates remain the acceptance baseline.
+Correction parity: No correction semantics changed. A panic during correction returns a tool failure before a successful report; existing correction APIs retain their no-partial-write boundary.
+Benchmark delta: Not measured. Default execution adds one catch_unwind boundary per file/stdin work unit, not per AST node or cop callback.
+Known residual: Deterministic serial/parallel diagnostics and formatter-wide stdout/stderr contracts remain open in P0.3. The CLI reports the file and panic payload but cannot always identify the active cop because cops share one AST traversal.
+Commit: Pending enclosing P0 diagnostics commit.
+```
+
+### Unicode formatter locations
+
+```text
+Scope: Remaining P0.3 UTF-8 byte-offset versus character/display-column gate.
+Behavior changed: Location now stores RuboCop's decoded-character range length independently from edit/containment byte offsets. JSON no longer reports UTF-8 or legacy-source byte spans as location.length. Columns and lengths count Unicode scalar values, so an emoji occupies one column while a decomposed base-plus-combining-mark occupies two; legacy-encoding byte-offset remapping leaves character length unchanged.
+RuboCop reference/version: Live RuboCop 1.85.0 JSON and Emacs differentials for same-line Style/StringLiterals offenses after emoji and decomposed combining text, plus Windows-31J source. Exact reference locations are emoji string 5..7/length 3, later string column 14; decomposed string 5..8/length 4, later string column 15; Windows-31J quoted character length 3.
+Tests added: One CLI integration asserts all four emoji/combining JSON locations and all four Emacs columns. Existing ASCII-8BIT/Windows-31J source and byte-preserving stdin tests now assert decoded-character lengths while continuing to verify exact corrected bytes.
+Fixture result: cargo test --all-targets passed: 105 library tests, 2 binary tests, 12 AST CLI tests, 58 CLI integrations, and all auxiliary integration targets. Imported fixture totals remain 606 files, 28,270 cases, 28,267 ran, 3 upstream-pending, and 11,262 corrections validated.
+Corpus FP/FN: No offense selection/message/severity changed. Start/last columns were already character-based; only machine-readable range length changed from bytes to RuboCop characters.
+Correction parity: Byte offsets remain separate and unchanged, so edit application and existing corpus correction parity are unaffected.
+Benchmark delta: Not measured. Character length is computed once when constructing a source-backed Location; formatter rendering now reads the stored value.
+Known residual: P0.3 formatter-wide stdout/stderr contracts and deterministic serial/parallel diagnostics remain open.
+Commit: Pending enclosing P0 diagnostics commit.
 ```
 
 ### Strict corpus-parity artifact validation

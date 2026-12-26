@@ -35,6 +35,7 @@ pub struct Registration {
 inventory::collect!(Registration);
 
 /// Build all enabled cops from a config. Replaces `build_cops_from_config`.
+#[cfg(not(fuzzing))]
 pub fn build_from_config(config: &Config) -> Vec<Box<dyn Cop>> {
     inventory::iter::<Registration>
         .into_iter()
@@ -43,10 +44,20 @@ pub fn build_from_config(config: &Config) -> Vec<Box<dyn Cop>> {
         .collect()
 }
 
+#[cfg(fuzzing)]
+pub fn build_from_config(config: &Config) -> Vec<Box<dyn Cop>> {
+    fuzz_registrations()
+        .into_iter()
+        .filter(|registration| config.is_cop_enabled(registration.name))
+        .filter_map(|registration| (registration.factory)(config))
+        .collect()
+}
+
 /// Build cops using CLI-style `--only` / `--except` selectors.
 ///
 /// `--only` is explicit selection, so it bypasses default enabled/pending
 /// gating while still passing the full config to each cop factory.
+#[cfg(not(fuzzing))]
 pub fn build_from_config_filtered(
     config: &Config,
     only: Option<&[String]>,
@@ -65,7 +76,31 @@ pub fn build_from_config_filtered(
         .collect()
 }
 
+#[cfg(fuzzing)]
+pub fn build_from_config_filtered(
+    config: &Config,
+    only: Option<&[String]>,
+    except: &[String],
+) -> Vec<Box<dyn Cop>> {
+    fuzz_registrations()
+        .into_iter()
+        .filter(|registration| match only {
+            Some(selectors) => selectors
+                .iter()
+                .any(|selector| name_matches(selector, registration.name)),
+            None => config.is_cop_enabled(registration.name),
+        })
+        .filter(|registration| {
+            !except
+                .iter()
+                .any(|selector| name_matches(selector, registration.name))
+        })
+        .filter_map(|registration| (registration.factory)(config))
+        .collect()
+}
+
 /// Build a single cop by name. Replaces `build_single_cop`.
+#[cfg(not(fuzzing))]
 pub fn build_one(name: &str, config: &Config) -> Option<Box<dyn Cop>> {
     inventory::iter::<Registration>
         .into_iter()
@@ -73,19 +108,46 @@ pub fn build_one(name: &str, config: &Config) -> Option<Box<dyn Cop>> {
         .and_then(|r| (r.factory)(config))
 }
 
+#[cfg(fuzzing)]
+pub fn build_one(name: &str, config: &Config) -> Option<Box<dyn Cop>> {
+    fuzz_registrations()
+        .into_iter()
+        .find(|registration| registration.name == name)
+        .and_then(|registration| (registration.factory)(config))
+}
+
 /// Return true when a cop is implemented in the Rust registry.
+#[cfg(not(fuzzing))]
 pub fn is_registered(name: &str) -> bool {
     inventory::iter::<Registration>
         .into_iter()
         .any(|r| r.name == name)
 }
 
+#[cfg(fuzzing)]
+pub fn is_registered(name: &str) -> bool {
+    fuzz_registrations()
+        .into_iter()
+        .any(|registration| registration.name == name)
+}
+
 /// Return every implemented cop name in stable order.
+#[cfg(not(fuzzing))]
 pub fn registered_names() -> Vec<&'static str> {
     let mut names: Vec<_> = inventory::iter::<Registration>
         .into_iter()
         .map(|r| r.name)
         .collect();
+    names.sort_unstable();
+    names
+}
+
+#[cfg(fuzzing)]
+pub fn registered_names() -> Vec<&'static str> {
+    let mut names = fuzz_registrations()
+        .into_iter()
+        .map(|registration| registration.name)
+        .collect::<Vec<_>>();
     names.sort_unstable();
     names
 }
@@ -99,6 +161,7 @@ pub fn name_matches(selector: &str, cop_name: &str) -> bool {
 
 /// Build every registered cop with default config (no enable/disable filter).
 /// Replaces `cops::all()`.
+#[cfg(not(fuzzing))]
 pub fn all_with_defaults() -> Vec<Box<dyn Cop>> {
     let empty = Config::default();
     inventory::iter::<Registration>
@@ -108,6 +171,7 @@ pub fn all_with_defaults() -> Vec<Box<dyn Cop>> {
 }
 
 /// Registration macro. See module docs for usage.
+#[cfg(not(fuzzing))]
 #[macro_export]
 macro_rules! register_cop {
     ($name:literal, $factory:expr) => {
@@ -118,6 +182,51 @@ macro_rules! register_cop {
             }
         }
     };
+}
+
+/// Cargo-fuzz enables dead stripping on Apple platforms, which is incompatible
+/// with inventory constructors. Expose the same registration as an ordinary
+/// function; the generated fuzz registry calls one function per cop module.
+#[cfg(fuzzing)]
+#[macro_export]
+macro_rules! register_cop {
+    ($name:literal, $factory:expr) => {
+        pub(crate) fn fuzz_registration() -> $crate::cops::registry::Registration {
+            $crate::cops::registry::Registration {
+                name: $name,
+                factory: $factory,
+            }
+        }
+    };
+}
+
+#[cfg(fuzzing)]
+fn fuzz_registrations() -> Vec<Registration> {
+    let mut registrations = Vec::with_capacity(606);
+    super::bundler::fuzz_registrations(&mut registrations);
+    super::gemspec::fuzz_registrations(&mut registrations);
+    super::layout::fuzz_registrations(&mut registrations);
+    super::lint::fuzz_registrations(&mut registrations);
+    super::metrics::fuzz_registrations(&mut registrations);
+    super::migration::fuzz_registrations(&mut registrations);
+    super::naming::fuzz_registrations(&mut registrations);
+    super::security::fuzz_registrations(&mut registrations);
+    super::style::fuzz_registrations(&mut registrations);
+    assert_eq!(
+        registrations.len(),
+        606,
+        "fuzz registry must contain every cop"
+    );
+    registrations
+}
+
+#[cfg(fuzzing)]
+pub fn all_with_defaults() -> Vec<Box<dyn Cop>> {
+    let empty = Config::default();
+    fuzz_registrations()
+        .into_iter()
+        .filter_map(|registration| (registration.factory)(&empty))
+        .collect()
 }
 
 /// Pairs `register_cop!` with a `Self::NAME` const so the cop's name literal

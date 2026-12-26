@@ -1,3 +1,6 @@
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_metrics.rs"));
+
 mod abc_size;
 mod block_length;
 mod block_nesting;

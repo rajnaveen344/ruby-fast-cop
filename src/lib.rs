@@ -207,6 +207,22 @@ pub struct SourceCorrectionReport {
     pub total_applied: usize,
 }
 
+/// Detailed result for byte-oriented stdin or editor integrations.
+///
+/// Unlike [`SourceCorrectionReport`], this preserves a Ruby source file's
+/// declared encoding across correction.
+#[derive(Debug)]
+pub struct SourceBytesCorrectionReport {
+    /// Source after all allowed correction passes, in its original encoding.
+    pub corrected_source: Vec<u8>,
+    /// Corrected and residual offenses, with byte ranges mapped to the input.
+    pub reported_offenses: Vec<ReportedOffense>,
+    /// Offenses still present after correction; these determine exit status.
+    pub remaining_offenses: Vec<Offense>,
+    /// Number of text edits applied across all correction passes.
+    pub total_applied: usize,
+}
+
 #[derive(Debug)]
 struct CorrectionRunResult {
     corrected_source: String,
@@ -393,6 +409,65 @@ pub fn check_and_correct_source_with_cops_report_with_options(
         options,
         None,
     )
+}
+
+/// Check/correct byte-oriented source while preserving its declared encoding.
+///
+/// `virtual_path` controls config matching and reported filenames. No
+/// filesystem metadata is read and no file is modified.
+pub fn check_and_correct_source_bytes_with_cops_report_with_options(
+    source: &[u8],
+    virtual_path: &Path,
+    config: &Config,
+    cops: &[Box<dyn cops::Cop>],
+    options: AutocorrectOptions,
+) -> Result<SourceBytesCorrectionReport> {
+    if config.is_excluded(virtual_path) {
+        return Ok(SourceBytesCorrectionReport {
+            corrected_source: source.to_vec(),
+            reported_offenses: Vec::new(),
+            remaining_offenses: Vec::new(),
+            total_applied: 0,
+        });
+    }
+
+    let source_file = source_file::SourceFile::from_bytes(source.to_vec())?;
+    let filename = virtual_path.to_string_lossy();
+    if let Some(message) = source_file.syntax_error.as_ref() {
+        let offense = cops::lint::source_encoding_offense(&filename, message.clone());
+        return Ok(SourceBytesCorrectionReport {
+            corrected_source: source.to_vec(),
+            reported_offenses: vec![ReportedOffense {
+                offense: offense.clone(),
+                corrected: false,
+                corrected_with_todo: false,
+            }],
+            remaining_offenses: vec![offense],
+            total_applied: 0,
+        });
+    }
+
+    let mut run = check_and_correct_source_with_cops_report_internal(
+        &source_file.text,
+        &filename,
+        virtual_path,
+        cops,
+        config,
+        options,
+        None,
+    )?;
+    let corrected_source = source_file.encode(&run.corrected_source)?.into_owned();
+    for reported in &mut run.reported_offenses {
+        source_file.map_offense_offsets(std::slice::from_mut(&mut reported.offense));
+    }
+    source_file.map_offense_offsets(&mut run.remaining_offenses);
+
+    Ok(SourceBytesCorrectionReport {
+        corrected_source,
+        reported_offenses: run.reported_offenses,
+        remaining_offenses: run.remaining_offenses,
+        total_applied: run.total_applied,
+    })
 }
 
 fn check_and_correct_source_with_cops_report_internal(

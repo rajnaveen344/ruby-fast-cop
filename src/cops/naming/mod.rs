@@ -1,4 +1,7 @@
 mod accessor_method_name;
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_naming.rs"));
+
 mod ascii_identifiers;
 mod binary_operator_parameter_name;
 mod block_parameter_name;

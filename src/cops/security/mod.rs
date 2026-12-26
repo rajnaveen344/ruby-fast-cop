@@ -1,3 +1,6 @@
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_security.rs"));
+
 mod compound_hash;
 mod eval;
 mod io_methods;

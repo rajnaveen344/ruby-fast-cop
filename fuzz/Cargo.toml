@@ -9,11 +9,19 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
+ruby-fast-cop = { path = ".." }
 thiserror = "2"
 
 [[bin]]
 name = "correction_edits"
 path = "fuzz_targets/correction_edits.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parser_cop_traversal"
+path = "fuzz_targets/parser_cop_traversal.rs"
 test = false
 doc = false
 bench = false

@@ -44,6 +44,8 @@ pub struct Location {
     pub column: u32,
     pub last_line: u32,
     pub last_column: u32,
+    /// RuboCop range length in decoded characters, not UTF-8/source bytes.
+    pub length: usize,
     /// Byte range in the source. Used for cross-iteration "is this offense a
     /// descendant of an already-flagged one?" checks (mirrors RuboCop's
     /// `IgnoredNode#part_of_ignored_node?`). Defaults to `(0, 0)` for legacy
@@ -59,6 +61,11 @@ impl Location {
             column,
             last_line,
             last_column,
+            length: if line == last_line {
+                last_column.saturating_sub(column) as usize
+            } else {
+                0
+            },
             start_byte: 0,
             end_byte: 0,
         }
@@ -99,6 +106,10 @@ impl Location {
             column: start_col,
             last_line: end_line,
             last_column,
+            length: source
+                .get(start_offset..end_offset)
+                .map(|range| range.chars().count())
+                .unwrap_or_else(|| end_offset.saturating_sub(start_offset)),
             start_byte: start_offset,
             end_byte: end_offset,
         }

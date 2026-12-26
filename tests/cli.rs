@@ -1277,6 +1277,10 @@ fn explicit_globs_expand_deduplicate_and_use_rubocop_config_scope() {
 }
 
 fn run_stdin(args: &[&str], source: &str) -> Output {
+    run_stdin_bytes(args, source.as_bytes())
+}
+
+fn run_stdin_bytes(args: &[&str], source: &[u8]) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
         .args(args)
         .env_remove("RUBOCOP_OPTS")
@@ -1285,12 +1289,7 @@ fn run_stdin(args: &[&str], source: &str) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(source.as_bytes())
-        .unwrap();
+    child.stdin.take().unwrap().write_all(source).unwrap();
     child.wait_with_output().unwrap()
 }
 
@@ -2819,6 +2818,64 @@ fn emacs_formatter_uses_rubocop_columns_and_correctable_marker() {
 }
 
 #[test]
+fn unicode_locations_use_rubocop_character_columns_and_lengths() {
+    let temp = TempDir::new("unicode-locations");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  TargetRubyVersion: 3.3\n\
+         Style/StringLiterals:\n  Enabled: true\n",
+    );
+    let source = temp.write(
+        "unicode.rb",
+        "x = \"😀\"; y = \"bad\"\nx = \"e\u{301}\"; y = \"bad\"\n",
+    );
+
+    let output = run_json(&config, "Style/StringLiterals", None, &[&source]);
+    assert_eq!(output.status.code(), Some(1));
+    let report = json(&output);
+    let offenses = report["files"][0]["offenses"].as_sequence().unwrap();
+    let locations: Vec<(u64, u64, u64, u64)> = offenses
+        .iter()
+        .map(|offense| {
+            let location = &offense["location"];
+            (
+                location["start_line"].as_u64().unwrap(),
+                location["start_column"].as_u64().unwrap(),
+                location["last_column"].as_u64().unwrap(),
+                location["length"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        locations,
+        vec![(1, 5, 7, 3), (1, 14, 18, 5), (2, 5, 8, 4), (2, 15, 19, 5)]
+    );
+
+    let output = Command::new(env!("CARGO_BIN_EXE_ruby-fast-cop"))
+        .args(["--no-warnings", "--format", "emacs", "--config"])
+        .arg(&config)
+        .args(["--only", "Style/StringLiterals"])
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let emacs = String::from_utf8(output.stdout).unwrap();
+    let prefixes: Vec<String> = emacs
+        .lines()
+        .map(|line| line.splitn(4, ':').take(3).collect::<Vec<_>>().join(":"))
+        .collect();
+    assert_eq!(
+        prefixes,
+        vec![
+            format!("{}:1:5", source.display()),
+            format!("{}:1:14", source.display()),
+            format!("{}:2:5", source.display()),
+            format!("{}:2:15", source.display()),
+        ]
+    );
+}
+
+#[test]
 fn configless_cli_detects_target_ruby_version_from_gemspec() {
     let temp = TempDir::new("gemspec-target-ruby");
     temp.write(
@@ -3152,10 +3209,114 @@ fn non_utf8_source_boundaries_match_rubocop_and_preserve_encoding() {
         String::from_utf8_lossy(&output.stderr)
     );
     let report = json(&output);
-    assert_eq!(report["files"][0]["offenses"][0]["location"]["length"], 4);
+    assert_eq!(report["files"][0]["offenses"][0]["location"]["length"], 3);
     assert_eq!(
         fs::read(&windows_31j).unwrap(),
         b"# encoding: Windows-31J\nvalue = '\x82\xa0'\n"
+    );
+}
+
+#[test]
+fn non_utf8_stdin_is_checked_and_corrected_without_transcoding() {
+    let temp = TempDir::new("non-utf8-stdin");
+    let config = temp.write(
+        ".rubocop.yml",
+        "AllCops:\n  DisabledByDefault: true\n  TargetRubyVersion: 3.3\n\
+         Style/StringLiterals:\n  Enabled: true\n",
+    );
+    let virtual_path = temp.path.join("virtual.rb");
+    let args = [
+        "--no-warnings",
+        "--config",
+        config.to_str().unwrap(),
+        "--only",
+        "Style/StringLiterals",
+        "--autocorrect",
+        "--stdin",
+        virtual_path.to_str().unwrap(),
+    ];
+    let separator = b"====================\n";
+
+    for (source, corrected) in [
+        (
+            b"# encoding: ASCII-8BIT\nvalue = \"\xff\"\n".as_slice(),
+            b"# encoding: ASCII-8BIT\nvalue = '\xff'\n".as_slice(),
+        ),
+        (
+            b"# encoding: Windows-31J\nvalue = \"\x82\xa0\"\n".as_slice(),
+            b"# encoding: Windows-31J\nvalue = '\x82\xa0'\n".as_slice(),
+        ),
+        (
+            b"# encoding: Big5\nvalue = \"\xa4\xa4\"\n".as_slice(),
+            b"# encoding: Big5\nvalue = '\xa4\xa4'\n".as_slice(),
+        ),
+        (
+            b"# encoding: ISO-8859-1\nvalue = \"\x80\"\n".as_slice(),
+            b"# encoding: ISO-8859-1\nvalue = '\x80'\n".as_slice(),
+        ),
+        (
+            b"# encoding: CP949\nvalue = \"\xc7\xd1\"\n".as_slice(),
+            b"# encoding: CP949\nvalue = '\xc7\xd1'\n".as_slice(),
+        ),
+        (
+            b"# encoding: macRoman\nvalue = \"\x8e\"\n".as_slice(),
+            b"# encoding: macRoman\nvalue = '\x8e'\n".as_slice(),
+        ),
+    ] {
+        let output = run_stdin_bytes(&args, source);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.stderr.is_empty());
+        let split = output
+            .stdout
+            .windows(separator.len())
+            .position(|window| window == separator)
+            .expect("corrected stdin separator");
+        assert!(
+            String::from_utf8_lossy(&output.stdout[..split])
+                .contains("[Corrected] Style/StringLiterals")
+        );
+        assert_eq!(&output.stdout[split + separator.len()..], corrected);
+    }
+
+    let invalid = b"value = \"\xff\"\n";
+    let invalid_output = run_stdin_bytes(
+        &[
+            "--no-warnings",
+            "--format",
+            "json",
+            "--config",
+            config.to_str().unwrap(),
+            "--only",
+            "Style/StringLiterals",
+            "--stdin",
+            virtual_path.to_str().unwrap(),
+        ],
+        invalid,
+    );
+    assert_eq!(invalid_output.status.code(), Some(1));
+    assert!(invalid_output.stderr.is_empty());
+    let report = json(&invalid_output);
+    assert_eq!(
+        report["files"][0]["offenses"][0]["message"],
+        "Invalid byte sequence in utf-8."
+    );
+    assert_eq!(report["files"][0]["offenses"][0]["cop_name"], "Lint/Syntax");
+
+    let invalid_correction = run_stdin_bytes(&args, invalid);
+    assert_eq!(invalid_correction.status.code(), Some(1));
+    let split = invalid_correction
+        .stdout
+        .windows(separator.len())
+        .position(|window| window == separator)
+        .expect("uncorrected stdin separator");
+    assert_eq!(
+        &invalid_correction.stdout[split + separator.len()..],
+        invalid
     );
 }
 

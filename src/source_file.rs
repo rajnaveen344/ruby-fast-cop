@@ -1,4 +1,4 @@
-use encoding_rs::{Encoding, SHIFT_JIS};
+use encoding_rs::{EUC_KR, Encoding, MACINTOSH, SHIFT_JIS, X_MAC_CYRILLIC};
 use regex::Regex;
 use std::borrow::Cow;
 use std::path::Path;
@@ -15,8 +15,7 @@ pub(crate) struct SourceFile {
 
 struct MagicEncoding {
     label: String,
-    start: usize,
-    end: usize,
+    parser_mask_offset: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -24,6 +23,7 @@ enum SourceCodec {
     Utf8,
     Ascii,
     Binary,
+    Latin1,
     Other(&'static Encoding),
 }
 
@@ -69,7 +69,9 @@ impl SourceFile {
                     ))
                 }
             }
-            SourceCodec::Binary => Ok(bytes.iter().map(|byte| char::from(*byte)).collect()),
+            SourceCodec::Binary | SourceCodec::Latin1 => {
+                Ok(bytes.iter().map(|byte| char::from(*byte)).collect())
+            }
             SourceCodec::Other(encoding) => {
                 let (text, had_errors) = encoding.decode_without_bom_handling(&bytes);
                 if had_errors {
@@ -106,13 +108,18 @@ impl SourceFile {
                     })
                 }
             }
-            SourceCodec::Binary => {
+            SourceCodec::Binary | SourceCodec::Latin1 => {
                 let mut bytes = Vec::with_capacity(source.len());
                 for character in source.chars() {
                     let value = u32::from(character);
                     if value > u32::from(u8::MAX) {
                         return Err(Error::SourceEncoding {
-                            encoding: "ASCII-8BIT".to_string(),
+                            encoding: match self.codec {
+                                SourceCodec::Binary => "ASCII-8BIT",
+                                SourceCodec::Latin1 => "ISO-8859-1",
+                                _ => unreachable!(),
+                            }
+                            .to_string(),
                         });
                     }
                     bytes.push(value as u8);
@@ -157,7 +164,7 @@ impl SourceFile {
         match self.codec {
             SourceCodec::Utf8 => Some(source.len()),
             SourceCodec::Ascii => source.is_ascii().then_some(source.len()),
-            SourceCodec::Binary => source
+            SourceCodec::Binary | SourceCodec::Latin1 => source
                 .chars()
                 .all(|character| u32::from(character) <= 255)
                 .then(|| source.chars().count()),
@@ -180,15 +187,8 @@ pub(crate) fn parser_source(source: &str) -> Cow<'_, str> {
         return Cow::Borrowed(source);
     }
 
-    let width = magic.end - magic.start;
-    let alias = if width >= 5 { "utf-8" } else { "utf8" };
-    if width < alias.len() {
-        return Cow::Borrowed(source);
-    }
-    let mut replacement = alias.to_string();
-    replacement.extend(std::iter::repeat_n(' ', width - alias.len()));
     let mut parser_source = source.to_string();
-    parser_source.replace_range(magic.start..magic.end, &replacement);
+    parser_source.replace_range(magic.parser_mask_offset..magic.parser_mask_offset + 1, "x");
     Cow::Owned(parser_source)
 }
 
@@ -198,7 +198,11 @@ fn normalize_encoding(label: &str) -> Option<SourceCodec> {
         "utf-8" | "utf8" | "utf8-mac" => Some(SourceCodec::Utf8),
         "us-ascii" | "ascii" => Some(SourceCodec::Ascii),
         "ascii-8bit" | "binary" => Some(SourceCodec::Binary),
+        "iso-8859-1" | "iso8859-1" => Some(SourceCodec::Latin1),
         "windows-31j" | "cp932" | "sjis" => Some(SourceCodec::Other(SHIFT_JIS)),
+        "cp949" => Some(SourceCodec::Other(EUC_KR)),
+        "macroman" => Some(SourceCodec::Other(MACINTOSH)),
+        "maccyrillic" => Some(SourceCodec::Other(X_MAC_CYRILLIC)),
         _ => Encoding::for_label(normalized.as_bytes()).map(SourceCodec::Other),
     }
 }
@@ -227,6 +231,7 @@ fn magic_encoding(source: &[u8]) -> Option<MagicEncoding> {
     }
     let candidate = String::from_utf8_lossy(candidate);
     let captures = regex.captures(&candidate)?;
+    let whole_match = captures.get(0)?;
     let value = captures.get(1)?;
     let raw_label = value.as_str();
     let lower_label = raw_label.to_ascii_lowercase();
@@ -235,16 +240,16 @@ fn magic_encoding(source: &[u8]) -> Option<MagicEncoding> {
         .find(|suffix| lower_label.ends_with(suffix))
         .map_or(0, str::len);
     let label = raw_label[..raw_label.len() - suffix_len].to_string();
+    let coding_offset = whole_match.as_str().to_ascii_lowercase().find("coding")?;
     Some(MagicEncoding {
         label,
-        start: candidate_start + value.start(),
-        end: candidate_start + value.end(),
+        parser_mask_offset: candidate_start + whole_match.start() + coding_offset,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::SourceFile;
+    use super::{SourceFile, parser_source};
 
     #[test]
     fn detects_ruby_encoding_comment_forms() {
@@ -284,5 +289,49 @@ mod tests {
             unknown.syntax_error.as_deref(),
             Some("Unknown encoding name - not-real.")
         );
+    }
+
+    #[test]
+    fn parser_shadow_masks_non_utf8_magic_directive_without_changing_offsets() {
+        for source in [
+            "# encoding: Big5\nvalue = \"中文\"\n",
+            "# coding=SJIS\nvalue = \"日本語\"\n",
+        ] {
+            let shadow = parser_source(source);
+            assert_eq!(shadow.len(), source.len());
+            assert!(!shadow.contains("coding"));
+            assert_eq!(
+                shadow.lines().nth(1).expect("source after magic comment"),
+                source.lines().nth(1).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn iso_8859_1_does_not_collapse_to_windows_1252() {
+        let source = b"# encoding: ISO-8859-1\nvalue = \"\x80\"\n";
+        let decoded = SourceFile::from_bytes(source.to_vec()).unwrap();
+        assert!(decoded.text.contains('\u{80}'));
+        assert!(!decoded.text.contains('\u{20ac}'));
+        assert_eq!(decoded.encode(&decoded.text).unwrap().as_ref(), source);
+    }
+
+    #[test]
+    fn ruby_aliases_use_their_exact_encoding_rs_codecs() {
+        for (source, expected) in [
+            (
+                b"# encoding: CP949\nvalue = \"\xc7\xd1\"\n".as_slice(),
+                "한",
+            ),
+            (b"# encoding: macRoman\nvalue = \"\x8e\"\n".as_slice(), "é"),
+            (
+                b"# encoding: macCyrillic\nvalue = \"\x9f\"\n".as_slice(),
+                "Я",
+            ),
+        ] {
+            let decoded = SourceFile::from_bytes(source.to_vec()).unwrap();
+            assert!(decoded.text.contains(expected));
+            assert_eq!(decoded.encode(&decoded.text).unwrap().as_ref(), source);
+        }
     }
 }

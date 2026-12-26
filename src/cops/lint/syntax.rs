@@ -41,6 +41,7 @@ pub(crate) fn source_encoding_offense(filename: &str, message: String) -> Offens
             column: 0,
             last_line: 1,
             last_column: 0,
+            length: 0,
             start_byte: 0,
             end_byte: 0,
         },

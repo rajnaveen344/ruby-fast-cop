@@ -1,3 +1,6 @@
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_layout.rs"));
+
 mod access_modifier_indentation;
 mod class_structure;
 pub use class_structure::ClassStructure;

@@ -1,3 +1,6 @@
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_gemspec.rs"));
+
 mod add_runtime_dependency;
 mod attribute_assignment;
 mod dependency_version;

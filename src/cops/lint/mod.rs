@@ -1,3 +1,6 @@
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_lint.rs"));
+
 mod ambiguous_assignment;
 mod ambiguous_block_association;
 mod ambiguous_operator;

@@ -3,13 +3,19 @@ use ruby_fast_cop::offense::Severity;
 use ruby_fast_cop::{
     AutocorrectMode, AutocorrectOptions, Config, ReportedOffense, build_cops_from_config_filtered,
     check_and_correct_file_with_cops_report_with_options,
-    check_and_correct_source_with_cops_report_with_options, check_file_with_config_and_cops,
+    check_and_correct_source_bytes_with_cops_report_with_options, check_file_with_config_and_cops,
     find_unsupported_cops, registered_cop_names,
 };
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+
+std::thread_local! {
+    static INSIDE_FILE_PANIC_BOUNDARY: Cell<bool> = const { Cell::new(false) };
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OutputFormat {
@@ -329,6 +335,8 @@ fn main() {
     let mut all_autocorrect_requested = false;
     let mut disable_uncorrectable = false;
     let mut editor_mode = false;
+    let mut debug = false;
+    let mut raise_cop_error = false;
     let mut format = OutputFormat::Emacs;
     let mut only: Option<Vec<String>> = None;
     let mut only_enabled = false;
@@ -461,6 +469,12 @@ fn main() {
             Long("editor-mode") => {
                 editor_mode = true;
             }
+            Short('d') | Long("debug") => {
+                debug = true;
+            }
+            Long("raise-cop-error") => {
+                raise_cop_error = true;
+            }
             Long("fail-level") => {
                 let value = parser.value().unwrap_or_else(|_| {
                     cli_error("Error: --fail-level requires a severity argument")
@@ -570,6 +584,8 @@ fn main() {
         cli_error("Error: Syntax checking cannot be turned off.");
     }
 
+    install_panic_hook(debug);
+
     // Default path if none specified
     if paths.is_empty() && stdin_path.is_none() {
         paths.push(PathBuf::from("."));
@@ -606,21 +622,23 @@ fn main() {
     let mut had_errors = false;
 
     let corrected_stdin = if let Some(path) = stdin_path.as_ref() {
-        let mut source = String::new();
-        if let Err(error) = std::io::stdin().read_to_string(&mut source) {
+        let mut source = Vec::new();
+        if let Err(error) = std::io::stdin().read_to_end(&mut source) {
             cli_error(format!("Error reading stdin: {error}"));
         }
         let context = context_cache
             .get(path)
             .unwrap_or_else(|error| cli_error(format!("Error loading config: {error}")));
         stats.target_files = 1;
-        match check_and_correct_source_with_cops_report_with_options(
-            &source,
-            path,
-            &context.config,
-            &context.cops,
-            autocorrect_options,
-        ) {
+        match with_file_panic_boundary(path, raise_cop_error, || {
+            check_and_correct_source_bytes_with_cops_report_with_options(
+                &source,
+                path,
+                &context.config,
+                &context.cops,
+                autocorrect_options,
+            )
+        }) {
             Ok(report) => {
                 stats.files_inspected = 1;
                 stats.total_offenses = report.reported_offenses.len();
@@ -675,13 +693,15 @@ fn main() {
                     && context.config.is_excluded(&path));
             if recognized
                 && !excluded
-                && let Err(error) = process_file(
-                    &path,
-                    context.config_for_explicit_file(),
-                    &context.cops,
-                    autocorrect_options,
-                    &mut stats,
-                )
+                && let Err(error) = with_file_panic_boundary(&path, raise_cop_error, || {
+                    process_file(
+                        &path,
+                        context.config_for_explicit_file(),
+                        &context.cops,
+                        autocorrect_options,
+                        &mut stats,
+                    )
+                })
             {
                 eprintln!("Error processing {}: {}", path.display(), error);
                 had_errors = true;
@@ -694,13 +714,16 @@ fn main() {
                             cli_error(format!("Error loading config: {error}"))
                         });
                         if context.config.should_inspect_file(&entry)
-                            && let Err(error) = process_file(
-                                &entry,
-                                &context.config,
-                                &context.cops,
-                                autocorrect_options,
-                                &mut stats,
-                            )
+                            && let Err(error) =
+                                with_file_panic_boundary(&entry, raise_cop_error, || {
+                                    process_file(
+                                        &entry,
+                                        &context.config,
+                                        &context.cops,
+                                        autocorrect_options,
+                                        &mut stats,
+                                    )
+                                })
                         {
                             eprintln!("Error processing {}: {}", entry.display(), error);
                             had_errors = true;
@@ -746,7 +769,7 @@ fn main() {
         } else {
             println!("====================");
         }
-        print!("{corrected_source}");
+        std::io::stdout().write_all(&corrected_source).unwrap();
     }
 
     if had_errors {
@@ -826,6 +849,67 @@ fn process_file(
         });
     }
     Ok(())
+}
+
+struct FilePanicBoundaryGuard {
+    previous: bool,
+}
+
+impl FilePanicBoundaryGuard {
+    fn enter() -> Self {
+        let previous = INSIDE_FILE_PANIC_BOUNDARY.with(|inside| inside.replace(true));
+        Self { previous }
+    }
+}
+
+impl Drop for FilePanicBoundaryGuard {
+    fn drop(&mut self) {
+        INSIDE_FILE_PANIC_BOUNDARY.with(|inside| inside.set(self.previous));
+    }
+}
+
+fn install_panic_hook(debug: bool) {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let inside_file = INSIDE_FILE_PANIC_BOUNDARY.with(Cell::get);
+        if !inside_file {
+            default_hook(info);
+        } else if debug {
+            eprintln!("{info}");
+            eprintln!("{}", std::backtrace::Backtrace::force_capture());
+        }
+    }));
+}
+
+fn with_file_panic_boundary<T>(
+    path: &Path,
+    raise_cop_error: bool,
+    operation: impl FnOnce() -> ruby_fast_cop::Result<T>,
+) -> Result<T, String> {
+    if raise_cop_error {
+        return operation().map_err(|error| error.to_string());
+    }
+
+    let guard = FilePanicBoundaryGuard::enter();
+    let result = catch_unwind(AssertUnwindSafe(operation));
+    drop(guard);
+    match result {
+        Ok(result) => result.map_err(|error| error.to_string()),
+        Err(payload) => {
+            let message = if let Some(message) = payload.downcast_ref::<&str>() {
+                (*message).to_string()
+            } else if let Some(message) = payload.downcast_ref::<String>() {
+                message.clone()
+            } else {
+                "non-string panic payload".to_string()
+            };
+            Err(format!(
+                "An internal error occurred while inspecting {}: {message}\n\
+                 Run with -d for a complete backtrace or --raise-cop-error to propagate the panic.",
+                path.display()
+            ))
+        }
+    }
 }
 
 fn cli_error(message: impl std::fmt::Display) -> ! {
@@ -1085,10 +1169,7 @@ fn write_json_results(output: &mut Vec<u8>, stats: &RunStats) {
                 offense.location.column + 1,
                 offense.location.last_line,
                 offense.location.last_column.max(1),
-                offense
-                    .location
-                    .end_byte
-                    .saturating_sub(offense.location.start_byte),
+                offense.location.length,
                 offense.location.line,
                 offense.location.column + 1
             )
@@ -1363,6 +1444,8 @@ OPTIONS:
     -s, --stdin <PATH>         Read source from stdin; PATH drives config and reports
     --stderr                   Write diagnostics to stderr (corrected stdin stays stdout)
     --editor-mode              Optimize editor/stdin integration
+    -d, --debug                Display complete backtraces for internal errors
+    --raise-cop-error          Propagate cop panics with their cause and location
     --fail-level <SEVERITY>    Minimum severity for exit 1 (A/I/R/C/W/E/F)
     --display-only-fail-level-offenses
                                Only display offenses that meet --fail-level
@@ -1431,4 +1514,50 @@ fn walkdir_inner(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_file_panic_boundary;
+    use ruby_fast_cop::cops::{CheckContext, Cop};
+    use ruby_fast_cop::offense::Offense;
+    use std::path::Path;
+
+    struct PanickingCop;
+
+    impl Cop for PanickingCop {
+        fn name(&self) -> &'static str {
+            "Internal/PanickingCop"
+        }
+
+        fn check_call(&self, _node: &ruby_prism::CallNode, _ctx: &CheckContext) -> Vec<Offense> {
+            panic!("cop callback exploded")
+        }
+    }
+
+    fn run_panicking_cop() -> ruby_fast_cop::Result<()> {
+        let cops: Vec<Box<dyn Cop>> = vec![Box::new(PanickingCop)];
+        let _ = ruby_fast_cop::check_source_with_cops("puts 1\n", "example.rb", &cops);
+        Ok(())
+    }
+
+    #[test]
+    fn file_panic_boundary_reports_payload_and_preserves_process() {
+        let error = with_file_panic_boundary(Path::new("example.rb"), false, run_panicking_cop)
+            .unwrap_err();
+        assert!(error.contains("while inspecting example.rb"));
+        assert!(error.contains("cop callback exploded"));
+        assert!(error.contains("--raise-cop-error"));
+
+        let value = with_file_panic_boundary(Path::new("next.rb"), false, || Ok(42)).unwrap();
+        assert_eq!(value, 42);
+    }
+
+    #[test]
+    fn raise_cop_error_bypasses_file_panic_boundary() {
+        let panic = std::panic::catch_unwind(|| {
+            let _ = with_file_panic_boundary(Path::new("example.rb"), true, run_panicking_cop);
+        });
+        assert!(panic.is_err());
+    }
 }

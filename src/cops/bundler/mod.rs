@@ -1,3 +1,6 @@
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_bundler.rs"));
+
 mod duplicated_gem;
 mod duplicated_group;
 mod gem_comment;

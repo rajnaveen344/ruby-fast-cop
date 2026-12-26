@@ -1,3 +1,6 @@
+#[cfg(fuzzing)]
+include!(concat!(env!("OUT_DIR"), "/fuzz_registry_style.rs"));
+
 mod attr;
 mod hash_conversion;
 pub use hash_conversion::HashConversion;
