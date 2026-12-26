@@ -1,0 +1,230 @@
+/// Port of the correction-merging core in `src/correction.rs`.
+namespace merge
+
+/// One replacement of `start..end`; its new text is `pool[rs..re]`.
+@derive(Copy, Eq, Hash)
+pub struct Edit {
+    pub start: u64
+    pub end: u64
+    pub rs: u64
+    pub re: u64
+}
+
+/// The edits of one offense, accepted or rejected together.
+pub struct Group {
+    pub cop: u64
+    pub idx: u64
+    pub edits: Vec<Edit>
+}
+
+/// `cop` rejects every later correction from `other`.
+@derive(Copy)
+pub struct Incompatible {
+    pub cop: u64
+    pub other: u64
+}
+
+@derive(Eq)
+pub struct Outcome {
+    pub output: Vec<u8>
+    pub applied: u64
+    pub skipped: u64
+    pub indices: Vec<u64>
+}
+
+@derive(Copy, Eq)
+pub enum EditError {
+    Range
+    Boundary
+}
+
+priv fn is_boundary(src: [u8], at: u64) -> bool {
+    at == src.len() || (src[at] & 0xC0) != 0x80
+}
+
+priv fn same_text(pool: [u8], a: Edit, b: Edit) -> bool {
+    pool[a.rs..a.re] == pool[b.rs..b.re]
+}
+
+priv fn same_edit(pool: [u8], a: Edit, b: Edit) -> bool {
+    a.start == b.start && a.end == b.end && a.start != a.end && same_text(pool, a, b)
+}
+
+pub fn is_deletion(e: Edit) -> bool { e.start != e.end && e.rs == e.re }
+
+pub fn contains(outer: Edit, inner: Edit) -> bool {
+    outer.start <= inner.start && outer.end >= inner.end
+}
+
+pub fn edits_conflict(pool: [u8], a: Edit, b: Edit) -> bool {
+    if a.end <= b.start || b.end <= a.start { return false }
+    let da = is_deletion(a)
+    let db = is_deletion(b)
+    if da && db { return false }
+    if same_edit(pool, a, b) { return false }
+    if da { return !contains(b, a) }
+    if db { return !contains(a, b) }
+    true
+}
+
+priv fn local_conflict(pool: [u8], candidate: [Edit], accepted: [Edit]) -> bool {
+    for c in candidate {
+        for a in accepted {
+            if c.end <= a.start || a.end <= c.start { continue }
+            if !same_edit(pool, c, a) { return true }
+        }
+    }
+    false
+}
+
+priv fn merged_conflict(pool: [u8], candidate: [Edit], accepted: [Edit]) -> bool {
+    for c in candidate {
+        for a in accepted {
+            if edits_conflict(pool, c, a) { return true }
+        }
+    }
+    false
+}
+
+priv fn has_edit(pool: [u8], target: [Edit], e: Edit) -> bool {
+    for t in target {
+        if same_edit(pool, e, t) { return true }
+    }
+    false
+}
+
+priv fn append_unique(pool: [u8], mut target: Vec<Edit>, edits: [Edit]) {
+    for e in edits {
+        if !has_edit(pool, target, e) { target.push(e) }
+    }
+}
+
+priv fn inside_replacement(target: [Edit], e: Edit) -> bool {
+    for t in target {
+        if !is_deletion(t) && contains(t, e) { return true }
+    }
+    false
+}
+
+pub fn merge_edits(pool: [u8], mut target: Vec<Edit>, edits: [Edit]) {
+    let fresh: Vec<Edit> = []
+    for e in edits {
+        if has_edit(pool, target, e) { continue }
+        if is_deletion(e) {
+            if inside_replacement(target, e) { continue }
+            let fused = e
+            let kept: u64 = 0
+            for i in 0..target.len() {
+                let t = target[i]
+                if is_deletion(t) && t.start < fused.end && fused.start < t.end {
+                    if t.start < fused.start { fused.start = t.start }
+                    if t.end > fused.end { fused.end = t.end }
+                } else {
+                    target[kept] = t
+                    kept += 1
+                }
+            }
+            target.truncate(kept)
+            fresh.push(fused)
+            continue
+        }
+        target.retain { t => !(is_deletion(t) && contains(e, t)) }
+        fresh.push(e)
+    }
+    for e in fresh { target.push(e) }
+}
+
+priv fn by_position(a: Edit, b: Edit) -> Ordering {
+    a.start.cmp(b.start).then(a.end.cmp(b.end))
+}
+
+priv fn first_start(g: Group) -> u64 { g.edits[0].start }
+
+priv fn by_priority(a: Group, b: Group) -> Ordering {
+    a.cop.cmp(b.cop).then(first_start(a).cmp(first_start(b))).then(a.idx.cmp(b.idx))
+}
+
+priv fn prepare(src: [u8], groups: [Group]) -> Vec<Group> fails { EditError } {
+    let sorted: Vec<Group> = []
+    for g in groups {
+        let edits = Vec.with_capacity<Edit>(g.edits.len())
+        for e in g.edits {
+            if e.start == e.end && e.rs == e.re { continue }
+            if e.start > e.end || e.end > src.len() { fail EditError.Range }
+            if !is_boundary(src, e.start) || !is_boundary(src, e.end) { fail EditError.Boundary }
+            edits.push(e)
+        }
+        if edits.is_empty() { continue }
+        edits.sort_by(by_position)
+        sorted.push(Group { cop: g.cop, idx: g.idx, edits: move edits })
+    }
+    sorted.sort_by(by_priority)
+    sorted
+}
+
+/// Merges `groups` into `src`, one cop at a time in priority order.
+pub fn apply(src: [u8], pool: [u8], groups: [Group], bans: [Incompatible]) -> Outcome fails { EditError } {
+    let sorted = prepare(src, groups)?
+    let accepted: Vec<Edit> = []
+    let indices: Vec<u64> = []
+    let banned: Set<u64> = Set.new()
+    let skipped: u64 = 0
+    let at: u64 = 0
+    while at < sorted.len() {
+        let cop = sorted[at].cop
+        let from = at
+        while at < sorted.len() && sorted[at].cop == cop { at += 1 }
+
+        if banned.contains(cop) {
+            for i in from..at { skipped += sorted[i].edits.len() }
+            continue
+        }
+
+        let local: Vec<Edit> = []
+        let local_idx: Vec<u64> = []
+        let local_count: u64 = 0
+        for i in from..at {
+            let n = sorted[i].edits.len()
+            if local_conflict(pool, sorted[i].edits, local) {
+                skipped += n
+                continue
+            }
+            local_idx.push(sorted[i].idx)
+            local_count += n
+            append_unique(pool, mut local, sorted[i].edits)
+        }
+        if local.is_empty() { continue }
+
+        if merged_conflict(pool, local, accepted) {
+            skipped += local_count
+            continue
+        }
+        for i in local_idx { indices.push(i) }
+        merge_edits(pool, mut accepted, local)
+        for b in bans {
+            if b.cop == cop { let _ = banned.insert(b.other) }
+        }
+    }
+    accepted.sort_by(by_position)
+
+    let out = std.bytes.Bytes.with_capacity(src.len())
+    let cursor: u64 = 0
+    let applied: u64 = 0
+    for e in accepted {
+        if e.start < cursor {
+            skipped += 1
+            continue
+        }
+        out.push_bytes(src[cursor..e.start])
+        out.push_bytes(pool[e.rs..e.re])
+        cursor = e.end
+        applied += 1
+    }
+    out.push_bytes(src[cursor..src.len()])
+    Outcome { output: std.bytes.Bytes.into_vec(move out), applied, skipped, indices: move indices }
+}
+
+/// Like `merge_edits`, but a deletion also joins deletions accepted earlier in the same call.
+pub fn merge_edits_fixed(pool: [u8], mut target: Vec<Edit>, edits: [Edit]) {
+    for e in edits { merge_edits(pool, mut target, [e]) }
+}

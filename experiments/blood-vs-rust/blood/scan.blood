@@ -1,0 +1,43 @@
+/// Port of the plain-text core of Layout/TrailingWhitespace.
+namespace merge.scan
+
+@derive(Copy, Eq)
+pub struct Found {
+    pub count: u64
+    pub hash: u64
+}
+
+@overflow(wrap)
+priv fn mix(h: u64, v: u64) -> u64 { (h ^ v) * 0x100000001b3 }
+
+/// Trailing spaces and tabs on each line of `data`.
+pub fn trailing(data: [u8]) -> Found {
+    let count: u64 = 0
+    let hash: u64 = 0xcbf29ce484222325
+    let blank: u64 = 0
+    for i in 0..data.len() {
+        let b = data[i]
+        if b == '\n' {
+            if blank > 0 {
+                count += 1
+                hash = mix(mix(hash, i - blank), i)
+            }
+            blank = 0
+        } else if b == ' ' || b == '\t' {
+            blank += 1
+        } else {
+            blank = 0
+        }
+    }
+    if blank > 0 {
+        count += 1
+        hash = mix(mix(hash, data.len() - blank), data.len())
+    }
+    Found { count, hash }
+}
+
+pub fn digest(data: [u8]) -> u64 {
+    let hash: u64 = 0xcbf29ce484222325
+    for b in data { hash = mix(hash, b.to_u64()) }
+    hash
+}

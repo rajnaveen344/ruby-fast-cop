@@ -1,0 +1,124 @@
+namespace merge
+
+pub struct Case {
+    pub src: Vec<u8>
+    pub pool: Vec<u8>
+    pub bans: Vec<Incompatible>
+    pub groups: Vec<Group>
+}
+
+priv fn number(d: [u8], mut at: u64) -> u64 {
+    while d[at] < '0' || d[at] > '9' { at += 1 }
+    let n: u64 = 0
+    while at < d.len() && d[at] >= '0' && d[at] <= '9' {
+        n = n * 10 + (d[at] - '0').to_u64()
+        at += 1
+    }
+    n
+}
+
+priv fn blob(d: [u8], mut at: u64) -> Vec<u8> {
+    let n = number(d, mut at)
+    let from = at + 1
+    at = from + n
+    d[from..from + n].to_vec()
+}
+
+pub fn parse_cases(d: [u8]) -> Vec<Case> {
+    let at: u64 = 0
+    let cases: Vec<Case> = []
+    let n = number(d, mut at)
+    for _ in 0..n {
+        let src = blob(d, mut at)
+        let pool = blob(d, mut at)
+        let bans: Vec<Incompatible> = []
+        let nb = number(d, mut at)
+        for _ in 0..nb {
+            let cop = number(d, mut at)
+            let other = number(d, mut at)
+            bans.push(Incompatible { cop, other })
+        }
+        let groups: Vec<Group> = []
+        let ng = number(d, mut at)
+        for _ in 0..ng {
+            let cop = number(d, mut at)
+            let idx = number(d, mut at)
+            let edits: Vec<Edit> = []
+            let ne = number(d, mut at)
+            for _ in 0..ne {
+                let start = number(d, mut at)
+                let end = number(d, mut at)
+                let rs = number(d, mut at)
+                let re = number(d, mut at)
+                edits.push(Edit { start, end, rs, re })
+            }
+            groups.push(Group { cop, idx, edits: move edits })
+        }
+        cases.push(Case { src: move src, pool: move pool, bans: move bans, groups: move groups })
+    }
+    cases
+}
+
+priv fn describe(c: Case) -> str {
+    let o = apply(c.src, c.pool, c.groups, c.bans) catch {
+        EditError.Range => { return "err range\n" },
+        EditError.Boundary => { return "err boundary\n" },
+    }
+    let line = "ok ${o.applied} ${o.skipped} ${merge.scan.digest(o.output)}"
+    for i in o.indices { line.push(" ${i}") }
+    line.push("\n")
+    line
+}
+
+priv fn once(cases: [Case]) -> u64 {
+    let total: u64 = 0
+    for c in cases {
+        let n = (try apply(c.src, c.pool, c.groups, c.bans)).ok()
+        if n is .Some(o) { total += o.output.len() + o.applied }
+    }
+    total
+}
+
+priv fn one(c: Case) -> u64 {
+    let n = (try apply(c.src, c.pool, c.groups, c.bans)).ok()
+    if n is .Some(o) { o.output.len() + o.applied } else { 0 }
+}
+
+priv fn once_parallel(cases: [Case]) -> u64 needs { std.tasks.Tasks } {
+    let total: u64 = 0
+    for n in std.tasks.par_map(cases, one) { total += n }
+    total
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let data = std.sys.Fs.read(args[1])?
+        if args[0] == "scan" {
+            let runs = std.num.parse_u64(args[2]) ?? 1
+            for _ in 0..runs {
+                let t = std.perf.now_ns()
+                let f = merge.scan.trailing(data)
+                let took = std.perf.now_ns() - t
+                std.sys.Stdio.write_out("${took} ${f.count} ${f.hash}\n")?
+            }
+            return
+        }
+        let cases = parse_cases(data)
+        if args[0] == "verify" {
+            for c in cases { std.sys.Stdio.write_out(describe(c))? }
+            return
+        }
+        let runs = std.num.parse_u64(args[2]) ?? 1
+        for _ in 0..runs {
+            let t = std.perf.now_ns()
+            let n = if args[0] == "parallel" {
+                provide { std.tasks.PoolTasks } { once_parallel(cases) }
+            } else {
+                once(cases)
+            }
+            let took = std.perf.now_ns() - t
+            std.sys.Stdio.write_out("${took} ${n}\n")?
+        }
+    }
+}

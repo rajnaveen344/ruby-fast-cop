@@ -1,0 +1,136 @@
+/// Checks that every character covered by an accepted edit really leaves the output.
+namespace merge
+
+const WIDTH: u64 = 4
+const POOL: [u8; 1] = b"X"
+
+/// Accepted edits after some cops have run, and which source characters they cover.
+@derive(Eq, Hash)
+pub struct Merged {
+    pub edits: Vec<Edit>
+    pub covered: u64
+    pub cops: u8
+}
+
+/// The edits of one cop.
+@derive(Copy, Eq)
+pub struct Cop {
+    pub a: Edit
+    pub b: Edit
+}
+
+@derive(Copy)
+pub struct Merging {
+    pub cops: u8
+    pub fixed: bool
+}
+
+priv fn bits(e: Edit) -> u64 { ((1u64 << e.end) - 1) & ~((1u64 << e.start) - 1) }
+
+/// The characters that leave the output, following the final loop of `apply`.
+priv fn emitted(edits: [Edit]) -> u64 {
+    let sorted = edits.to_vec()
+    sorted.sort_by(by_position)
+    let cursor: u64 = 0
+    let gone: u64 = 0
+    for e in sorted {
+        if e.start < cursor { continue }
+        gone = gone | bits(e)
+        cursor = e.end
+    }
+    gone
+}
+
+priv fn all_edits() -> Vec<Edit> {
+    let out: Vec<Edit> = []
+    for s in 0..WIDTH + 1 {
+        for e in s..WIDTH + 1 {
+            if s != e { out.push(Edit { start: s, end: e, rs: 0, re: 0 }) }
+            out.push(Edit { start: s, end: e, rs: 0, re: 1 })
+        }
+    }
+    out
+}
+
+priv fn advance(m: Merging, s: Merged, c: Cop) -> Option<Merged> {
+    if s.cops >= m.cops { return .None }
+    let local: Vec<Edit> = [c.a]
+    if c.b != c.a {
+        if local_conflict(POOL, [c.b], local) { return .None }
+        local.push(c.b)
+    }
+    if merged_conflict(POOL, local, s.edits) { return .None }
+    let edits = s.edits.clone()
+    if m.fixed { merge_edits_fixed(POOL, mut edits, local) } else { merge_edits(POOL, mut edits, local) }
+    edits.sort_by(by_position)
+    .Some(Merged { edits: move edits, covered: s.covered | bits(c.a) | bits(c.b), cops: s.cops + 1 })
+}
+
+impl verify.Model<Merged, Cop> for Merging {
+    fn init(_m: Self, mut out: Vec<Merged>) { out.push(Merged { edits: [], covered: 0, cops: 0 }) }
+    fn actions(m: Self, s: Merged, mut out: Vec<Cop>) {
+        if s.cops >= m.cops { return }
+        let all = all_edits()
+        for i in 0..all.len() {
+            for j in i..all.len() { out.push(Cop { a: all[i], b: all[j] }) }
+        }
+    }
+    fn step(m: Self, s: Merged, c: Cop) -> Option<Merged> { advance(m, s, c) }
+    fn check(_m: Self, s: Merged, mut broken: Vec<verify.FailureId>) {
+        if emitted(s.edits) != s.covered {
+            broken.push(verify.FailureId.invariant("output", verify.FailureKind.Custom("accepted-edit-lost")))
+        }
+    }
+}
+
+priv fn show(e: Edit) -> str {
+    if is_deletion(e) { "delete ${e.start}..${e.end}" } else { "replace ${e.start}..${e.end}" }
+}
+
+impl verify.Named<Cop> for Merging {
+    fn action_name(_m: Self, c: Cop) -> str {
+        if c.a == c.b { show(c.a) } else { "${show(c.a)} + ${show(c.b)}" }
+    }
+}
+
+test "model: fixed merging never loses an accepted edit" {
+    let sp = verify.spec<Merging, Merged, Cop>(Merging { cops: 3, fixed: true })
+    let space = sp.explore(.{ name: "fixed", deadlock: false })
+    assert space.is_exhausted()
+    let _ = dbg(space.states_len())
+}
+
+test "model: today's merging never loses an accepted edit" {
+    let sp = verify.spec<Merging, Merged, Cop>(Merging { cops: 3, fixed: false })
+    let found = sp.try_explore(.{ name: "today", deadlock: false })
+    if found.verdict is .Violated { witness: .Trace { steps, .. }, .. } {
+        for c in steps { let _ = dbg(verify.Named.action_name(Merging { cops: 3, fixed: false }, c)) }
+    }
+    found.verdict.assert_proved()
+}
+
+priv fn random_edit(mut t: std.Tape) -> Edit {
+    let start = t.pick(9)
+    Edit { start, end: start + t.pick(9 - start), rs: 0, re: t.pick(2) }
+}
+
+priv fn random_run(mut t: std.Tape, fixed: bool) -> bool {
+    let m = Merging { cops: 5, fixed }
+    let s = Merged { edits: [], covered: 0, cops: 0 }
+    for _ in 0..5 {
+        let a = random_edit(mut t)
+        let b = random_edit(mut t)
+        if advance(m, s, Cop { a, b }) is .Some(next) { s = next.clone() }
+    }
+    emitted(s.edits) == s.covered
+}
+
+test "random: fixed merging never loses an accepted edit" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    assert random_run(mut t, true)
+}
+
+test "random: today's merging never loses an accepted edit" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    assert random_run(mut t, false)
+}

@@ -1,0 +1,22 @@
+[package]
+name = "merge"
+version = "0.1.0"
+edition = "2024"
+
+[dev-dependencies]
+proptest = "1.11"
+
+[workspace]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "fat"
+overflow-checks = true
+
+[profile.wrapping]
+inherits = "release"
+overflow-checks = false
